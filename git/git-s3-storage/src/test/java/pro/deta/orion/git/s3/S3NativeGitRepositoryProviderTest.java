@@ -19,6 +19,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -63,14 +69,17 @@ class S3NativeGitRepositoryProviderTest {
 
     @Test
     void boundsTheResponseBodyEvenWhenTheServerKeepsSendingBytes() throws Exception {
+        AtomicBoolean finished = new AtomicBoolean();
+        AtomicInteger bytesSent = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             try {
-                exchange.sendResponseHeaders(200, 80);
-                for (int index = 0; index < 80; index++) {
+                exchange.sendResponseHeaders(200, 0);
+                while (!finished.get()) {
                     exchange.getResponseBody().write('x');
                     exchange.getResponseBody().flush();
-                    Thread.sleep(500);
+                    bytesSent.incrementAndGet();
+                    Thread.sleep(25);
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -81,19 +90,23 @@ class S3NativeGitRepositoryProviderTest {
             }
         });
         server.start();
-        try (NativeGitRepositoryProvider provider =
+        try (S3Transport transport = new S3Transport();
+             NativeGitRepositoryProvider provider =
                 S3NativeGitRepositoryFactory.repositories(
                         "s3://bucket/prefix",
-                        "http://127.0.0.1:" + server.getAddress().getPort(),
-                        Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
-                        Map.of("SECRET", "test"),
+                        transport,
+                        transport.overrides("http://127.0.0.1:" + server.getAddress().getPort(),
+                                "us-east-1", true, Optional.of(StaticCredentialsProvider.create(
+                                        AwsBasicCredentials.create("test", "test"))))
+                                .toBuilder().apiCallTimeout(Duration.ofSeconds(2)).build(),
                         testRuntime.events())) {
-            long started = System.nanoTime();
             Result<?> result = provider.find("repository");
             assertThat(result).isInstanceOf(Result.Failure.class);
             assertThat(((Result.Failure<?>) result).code()).isEqualTo(Result.FailureCode.GENERAL);
-            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(35));
+            assertThat(((Result.Failure<?>) result).throwable()).isInstanceOf(ApiCallTimeoutException.class);
+            assertThat(bytesSent.get()).isGreaterThan(1);
         } finally {
+            finished.set(true);
             server.stop(0);
         }
     }
