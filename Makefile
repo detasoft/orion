@@ -15,7 +15,7 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 
 .DEFAULT_GOAL := help
 
-.PHONY: publish-github publish-central
+.PHONY: publish-github publish-central pmd
 .PHONY: help dist clean compile-only compile-all test test-all integration-test test-jfr test-jfr-report xml-schema dependency-audit \
 	dependency-minimize \
 	skill-check skills-check docker-exec build-processes \
@@ -128,6 +128,11 @@ test test-all:
 		$(if $(filter test-all,$@),-Dit.test='$(value TEST)' -Dfailsafe.failIfNoSpecifiedTests=false,\
 		-Dtest='$(value TEST)' -Dsurefire.failIfNoSpecifiedTests=false)) \
 		$(if $(strip $(value LOG)),-l '$(value LOG)')
+
+pmd: ## Report unused fields, methods, variables and fields that could be local; optional MODULE=...
+	$(MAVEN) pmd:check -Pdev -T 4 -ntp -Dmaven.build.cache.enabled=false \
+		-Dpmd.failOnViolation=false -Dpmd.printFailingErrors=true \
+		$(if $(strip $(value MODULE)),-pl '$(value MODULE)' -am)
 
 dependency-audit: ## Report explicit Maven dependencies that also have transitive paths
 	$(MAVEN) org.apache.maven.plugins:maven-dependency-plugin:3.10.0:tree -Pdev -T 4 -q \
