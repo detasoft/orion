@@ -130,6 +130,7 @@ test test-all:
 		$(if $(strip $(value LOG)),-l '$(value LOG)')
 
 pmd: ## Report unused fields, methods, variables and fields that could be local; optional MODULE=...
+	$(MAVEN) package -Pdev -pl build-tools/pmd-rules -am -DskipTests -q
 	$(MAVEN) pmd:check -Pdev -T 4 -ntp -Dmaven.build.cache.enabled=false \
 		-Dpmd.failOnViolation=false -Dpmd.printFailingErrors=true \
 		$(if $(strip $(value MODULE)),-pl '$(value MODULE)' -am)

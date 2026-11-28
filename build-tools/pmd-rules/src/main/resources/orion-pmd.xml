@@ -5,7 +5,12 @@
          xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
   <description>Report unused declarations and unnecessarily long-lived fields in production Java sources.</description>
   <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
-  <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+  <rule name="UnusedLocalVariable" language="java"
+        class="pro.deta.orion.pmd.UnusedLocalVariableRule"
+        message="Avoid unused local variables such as ''{0}''.">
+    <description>Detect unused local variables, counting automatic resource closing as a use.</description>
+    <priority>3</priority>
+  </rule>
   <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
   <rule ref="category/java/design.xml/SingularField"/>
 </ruleset>
