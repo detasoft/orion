@@ -1,0 +1,179 @@
+diff --git a/impl/maven-core/src/test/java/org/apache/maven/project/DefaultMavenProjectBuilderTest.java b/impl/maven-core/src/test/java/org/apache/maven/project/DefaultMavenProjectBuilderTest.java
+index c8445835..f74d149d 100644
+--- a/impl/maven-core/src/test/java/org/apache/maven/project/DefaultMavenProjectBuilderTest.java
++++ b/impl/maven-core/src/test/java/org/apache/maven/project/DefaultMavenProjectBuilderTest.java
+@@ -31,39 +31,135 @@
+ import org.apache.maven.artifact.Artifact;
+ import org.apache.maven.execution.MavenSession;
+ import org.apache.maven.impl.InternalSession;
+ import org.apache.maven.internal.impl.DefaultProject;
+ import org.apache.maven.internal.impl.InternalMavenSession;
+ import org.apache.maven.model.Profile;
+ import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Disabled;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.api.io.TempDir;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
+ import org.mockito.Mockito;
+
+ import static org.apache.maven.project.ProjectBuildingResultWithProblemMessageMatcher.projectBuildingResultWithProblemMessage;
+ import static org.codehaus.plexus.testing.PlexusExtension.getTestFile;
+ import static org.hamcrest.MatcherAssert.assertThat;
+ import static org.hamcrest.Matchers.contains;
+ import static org.hamcrest.Matchers.containsString;
+ import static org.hamcrest.Matchers.greaterThan;
+ import static org.hamcrest.Matchers.is;
+ import static org.junit.jupiter.api.Assertions.assertEquals;
+ import static org.junit.jupiter.api.Assertions.assertFalse;
+ import static org.junit.jupiter.api.Assertions.assertNotNull;
+ import static org.junit.jupiter.api.Assertions.assertNull;
+ import static org.junit.jupiter.api.Assertions.assertThrows;
+ import static org.junit.jupiter.api.Assertions.assertTrue;
+ import static org.junit.jupiter.api.Assertions.fail;
+
+ class DefaultMavenProjectBuilderTest extends AbstractMavenProjectTestCase {
+
++    @Test
++    void testNonRootParentVersionStillUsesRelativeInference(@TempDir Path root) throws Exception {
++        Files.createDirectories(root.resolve(".mvn"));
++        Files.createDirectories(root.resolve("parent"));
++        Files.createDirectories(root.resolve("child"));
++        Files.writeString(root.resolve("pom.xml"), """
++                <project xmlns="http://maven.apache.org/POM/4.0.0">
++                  <modelVersion>4.0.0</modelVersion>
++                  <groupId>org.apache.maven.test</groupId>
++                  <artifactId>root</artifactId>
++                  <version>1.0</version>
++                  <packaging>pom</packaging>
++                </project>
++                """);
++        Files.writeString(root.resolve("parent/pom.xml"), """
++                <project xmlns="http://maven.apache.org/POM/4.0.0">
++                  <modelVersion>4.0.0</modelVersion>
++                  <groupId>org.apache.maven.test</groupId>
++                  <artifactId>relative-parent</artifactId>
++                  <version>2.0</version>
++                  <packaging>pom</packaging>
++                </project>
++                """);
++        Files.writeString(root.resolve("child/pom.xml"), """
++                <project xmlns="http://maven.apache.org/POM/4.0.0">
++                  <modelVersion>4.0.0</modelVersion>
++                  <parent>
++                    <groupId>org.apache.maven.test</groupId>
++                    <artifactId>relative-parent</artifactId>
++                    <version>${parentVersion}</version>
++                    <relativePath>../parent/pom.xml</relativePath>
++                  </parent>
++                  <artifactId>child</artifactId>
++                  <properties><parentVersion>2.0</parentVersion></properties>
++                </project>
++                """);
++        ProjectBuildingRequest request = newBuildingRequest();
++        InternalMavenSession.from(request.getRepositorySession())
++                .getMavenSession()
++                .getRequest()
++                .setRootDirectory(root);
++
++        MavenProject project = projectBuilder
++                .build(root.resolve("child/pom.xml").toFile(), request)
++                .getProject();
++
++        assertEquals("2.0", project.getVersion());
++        assertEquals("2.0", project.getParent().getVersion());
++    }
++
++    @ParameterizedTest
++    @ValueSource(strings = {"1.0-SNAPSHOT", "2.0.0"})
++    void testCiFriendlyParentInSubdirectoryFromColdProject(String revision, @TempDir Path root) throws Exception {
++        Files.createDirectories(root.resolve(".mvn"));
++        Files.createDirectories(root.resolve("bom"));
++        Files.writeString(root.resolve("pom.xml"), """
++                <project xmlns="http://maven.apache.org/POM/4.0.0">
++                  <modelVersion>4.0.0</modelVersion>
++                  <parent>
++                    <groupId>org.apache.maven.test</groupId>
++                    <artifactId>cifriendly-internal-parent</artifactId>
++                    <version>${revision}</version>
++                    <relativePath>bom/pom.xml</relativePath>
++                  </parent>
++                  <artifactId>child</artifactId>
++                  <packaging>pom</packaging>
++                  <properties><revision>1.0-SNAPSHOT</revision></properties>
++                </project>
++                """);
++        Files.writeString(root.resolve("bom/pom.xml"), """
++                <project xmlns="http://maven.apache.org/POM/4.0.0">
++                  <modelVersion>4.0.0</modelVersion>
++                  <groupId>org.apache.maven.test</groupId>
++                  <artifactId>cifriendly-internal-parent</artifactId>
++                  <version>${revision}</version>
++                  <packaging>pom</packaging>
++                  <properties><revision>1.0-SNAPSHOT</revision></properties>
++                </project>
++                """);
++        ProjectBuildingRequest request = newBuildingRequest();
++        MavenSession session =
++                InternalMavenSession.from(request.getRepositorySession()).getMavenSession();
++        session.getRequest().setRootDirectory(root);
++        if (!revision.equals("1.0-SNAPSHOT")) {
++            session.getUserProperties().put("revision", revision);
++        }
++
++        MavenProject project =
++                projectBuilder.build(root.resolve("pom.xml").toFile(), request).getProject();
++
++        assertEquals(revision, project.getVersion());
++        assertEquals(revision, project.getParent().getVersion());
++    }
++
+     // only use by reread()
+     @TempDir
+     Path projectRoot;
+
+     @Override
+     @BeforeEach
+     public void setUp() throws Exception {
+         projectBuilder = getContainer().lookup(ProjectBuilder.class);
+     }
+
+diff --git a/impl/maven-impl/src/main/java/org/apache/maven/impl/model/DefaultModelBuilder.java b/impl/maven-impl/src/main/java/org/apache/maven/impl/model/DefaultModelBuilder.java
+index b981d89a..2334530b 100644
+--- a/impl/maven-impl/src/main/java/org/apache/maven/impl/model/DefaultModelBuilder.java
++++ b/impl/maven-impl/src/main/java/org/apache/maven/impl/model/DefaultModelBuilder.java
+@@ -1902,21 +1902,33 @@ Model doReadFileModel(Set<Path> activeModelReads) throws ModelBuilderException {
+                 if (isBuildRequest()) {
+                     model = model.withPomFile(modelSource.getPath());
+
+                     Parent parent = model.getParent();
+                     if (parent != null) {
+                         String groupId = parent.getGroupId();
+                         String artifactId = parent.getArtifactId();
+                         String version = parent.getVersion();
+                         String path = parent.getRelativePath();
+                         boolean versionContainsExpression = version != null && version.contains("${");
+-                        if ((groupId == null || artifactId == null || version == null || versionContainsExpression)
++                        boolean rootProject = rootDirectory != null
++                                && model.getProjectDirectory() != null
++                                && rootDirectory
++                                        .toAbsolutePath()
++                                        .normalize()
++                                        .equals(model.getProjectDirectory()
++                                                .toAbsolutePath()
++                                                .normalize());
++                        boolean versionRequiresInference = versionContainsExpression
++                                && (!rootProject
++                                        || replaceCiFriendlyVersion(getPropertiesWithProfiles(model), version)
++                                                .contains("${"));
++                        if ((groupId == null || artifactId == null || version == null || versionRequiresInference)
+                                 && (path == null || !path.isEmpty())) {
+                             Path pomFile = model.getPomFile();
+                             Path relativePath = Paths.get(path != null ? path : "..");
+                             Path pomPath = pomFile.resolveSibling(relativePath).normalize();
+                             if (Files.isDirectory(pomPath)) {
+                                 pomPath = modelProcessor.locateExistingPom(pomPath);
+                             }
+                             if (pomPath != null && Files.isRegularFile(pomPath)) {
+                                 if (rootDirectoryFromSession && !isParentWithinRootDirectory(pomPath, rootDirectory)) {
+                                     add(

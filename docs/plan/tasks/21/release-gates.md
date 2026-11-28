@@ -533,6 +533,88 @@ log: `/tmp/orion-task21-clean-bom-explicit-revision.log`. Merely supplying the
 default revision explicitly is therefore not an established fix. The cause
 remains to be isolated from the clean model-reading path.
 
+#### Maven 4 cold-parent resolution: isolated and patched
+
+The failure is reproducible in Maven `4.0.0-rc-7` itself, both through mvnd and
+the ordinary Maven executable in that distribution. A two-POM reproducer without
+Orion extensions also fails: a root POM inherits from `bom/pom.xml`, and both
+parent reference and BOM version use `${revision}`. Reading the BOM separately
+creates `.mvn/target/project-local-repo` metadata and hides the failure. Moving
+only that generated repository aside restores the failure, including from a
+canonical `/private/tmp` working directory. This is not a path-alias fix.
+
+The model builder eagerly reads the relative parent to infer an expression-based
+version while the root model is still being read. The recursion guard prevents
+re-reading root properties during that nested lookup, leaving an unresolved
+parent version. Supplying `-Drevision` did not fix the unchanged cold reproducer.
+Literal-version experiments localized the problem but were not adopted because
+the release override must remain supported.
+
+The durable [Maven patch](maven-4-parent-resolution.patch) applies to Apache Maven
+tag `maven-4.0.0-rc-7`, commit `6d8f301b38af7399b36b862969d520974944f0b9`.
+It skips the eager inference only for the normalized root project when that
+version already resolves from its own/profile/user properties. Missing parent
+coordinates and non-root inference retain their existing paths. No Orion POM
+version or parent relationship was changed.
+
+Three regression cases cover a cold internal parent with the default version,
+the `-Drevision=2.0.0` override, and a non-root child whose parent version is
+defined only in child properties. Review caught a compatibility issue in the
+first broader predicate; that case was reproduced and the final predicate was
+limited to the root project. Scoped review approved the final behavior.
+
+Both related Maven test classes passed after restoration and normal formatting:
+`DefaultMavenProjectBuilderTest` reports 36 cases, zero failures/errors and one
+existing disabled test; `DefaultModelBuilderTest` reports 37 cases, all passing.
+Thus 72 passed and one was skipped. Temporarily restoring the upstream model
+builder made both cold-parent regression cases error with `Non-resolvable parent
+POM`; restoring the patch returned the related suite to green. Current logs:
+`/private/tmp/orion-task21-maven-parent-mutated.log` and
+`/private/tmp/orion-task21-maven-parent-final.log`.
+
+The source fix is committed locally as `787cffc0` on
+`fix/root-parent-version-resolution` in
+`/private/tmp/maven-parent-resolution-fix-v2`. The patch in this repository is
+the persistent source artifact; the earlier temporary source/build directories
+were cleaned during the interruption and were reconstructed before final checks.
+Patch SHA-256:
+`c5d9b6429f462d33f90fd54c50bf5b251754bafca5743540e7c2bbb779b901dd`.
+
+To reproduce the source check after applying the patch to that upstream tag:
+
+```sh
+mvn package -pl impl/maven-core -am \
+  -Dtest=DefaultMavenProjectBuilderTest,DefaultModelBuilderTest \
+  -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+For runtime validation, the built implementation JAR was placed in a separate
+copy of the published mvnd distribution at
+`/private/tmp/orion-task21-mvnd-parent-patch-v2`, with the patch and a modification
+notice included. The installed mvnd, wrapper URL, and global Maven repository
+were not replaced with modified upstream-version artifacts.
+
+#### Clean Orion comparison using the patched mvnd
+
+The fresh checkout `/private/tmp/orion-task21-validation-nov28` started clean at
+`d891788894f2abbe7cfc8ea42dd45a587209b1b5`. The stock wrapper's `validate -N`
+again exited 1 at the parent BOM lookup; log:
+`/private/tmp/orion-task21-nov28-stock-parent.log`.
+
+Using the separate patched mvnd, an isolated daemon registry and disabled build
+cache, `make dist` passed model construction and ran compilation and tests.
+It returned Make exit 2 / Maven exit 1 after 1 min 4 s: AgentD had 333 tests,
+nine failures, zero errors/skips, all involving the absent debug session-host
+binary. The release binary was present. Log:
+`/private/tmp/orion-task21-nov28-patched-dist.log`. No debug binary was prebuilt
+or copied, and no tests were skipped to bypass this remaining clean-build defect.
+
+The Maven parent fix is source- and runtime-validated, but remains a local
+diagnostic build. Deployment through a published mvnd distribution and wrapper
+update is still outstanding. The clean distribution gate remains failing on
+the separate native-test artifact-path defect; no Orion archive or complete
+green integration matrix is claimed here.
+
 ## Historical evidence
 
 - [28 October verification](verification-2026-10-28.md) and
