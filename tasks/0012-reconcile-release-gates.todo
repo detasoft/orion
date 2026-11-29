@@ -1,0 +1,7 @@
+# Reconcile daily release evidence and priorities
+
+## Request
+October 28–31 and November 24–28 plans. Update docs/plan/tasks/21/release-gates.md with verified results, preserving historical SHA-specific evidence and repeated dated requirements. Follow existing task-tree rules if touching its state.
+
+## Acceptance
+- Record SHA, commands, outcomes, fixes and remaining blockers; prioritize at most three immediate fixes; distinguish historical results from current evidence; missing original daily messages remain explicit; no release authorization inferred.

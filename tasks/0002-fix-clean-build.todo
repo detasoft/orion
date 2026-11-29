@@ -1,0 +1,7 @@
+# Make the distribution build from a clean checkout
+
+## Request
+October 28 and November 24–28 plans. Reproduce parent BOM resolution with an empty Maven repository; repair the actual cause if still present. Resolve the AgentD native session-host debug/release prerequisite without preinstalling Orion artifacts or copying binaries.
+
+## Acceptance
+- Root validation and make dist succeed on a clean Linux checkout with tests enabled and build cache disabled; record SHA, environment, exit status, artifact path and SHA-256.

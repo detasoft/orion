@@ -1,0 +1,7 @@
+# Verify SSH configuration rejection and recovery
+
+## Request
+October 29–31 and subsequent stabilization plans. Recheck GitSshTransportEndToEndIT.directConfigurationPushRetainsValidStateUntilAValidCommitArrives using the applicable Failsafe goal; repair only reproduced defects.
+
+## Acceptance
+- Malformed configuration is classified as invalid rather than unavailable; last valid configuration remains active and a subsequent valid commit activates; record actual test result.

@@ -1,0 +1,7 @@
+# Prepare public Quick Start
+
+## Request
+November 25–26 plans. Document installation from archive, initial configuration, SSH enrollment and GitHub upstream workflow without building from source.
+
+## Acceptance
+- Commands and expected results cover install, configure, clone, push, fetch and restart; unverified steps explicitly identified.

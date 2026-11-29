@@ -1,0 +1,7 @@
+# Validate first-user GitHub proxy workflow
+
+## Request
+October 28 and November 25–27 plans. Use an authorized disposable GitHub upstream to validate the owner's first-user scenario through Orion.
+
+## Acceptance
+- Clone, commit, push and fetch work; upstream SHA matches; read-only push is denied; access survives restart. Record PULL urgency and alternative limitations only when supplied by owner.

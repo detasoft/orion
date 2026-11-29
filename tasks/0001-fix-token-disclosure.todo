@@ -1,0 +1,7 @@
+# Prevent administrative token disclosure
+
+## Request
+November 24–28 daily plans. Repair the four affected goals in make/server.mk: check-jetty-git, check-ssh-git, admin-acl, admin-acl-with-token. Remove unnecessary token issuance from the SSH check; preserve explicit issue-token commands.
+
+## Acceptance
+- Affected goals retain their intended behavior; regression checks show no test token in stdout, stderr or error logs; explicit token issuance remains functional.

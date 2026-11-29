@@ -1,0 +1,7 @@
+# Verify S3 metadata integrity
+
+## Request
+October 29–31 plans. Recheck S3NativeGitRepositoryProviderIT.listsAllPagesAndRejectsCorruptOrMisplacedMetadata; investigate any reproduced failure.
+
+## Acceptance
+- Selected integration method executes and passes or a concrete reproducible failure is recorded; S3 remains optional for v0.1.0 and failures are not hidden.

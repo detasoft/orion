@@ -1,0 +1,7 @@
+# Review release security and dependencies
+
+## Request
+October 31 and later release plans. Recheck production npm audit, dependency and license inventory, artifact secrets and authorization boundaries against the candidate.
+
+## Acceptance
+- No untriaged critical security or data-loss findings; actual dependency inventory matches artifact; accepted risks have owner decisions; record evidence without secrets.
