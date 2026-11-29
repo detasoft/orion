@@ -609,11 +609,61 @@ binary. The release binary was present. Log:
 `/private/tmp/orion-task21-nov28-patched-dist.log`. No debug binary was prebuilt
 or copied, and no tests were skipped to bypass this remaining clean-build defect.
 
-The Maven parent fix is source- and runtime-validated, but remains a local
-diagnostic build. Deployment through a published mvnd distribution and wrapper
-update is still outstanding. The clean distribution gate remains failing on
+At that checkpoint, the Maven parent fix was source- and runtime-validated
+only as a local diagnostic build. The published distribution and wrapper
+update are recorded below. The clean distribution gate remains failing on
 the separate native-test artifact-path defect; no Orion archive or complete
 green integration matrix is claimed here.
+
+#### Integrated mvnd distribution: 2.0.0-rc-4-deta-2
+
+The Maven fix is now integrated into the mvnd distribution assembly instead of
+being applied manually to an installed distribution. The assembly excludes the
+stock implementation JAR and resolves the patched implementation under the
+distinct local build coordinate
+`net.detasoft.maven:maven-impl:4.0.0-rc-7-deta-1`. Other Maven components stay at
+4.0.0-rc-7. The archive includes the source patch, its Apache license notice and
+`DETA-PATCHES.adoc` with exact upstream revision and rebuild commands. Building
+this fork from source requires the documented local installation of that JAR;
+it is not published to Central.
+
+The mvnd reactor package build and license checks passed. `DaemonConnectorTest`
+passed all seven tests with no failures, errors or skips. Independent review
+found no blocking distribution issues. Archive inspection confirmed exactly one
+implementation JAR and executable mode 0755 on `bin/mvnd.sh`.
+
+- ZIP SHA-256:
+  `ca2a1f2fb86ac9ee1fec186c193684461a550d3dfe06ae02db57ea2d6fdf0909`.
+- Implementation JAR SHA-256:
+  `7e4e5262b86a3cf91d273d7fb9f5760856cbc5f36e8b18cb6b5f89e7af12d673`.
+- Build log: `/private/tmp/orion-task21-mvnd-deta2-build.log`.
+
+Fresh Orion checkouts validated through the wrapper using the local ZIP and an
+isolated daemon registry, with the build cache disabled. The default-version
+check at `03b7167dfde04dc8f5a8096b999badca1e22efd2` passed `validate -N` and
+full-reactor `validate`. The `-Drevision=0.1.0-deta-test` check at
+`e88e46692dd3b4b85706585a59e40c9acf4bee28` also passed `validate -N`.
+Logs: `/private/tmp/orion-task21-deta2-wrapper-cold.log`,
+`/private/tmp/orion-task21-deta2-wrapper-revision.log` and
+`/private/tmp/orion-task21-deta2-reactor.log`.
+
+The complete Orion `make test` using the wrapper-extracted new distribution
+exited 0. Log: `/private/tmp/orion-task21-deta2-orion-test.log`. This validates
+the unit-test/package goal, not the full integration matrix or the clean
+`make dist` gate described above.
+
+The approved [mvnd release 2.0.0-rc-4-deta-2](https://github.com/vladilm/maven-mvnd/releases/tag/2.0.0-rc-4-deta-2)
+is published from source commit `f72a3fb3378eafeec2078a103589b5a13e5b0f23`,
+with the macOS ARM64 ZIP and its SHA-256 checksum. GitHub reports the same ZIP
+digest as above. Orion now pins this release in the wrapper properties.
+
+The wrapper downloaded the ZIP from its public HTTPS URL into a new cache
+entry and passed `validate -N` with exit 0. Log:
+`/private/tmp/orion-task21-deta2-public-wrapper.log`. All 189 extracted
+non-wrapper-metadata files match the local-ZIP distribution used by the passing
+`make test`; no implementation files were replaced after download. The local-ZIP
+wrapper check used curl because wget does not support file URLs; the normal
+HTTPS wrapper path is unchanged.
 
 ## Historical evidence
 
