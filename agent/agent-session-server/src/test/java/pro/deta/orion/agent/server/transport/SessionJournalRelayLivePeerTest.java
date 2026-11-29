@@ -28,6 +28,7 @@ import pro.deta.orion.agent.protocol.SessionId;
 import pro.deta.orion.agent.server.journal.FileSystemSessionJournalStorage;
 import pro.deta.orion.agent.server.journal.JournalStorageConfig;
 import pro.deta.orion.agent.server.replication.SessionReplicationService;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agentd.journal.SessionJournalRelay;
 import pro.deta.orion.agentd.session.ControlHostProbe;
 import pro.deta.orion.agentd.session.FileSystemJournalProbe;
@@ -61,8 +62,7 @@ class SessionJournalRelayLivePeerTest {
         Path directory = Files.createDirectory(sessions.resolve(SESSION.value()));
         Path log = root.resolve("host.log");
         Path releaseChild = root.resolve("release-child");
-        Path executable = Path.of("../session-host/target/cargo/debug/session-host").toAbsolutePath();
-        assertThat(executable).isExecutable();
+        Path executable = BundledSessionHost.install(root);
         Process host = new ProcessBuilder(executable.toString(), "--session-id", SESSION.value(),
                 "--start-command-id", "command.start", "--session-dir", directory.toString(),
                 "--cwd", root.toString(), "--cols", "80", "--rows", "24", "--term", "xterm",

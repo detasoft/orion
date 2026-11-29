@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.agent.protocol.AgentMessage;
 import pro.deta.orion.agent.protocol.ProtocolBytes;
 import pro.deta.orion.agent.protocol.SessionCommandSource;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agentd.session.ControlCommand;
 import pro.deta.orion.agentd.session.ControlHostProbe;
 import pro.deta.orion.agentd.session.ControlResult;
@@ -122,7 +123,7 @@ class LocalSessionLaunchLivePeerTest {
 
     @Test
     void detachesAndReattachesToARealPosixHostWithoutAServer() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         stateDirectory = Files.createTempDirectory(Path.of("/tmp"), "orion-local-attach-");
         Path sessionDirectory = stateDirectory.resolve("sessions/local-attach");
         ByteArrayOutputStream launchErrors = new ByteArrayOutputStream();
@@ -187,7 +188,7 @@ class LocalSessionLaunchLivePeerTest {
 
     @Test
     void acknowledgesRealRotatedHistoryOnlyAfterDeliveryAndReattachesAfterRetention() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         stateDirectory = Files.createTempDirectory(Path.of("/tmp"), "orion-local-ack-");
         Path sessionDirectory = stateDirectory.resolve("ack-live");
         Process host = new ProcessBuilder(executable.toString(),
@@ -344,15 +345,6 @@ class LocalSessionLaunchLivePeerTest {
                 new ControlHostProbe(client),
                 () -> terminal,
                 client::open);
-    }
-
-    private Path extractSessionHost() throws Exception {
-        Path builtExecutable = Path.of("../session-host/target/cargo/debug/session-host");
-        assertThat(builtExecutable).isRegularFile().isExecutable();
-        Path executable = temporaryDirectory.resolve("session-host");
-        Files.copy(builtExecutable, executable);
-        assertThat(executable.toFile().setExecutable(true)).isTrue();
-        return executable;
     }
 
     private record InputStep(String awaitedOutput, byte[] bytes) {

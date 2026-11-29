@@ -18,6 +18,7 @@ import pro.deta.orion.agent.protocol.SessionCommandSource;
 import pro.deta.orion.agent.protocol.SessionEventCodec;
 import pro.deta.orion.agent.protocol.SessionEventPayload;
 import pro.deta.orion.agent.protocol.SessionEventRecord;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agentd.journal.FileSystemSessionJournalReader;
 import pro.deta.orion.agentd.journal.JournalReadLimits;
 import pro.deta.orion.agentd.journal.JournalReadPage;
@@ -58,7 +59,7 @@ class NativeControlLivePeerTest {
 
     @Test
     void listsAndSignalsAProcessThroughTheRealHost() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         Path directory = Files.createDirectory(temporaryDirectory.resolve("processes"));
         Path log = temporaryDirectory.resolve("processes.log");
         Process host = startSessionHost(executable, "java-process-list", directory, log);
@@ -96,7 +97,7 @@ class NativeControlLivePeerTest {
 
     @Test
     void interleavesServerAndRepeatedManualOperationsWithTheRealSessionHost() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         Path sessionDirectory = Files.createDirectory(temporaryDirectory.resolve("session"));
         Path log = temporaryDirectory.resolve("session-host.log");
         Process host = startSessionHost(executable, "java-live-peer", sessionDirectory, log);
@@ -174,7 +175,7 @@ class NativeControlLivePeerTest {
 
     @Test
     void terminatesGracefullyWithTheRealSessionHost() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         Path sessionDirectory = Files.createDirectory(temporaryDirectory.resolve("session"));
         Path log = temporaryDirectory.resolve("graceful-session-host.log");
         Process host = startSessionHost(executable, "java-graceful-terminate", sessionDirectory, log);
@@ -205,7 +206,7 @@ class NativeControlLivePeerTest {
 
     @Test
     void preservesInputAndResizeOrderWhenTheRealPtyStopsConsumingInput() throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         Path directory = Files.createDirectory(temporaryDirectory.resolve("ordered"));
         Path log = temporaryDirectory.resolve("ordered.log");
         Path ready = temporaryDirectory.resolve("ready");
@@ -289,7 +290,7 @@ class NativeControlLivePeerTest {
     @ValueSource(booleans = {false, true})
     void serverDeliveryOrdersEffectsAcrossConnectionsAndCanTerminateBlockedInput(boolean terminateBlocked)
             throws Exception {
-        Path executable = extractSessionHost();
+        Path executable = BundledSessionHost.install(temporaryDirectory);
         Path directory = Files.createDirectory(temporaryDirectory.resolve("server-order"));
         Path log = temporaryDirectory.resolve("server-order.log");
         Path ready = temporaryDirectory.resolve("ready");
@@ -406,15 +407,6 @@ class NativeControlLivePeerTest {
                 .redirectError(log.toFile())
                 .redirectOutput(log.toFile())
                 .start();
-    }
-
-    private Path extractSessionHost() throws Exception {
-        Path builtExecutable = Path.of("../session-host/target/cargo/debug/session-host");
-        assertThat(builtExecutable).isRegularFile().isExecutable();
-        Path executable = temporaryDirectory.resolve("session-host");
-        Files.copy(builtExecutable, executable);
-        assertThat(executable.toFile().setExecutable(true)).isTrue();
-        return executable;
     }
 
     private static int continueSignal() {

@@ -10,6 +10,7 @@ import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.agent.protocol.SessionCommandOutcome;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agentd.session.JsonSessionManifestReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,8 +67,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AgentSessionAcceptanceIT {
     private static final AgentLabel LABEL = new AgentLabel("acceptance");
     private static final SessionId SESSION = new SessionId("one");
-    private static final Path HOST = Path.of("../../agent/session-host/target/cargo/debug/session-host")
-            .toAbsolutePath().normalize();
     private static final Path UI = Path.of("../../net/frontend/ui").toAbsolutePath().normalize();
     @TempDir Path directory;
 
@@ -240,6 +239,7 @@ class AgentSessionAcceptanceIT {
         private final List<SessionId> started = new ArrayList<>();
         private final Path trustStore;
         private final Path certificate;
+        private final Path sessionHost;
         AgentSessionServer owner;
         JettyHTTPServer http;
         private int port = pro.deta.orion.util.NetworkUtils.findAvailablePort();
@@ -251,7 +251,7 @@ class AgentSessionAcceptanceIT {
         Fixture(Path directory, boolean allowUnsecure) throws Exception {
             this.directory = directory;
             this.allowUnsecure = allowUnsecure;
-            assertThat(HOST).as("native host must be built; acceptance cannot be skipped").isExecutable();
+            sessionHost = BundledSessionHost.install(local);
             owner = new AgentSessionServer(directory.resolve("server"));
             owner.onStart();
             owner.registerAgent(LABEL, "Acceptance worker");
@@ -311,7 +311,7 @@ class AgentSessionAcceptanceIT {
                         "pro.deta.orion.agentd.AgentdMain", "--server", uri().toString(), "--state-dir", local.toString(),
                         "--agent-label", LABEL.value(), "--generation", Long.toString(attempt.request().generation().value()),
                         "--launch-id", attempt.request().launchId().value().toString(),
-                        "--agent-version", "acceptance", "--session-host", HOST.toString()));
+                        "--agent-version", "acceptance", "--session-host", sessionHost.toString()));
                 if (allowUnsecure) {
                     arguments.add("--allow-unsecure");
                 }

@@ -133,10 +133,10 @@ cd net/frontend/ui
 ./target/node/node/node ./node_modules/vitest/vitest.mjs run src/lib/session-terminal.test.js
 ```
 
-The Maven reactor builds the native host at
-`session-host/target/cargo/debug/session-host` and installs the frontend Node
-runtime. Acceptance launches real `AgentdMain` processes with isolated state,
-a test truststore, and server-issued permits over standard input. It starts
+The Maven reactor builds the native host for the active profile and installs
+the frontend Node runtime. Tests install the host from the Maven artifact.
+Acceptance launches real `AgentdMain` processes with isolated state, a test
+truststore, and server-issued permits over standard input. It starts
 native sessions through the existing server command API, verifies journal
 completion, and drives `createOrionClient` and `followSessionTerminal` against
 actual HTTPS history and live event responses. Recovery recreates server

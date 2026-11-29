@@ -5,6 +5,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.agent.protocol.*;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agentd.session.ControlCommand;
 import pro.deta.orion.agentd.session.JsonSessionManifestReader;
 import pro.deta.orion.agentd.session.SessionControlClient;
@@ -130,9 +131,8 @@ class AgentAssemblyTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     void routesServerCommandsThroughARealHostAndRelaysTheirJournal() throws Exception {
-        Path executable = Path.of("../session-host/target/cargo/debug/session-host").toAbsolutePath();
-        assertThat(executable).isRegularFile().isExecutable();
         Path shortState = Files.createTempDirectory(Path.of("/tmp"), "orion-");
+        Path executable = BundledSessionHost.install(shortState);
         AgentConfiguration configuration = configuration(shortState, executable);
         AgentLaunchContext context = AgentLaunchContext.create(configuration, new LaunchPermit(new byte[32]));
         RecordingTransport transport = new RecordingTransport();
