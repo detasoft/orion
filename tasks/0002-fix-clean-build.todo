@@ -28,3 +28,20 @@ October 28 and November 24–28 plans. Reproduce parent BOM resolution with an e
   then reproduce BOM resolution and the debug/release native prerequisite and
   complete the clean build. Neither historical defect was retested by this
   attempt. No build code was changed. Queue execution stopped at this task.
+
+## Retry result
+
+- Retried: 2026-11-29T03:53:00Z, in fresh containers with the same Linux image
+  and an empty Maven repository each time.
+- The unchanged `e88e4669` checkout again failed downloading `deta-1`:
+  root validation exit 1, distribution Make exit 2.
+- A second attempt copied only the user's pending wrapper configuration for
+  `2.0.0-rc-4-deta-2` into the temporary checkout. This diagnostic snapshot is
+  `e88e4669` plus that uncommitted configuration, not a clean committed revision.
+  Both commands again failed before Maven started (exit 1 and Make exit 2).
+- An explicit `curl -sS -IL` probe of the configured `deta-2` Darwin ARM64
+  archive URL returned HTTP 404. The updated URL is not publicly downloadable
+  in this environment; this is distinct from the earlier connection failure.
+- No compilation, tests, or artifact generation occurred. The user's wrapper
+  change in the main worktree was preserved and not staged or committed.
+  The task remains pending; later queue entries were not executed.
