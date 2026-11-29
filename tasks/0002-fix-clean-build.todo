@@ -5,3 +5,26 @@ October 28 and November 24–28 plans. Reproduce parent BOM resolution with an e
 
 ## Acceptance
 - Root validation and make dist succeed on a clean Linux checkout with tests enabled and build cache disabled; record SHA, environment, exit status, artifact path and SHA-256.
+
+## Attempt result
+
+- Attempted: 2026-11-29T03:50:00Z.
+- Source SHA: `e88e46692dd3b4b85706585a59e40c9acf4bee28`; clean local clone at
+  `/tmp/orion-clean-linux-e88e4669`, mounted as `/workspace` in a disposable
+  `mcr.microsoft.com/devcontainers/java:1-21` container.
+- Environment: Linux aarch64, Microsoft OpenJDK 21.0.7+6-LTS, empty container
+  Maven repository; no host Maven settings, credentials, installed Orion
+  artifacts, or native binaries were supplied.
+- `./mvnw validate -N -Dmaven.build.cache.enabled=false`: exit 1.
+- `make dist MAVEN="./mvnw -Dmaven.build.cache.enabled=false"`: exit 2.
+  Tests were not disabled; execution stopped before Maven and tests started.
+- Both commands failed downloading the configured wrapper distribution:
+  `maven-mvnd-2.0.0-rc-4-deta-1-darwin-aarch64.zip`. A separate container
+  `curl -IL --max-time 30` diagnostic received GitHub's redirect, then exited 7:
+  `Failed to connect to release-assets.githubusercontent.com port 443`.
+- No artifact was produced; artifact path and SHA-256 are unavailable.
+- Remaining: restore container access to the release download, establish the
+  Linux-compatible build toolchain (the configured archive is Darwin-specific),
+  then reproduce BOM resolution and the debug/release native prerequisite and
+  complete the clean build. Neither historical defect was retested by this
+  attempt. No build code was changed. Queue execution stopped at this task.
