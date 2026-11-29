@@ -45,3 +45,16 @@ October 28 and November 24–28 plans. Reproduce parent BOM resolution with an e
 - No compilation, tests, or artifact generation occurred. The user's wrapper
   change in the main worktree was preserved and not staged or committed.
   The task remains pending; later queue entries were not executed.
+
+## Published wrapper verification
+
+- Checked at 2026-11-29T04:01:04Z. GitHub now lists `2.0.0-rc-4-deta-2` with
+  a Darwin ARM64 archive and its checksum. The archive downloaded on macOS
+  and matched SHA-256 `ca2a1f2fb86ac9ee1fec186c193684461a550d3dfe06ae02db57ea2d6fdf0909`.
+- A clean macOS checkout of `534df02a6b8df1cd955c65542f2041a9593dcb4b`
+  passed `./mvnw validate -N -Dmaven.build.cache.enabled=false` with a fresh
+  `-Dmaven.repo.local` directory (exit 0). Log: `/tmp/orion-deta2-clean-macos-validate.log`.
+- The Linux container received HTTP 302 from GitHub for the Darwin archive
+  and then failed to connect to `release-assets.githubusercontent.com`.
+  The release currently has no Linux archive. Linux validation, the native
+  prerequisite, and distribution packaging remain unverified.
