@@ -22,6 +22,7 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -236,18 +237,11 @@ class GitFileAccessTest {
                 .create("demo").valueOrFailure("repository")) {
             initialize(repository, "main");
             String base = repository.refs().get("refs/heads/main");
-            assertThatThrownBy(
-                            () -> {
-                                try (GitFileAccess access =
-                                        repository.files().open(repository.index().resolve(repository.ref("main")))) {
-                                    access.write("orion.xml", FileMode.REGULAR_FILE, 2, input(1));
-                                    repository.refUpdate(
-                                            repository.ref("main"),
-                                            access.revision(),
-                                            access.commit(VcChangeDescription.EMPTY));
-                                }
-                            })
-                    .isInstanceOf(IOException.class);
+            try (GitFileAccess access = repository.files().open(repository.index().resolve(repository.ref("main")));
+                 BufferedByteInputV2 truncated = input(1)) {
+                assertThatThrownBy(() -> access.write("orion.xml", FileMode.REGULAR_FILE, 2, truncated))
+                        .isInstanceOf(EOFException.class);
+            }
             assertThat(repository.refs()).containsEntry("refs/heads/main", base);
         }
     }
