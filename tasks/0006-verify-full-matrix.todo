@@ -1,7 +1,0 @@
-# Verify complete integration matrix
-
-## Request
-October 29–31 and November 24–28 plans. Run make test-all on one identified candidate with cache disabled; investigate actual failures rather than treating focused historical passes as full coverage.
-
-## Acceptance
-- Record exact SHA, command, exit code and test totals; a complete green run is required for release readiness.

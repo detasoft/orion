@@ -1,0 +1,21 @@
+# Verify complete integration matrix
+
+## Request
+October 29–31 and November 24–28 plans. Run make test-all on one identified candidate with cache disabled; investigate actual failures rather than treating focused historical passes as full coverage.
+
+## Acceptance
+- Record exact SHA, command, exit code and test totals; a complete green run is required for release readiness.
+
+## Execution result
+
+- 2026-12-05T06:03:10Z, macOS ARM64, clean `5a7105d1550cd361893944d59d79ee3be3488008`.
+- `RUST_TEST_THREADS=1 make test-all MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0006-full-matrix-5a7105d1.log` completed the default matrix.
+  The command session disconnected, but Maven's daemon recorded exit code 0
+  for the same build request, from 06:57:12 to 07:03:10 CET.
+- Fresh XML reports: 3,723 Surefire cases (5 skipped) and 513 Failsafe cases
+  (5 skipped), zero failures or errors in both. Cargo passed 149 tests.
+- Failsafe skips: reference Git controls, external Playwright, Cloudflare,
+  and both archive tests, all gated by opt-in properties or profiles.
+  The archive tests passed separately in task 0003. This run establishes
+  the default matrix result; it does not certify the other opt-in checks.
