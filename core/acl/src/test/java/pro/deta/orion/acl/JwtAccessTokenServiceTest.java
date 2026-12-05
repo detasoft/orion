@@ -350,6 +350,39 @@ class JwtAccessTokenServiceTest {
                         "JWT authentication generation is invalid"));
     }
 
+    @Test
+    void rejectsLongUntrustedAlgorithmWithoutExhaustingTheStack() throws Exception {
+        JwtAccessTokenService service = service(single("key"), CLOCK);
+        String header = "{\"alg\":\"" + "a".repeat(40000) + "\",\"kid\":\"key\"}";
+        String token = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(header.getBytes(StandardCharsets.UTF_8)) + ".e30.AA";
+
+        assertThat(service.verify(token)).isEqualTo(
+                JwtAccessTokenService.VerificationResult.failure("unsupported JWT algorithm"));
+    }
+
+    @Test
+    void roundTripsLongEscapedSubjectWithoutExhaustingTheStack() throws Exception {
+        JwtAccessTokenService service = service(single("key"), CLOCK);
+        String subject = "alice\"\\\n".repeat(5000);
+        String token = service.issue(subject, 600, null).value();
+
+        assertThat(service.verify(token)).isInstanceOfSatisfying(
+                JwtAccessTokenService.VerificationResult.Success.class,
+                result -> assertThat(result.subject()).isEqualTo(subject));
+    }
+
+    @Test
+    void rejectsUnterminatedLongHeaderClaimWithoutExhaustingTheStack() throws Exception {
+        JwtAccessTokenService service = service(single("key"), CLOCK);
+        String header = "{\"alg\":\"" + "a".repeat(40000) + "\\";
+        String token = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(header.getBytes(StandardCharsets.UTF_8)) + ".e30.AA";
+
+        assertThat(service.verify(token)).isEqualTo(
+                JwtAccessTokenService.VerificationResult.failure("unsupported JWT algorithm"));
+    }
+
     private static String header(String token) {
         String encoded = token.substring(0, token.indexOf('.'));
         return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);

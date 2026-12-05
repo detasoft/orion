@@ -35,6 +35,25 @@ class ScopedIdentityTest {
     }
 
     @Test
+    void acceptsLongCanonicalIdentifiersWithoutExhaustingTheStack() {
+        String value = "a0.b1_c2-d3.".repeat(4000) + "end";
+
+        assertThat(new OrganizationId(value).value()).isEqualTo(value);
+        assertThat(new RoleId(value).value()).isEqualTo(value);
+    }
+
+    @Test
+    void rejectsMalformedSuffixAfterALongCanonicalIdentifier() {
+        String prefix = "a-".repeat(20000) + "z";
+        for (String suffix : List.of("-", "..a", "/a", "A", "é", "\n")) {
+            String value = prefix + suffix;
+            assertThatThrownBy(() -> new OrganizationId(value))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("canonical lowercase identifier");
+        }
+    }
+
+    @Test
     void representsOrganizationTeamAndRepositoryScopes() {
         ConfigurationScope organization = ConfigurationScope.organization(ACME);
         ConfigurationScope team = ConfigurationScope.team(ACME, PLATFORM);

@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 final class IdentifierRules {
     private static final Pattern CANONICAL_IDENTIFIER =
-            Pattern.compile("[a-z0-9]+(?:[._-][a-z0-9]+)*");
+            Pattern.compile("[a-z0-9]++(?:[._-][a-z0-9]++)*+");
 
     private IdentifierRules() {
     }
