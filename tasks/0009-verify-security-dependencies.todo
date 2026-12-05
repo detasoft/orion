@@ -141,3 +141,21 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   Jackson Core 2.15.2, verified from its packaged version class. This copy
   requires separate review against GHSA-72hv-8253-57qq,
   GHSA-7hhh-6rmp-j9qf, and GHSA-r7wm-3cxj-wff9.
+
+## AWS SDK update
+
+- Updated AWS SDK from 2.29.41 to 2.59.16. The shaded bootstrap JAR
+  contained the upstream relocated Jackson Core version class at 2.21.8,
+  replacing 2.15.2. OSV returned no advisories for that Jackson version
+  or the 31 inspected AWS SDK coordinates at 2.59.16.
+- Verified the single version change in an independent local copy at
+  `abd67ebf0` to avoid concurrent changes and shared build directories.
+  `RUST_TEST_THREADS=1 make test-all MODULE=git/git-s3-storage
+  TEST='S3NativeGitRepositoryProviderIT,S3GitDataIT'
+  LOG=/tmp/orion-0009-aws-s3.log` exited 0 with all nine MinIO tests
+  passing. The shaded JAR and integration test classpaths retained Netty
+  Buffer and Common only, with no AWS async Netty client.
+- `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-aws-full.log` exited 0. Surefire reported 3,743 tests,
+  7 skipped, no failures or errors. A fresh Linux release archive remains
+  to be built and scanned.

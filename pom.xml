@@ -30,7 +30,7 @@
     <jackson.version>2.21.9</jackson.version>
     <zstd-jni.version>1.5.7-11</zstd-jni.version>
     <jaxb.version>4.0.8</jaxb.version>
-    <aws.sdk.version>2.29.41</aws.sdk.version>
+    <aws.sdk.version>2.59.16</aws.sdk.version>
     <acme4j.version>3.5.0</acme4j.version>
     <sshd.version>2.13.2</sshd.version>
     <eddsa.version>0.3.0</eddsa.version>
