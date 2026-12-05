@@ -63,6 +63,7 @@ const connectionState = ref('disconnected')
 const serverSnapshot = ref({ lifecycle: '', routes: [], transports: {} })
 const repositories = ref([])
 const connectedActivity = ref([])
+const sectionCounts = ref({})
 const toast = ref(null)
 const newRepository = ref({ name: '' })
 const repositoryStorage = ref(null)
@@ -104,6 +105,26 @@ watch([isConnected, () => identity.value?.admin, serverLogsEnabled], ([connected
     },
   }))
 }, { flush: 'sync' })
+/** The lifecycle endpoint answers with one indented `component: STATE` line per component. */
+const lifecycleSummary = computed(() => {
+  const lines = serverSnapshot.value.lifecycle.split('\n').filter((line) => line.trim())
+  return { running: lines.filter((line) => line.trim().endsWith('RUNNING')).length, total: lines.length }
+})
+
+/**
+ * `undefined` marks a section that carries no number at all; `null` marks one whose
+ * request was refused or failed, which the tile shows as a dash.
+ */
+function tileCount(section) {
+  if (section === 'repositories') return repositories.value.length
+  if (section === 'activity') return connectedActivity.value.length
+  return sectionCounts.value[section]
+}
+
+const overviewTiles = computed(() => navItems.value
+  .filter((item) => item.id !== 'overview')
+  .map((item) => ({ ...item, note: titles[item.id]?.[1] ?? '', count: tileCount(item.id) })))
+
 const shownRepositories = computed(() => repositories.value)
 const shownActivity = computed(() => connectedActivity.value)
 const filteredRepositories = computed(() => {
@@ -201,6 +222,7 @@ function clearConnectedState(nextState = 'disconnected') {
   serverSnapshot.value = { lifecycle: '', routes: [], transports: {} }
   repositories.value = []
   connectedActivity.value = []
+  sectionCounts.value = {}
   connectionState.value = nextState
 }
 
@@ -444,19 +466,37 @@ function saveSettings() {
   showToast('Settings saved')
 }
 
+/** A tile number must never fail the connection, so a refused request leaves the tile blank. */
+function countOf(request, read) {
+  return request.then(read, () => null)
+}
+
+async function overviewCounts() {
+  const [aliases, keys, decisions, people, sessions] = await Promise.all([
+    countOf(api.remoteAliases(), (response) => response.aliases.length),
+    countOf(api.keyMaterial(), (response) => (response.entries ?? []).length),
+    countOf(api.decisions(), (response) => response.decisions.length),
+    countOf(api.systemUsers(), (response) => response.users.length),
+    countOf(api.sessions(), (response) => response.sessions.length),
+  ])
+  return { 'remote-aliases': aliases, 'key-material': keys, 'pending-decisions': decisions,
+    people, terminal: sessions }
+}
+
 async function connectSavedSettings() {
   const attempt = ++connectionAttempt
   connectionState.value = 'checking'
   try {
     const currentIdentity = await api.me()
     if (attempt !== connectionAttempt) return
-    const [routes, lifecycle, transports, repositoryResponse] = !currentIdentity.admin
-      ? [{ routes: [] }, '', {}, await api.repositories()]
+    const [routes, lifecycle, transports, repositoryResponse, counts] = !currentIdentity.admin
+      ? [{ routes: [] }, '', {}, await api.repositories(), {}]
       : await Promise.all([
         api.routes(),
         api.lifecycleState(),
         api.transports(),
         api.repositories(),
+        overviewCounts(),
       ])
     if (attempt === connectionAttempt) {
       identity.value = currentIdentity
@@ -468,6 +508,7 @@ async function connectSavedSettings() {
         updated: new Date(),
         size: '—',
       }))
+      sectionCounts.value = counts
       connectionState.value = 'connected'
       showToast('Connected to Orion')
     }
@@ -640,23 +681,28 @@ onUnmounted(() => {
 
         <template v-if="activeView === 'overview'">
           <template v-if="isConnected">
-            <section class="metrics-grid connected-metrics">
-              <article class="metric-card metric-featured">
-                <div class="metric-top">
-                  <span class="metric-icon"><AppIcon name="server" :size="19" /></span>
-                </div>
-                <p>Registered routes</p>
-                <strong>{{ serverSnapshot.routes.length }}</strong>
-                <span class="metric-caption">Reported by this Orion server</span>
+            <section class="tile-grid" aria-label="Sections">
+              <article class="tile tile-server" :title="serverSnapshot.lifecycle">
+                <span class="tile-name"><AppIcon name="server" :size="17" />Server</span>
+                <strong v-if="lifecycleSummary.total">
+                  {{ lifecycleSummary.running }} / {{ lifecycleSummary.total }}
+                </strong>
+                <strong v-else class="state-value">Unknown</strong>
+                <span class="tile-note">
+                  components running · {{ serverSnapshot.routes.length }} registered routes
+                </span>
               </article>
-              <article class="metric-card">
-                <div class="metric-top">
-                  <span class="metric-icon blue"><AppIcon name="activity" :size="19" /></span>
-                </div>
-                <p>Runtime state</p>
-                <strong class="state-value">{{ serverSnapshot.lifecycle || 'Unknown' }}</strong>
-                <span class="metric-caption">Live lifecycle response</span>
-              </article>
+              <a
+                v-for="tile in overviewTiles"
+                :key="tile.id"
+                :href="`#/${tile.id}`"
+                class="tile"
+                @click="selectView(tile.id, $event)"
+              >
+                <span class="tile-name"><AppIcon :name="tile.icon" :size="17" />{{ tile.label }}</span>
+                <strong v-if="tile.count !== undefined">{{ tile.count ?? '—' }}</strong>
+                <span class="tile-note">{{ tile.note }}</span>
+              </a>
             </section>
             <section class="panel connected-panel">
               <div class="panel-heading">
@@ -670,13 +716,6 @@ onUnmounted(() => {
                   <code>{{ route.urlPattern }}</code><span>{{ route.methods.join(', ') }}</span>
                   <span>{{ route.authorization }}</span>
                 </div>
-              </div>
-            </section>
-            <section class="panel api-limit-panel">
-              <AppIcon name="repository" :size="19" />
-              <div>
-                <h2>{{ shownRepositories.length }} repositories available.</h2>
-                <p>The list includes Orion's internal configuration repository.</p>
               </div>
             </section>
           </template>

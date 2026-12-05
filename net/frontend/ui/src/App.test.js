@@ -28,6 +28,7 @@ const client = {
   scopedLogFiles: vi.fn(),
   scopedLog: vi.fn(),
   sessions: vi.fn(),
+  systemUsers: vi.fn(),
   transports: vi.fn(),
 }
 
@@ -66,6 +67,11 @@ async function startRepository(wrapper, name) {
   await wrapper.get('form.modal').trigger('submit')
 }
 
+function tileCount(wrapper, label) {
+  const tile = wrapper.findAll('.tile').find((item) => item.get('.tile-name').text() === label)
+  return tile.find('strong').exists() ? tile.get('strong').text() : null
+}
+
 async function replaceToken(wrapper, token) {
   await wrapper.get('.close-button').trigger('click')
   await wrapper.get('.server-card').trigger('click')
@@ -88,7 +94,7 @@ beforeEach(() => {
   client.routes.mockResolvedValue({
     routes: [{ urlPattern: '/api/admin/routes', methods: ['GET'], authorization: 'admin' }],
   })
-  client.lifecycleState.mockResolvedValue('RUNNING')
+  client.lifecycleState.mockResolvedValue('orion: RUNNING\n  executor: RUNNING\n  acme: STOPPED')
   client.keyMaterial.mockResolvedValue({ entries: [] })
   client.issueAcmeCertificate.mockResolvedValue('-----BEGIN CERTIFICATE-----')
   client.acmeConfiguration.mockResolvedValue({ revision: '1', provider: 'letsencrypt', domains: [], presets: [] })
@@ -97,6 +103,8 @@ beforeEach(() => {
   client.repositories.mockResolvedValue({ repositories: [] })
   client.remoteAliases.mockResolvedValue({ aliases: [] })
   client.decisions.mockResolvedValue({ decisions: [] })
+  client.sessions.mockResolvedValue({ sessions: [] })
+  client.systemUsers.mockResolvedValue({ revision: '1', users: [{ id: 'admin' }] })
   client.resolveDecision.mockResolvedValue('')
   client.transports.mockResolvedValue({
     http: { enabled: true, url: 'http://localhost:8000' },
@@ -366,6 +374,51 @@ describe('Orion appearance', () => {
   })
 })
 
+describe('Orion overview tiles', () => {
+  it('counts every section the overview can reach and leaves the uncounted ones bare', async () => {
+    client.repositories.mockResolvedValue({ repositories: [{ name: 'team/project' }] })
+    client.keyMaterial.mockResolvedValue({ entries: [{ id: 'rsa' }, { id: 'ec' }] })
+    client.sessions.mockResolvedValue({ sessions: [{ id: 'one' }, { id: 'two' }, { id: 'three' }] })
+    const wrapper = mountApp()
+
+    await connect(wrapper)
+
+    expect(tileCount(wrapper, 'Repositories')).toBe('1')
+    expect(tileCount(wrapper, 'Key material')).toBe('2')
+    expect(tileCount(wrapper, 'Terminal')).toBe('3')
+    expect(tileCount(wrapper, 'People')).toBe('1')
+    expect(tileCount(wrapper, 'Tasks')).toBeNull()
+    expect(tileCount(wrapper, 'Logs')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('keeps the connection and the other counts when one section refuses its count', async () => {
+    client.decisions.mockRejectedValue(Object.assign(new Error('Expired token'), { status: 403 }))
+    client.keyMaterial.mockResolvedValue({ entries: [{ id: 'rsa' }] })
+    const wrapper = mountApp()
+
+    await connect(wrapper)
+
+    expect(tileCount(wrapper, 'Pending decisions')).toBe('—')
+    expect(tileCount(wrapper, 'Key material')).toBe('1')
+    expect(sessionStorage.getItem('orion.ui.token')).toBe('token')
+    expect(wrapper.get('.server-card').text()).not.toContain('Not connected')
+    wrapper.unmount()
+  })
+
+  it('does not request counts an organization user may not read', async () => {
+    client.me.mockResolvedValue({ userId: 'member', organization: 'acme', admin: false })
+    const wrapper = mountApp()
+
+    await connect(wrapper)
+
+    expect(client.keyMaterial).not.toHaveBeenCalled()
+    expect(client.systemUsers).not.toHaveBeenCalled()
+    expect(client.sessions).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
 describe('Orion connection', () => {
   it('starts console logs only after saving the administrator setting and stops when disabled', async () => {
     vi.useFakeTimers()
@@ -586,7 +639,7 @@ describe('Orion connection', () => {
     expect(navigation).toBeDefined()
     await navigation.trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Issue ACME certificate'))
-    expect(client.keyMaterial).toHaveBeenCalledOnce()
+    expect(client.keyMaterial).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 
@@ -708,7 +761,7 @@ describe('Orion connection', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
 
-    expect(client.decisions).toHaveBeenCalledOnce()
+    expect(client.decisions).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('Review host key')
     client.decisions.mockResolvedValueOnce({ decisions: [] })
     await wrapper.findAll('button').find((button) => button.text() === 'Accept key').trigger('click')
@@ -720,7 +773,7 @@ describe('Orion connection', () => {
   })
 
   it.each([401, 403])('clears the connection when pending decisions rejects credentials with %s', async (status) => {
-    client.decisions.mockRejectedValueOnce(Object.assign(new Error('Expired token'), { status }))
+    client.decisions.mockRejectedValue(Object.assign(new Error('Expired token'), { status }))
     const wrapper = mountApp()
     await connect(wrapper)
     await wrapper.findAll('.primary-nav .nav-item')
@@ -760,7 +813,7 @@ describe('Orion connection', () => {
     await vi.dynamicImportSettled()
     await flushPromises()
 
-    expect(client.remoteAliases).toHaveBeenCalledOnce()
+    expect(client.remoteAliases).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).toContain('configuration')
     expect(wrapper.text()).toContain('No public Git endpoint')
     wrapper.unmount()
@@ -791,9 +844,9 @@ describe('Orion connection', () => {
     expect(client.lifecycleState).toHaveBeenCalledOnce()
     expect(client.repositories).toHaveBeenCalledOnce()
     expect(client.transports).toHaveBeenCalledOnce()
-    expect(wrapper.text()).toContain('Registered routes')
-    expect(wrapper.text()).toContain('RUNNING')
-    expect(wrapper.text()).toContain('2 repositories available')
+    expect(wrapper.text()).toContain('1 registered routes')
+    expect(wrapper.text()).toContain('2 / 3')
+    expect(tileCount(wrapper, 'Repositories')).toBe('2')
   })
 
   it('restores the session token and verifies the saved connection on reload', async () => {
@@ -1084,8 +1137,8 @@ describe('Orion connection', () => {
 
     expect(wrapper.text()).toContain('Connection failed')
     await wrapper.get('.close-button').trigger('click')
-    expect(wrapper.text()).toContain('Registered routes')
-    expect(wrapper.text()).toContain('RUNNING')
+    expect(wrapper.text()).toContain('1 registered routes')
+    expect(wrapper.text()).toContain('2 / 3')
   })
 
   it('disconnects and removes an expired token after an authenticated request', async () => {
