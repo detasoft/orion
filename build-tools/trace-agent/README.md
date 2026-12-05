@@ -4,10 +4,10 @@ The root Orion POM declares `pro.deta.orion:trace-runtime` as a compile dependen
 Its annotation, context propagation and journal writer require only the JDK.
 The separate `pro.deta.orion:trace-agent` artifact owns bytecode transformation.
 
-Build and install the transformer for agent and build-time use:
+Package the agent for load-time instrumentation:
 
 ```sh
-./mvnw install -pl :trace-agent -am
+./mvnw package -pl :trace-agent -am
 ```
 
 After building the agent, enable it on the standard Make test goals:
@@ -51,9 +51,11 @@ A null value is rendered as `null`.
 
 ## Build-time weaving
 
-From the repository root, build a component with the installed transformer:
+From the repository root, build the distribution or an individual component. Maven builds the transformer
+in the same reactor as a dependency of the Byte Buddy plugin:
 
 ```sh
+./mvnw package -Pdist,trace-weave -pl core/bootstrap -am
 ./mvnw package -Ptrace-weave -pl :agent-protocol -am
 ```
 

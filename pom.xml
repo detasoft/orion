@@ -497,6 +497,13 @@
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy-maven-plugin</artifactId>
             <version>1.17.7</version>
+            <dependencies>
+              <dependency>
+                <groupId>pro.deta.orion</groupId>
+                <artifactId>trace-agent</artifactId>
+                <version>${revision}</version>
+              </dependency>
+            </dependencies>
             <executions>
               <execution>
                 <goals><goal>transform</goal><goal>transform-test</goal></goals>

@@ -6,19 +6,27 @@
 
     <parent>
         <groupId>pro.deta.orion</groupId>
-        <artifactId>orion</artifactId>
+        <artifactId>bom</artifactId>
         <version>${revision}</version>
-        <relativePath>../../pom.xml</relativePath>
+        <relativePath>../../bom/pom.xml</relativePath>
     </parent>
 
     <artifactId>trace-agent</artifactId>
     <properties>
+        <revision>1.0-SNAPSHOT</revision>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.parameters>true</maven.compiler.parameters>
     </properties>
     <dependencies>
         <dependency>
+            <groupId>pro.deta.orion</groupId>
+            <artifactId>trace-runtime</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter-engine</artifactId>
+            <version>5.11.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -66,6 +74,7 @@
             </plugin>
             <plugin>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <version>3.3.0</version>
                 <configuration>
                     <systemPropertyVariables>
                         <orion.fixture.agent>${project.build.directory}/${project.build.finalName}-agent.jar</orion.fixture.agent>
@@ -75,4 +84,18 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- The focused Make targets select dev even for standalone build tools. -->
+        <profile>
+            <id>dev</id>
+        </profile>
+        <profile>
+            <id>trace</id>
+            <properties>
+                <orion.trace.directory>${maven.multiModuleProjectDirectory}/target/test-traces</orion.trace.directory>
+                <argLine>"-javaagent:${project.build.directory}/${project.build.finalName}-agent.jar=${orion.trace.directory}"</argLine>
+                <maven.build.cache.enabled>false</maven.build.cache.enabled>
+            </properties>
+        </profile>
+    </profiles>
 </project>
