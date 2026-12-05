@@ -3286,10 +3286,14 @@ mod tests {
     }
 
     #[test]
-    fn structural_scanner_validates_legacy_compressed_segments() {
+    fn structural_scanner_validates_compressed_closed_segments() {
         let directory = temporary_directory("compressed-segment");
-        // Two CBOR events compressed with zstd 0.13.3 (libzstd 1.5.7).
-        let compressed = hex_bytes("28b52ffd0048b9000083011901004566697273748302190100467365636f6e64");
+        let closed = [
+            hex_bytes("8301190100456669727374"),
+            hex_bytes("8302190100467365636f6e64"),
+        ]
+        .concat();
+        let compressed = zstd::stream::encode_all(closed.as_slice(), 1).unwrap();
         fs::write(directory.join("00000007.cbor.zst"), compressed).unwrap();
         fs::write(
             directory.join("00000008.cbor"),
