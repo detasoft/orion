@@ -1,0 +1,18 @@
+# Verify S3 metadata integrity
+
+## Request
+October 29–31 plans. Recheck S3NativeGitRepositoryProviderIT.listsAllPagesAndRejectsCorruptOrMisplacedMetadata; investigate any reproduced failure.
+
+## Acceptance
+- Selected integration method executes and passes or a concrete reproducible failure is recorded; S3 remains optional for v0.1.0 and failures are not hidden.
+
+## Execution result
+
+- 2026-12-05T05:56:15Z, macOS ARM64, clean `4eae1e9191ed1257cf5063267132e6734439da62`.
+- `make test-all MODULE=git/git-s3-storage
+  TEST='S3NativeGitRepositoryProviderIT#listsAllPagesAndRejectsCorruptOrMisplacedMetadata'`
+  exited 0 with the build cache disabled and unrelated JVM unit tests filtered out.
+  Failsafe: one test, zero failures, errors, or skips (4.941 s).
+- The disposable MinIO test traversed 1,001 unrelated entries to find the
+  repository and rejected misplaced, incomplete, unsafe, and oversized metadata.
+  S3 remains optional for v0.1.0. Log: `/tmp/orion-0005-s3-metadata.log`.
