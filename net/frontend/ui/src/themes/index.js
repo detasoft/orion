@@ -3,6 +3,7 @@ import './azure.css'
 import './github.css'
 import './teal.css'
 import './emerald.css'
+import './status.css'
 
 /**
  * Themes shipped with the console. Each entry owns one stylesheet in this

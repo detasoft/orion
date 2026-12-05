@@ -325,6 +325,24 @@ button,
   margin-left: auto;
 }
 
+.appearance-anchor {
+  position: relative;
+}
+
+/* Teleported to the body so it also covers the sidebar, which paints above the topbar. */
+.popover-layer {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+}
+
+.appearance-popover {
+  position: absolute;
+  z-index: 41;
+  top: calc(100% + 8px);
+  right: 0;
+}
+
 .icon-button {
   position: relative;
   display: inline-grid;

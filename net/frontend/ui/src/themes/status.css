@@ -1,0 +1,17 @@
+/*
+ * How the healthy state is coloured. `all` keeps the scale the theme declares.
+ *
+ * The selectors name `.app-shell` and `.app-shell.dark-mode` on purpose: a theme
+ * may redeclare `--state-ok` on the shell for its dark mode, and a declaration on
+ * the document element alone would be shadowed by it.
+ */
+
+[data-status="accent"] .app-shell,
+[data-status="accent"] .app-shell.dark-mode {
+  --state-ok: var(--accent);
+}
+
+[data-status="exceptions"] .app-shell,
+[data-status="exceptions"] .app-shell.dark-mode {
+  --state-ok: var(--faint);
+}

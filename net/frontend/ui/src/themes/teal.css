@@ -39,3 +39,11 @@
   --sidebar-muted: #a1a1aa;
   --shadow: 0 20px 55px rgb(0 0 0 / 58%);
 }
+
+[data-theme-swatch="teal"] {
+  color: #0f766e;
+}
+
+.dark-mode [data-theme-swatch="teal"] {
+  color: #5eead4;
+}

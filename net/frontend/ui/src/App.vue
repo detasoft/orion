@@ -1,9 +1,16 @@
 <script setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from './components/AppIcon.vue'
+import AppearancePanel from './components/AppearancePanel.vue'
 import RepositoryStorage from './components/RepositoryStorage.vue'
 import { createOrionClient, formatRelativeDate } from './lib/orion-api.js'
 import { loadConnectionSettings, saveConnectionSettings } from './lib/connection-store.js'
+import {
+  applyAppearance,
+  darkMediaQuery,
+  loadAppearance,
+  saveAppearance,
+} from './lib/appearance-store.js'
 import { startServerLogs } from './lib/server-logs.js'
 
 const RemoteAliases = defineAsyncComponent(() => import('./components/RemoteAliases.vue'))
@@ -42,7 +49,12 @@ const activeView = ref('overview')
 const selectedSession = ref('')
 const selectedLogTask = ref('')
 const search = ref('')
-const darkMode = ref(false)
+const appearance = ref(loadAppearance())
+const appearanceOpen = ref(false)
+const systemDark = ref(false)
+const darkMode = computed(() => (
+  appearance.value.mode === 'system' ? systemDark.value : appearance.value.mode === 'dark'
+))
 const sidebarOpen = ref(false)
 const createOpen = ref(false)
 const settingsDialog = ref(null)
@@ -60,6 +72,7 @@ const draftConnectionState = ref('disconnected')
 const serverLogsEnabled = ref(false)
 
 let renewalTimer
+let darkMedia = null
 let toastTimer
 let api = createOrionClient()
 let connectionAttempt = 0
@@ -470,9 +483,20 @@ async function connectSavedSettings() {
   }
 }
 
-function toggleTheme() {
-  darkMode.value = !darkMode.value
-  localStorage.setItem('orion.ui.theme', darkMode.value ? 'dark' : 'light')
+function followSystemMode(event) {
+  systemDark.value = event.matches
+}
+
+function closeAppearance(event) {
+  if (event.key === 'Escape') {
+    appearanceOpen.value = false
+  }
+}
+
+function updateAppearance(next) {
+  appearance.value = next
+  saveAppearance(next)
+  applyAppearance(next)
 }
 
 async function signedIn(result) {
@@ -492,7 +516,11 @@ onMounted(() => {
   document.addEventListener('visibilitychange', renewSession)
   readRoute()
   window.addEventListener('hashchange', readRoute)
-  darkMode.value = localStorage.getItem('orion.ui.theme') === 'dark'
+  applyAppearance(appearance.value)
+  darkMedia = darkMediaQuery()
+  systemDark.value = !!darkMedia?.matches
+  darkMedia?.addEventListener('change', followSystemMode)
+  window.addEventListener('keydown', closeAppearance)
   settings.value = loadConnectionSettings()
   api.dispose()
   api = savedClient()
@@ -505,6 +533,8 @@ onUnmounted(() => {
   clearTimeout(toastTimer)
   window.removeEventListener('focus', renewSession)
   window.removeEventListener('hashchange', readRoute)
+  window.removeEventListener('keydown', closeAppearance)
+  darkMedia?.removeEventListener('change', followSystemMode)
   document.removeEventListener('visibilitychange', renewSession)
   api.dispose()
 })
@@ -566,9 +596,26 @@ onUnmounted(() => {
           <input v-model="search" type="search" placeholder="Search repositories…" />
         </label>
         <div class="topbar-actions">
-          <button class="icon-button" aria-label="Toggle theme" @click="toggleTheme">
-            <AppIcon :name="darkMode ? 'sun' : 'moon'" :size="18" />
-          </button>
+          <div class="appearance-anchor">
+            <button
+              class="icon-button"
+              aria-label="Appearance"
+              :aria-expanded="appearanceOpen"
+              @click="appearanceOpen = !appearanceOpen"
+            >
+              <AppIcon :name="darkMode ? 'sun' : 'moon'" :size="18" />
+            </button>
+            <template v-if="appearanceOpen">
+              <Teleport to="body">
+                <div class="popover-layer" @mousedown="appearanceOpen = false"></div>
+              </Teleport>
+              <AppearancePanel
+                class="appearance-popover"
+                :appearance="appearance"
+                @update="updateAppearance"
+              />
+            </template>
+          </div>
           <button
             class="primary-button compact"
             v-if="!identity?.organization"

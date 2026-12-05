@@ -350,6 +350,22 @@ describe('Orion navigation', () => {
   })
 })
 
+describe('Orion appearance', () => {
+  it('dismisses the appearance panel through a layer the sidebar cannot cover', async () => {
+    const wrapper = mountApp()
+    await wrapper.get('.topbar [aria-label="Appearance"]').trigger('click')
+    expect(wrapper.find('.appearance-panel').exists()).toBe(true)
+
+    const layer = document.querySelector('.popover-layer')
+    expect(layer.closest('.topbar')).toBe(null)
+
+    layer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    await flushPromises()
+    expect(wrapper.find('.appearance-panel').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('Orion connection', () => {
   it('starts console logs only after saving the administrator setting and stops when disabled', async () => {
     vi.useFakeTimers()

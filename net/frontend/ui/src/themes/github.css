@@ -45,3 +45,11 @@
   --state-idle: #d29922;
   --state-error: #f85149;
 }
+
+[data-theme-swatch="github"] {
+  color: #0969da;
+}
+
+.dark-mode [data-theme-swatch="github"] {
+  color: #4493f8;
+}

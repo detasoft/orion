@@ -42,3 +42,11 @@
   --sidebar-muted: #9198a1;
   --shadow: 0 20px 55px rgb(1 4 9 / 60%);
 }
+
+[data-theme-swatch="emerald"] {
+  color: #065f46;
+}
+
+.dark-mode [data-theme-swatch="emerald"] {
+  color: #6ee7b7;
+}
