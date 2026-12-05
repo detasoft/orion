@@ -17,11 +17,11 @@ children. Inside a test, each method annotated with `@TraceOperation` records a 
 In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
 `ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
 
-Each START records the class and method name. Select input values separately on each operation,
+Each start record (`S`) contains the class and method name. Select input values separately on each operation,
 for example `@TraceOperation(args = {"ref", "depth"})` on `fetch(String ref, String oid, int depth)`.
-START then includes `ref` and `depth` in the listed order. Plain `@TraceOperation` selects zero inputs.
+S then includes `ref` and `depth` in the listed order. Plain `@TraceOperation` selects zero inputs.
 Compile classes that select inputs with `javac -parameters` (Maven property `maven.compiler.parameters=true`).
-Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its END record.
+Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its E record.
 Strings, primitive values and their boxed types are recorded by value. For other non-null arguments
 the journal stores the runtime type and a JVM-local instance number, for example `byte[]@12`.
 The same object keeps its number across spans. Distinct objects receive different numbers even
@@ -47,14 +47,14 @@ Fields in each UTF-8 record are tab separated:
 kind  prefix  id  parent  monotonicNs  threadId  virtual  methodOrOutcome  [key=value ...]
 ```
 
-Join START and END by (prefix, id). ID 0 is the JVM root. A START names its parent by local ID
-or uses a dash for the JVM root. The root START records VM options reported by RuntimeMXBean in
+Join start (`S`) and end (`E`) records by (prefix, id). ID 0 is the JVM root. An `S` record names its parent by local ID
+or uses a dash for the JVM root. The root S records VM options reported by RuntimeMXBean in
 launch order as `jvm.arg.0`, `jvm.arg.1`, etc. These can contain property values supplied with `-D`.
-Arguments passed to the application's `main` are outside this list. END uses a dash for the parent and leaves the outcome empty on success or records the exception class. Timestamps can be
+Arguments passed to the application's `main` are outside this list. E uses a dash for the parent and leaves the outcome empty on success or records the exception class. Timestamps can be
 subtracted within one JVM. Percent escapes encode percent signs, tabs, line endings and equals signs.
 
 Complete records end in CRLF. Each batch starts with a single LF to separate an interrupted
 previous append. Skip empty lines and treat nonempty lines without a terminating CRLF as incomplete. Buffers flush after 16 KiB, every 100 ms while idle, and on orderly JVM shutdown.
 Use a local filesystem supporting atomic append by concurrent writers. Each batch uses a single
 append write. A short write or I/O error fails recording. Flush makes data visible to readers;
-a killed JVM can lose buffered events, and an unmatched START means no END was observed.
+a killed JVM can lose buffered events, and an unmatched S means no E was observed.

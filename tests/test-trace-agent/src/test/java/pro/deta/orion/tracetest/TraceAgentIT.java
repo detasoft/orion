@@ -86,7 +86,7 @@ class TraceAgentIT {
             assertTrue(line.endsWith("\r"), line);
             String[] row = line.substring(0, line.length() - 1).split("\t", -1);
             String key = row[1] + "/" + row[2];
-            if (row[0].equals("START")) {
+            if (row[0].equals("S")) {
                 assertNull(starts.put(key, row), key);
                 if (row[7].equals("JVM")) {
                     assertEquals("0", row[2]);
@@ -126,7 +126,7 @@ class TraceAgentIT {
                     if (row[6].equals("true")) virtualLeaves++;
                 }
             } else {
-                assertEquals("END", row[0]);
+                assertEquals("E", row[0]);
                 assertTrue(ended.add(key));
                 String[] start = starts.get(key);
                 assertTrue(Long.parseLong(row[4]) >= Long.parseLong(start[4]));

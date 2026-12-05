@@ -55,7 +55,7 @@ public final class Spans {
         for (int i = 0; i < arguments.size(); i++) {
             appendField(fields, "jvm.arg." + i, limitString(arguments.get(i)));
         }
-        event("START", 0, "-", "JVM", fields.toString());
+        event("S", 0, "-", "JVM", fields.toString());
         Timer timer = new Timer("span journal flush", true);
         timer.schedule(new TimerTask() {
             @Override
@@ -64,7 +64,7 @@ public final class Spans {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             synchronized (Spans.class) {
                 timer.cancel();
-                event("END", 0, "-", "", "");
+                event("E", 0, "-", "", "");
                 flush();
                 closed = true;
                 try {
@@ -116,7 +116,7 @@ public final class Spans {
             throw new UncheckedIOException(error);
         }
         Span span = new Span(IDS.incrementAndGet(), previous);
-        event("START", span.id, root ? "0" : Long.toString(previous.id), method, attributes);
+        event("S", span.id, root ? "0" : Long.toString(previous.id), method, attributes);
         restore(span);
         return span;
     }
@@ -182,7 +182,7 @@ public final class Spans {
         if (span == null) return;
         restore(span.previous);
         synchronized (span) {
-            event("END", span.id, "-", error == null ? "" : error.getClass().getName(),
+            event("E", span.id, "-", error == null ? "" : error.getClass().getName(),
                     span.attributes == null ? "" : span.attributes.toString());
         }
     }

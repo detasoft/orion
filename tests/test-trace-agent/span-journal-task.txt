@@ -17,22 +17,22 @@ Determine parentage through instrumentation and explicit context propagation wit
 
 Events and storage
 Multiple concurrent JVMs append to one physical file without interprocess locking.
-Each event carries its JVM prefix once and its local span ID. START carries a timestamp,
+Each event carries its JVM prefix once and its local span ID. S carries a timestamp,
 operation name, local parent ID (absent for the JVM root), and selected runtime input attributes.
-END carries a timestamp, outcome and any selected result attributes. The parent shares the
+E carries a timestamp, outcome and any selected result attributes. The parent shares the
 event prefix. These fields suffice to reconstruct the tree without a separate trace ID.
 For example, the following interleaved records omit timestamps for readability:
 
-    START A 0 - JVM
-    START B 0 - JVM
-    START A 1 0 fetchTest
-    START A 2 1 readObject oid=abc
-    END   A 2   ok cache.hit=true
+    S A 0 - JVM
+    S B 0 - JVM
+    S A 1 0 fetchTest
+    S A 2 1 readObject oid=abc
+    E   A 2   ok cache.hit=true
 
 Record every selected invocation without sampling or silent drops. Keep recording overhead low.
 Flush buffered events when the buffer fills or a timer expires, including while producers are idle.
-At orderly shutdown, emit END for the JVM root and flush remaining events. After abrupt termination,
-report a START with no observed END as incomplete. A flush makes records visible to readers;
+At orderly shutdown, emit E for the JVM root and flush remaining events. After abrupt termination,
+report an S with no observed E as incomplete. A flush makes records visible to readers;
 survival of buffered data after a crash or power failure is a separate durability question.
 
 Verification
