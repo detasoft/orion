@@ -1,9 +1,13 @@
-# Test trace agent
+# Orion tracing
 
-Build the agent and run its integration test from the repository root:
+The root Orion POM declares `pro.deta.orion:trace-runtime` as a compile dependency.
+Its annotation, context propagation and journal writer require only the JDK.
+The separate `pro.deta.orion:trace-agent` artifact owns bytecode transformation.
+
+Build and install the transformer for agent and build-time use:
 
 ```sh
-./mvnw verify -pl :test-trace-agent -am
+./mvnw install -pl :trace-agent -am
 ```
 
 After building the agent, enable it on the standard Make test goals:
@@ -11,7 +15,7 @@ After building the agent, enable it on the standard Make test goals:
 ```sh
 make test TRACE=1
 make test TRACE=/tmp/orion-traces MODULE=core/common TEST=DecisionRequiredExceptionTest
-make test-all TRACE=1 MODULE=tests/test-trace-agent TEST=TraceAgentIT
+make test-all TRACE=1 MODULE=build-tools/trace-agent TEST=TraceAgentIT
 ```
 
 `TRACE=1` writes to `target/test-traces/spans.tsv` at the repository root.
@@ -23,7 +27,8 @@ Rebuild the agent after changing it or cleaning its target directory. Override `
 to use an already-built agent JAR from another location.
 
 The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
-children. Inside a test, each method annotated with `@TraceOperation` records a nested span.
+children. An instrumented `@TraceOperation` method is a child of the current span or, for a
+top-level application operation, of the JVM root. Existing JUnit tests need no source changes.
 In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
 `ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
 
@@ -42,11 +47,19 @@ A null value is rendered as `null`.
 
 ## Build-time weaving
 
-The regular module JAR provides the Byte Buddy build plugin `pro.deta.orion.trace.TraceWeaver`.
-It applies the same method advice and executor substitutions as the Java agent. Apply the plugin to
-compiled classes and put the regular module JAR on the runtime classpath. Use one weaving mode per class.
-Set `-Dorion.trace.directory=/tmp/orion-test-traces` for prewoven classes. Without premain the JVM
-root starts at the first instrumented test. Both modes default to `target/test-traces`.
+From the repository root, build a component with the installed transformer:
+
+```sh
+./mvnw package -Ptrace-weave -pl :agent-protocol -am
+```
+
+The profile weaves production classes at `process-classes` and test classes at `process-test-classes`.
+Its artifacts live in each participating module's `target/trace-weave/`. A class marker prevents
+duplicate instrumentation. Run the woven application normally, with its regular dependencies including
+`trace-runtime`. The first traced method opens the journal. Set
+`-Dorion.trace.directory=/absolute/output/path` to choose its directory.
+The alternative load-time mode uses `-javaagent:/path/to/trace-agent-VERSION-agent.jar=/absolute/output/path`.
+Both modes instrument Orion classes and classes in other packages that declare a `@TraceOperation` method.
 
 ## Reading the journal
 

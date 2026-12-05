@@ -12,7 +12,7 @@ public final class TraceAgent {
                 .disableClassFormatChanges()
                 .with(AgentBuilder.Listener.StreamWriting.toSystemError().withErrorsOnly())
                 .type(weaver)
-                .transform((builder, type, loader, module, domain) -> weaver.apply(builder, type, null))
+                .transform((builder, type, loader, module, domain) -> TraceWeaver.instrument(builder))
                 .installOn(instrumentation);
     }
 }

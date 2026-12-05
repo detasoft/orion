@@ -5,17 +5,22 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>pro.deta.orion.tests</groupId>
-        <artifactId>tests</artifactId>
+        <groupId>pro.deta.orion</groupId>
+        <artifactId>orion</artifactId>
         <version>${revision}</version>
-        <relativePath>../pom.xml</relativePath>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
-    <artifactId>test-trace-agent</artifactId>
+    <artifactId>trace-agent</artifactId>
     <properties>
         <maven.compiler.parameters>true</maven.compiler.parameters>
     </properties>
     <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>net.bytebuddy</groupId>
             <artifactId>byte-buddy</artifactId>
@@ -35,7 +40,12 @@
                             <shadedArtifactAttached>true</shadedArtifactAttached>
                             <shadedClassifierName>agent</shadedClassifierName>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <artifactSet><includes><include>net.bytebuddy:byte-buddy</include></includes></artifactSet>
+                            <artifactSet>
+                                <includes>
+                                    <include>net.bytebuddy:byte-buddy</include>
+                                    <include>pro.deta.orion:trace-runtime</include>
+                                </includes>
+                            </artifactSet>
                             <relocations>
                                 <relocation>
                                     <pattern>net.bytebuddy</pattern>
@@ -56,6 +66,11 @@
             </plugin>
             <plugin>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <orion.fixture.agent>${project.build.directory}/${project.build.finalName}-agent.jar</orion.fixture.agent>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions>
             </plugin>
         </plugins>

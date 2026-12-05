@@ -3,11 +3,14 @@ package pro.deta.orion.trace;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Method;
-import java.util.concurrent.Callable;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
+import java.util.HashMap;
+import java.util.Map;
 import net.bytebuddy.asm.Advice;
-import net.bytebuddy.asm.MemberSubstitution;
+import net.bytebuddy.asm.AsmVisitorWrapper;
+import net.bytebuddy.jar.asm.MethodVisitor;
+import net.bytebuddy.jar.asm.Opcodes;
+import net.bytebuddy.jar.asm.Type;
+import net.bytebuddy.pool.TypePool;
 import net.bytebuddy.build.Plugin;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.method.MethodDescription;
@@ -19,39 +22,36 @@ import net.bytebuddy.matcher.ElementMatcher;
 import static net.bytebuddy.matcher.ElementMatchers.*;
 
 public final class TraceWeaver implements Plugin {
+    private static final Map<String, Method> SUBMISSIONS = new HashMap<>();
+
+    static {
+        for (Method method : Tasks.class.getDeclaredMethods()) {
+            if (method.getName().equals("execute") || method.getName().equals("submit")) {
+                Type[] arguments = Type.getArgumentTypes(method);
+                Type[] original = java.util.Arrays.copyOfRange(arguments, 1, arguments.length);
+                String descriptor = Type.getMethodDescriptor(Type.getReturnType(method), original);
+                SUBMISSIONS.put(method.getName() + descriptor, method);
+            }
+        }
+    }
+
     @Override
     public boolean matches(TypeDescription type) {
-        return type.getName().startsWith("pro.deta.orion.") && !type.getName().startsWith("pro.deta.orion.trace.");
+        if (type.getName().startsWith("pro.deta.orion.trace.")
+                || type.getDeclaredAnnotations().isAnnotationPresent(TraceOperation.Woven.class)) return false;
+        return type.getName().startsWith("pro.deta.orion.")
+                || declaresMethod(isAnnotatedWith(named(TraceOperation.class.getName()))).matches(type);
     }
 
     @Override
     public DynamicType.Builder<?> apply(DynamicType.Builder<?> builder, TypeDescription type, ClassFileLocator locator) {
-        try {
-            return weave(builder);
-        } catch (NoSuchMethodException error) {
-            throw new IllegalStateException(error);
-        }
+        return instrument(builder).annotateType(AnnotationDescription.Builder.ofType(TraceOperation.Woven.class).build());
     }
 
-    @Override
-    public void close() {}
-
-    private static DynamicType.Builder<?> weave(DynamicType.Builder<?> builder) throws NoSuchMethodException {
+    static DynamicType.Builder<?> instrument(DynamicType.Builder<?> builder) {
         ElementMatcher.Junction<MethodDescription> root = isAnnotatedWith(named("org.junit.jupiter.api.Test")
                 .or(named("org.junit.jupiter.params.ParameterizedTest"))
                 .or(named("org.junit.jupiter.api.RepeatedTest")));
-        MemberSubstitution calls = MemberSubstitution.relaxed()
-                .method(named("execute").and(isDeclaredBy(isSubTypeOf(Executor.class))).and(takesArguments(Runnable.class)))
-                .replaceWith(Tasks.class.getMethod("execute", Executor.class, Runnable.class));
-        for (Class<?> task : new Class<?>[]{Runnable.class, Callable.class}) {
-            calls = calls.method(named("submit").and(isDeclaredBy(isSubTypeOf(ExecutorService.class)))
-                            .and(takesArguments(task)))
-                    .replaceWith(Tasks.class.getMethod("submit", ExecutorService.class, task));
-        }
-        calls = calls.method(named("submit").and(isDeclaredBy(isSubTypeOf(ExecutorService.class)))
-                        .and(takesArguments(Runnable.class, Object.class)))
-                .replaceWith(Tasks.class.getMethod("submit", ExecutorService.class, Runnable.class, Object.class));
-
         ElementMatcher.Junction<MethodDescription> child = isAnnotatedWith(named(TraceOperation.class.getName()))
                 .and(not(root)).and(not(isAbstract())).and(not(isNative()));
         ElementMatcher<MethodDescription> attributes = method -> {
@@ -65,7 +65,38 @@ public final class TraceWeaver implements Plugin {
                 .visit(forChildren.to(Entry.class, Exit.class).on(child.and(not(attributes))))
                 .visit(forTests.to(AttributedEntry.class, Exit.class).on(root.and(attributes)))
                 .visit(forChildren.to(AttributedEntry.class, Exit.class).on(child.and(attributes)))
-                .visit(calls.on(isMethod().or(isConstructor()).or(isTypeInitializer())));
+                .visit(new AsmVisitorWrapper.ForDeclaredMethods().invokable(any(),
+                        (owner, method, visitor, context, pool, writerFlags, readerFlags) ->
+                                new SubmissionVisitor(visitor, pool)));
+    }
+
+    @Override
+    public void close() {}
+
+    private static final class SubmissionVisitor extends MethodVisitor {
+        private final TypePool pool;
+
+        SubmissionVisitor(MethodVisitor delegate, TypePool pool) {
+            super(Opcodes.ASM9, delegate);
+            this.pool = pool;
+        }
+
+        @Override
+        public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean isInterface) {
+            if ((opcode == Opcodes.INVOKEINTERFACE || opcode == Opcodes.INVOKEVIRTUAL)
+                    && (name.equals("execute") || name.equals("submit"))) {
+                Method helper = SUBMISSIONS.get(name + descriptor);
+                if (helper != null) {
+                    TypePool.Resolution receiver = pool.describe(owner.replace('/', '.'));
+                    if (receiver.isResolved() && receiver.resolve().isAssignableTo(helper.getParameterTypes()[0])) {
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, Type.getInternalName(Tasks.class), name,
+                                Type.getMethodDescriptor(helper), false);
+                        return;
+                    }
+                }
+            }
+            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+        }
     }
 
     @Retention(RetentionPolicy.RUNTIME)

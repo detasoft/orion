@@ -109,14 +109,13 @@ public final class Spans {
 
     public static Span begin(String method, boolean root, String attributes) {
         Span previous = current();
-        if (!root && previous == null) return null;
         try {
             open(Path.of(System.getProperty("orion.trace.directory", "target/test-traces")));
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
         Span span = new Span(IDS.incrementAndGet(), previous);
-        event("S", span.id, root ? "0" : Long.toString(previous.id), method, attributes);
+        event("S", span.id, root || previous == null ? "0" : Long.toString(previous.id), method, attributes);
         restore(span);
         return span;
     }

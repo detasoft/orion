@@ -5,9 +5,14 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Records a child span when the annotated method executes inside a traced test. */
+/** Records a span for each invocation when the class is instrumented. */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
 public @interface TraceOperation {
+    /** Marks class files instrumented by the agent or the build plugin. */
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @interface Woven {}
+
     String[] args() default {};
 }

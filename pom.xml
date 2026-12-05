@@ -61,6 +61,8 @@
 
   <modules>
     <module>bom</module>
+    <module>build-tools/trace-runtime</module>
+    <module>build-tools/trace-agent</module>
     <module>build-tools/pmd-rules</module>
     <module>agent</module>
     <module>core</module>
@@ -236,6 +238,10 @@
   </dependencyManagement>
 
   <dependencies>
+    <dependency>
+      <groupId>pro.deta.orion</groupId>
+      <artifactId>trace-runtime</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.projectlombok</groupId>
       <artifactId>lombok</artifactId>
@@ -479,12 +485,45 @@
       </build>
     </profile>
     <profile>
+      <id>trace-weave</id>
+      <properties>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+        <maven.build.cache.enabled>false</maven.build.cache.enabled>
+      </properties>
+      <build>
+        <directory>${project.basedir}/target/trace-weave</directory>
+        <plugins>
+          <plugin>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-maven-plugin</artifactId>
+            <version>1.17.7</version>
+            <executions>
+              <execution>
+                <goals><goal>transform</goal><goal>transform-test</goal></goals>
+              </execution>
+            </executions>
+            <configuration>
+              <transformations>
+                <transformation>
+                  <groupId>pro.deta.orion</groupId>
+                  <artifactId>trace-agent</artifactId>
+                  <version>${revision}</version>
+                  <packaging>jar</packaging>
+                  <plugin>pro.deta.orion.trace.TraceWeaver</plugin>
+                </transformation>
+              </transformations>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
       <id>trace</id>
       <properties>
         <maven.build.cache.enabled>false</maven.build.cache.enabled>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <orion.trace.directory>${maven.multiModuleProjectDirectory}/target/test-traces</orion.trace.directory>
-        <orion.trace.agent>${maven.multiModuleProjectDirectory}/tests/test-trace-agent/target/test-trace-agent-${revision}-agent.jar</orion.trace.agent>
+        <orion.trace.agent>${maven.multiModuleProjectDirectory}/build-tools/trace-agent/target/trace-agent-${revision}-agent.jar</orion.trace.agent>
         <orion.test.trace.args>"-javaagent:${orion.trace.agent}=${orion.trace.directory}"</orion.test.trace.args>
       </properties>
     </profile>

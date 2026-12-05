@@ -32,16 +32,16 @@ class TraceAgentIT {
     void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path temporary) throws Exception {
         Path output = Path.of(System.getProperty("orion.trace.testOutput", temporary.toString()));
         Files.createDirectories(output);
-        Path jar;
-        try (var files = Files.list(Path.of("target"))) {
-            jar = files.filter(p -> p.toString().endsWith("-agent.jar")).findFirst().orElseThrow();
-        }
+        Path jar = Path.of(System.getProperty("orion.fixture.agent"));
         Path woven = temporary.resolve("woven");
         TraceWeaver plugin = new TraceWeaver();
         TypeDescription type = new TypeDescription.ForLoadedType(Fixture.class);
-        assertTrue(plugin.matches(type));
-        plugin.apply(new ByteBuddy().redefine(Fixture.class), type,
-                ClassFileLocator.ForClassLoader.of(Fixture.class.getClassLoader())).make().saveIn(woven.toFile());
+        if (plugin.matches(type)) {
+            plugin.apply(new ByteBuddy().redefine(Fixture.class), type,
+                    ClassFileLocator.ForClassLoader.of(Fixture.class.getClassLoader())).make().saveIn(woven.toFile());
+        } else {
+            assertTrue(Fixture.class.isAnnotationPresent(TraceOperation.Woven.class));
+        }
         String cp = System.getProperty("java.class.path");
         Path gate = temporary.resolve("release");
         Path journal = output.resolve("spans.tsv");
@@ -109,6 +109,8 @@ class TraceAgentIT {
                     assertTrue(parent.endsWith(".scenario"));
                     assertEquals("remote=origin", row[8]);
                     assertEquals(9, row.length);
+                } else if (row[7].endsWith(".orphan")) {
+                    assertEquals("JVM", parent);
                 } else if (row[7].endsWith(".late")) {
                     assertTrue(parent.endsWith(".scenario"));
                     assertTrue(ended.contains(row[1] + "/" + row[3]));
@@ -139,7 +141,7 @@ class TraceAgentIT {
                 }
             }
         }
-        assertEquals(22, starts.size());
+        assertEquals(28, starts.size());
         assertEquals(starts.keySet(), ended);
         assertEquals(4, virtualLeaves);
     }
