@@ -1,5 +1,7 @@
 package pro.deta.orion.git.s3;
 
+import pro.deta.orion.storage.ProtectedFiles;
+
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.read.GitPackRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
@@ -201,7 +203,7 @@ final class S3GitStorage implements GitStorageAccess {
 
         Writer(PackId id) throws IOException {
             this.id = id;
-            path = Files.createTempFile("orion-s3-pack-", ".data");
+            path = ProtectedFiles.createTempFile("orion-s3-pack-", ".data");
             try {
                 channel = FileChannel.open(path, StandardOpenOption.READ, StandardOpenOption.WRITE);
             } catch (IOException | RuntimeException | Error failure) {

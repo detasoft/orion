@@ -1,5 +1,7 @@
 package pro.deta.orion.storage;
 
+import com.sun.security.auth.module.NTSystem;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -8,16 +10,28 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
+/**
+ * Protected local file operations. Temporary objects are created with explicit owner-only permissions.
+ * ACL-based temporary storage requires a parent that grants no access to other principals, including
+ * inherited grants; unsupported or permissive locations fail closed. Callers own temporary cleanup.
+ */
 public final class ProtectedFiles {
     private static final Set<PosixFilePermission> OWNER_FILE_PERMISSIONS =
             PosixFilePermissions.fromString("rw-------");
@@ -35,6 +49,95 @@ public final class ProtectedFiles {
             PosixFilePermission.OTHERS_WRITE);
 
     private ProtectedFiles() {
+    }
+
+    public static Path createTempDirectory(String prefix) throws IOException {
+        return createTempDirectory(Path.of(System.getProperty("java.io.tmpdir")), prefix);
+    }
+
+    public static Path createTempDirectory(Path parent, String prefix) throws IOException {
+        return createTemporary(parent, prefix, null, true);
+    }
+
+    public static Path createTempFile(String prefix, String suffix) throws IOException {
+        return createTempFile(Path.of(System.getProperty("java.io.tmpdir")), prefix, suffix);
+    }
+
+    public static Path createTempFile(Path parent, String prefix, String suffix) throws IOException {
+        return createTemporary(parent, prefix, suffix, false);
+    }
+
+    private static Path createTemporary(Path parent, String prefix, String suffix, boolean directory)
+            throws IOException {
+        Path location = parent.toRealPath();
+        FileStore store = Files.getFileStore(location);
+        FileAttribute<?> permissions;
+        UserPrincipal owner = null;
+        if (store.supportsFileAttributeView(PosixFileAttributeView.class)) {
+            permissions = PosixFilePermissions.asFileAttribute(
+                    directory ? OWNER_DIRECTORY_PERMISSIONS : OWNER_FILE_PERMISSIONS);
+        } else if (store.supportsFileAttributeView(AclFileAttributeView.class)
+                && System.getProperty("os.name").startsWith("Windows")) {
+            NTSystem identity = new NTSystem();
+            String domain = identity.getDomain();
+            String account = domain == null || domain.isBlank()
+                    ? identity.getName() : domain + "\\" + identity.getName();
+            owner = location.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName(account);
+            validateTemporaryAcl(location, owner);
+            AclEntry.Builder access = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class));
+            if (directory) {
+                access.setFlags(AclEntryFlag.DIRECTORY_INHERIT, AclEntryFlag.FILE_INHERIT);
+            }
+            List<AclEntry> acl = List.of(access.build());
+            permissions = new FileAttribute<List<AclEntry>>() {
+                @Override
+                public String name() { return "acl:acl"; }
+
+                @Override
+                public List<AclEntry> value() { return acl; }
+            };
+        } else {
+            throw new IOException("File system cannot enforce private temporary storage: " + location);
+        }
+        Path created;
+        try {
+            created = directory ? Files.createTempDirectory(location, prefix, permissions)
+                    : Files.createTempFile(location, prefix, suffix, permissions);
+        } catch (UnsupportedOperationException failure) {
+            throw new IOException("File system cannot atomically create private temporary storage: " + location,
+                    failure);
+        }
+        try {
+            if (owner != null) {
+                validateTemporaryAcl(created, owner);
+            }
+            return created;
+        } catch (IOException | RuntimeException | Error failure) {
+            try {
+                Files.delete(created);
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    private static void validateTemporaryAcl(Path path, UserPrincipal owner) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(
+                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("File system cannot inspect private temporary storage: " + path);
+        }
+        if (!view.getOwner().equals(owner)) {
+            throw new IOException("Private temporary storage belongs to another principal: " + path);
+        }
+        for (AclEntry entry : view.getAcl()) {
+            if (entry.type() == AclEntryType.ALLOW && !entry.permissions().isEmpty()
+                    && !entry.principal().equals(owner)) {
+                throw new IOException("Private temporary storage grants access to another principal: " + path);
+            }
+        }
     }
 
     public static byte[] readProtectedFile(Path location, String description) throws IOException {

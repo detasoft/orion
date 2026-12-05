@@ -1,5 +1,7 @@
 package pro.deta.orion.git.workflow;
 
+import pro.deta.orion.storage.ProtectedFiles;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -53,7 +55,7 @@ final class GitCommandRunner {
 
     Result runResult(Path directory, Map<String, String> environment, String... arguments) throws IOException {
         List<String> command = command(arguments);
-        Path outputFile = Files.createTempFile("orion-git-command-", ".log");
+        Path outputFile = ProtectedFiles.createTempFile("orion-git-command-", ".log");
         Process process = null;
         Throwable failure = null;
         try {

@@ -1,5 +1,7 @@
 package pro.deta.orion;
 
+import pro.deta.orion.storage.ProtectedFiles;
+
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -9,7 +11,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
@@ -31,7 +32,7 @@ final class ReleaseVerifier {
         try {
             Path artifact = artifact(options);
             verifyRequiredInputs(options, artifact);
-            Path temporaryDirectory = Files.createTempDirectory("orion-verify-");
+            Path temporaryDirectory = ProtectedFiles.createTempDirectory("orion-verify-");
             try {
                 Path publicKey = resolvePublicKey(options, temporaryDirectory);
                 Path signature = resolveSignature(options, artifact, temporaryDirectory);
@@ -145,11 +146,8 @@ final class ReleaseVerifier {
             Path publicKey,
             Path signature,
             Path artifact,
-            Path temporaryDirectory
+            Path gnupgHome
     ) throws IOException, InterruptedException, VerificationFailure {
-        Path gnupgHome = temporaryDirectory.resolve("gnupg");
-        Files.createDirectory(gnupgHome);
-        setOwnerOnlyPermissions(gnupgHome);
 
         CommandResult importResult = commandRunner.run(List.of(
                 options.gpgCommand(),
@@ -237,14 +235,6 @@ final class ReleaseVerifier {
             return "";
         }
         return "\n" + result.output().strip();
-    }
-
-    private static void setOwnerOnlyPermissions(Path directory) throws IOException {
-        try {
-            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
-        } catch (UnsupportedOperationException ignored) {
-            // Non-POSIX filesystems do not need this for local verification.
-        }
     }
 
     private static void deleteRecursively(Path directory) throws IOException {

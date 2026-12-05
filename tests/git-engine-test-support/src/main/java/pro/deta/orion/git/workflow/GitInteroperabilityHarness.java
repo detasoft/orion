@@ -1,5 +1,7 @@
 package pro.deta.orion.git.workflow;
 
+import pro.deta.orion.storage.ProtectedFiles;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -16,7 +18,7 @@ public final class GitInteroperabilityHarness {
             try (server) {
                 client.requireAvailable();
                 requireCapabilities(scenario, client, server);
-                directory = Files.createTempDirectory("git-matrix-");
+                directory = ProtectedFiles.createTempDirectory("git-matrix-");
                 GitRemoteRepository remote = remoteRepository(scenario, server, directory);
                 scenario.run(new GitScenarioContext(client, server, remote, directory));
             }
