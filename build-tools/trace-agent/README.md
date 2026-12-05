@@ -67,6 +67,43 @@ duplicate instrumentation. Run the woven application normally, with its regular 
 The alternative load-time mode uses `-javaagent:/path/to/trace-agent-VERSION-agent.jar=/absolute/output/path`.
 Both modes instrument Orion classes and classes in other packages that declare a `@TraceOperation` method.
 
+## External method rules
+
+Use the same UTF-8 rules file at JVM startup or when weaving a distribution.
+For example, `build-tools/trace-agent/git.trace` selects an unannotated Git proxy method:
+
+```text
+pro.deta.orion.git.proxy.ProxyNativeGitRepository#publishUpdates = updates, atomic
+```
+
+Use the binary class name (including `$` for nested classes) and the name of a unique concrete method
+declared by that class. A comma-separated list selects parameter names, `*` selects all parameters,
+and an empty right-hand side selects just the span. Blank lines and lines starting with `#` are ignored.
+File and annotation selections are combined into one span in parameter declaration order.
+Compile classes with `-parameters` to record named arguments. Rules for classes outside the current
+module or never loaded by the application have no effect.
+
+For an ordinary distribution, launch with the packaged agent and an absolute rules path:
+
+```sh
+./mvnw package -pl :trace-agent -am
+rules="$PWD/build-tools/trace-agent/git.trace"
+agent="$PWD/build-tools/trace-agent/target/trace-agent-1.0-SNAPSHOT-agent.jar"
+JAVA_OPTS="-Dorion.trace.rules=$rules -javaagent:$agent=/tmp/orion-traces" ./orion/bin/orion run
+```
+
+For build-time weaving, pass the same file to Maven. Use a clean build when changing rules so every
+class is instrumented from its original bytecode:
+
+```sh
+./mvnw clean package -Pdist,trace-weave -pl core/bootstrap -am \
+  -Dorion.trace.rules="$PWD/build-tools/trace-agent/git.trace"
+```
+
+The woven application runs with the selected rules embedded in its classes. Only the load-time
+agent reads the rules on JVM startup; changes to its file take effect on the next launch.
+Already woven classes keep their build-time selection when an agent is also present.
+
 ## Reading the journal
 
 Run `make trace-tree` to display the spans and their inclusive elapsed times.

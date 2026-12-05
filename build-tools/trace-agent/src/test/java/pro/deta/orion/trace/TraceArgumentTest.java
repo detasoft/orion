@@ -22,7 +22,7 @@ class TraceArgumentTest {
         updates.add(updates);
         updates.add(null);
         assertEquals("\tupdates=[[refs/heads/main, a%3Db], [refs/heads/main, a%3Db], (this Collection), null]",
-                Spans.inputAttributes(method, new Object[]{updates}));
-        assertEquals("\tupdates=[]", Spans.inputAttributes(method, new Object[]{List.of()}));
+                Spans.inputAttributes(method, new Object[]{updates}, ""));
+        assertEquals("\tupdates=[]", Spans.inputAttributes(method, new Object[]{List.of()}, ""));
     }
 }

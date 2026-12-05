@@ -1,8 +1,11 @@
 package pro.deta.orion.trace;
 
+import java.io.IOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import net.bytebuddy.asm.Advice;
@@ -14,6 +17,7 @@ import net.bytebuddy.pool.TypePool;
 import net.bytebuddy.build.Plugin;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.description.method.MethodList;
 import net.bytebuddy.description.method.ParameterDescription;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
@@ -24,6 +28,32 @@ import static net.bytebuddy.matcher.ElementMatchers.*;
 
 public final class TraceWeaver implements Plugin {
     private static final Map<String, Method> SUBMISSIONS = new HashMap<>();
+
+    private final Map<String, Map<String, String>> rules = new HashMap<>();
+
+    public TraceWeaver(String file) throws IOException {
+        if (file == null || file.isBlank()) return;
+        int lineNumber = 0;
+        for (String line : Files.readAllLines(Path.of(file))) {
+            lineNumber++;
+            line = line.strip();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] sides = line.split("=", -1);
+            String[] target = sides[0].strip().split("#", -1);
+            if (sides.length != 2 || target.length != 2 || target[0].isBlank() || target[1].isBlank()) {
+                throw new IllegalArgumentException(file + ":" + lineNumber + ": expected class#method = parameters");
+            }
+            String args = sides[1].strip().replaceAll("\\s*,\\s*", ",");
+            if (!(args.isEmpty() || args.equals("*")
+                    || args.matches("[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*"
+                    + "(,[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*)*"))) {
+                throw new IllegalArgumentException(file + ":" + lineNumber + ": invalid argument list " + args);
+            }
+            if (rules.computeIfAbsent(target[0], ignored -> new HashMap<>()).putIfAbsent(target[1], args) != null) {
+                throw new IllegalArgumentException(file + ":" + lineNumber + ": duplicate rule for " + sides[0]);
+            }
+        }
+    }
 
     static {
         for (Method method : Tasks.class.getDeclaredMethods()) {
@@ -40,16 +70,17 @@ public final class TraceWeaver implements Plugin {
     public boolean matches(TypeDescription type) {
         if (type.getName().startsWith("pro.deta.orion.trace.")
                 || type.getDeclaredAnnotations().isAnnotationPresent(TraceOperation.Woven.class)) return false;
-        return type.getName().startsWith("pro.deta.orion.")
+        return rules.containsKey(type.getName()) || type.getName().startsWith("pro.deta.orion.")
                 || declaresMethod(isAnnotatedWith(named(TraceOperation.class.getName()))).matches(type);
     }
 
     @Override
     public DynamicType.Builder<?> apply(DynamicType.Builder<?> builder, TypeDescription type, ClassFileLocator locator) {
-        return instrument(builder).annotateType(AnnotationDescription.Builder.ofType(TraceOperation.Woven.class).build());
+        return instrument(builder, type)
+                .annotateType(AnnotationDescription.Builder.ofType(TraceOperation.Woven.class).build());
     }
 
-    static DynamicType.Builder<?> instrument(DynamicType.Builder<?> builder) {
+    DynamicType.Builder<?> instrument(DynamicType.Builder<?> builder, TypeDescription type) {
         ElementMatcher.Junction<MethodDescription> root = isAnnotatedWith(named("org.junit.jupiter.api.Test")
                 .or(named("org.junit.jupiter.params.ParameterizedTest"))
                 .or(named("org.junit.jupiter.api.RepeatedTest")));
@@ -63,8 +94,34 @@ public final class TraceWeaver implements Plugin {
             }
             return false;
         };
-        Advice.WithCustomMapping forTests = Advice.withCustomMapping().bind(TestRoot.class, true);
-        Advice.WithCustomMapping forChildren = Advice.withCustomMapping().bind(TestRoot.class, false);
+        Map<String, String> configured = rules.getOrDefault(type.getName(), Map.of());
+        for (Map.Entry<String, String> rule : configured.entrySet()) {
+            MethodList<?> methods = type.getDeclaredMethods().filter(isMethod().and(named(rule.getKey()))
+                    .and(not(isBridge())).and(not(isAbstract())).and(not(isNative())));
+            if (methods.size() != 1) {
+                throw new IllegalArgumentException("Expected one concrete method for " + type.getName() + "#"
+                        + rule.getKey() + ", found " + methods.size());
+            }
+            MethodDescription method = methods.getOnly();
+            String args = rule.getValue();
+            if (!args.isEmpty() && !args.equals("*")) {
+                for (String arg : args.split(",")) {
+                    if (method.getParameters().filter(named(arg)).isEmpty()) {
+                        throw new IllegalArgumentException("Unknown trace parameter '" + arg + "' on " + method
+                                + ". Check the name and compile with -parameters.");
+                    }
+                }
+            }
+            Advice.WithCustomMapping mapping = Advice.withCustomMapping().bind(TestRoot.class, root.matches(method));
+            Class<?> entry = args.isEmpty() && !attributes.matches(method) ? Entry.class : AttributedEntry.class;
+            builder = builder.visit(mapping.bind(RuleArgs.class, args).to(entry, Exit.class).on(is(method)));
+        }
+        ElementMatcher<MethodDescription> fromFile = method -> configured.containsKey(method.getName());
+        root = root.and(not(fromFile));
+        child = child.and(not(fromFile));
+        Advice.WithCustomMapping annotations = Advice.withCustomMapping().bind(RuleArgs.class, "");
+        Advice.WithCustomMapping forTests = annotations.bind(TestRoot.class, true);
+        Advice.WithCustomMapping forChildren = annotations.bind(TestRoot.class, false);
         return builder
                 .visit(forTests.to(Entry.class, Exit.class).on(root.and(not(attributes))))
                 .visit(forChildren.to(Entry.class, Exit.class).on(child.and(not(attributes))))
@@ -107,6 +164,9 @@ public final class TraceWeaver implements Plugin {
     @Retention(RetentionPolicy.RUNTIME)
     public @interface TestRoot {}
 
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface RuleArgs {}
+
     public static class Entry {
         @Advice.OnMethodEnter
         public static Spans.Span enter(@Advice.Origin("#t.#m") String name, @TestRoot boolean root) {
@@ -117,8 +177,8 @@ public final class TraceWeaver implements Plugin {
     public static class AttributedEntry {
         @Advice.OnMethodEnter
         public static Spans.Span enter(@Advice.Origin("#t.#m") String name, @TestRoot boolean root,
-                @Advice.Origin Method method, @Advice.AllArguments Object[] args) {
-            return Spans.begin(name, root, Spans.inputAttributes(method, args));
+                @Advice.Origin Method method, @Advice.AllArguments Object[] args, @RuleArgs String selected) {
+            return Spans.begin(name, root, Spans.inputAttributes(method, args, selected));
         }
     }
 

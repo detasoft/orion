@@ -1,0 +1,2 @@
+# Trace the proxy's upstream publication decisions.
+pro.deta.orion.git.proxy.ProxyNativeGitRepository#publishUpdates = updates, atomic

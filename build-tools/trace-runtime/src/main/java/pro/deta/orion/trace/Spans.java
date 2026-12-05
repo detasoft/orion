@@ -126,10 +126,11 @@ public final class Spans {
         return span;
     }
 
-    public static String inputAttributes(Method method, Object[] arguments) {
+    public static String inputAttributes(Method method, Object[] arguments, String selected) {
         StringBuilder fields = new StringBuilder();
         TraceOperation operation = method.getAnnotation(TraceOperation.class);
         Set<String> names = operation == null ? new HashSet<>() : new HashSet<>(Arrays.asList(operation.value()));
+        if (!selected.isEmpty()) Collections.addAll(names, selected.split(","));
         boolean all = names.remove("*");
         Parameter[] parameters = method.getParameters();
         for (int index = 0; index < parameters.length; index++) {

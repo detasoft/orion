@@ -34,7 +34,10 @@ class TraceAgentIT {
         Files.createDirectories(output);
         Path jar = Path.of(System.getProperty("orion.fixture.agent"));
         Path woven = temporary.resolve("woven");
-        TraceWeaver plugin = new TraceWeaver();
+        Path rules = temporary.resolve("trace.rules");
+        String fixture = Fixture.class.getName();
+        Files.writeString(rules, fixture + "#branch = remote\n" + fixture + "#late = attempt\n");
+        TraceWeaver plugin = new TraceWeaver(rules.toString());
         TypeDescription type = new TypeDescription.ForLoadedType(Fixture.class);
         if (plugin.matches(type)) {
             plugin.apply(new ByteBuddy().redefine(Fixture.class), type,
@@ -52,7 +55,8 @@ class TraceAgentIT {
                 String option = i == 0 ? "-javaagent:" + jar + "=" + output : "-Dorion.trace.directory=" + output;
                 String path = i == 0 ? cp : woven + java.io.File.pathSeparator + cp;
                 children.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                        option, "-Dtrace.marker=two words\t=", "-cp", path, Fixture.class.getName(), gate.toString())
+                        option, "-Dorion.trace.rules=" + (i == 0 ? rules : temporary.resolve("absent")),
+                        "-Dtrace.marker=two words\t=", "-cp", path, Fixture.class.getName(), gate.toString())
                         .redirectErrorStream(true).redirectOutput(output.resolve("jvm" + i + ".log").toFile()).start());
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
@@ -110,6 +114,7 @@ class TraceAgentIT {
                     assertEquals("remote=origin", row[8]);
                     assertEquals(9, row.length);
                 } else if (row[7].endsWith(".orphan")) {
+                    assertEquals("status=done", row[8]);
                     assertEquals("JVM", parent);
                 } else if (row[7].endsWith(".late")) {
                     assertTrue(parent.endsWith(".scenario"));
@@ -165,7 +170,7 @@ class TraceAgentIT {
                  ExecutorService virtual = Executors.newVirtualThreadPerTaskExecutor()) {
                 Callable<Void> task = () -> {
                     new Fixture().scenario(platform, virtual);
-                    orphan();
+                    orphan("done");
                     return null;
                 };
                 Future<Void> first = roots.submit(task);
@@ -174,7 +179,7 @@ class TraceAgentIT {
                 second.get();
                 FINISHED.countDown();
                 for (Future<Void> future : pending) future.get();
-                platform.submit(Fixture::orphan).get();
+                platform.submit(() -> orphan("done")).get();
             }
         }
 
@@ -189,7 +194,6 @@ class TraceAgentIT {
             }));
         }
 
-        @TraceOperation("remote")
         private void branch(ExecutorService platform, ExecutorService virtual, String remote) throws Exception {
             while (!Files.exists(gate)) Thread.sleep(20);
             byte[] buffer = new byte[8];
@@ -206,10 +210,10 @@ class TraceAgentIT {
             throw new IllegalStateException();
         }
 
-        @TraceOperation
-        private static void orphan() {}
-
         @TraceOperation("*")
+        private static void orphan(String status) {}
+
+        @TraceOperation("ref")
         private static void late(String ref, int attempt) {}
     }
 }

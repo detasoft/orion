@@ -267,7 +267,7 @@
                                               tofile="${project.build.directory}/orion-dist/lib/orion.jar"/>
                                         <exec executable="${java.home}/bin/jlink" failonerror="true">
                                             <arg value="--add-modules"/>
-                                            <arg value="java.base,java.compiler,java.desktop,java.management,java.naming"/>
+                                            <arg value="java.base,java.compiler,java.desktop,java.instrument,java.management,java.naming"/>
                                             <arg value="--add-modules"/>
                                             <arg value="java.net.http,java.rmi,java.security.jgss,java.sql"/>
                                             <arg value="--add-modules"/>

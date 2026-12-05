@@ -487,6 +487,7 @@
     <profile>
       <id>trace-weave</id>
       <properties>
+        <orion.trace.rules></orion.trace.rules>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <maven.build.cache.enabled>false</maven.build.cache.enabled>
       </properties>
@@ -517,6 +518,9 @@
                   <version>${revision}</version>
                   <packaging>jar</packaging>
                   <plugin>pro.deta.orion.trace.TraceWeaver</plugin>
+                  <arguments>
+                    <argument><index>0</index><value>${orion.trace.rules}</value></argument>
+                  </arguments>
                 </transformation>
               </transformations>
             </configuration>
@@ -527,11 +531,12 @@
     <profile>
       <id>trace</id>
       <properties>
+        <orion.trace.rules></orion.trace.rules>
         <maven.build.cache.enabled>false</maven.build.cache.enabled>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <orion.trace.directory>${maven.multiModuleProjectDirectory}/target/test-traces</orion.trace.directory>
         <orion.trace.agent>${maven.multiModuleProjectDirectory}/build-tools/trace-agent/target/trace-agent-${revision}-agent.jar</orion.trace.agent>
-        <orion.test.trace.args>"-javaagent:${orion.trace.agent}=${orion.trace.directory}"</orion.test.trace.args>
+        <orion.test.trace.args>"-Dorion.trace.rules=${orion.trace.rules}" "-javaagent:${orion.trace.agent}=${orion.trace.directory}"</orion.test.trace.args>
       </properties>
     </profile>
     <profile>

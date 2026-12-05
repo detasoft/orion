@@ -92,8 +92,9 @@
         <profile>
             <id>trace</id>
             <properties>
+                <orion.trace.rules></orion.trace.rules>
                 <orion.trace.directory>${maven.multiModuleProjectDirectory}/target/test-traces</orion.trace.directory>
-                <argLine>"-javaagent:${project.build.directory}/${project.build.finalName}-agent.jar=${orion.trace.directory}"</argLine>
+                <argLine>"-Dorion.trace.rules=${orion.trace.rules}" "-javaagent:${project.build.directory}/${project.build.finalName}-agent.jar=${orion.trace.directory}"</argLine>
                 <maven.build.cache.enabled>false</maven.build.cache.enabled>
             </properties>
         </profile>
