@@ -164,11 +164,13 @@ final class GitBlockingClientWire {
             selected.add("atomic");
         }
         boolean deletesRef = false;
+        boolean sendsPack = false;
         for (GitReceivePackRequest.Command command : request.commands()) {
             if (GitClientValidation.NULL_ID.equalsIgnoreCase(
                     command.newObjectId())) {
                 deletesRef = true;
-                break;
+            } else {
+                sendsPack = true;
             }
         }
         if (deletesRef) {
@@ -193,15 +195,16 @@ final class GitBlockingClientWire {
                     + suffix);
         }
         wire.writeFlush();
-        try {
-            request.packSource().writeTo(new LimitedPackOutput(
-                    output, maximumPackBytes));
-        } catch (PackSizeLimitException error) {
-            throw protocolFailure(
-                    GitClientFailure.Kind.PACK_SIZE_LIMIT_EXCEEDED,
-                    GitClientFailure.Phase.PACK_TRANSFER,
-                    "Local pack exceeds configured size limit",
-                    error);
+        if (sendsPack) {
+            try {
+                request.packSource().writeTo(new LimitedPackOutput(output, maximumPackBytes));
+            } catch (PackSizeLimitException error) {
+                throw protocolFailure(
+                        GitClientFailure.Kind.PACK_SIZE_LIMIT_EXCEEDED,
+                        GitClientFailure.Phase.PACK_TRANSFER,
+                        "Local pack exceeds configured size limit",
+                        error);
+            }
         }
         output.flush();
     }

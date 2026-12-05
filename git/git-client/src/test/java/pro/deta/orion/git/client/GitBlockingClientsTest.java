@@ -384,6 +384,25 @@ class GitBlockingClientsTest {
     }
 
     @Test
+    void omitsThePackForAtomicDeletionOfMultipleRefs() {
+        String branch = "refs/heads/main";
+        String tag = "refs/tags/obsolete";
+        RecordingTransport transport = new RecordingTransport(concat(
+                advertisement("report-status atomic delete-refs"),
+                packet("unpack ok\n"), packet("ok " + branch + "\n"), packet("ok " + tag + "\n"), flush()));
+        GitReceivePackRequest request = new GitReceivePackRequest(List.of(
+                new GitReceivePackRequest.Command(OLD_ID, GitClientValidation.NULL_ID, branch),
+                new GitReceivePackRequest.Command(OLD_ID, GitClientValidation.NULL_ID, tag)),
+                output -> output.write("PACK".getBytes(StandardCharsets.US_ASCII)), true);
+
+        GitReceivePackResult result = success(new GitReceivePackClient(transport)
+                .push(REMOTE, GitClientOptions.defaults(), request));
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(transport.session.output.ascii()).endsWith("0000");
+    }
+
+    @Test
     void discoversAsciiAndUnicodeRefsWithPeeledTags() {
         RecordingTransport transport = new RecordingTransport(concat(
                 packet(OLD_ID + " refs/heads/main\0report-status\n"),
