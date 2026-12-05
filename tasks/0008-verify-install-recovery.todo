@@ -1,7 +1,0 @@
-# Verify packaged installation and recovery
-
-## Request
-Previous release plans and Task 21 evidence. Install from the archive on a clean host, initialize and enroll an admin, restart, and exercise backup/restore using matching key material.
-
-## Acceptance
-- Document executable installation commands and observed outcomes; restored repository and authorization state are verified; unsupported upgrade or rollback paths are explicitly identified.

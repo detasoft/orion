@@ -1,0 +1,70 @@
+# Verify packaged installation and recovery
+
+## Request
+Previous release plans and Task 21 evidence. Install from the archive on a clean host, initialize and enroll an admin, restart, and exercise backup/restore using matching key material.
+
+## Acceptance
+- Document executable installation commands and observed outcomes; restored repository and authorization state are verified; unsupported upgrade or rollback paths are explicitly identified.
+
+## Execution result
+
+- 2026-12-05T06:42:37Z. Clean Linux ARM64 containers, archive source
+  `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`, SHA-256
+  `9ab56edb06ce94857a2831972ba111407f99781fa00ee9bcdc19721d65f80837`.
+  The extracted launcher and bundled Java were executable without permission
+  changes. Source and restore used separate container filesystems.
+- Commands used on the test hosts are below. The bootstrap TOML selected
+  `/srv/orion-state`, `repos`, and `local:orion` at `refs/heads/main`
+  for both `material.p12` and `orion.xml`. It referenced
+  `env:ORION_KEY_MATERIAL_PASSWORD`; the password was supplied separately.
+  The SSH and HTTP listeners bound inside the containers and were published
+  on host loopback only.
+
+```sh
+umask 077
+tar -xzf /dist.tar.gz -C /opt
+/opt/orion/runtime/bin/java -version
+/opt/orion/bin/orion run --create-if-missing --config /etc/orion.toml
+# From the client while the first instance runs:
+ssh -i "$admin_key" -p "$ssh_port" root@127.0.0.1 enroll-key
+# Accept the proved key at the enrollment prompt.
+ssh -i "$admin_key" -p "$ssh_port" root@127.0.0.1 issue-token 1800
+# From the Docker host after restarting and verifying the source:
+docker stop -t 15 orion-install-0008-source
+docker cp orion-install-0008-source:/srv/orion-state - | gzip > state.tar.gz
+docker cp orion-install-0008-source:/srv/orion-state - | gzip > state-recheck.tar.gz
+cmp state.tar.gz state-recheck.tar.gz
+# In an isolated host with the same archive, bootstrap TOML and password:
+tar -xzf /dist.tar.gz -C /opt
+tar -xzpf /backup.tar.gz -C /srv
+test "$(stat -c %a /srv/orion-state)" = 700
+/opt/orion/bin/orion run --config /etc/orion.toml
+```
+
+- The first launch generated a root recovery password, and SSH enrollment
+  and subsequent token issuance passed. The root created a repository and
+  a read-only user using the admin API. After `docker restart`, the pinned
+  SSH server key and the reader's `git ls-remote` still worked, and no
+  root recovery password was printed.
+- Captured both repositories and the protected material while the source
+  was stopped. Two consecutive exports matched byte-for-byte, SHA-256
+  `b9cf577c5de566fed4ecbe542ce6423059265f531dc4ed5548841e053b8dfe70`.
+  The configuration Git tip was
+  `a11299c42180cf80354a9bdf4488071304979328` and the last commit changing
+  `material.p12` was `be386a6b084fdf1744c6a1b9798ed3220fbe4735`.
+- After normal startup on the restore host, the reader cloned commit
+  `c898ee8c6021b62ea20158123b29ecbf073b4adf` and the fixture bytes matched.
+  A reader push was denied and left the SHA unchanged. An unknown SSH
+  identity was denied. The pinned host key and both bootstrap Git object
+  IDs matched. A root token issued before backup returned HTTP 200 from
+  `/api/admin/users`, with exactly the restored root and reader.
+- In a separate restore copy, selecting an absent material path made normal
+  startup exit 1 with `Bootstrap source path is unavailable: material`.
+  There was no running transition, recovery password, or change to the
+  archived repository bytes.
+- Verified recovery is an offline same-version restore from a complete,
+  quiesced local generation. A version-to-version in-place upgrade or
+  downgrade, data replay after rollback, live rollback across stores, and
+  independent rollback of configuration or key material are outside this
+  evidence. The documented recovery boundary is the full matching
+  generation, with no cross-store atomicity.
