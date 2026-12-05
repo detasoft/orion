@@ -16,6 +16,7 @@ record AppOptions(
         boolean helpRequested,
         boolean resetRootPassword,
         boolean createIfMissing,
+        Path rootPasswordFile,
         List<String> applicationArguments,
         Path verificationArtifact,
         Path releasePublicKey,
@@ -56,7 +57,7 @@ record AppOptions(
                 return parseServiceCommand(Command.STATUS, args, 1);
             }
             if ("help".equals(args[0])) {
-                return commandOptions(Command.RUN, null, true, false, false);
+                return commandOptions(Command.RUN, null, true, false, false, null);
             }
         }
 
@@ -79,6 +80,8 @@ record AppOptions(
                   -c, --config <location>  Read configuration from a file path or classpath:// resource.
                   --reset-root-pass        Generate and persist a new privileged root password.
                   --create-if-missing      Create key material on first start only when explicitly requested.
+                  --root-pass-file <path>  Write the generated root password to an owner-only file
+                                           instead of printing it.
                   -h, --help               Show this help.
 
                 Use "orion verify --help" for signature verification options.
@@ -117,6 +120,7 @@ record AppOptions(
         boolean helpRequested = false;
         boolean resetRootPassword = false;
         boolean createIfMissing = false;
+        Path rootPasswordFile = null;
         for (int i = startIndex; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
@@ -132,6 +136,12 @@ record AppOptions(
                         throw new IllegalArgumentException("Key material creation is already requested");
                     }
                     createIfMissing = true;
+                }
+                case "--root-pass-file" -> {
+                    if (rootPasswordFile != null) {
+                        throw new IllegalArgumentException("Root password file is already specified");
+                    }
+                    rootPasswordFile = Path.of(requireValue(args, ++i, arg));
                 }
                 case "--config", "-c" -> {
                     i++;
@@ -157,7 +167,8 @@ record AppOptions(
                 configurationLocation,
                 helpRequested,
                 resetRootPassword,
-                createIfMissing);
+                createIfMissing,
+                rootPasswordFile);
     }
 
     private static AppOptions parseServiceCommand(Command command, String[] args, int startIndex) {
@@ -171,7 +182,7 @@ record AppOptions(
             }
         }
 
-        return commandOptions(command, null, helpRequested, false, false);
+        return commandOptions(command, null, helpRequested, false, false, null);
     }
 
     private static AppOptions parseVerify(String[] args, int startIndex, Map<String, String> environment) {
@@ -205,6 +216,7 @@ record AppOptions(
                 helpRequested,
                 false,
                 false,
+                null,
                 List.of(),
                 artifact,
                 publicKey,
@@ -221,7 +233,7 @@ record AppOptions(
     }
 
     RootPasswordReset rootPasswordReset() {
-        return new RootPasswordReset(resetRootPassword);
+        return new RootPasswordReset(resetRootPassword, rootPasswordFile);
     }
 
     private static AppOptions commandOptions(
@@ -229,14 +241,17 @@ record AppOptions(
             String configurationLocation,
             boolean helpRequested,
             boolean resetRootPassword,
-            boolean createIfMissing) {
+            boolean createIfMissing,
+            Path rootPasswordFile) {
         return new AppOptions(
                 command,
                 configurationLocation,
                 helpRequested,
                 resetRootPassword,
                 createIfMissing,
-                applicationArguments(command, configurationLocation, resetRootPassword, createIfMissing),
+                rootPasswordFile,
+                applicationArguments(command, configurationLocation, resetRootPassword, createIfMissing,
+                        rootPasswordFile),
                 null,
                 null,
                 null,
@@ -251,7 +266,8 @@ record AppOptions(
             Command command,
             String configurationLocation,
             boolean resetRootPassword,
-            boolean createIfMissing) {
+            boolean createIfMissing,
+            Path rootPasswordFile) {
         List<String> arguments = new ArrayList<>();
         if (configurationLocation != null) {
             arguments.add("--config");
@@ -262,6 +278,10 @@ record AppOptions(
         }
         if (createIfMissing && (command == Command.START || command == Command.RESTART)) {
             arguments.add("--create-if-missing");
+        }
+        if (rootPasswordFile != null && (command == Command.START || command == Command.RESTART)) {
+            arguments.add("--root-pass-file");
+            arguments.add(rootPasswordFile.toString());
         }
         return List.copyOf(arguments);
     }

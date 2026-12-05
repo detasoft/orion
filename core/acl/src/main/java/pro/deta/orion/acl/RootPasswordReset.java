@@ -1,3 +1,9 @@
 package pro.deta.orion.acl;
 
-public record RootPasswordReset(boolean enabled) {}
+import java.nio.file.Path;
+
+public record RootPasswordReset(boolean enabled, Path destination) {
+    public RootPasswordReset(boolean enabled) {
+        this(enabled, null);
+    }
+}

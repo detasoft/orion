@@ -79,6 +79,52 @@ class AppOptionsTest {
     }
 
     @Test
+    void parsesRootPasswordFileAndForwardsItForServiceCommands() {
+        assertNull(AppOptions.parse(new String[]{"run"}).rootPasswordReset().destination());
+        for (String[] arguments : java.util.List.of(
+                new String[]{"--root-pass-file", "/tmp/root.pass"},
+                new String[]{"run", "--root-pass-file", "/tmp/root.pass"})) {
+            AppOptions options = AppOptions.parse(arguments);
+
+            assertEquals(Path.of("/tmp/root.pass"), options.rootPasswordFile());
+            assertEquals(Path.of("/tmp/root.pass"), options.rootPasswordReset().destination());
+            assertFalse(options.rootPasswordReset().enabled());
+            assertTrue(options.applicationArguments().isEmpty());
+        }
+        for (String command : java.util.List.of("start", "restart")) {
+            AppOptions options = AppOptions.parse(
+                    new String[]{command, "--root-pass-file", "/tmp/root.pass"});
+
+            assertEquals(java.util.List.of("--root-pass-file", "/tmp/root.pass"),
+                    options.applicationArguments());
+        }
+    }
+
+    @Test
+    void rejectsDuplicateBlankOrUnsupportedRootPasswordFile() {
+        IllegalArgumentException duplicate = assertThrows(
+                IllegalArgumentException.class,
+                () -> AppOptions.parse(new String[]{
+                        "--root-pass-file", "one.pass", "--root-pass-file", "two.pass"}));
+        assertEquals("Root password file is already specified", duplicate.getMessage());
+
+        IllegalArgumentException blank = assertThrows(
+                IllegalArgumentException.class,
+                () -> AppOptions.parse(new String[]{"--root-pass-file", " "}));
+        assertEquals("--root-pass-file must not be blank", blank.getMessage());
+
+        IllegalArgumentException missing = assertThrows(
+                IllegalArgumentException.class,
+                () -> AppOptions.parse(new String[]{"--root-pass-file"}));
+        assertEquals("--root-pass-file requires a value", missing.getMessage());
+
+        for (String command : java.util.List.of("stop", "status", "verify")) {
+            assertThrows(IllegalArgumentException.class, () -> AppOptions.parse(
+                    new String[]{command, "--root-pass-file", "one.pass"}, Map.of()));
+        }
+    }
+
+    @Test
     void createsMissingMaterialOnlyWhenRequestedAndForwardsServiceFlag() {
         assertFalse(AppOptions.parse(new String[]{"run"}).keyMaterialCreation().allowed());
         for (String[] arguments : java.util.List.of(
@@ -199,6 +245,7 @@ class AppOptionsTest {
         assertTrue(usage.contains("verify"));
         assertTrue(usage.contains("--reset-root-pass"));
         assertTrue(usage.contains("--create-if-missing"));
+        assertTrue(usage.contains("--root-pass-file"));
         assertFalse(usage.contains("Usage: orion verify [options]"));
     }
 

@@ -88,6 +88,15 @@ The terminal shows the log path and the generated `---ROOT PASSWORD: ...` line i
 The log includes that password and is created with owner-only permissions.
 Use `tail -f core/bootstrap/target/logs/server.log` to follow startup and runtime diagnostics.
 
+`--root-pass-file <path>` keeps the password out of that shared log. The server writes the
+generated password to the given owner-only file and prints `---ROOT PASSWORD FILE: <path>`
+instead of the password. It replaces an existing file at that path and requires a POSIX
+filesystem.
+
+```sh
+make init-server ORION_ARGS='--root-pass-file /tmp/orion-root.pass'
+```
+
 While the server is running, enroll the admin SSH key from another terminal:
 
 ```sh

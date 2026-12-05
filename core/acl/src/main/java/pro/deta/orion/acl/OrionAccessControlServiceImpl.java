@@ -46,8 +46,16 @@ import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.OrionUtils;
+import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -140,14 +148,50 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
     }
 
     private void printAndClearPlainTextPasswordMessage(PrintStream out, char[] secureChars) {
+        plainRootToken.set(secureChars.clone());
+        Path destination = rootPasswordReset.destination();
+        if (destination != null) {
+            writeRootPasswordFile(destination, secureChars);
+            out.println();
+            out.println("---ROOT PASSWORD FILE: " + destination);
+            return;
+        }
         out.println();
         out.print("---ROOT PASSWORD: ");
-        plainRootToken.set(secureChars.clone());
         for (int i = 0; i < secureChars.length; i++) {
             out.print(secureChars[i]);
             secureChars[i] = 0;
         }
         out.println();
+    }
+
+    private void writeRootPasswordFile(Path destination, char[] secureChars) {
+        ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(secureChars));
+        byte[] password = new byte[encoded.remaining()];
+        encoded.get(password);
+        if (encoded.hasArray()) {
+            Arrays.fill(encoded.array(), (byte) 0);
+        }
+        try {
+            Files.deleteIfExists(destination);
+            Files.write(Files.createFile(destination, ownerOnlyPermissions(destination)), password);
+        } catch (IOException failure) {
+            throw new IllegalStateException(
+                    "Cannot write the root password file: " + destination, failure);
+        } finally {
+            Arrays.fill(password, (byte) 0);
+            Arrays.fill(secureChars, '\0');
+        }
+    }
+
+    private static FileAttribute<?> ownerOnlyPermissions(Path destination) throws IOException {
+        Path directory = destination.toAbsolutePath().getParent();
+        if (directory == null || !Files.getFileStore(directory)
+                .supportsFileAttributeView(PosixFileAttributeView.class)) {
+            throw new IOException(
+                    "File system cannot enforce an owner-only root password file: " + destination);
+        }
+        return PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
     }
 
     public char[] plainRootToken(PlainRootTokenAccess access) {

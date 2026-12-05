@@ -20,6 +20,7 @@ import pro.deta.orion.schema.orion.v2.ScopedGrant;
 import pro.deta.orion.schema.orion.v2.ScopedRole;
 import pro.deta.orion.schema.orion.v2.TeamId;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceAccessMode;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
@@ -35,6 +36,7 @@ import pro.deta.orion.auth.AccessControlValidationException;
 import pro.deta.orion.auth.AccessControlRepositoryGrantUpdate;
 import pro.deta.orion.auth.SshCredential;
 import pro.deta.orion.auth.SshCredentialFailureCode;
+import pro.deta.orion.auth.SshKeyEnrollmentAuthentication;
 import pro.deta.orion.auth.SshCredentialListResult;
 import pro.deta.orion.auth.SshCredentialUpdateResult;
 import pro.deta.orion.auth.TokenIssueResult;
@@ -71,6 +73,9 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
@@ -1490,6 +1495,43 @@ class OrionAccessControlServiceImplTest {
         }
         assertThat(storage.saved).isTrue();
         assertThat(processOutput.toString(StandardCharsets.UTF_8)).doesNotContain("---ROOT PASSWORD: ");
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_OUT)
+    void writesTheGeneratedRootPasswordToTheRequestedFileInsteadOfPrintingIt(@TempDir Path directory)
+            throws Exception {
+        Path destination = directory.resolve("root.pass");
+        InMemoryStorage storage = new InMemoryStorage(null);
+        BootstrapConfiguration configuration = new BootstrapConfiguration();
+        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
+        OrionConfigurationEditor editor =
+                new OrionConfigurationEditor(storage, testMaterial(), storage.events);
+        OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(
+                new OrionPasswordHashingService(), new RootPasswordReset(false, destination),
+                testServerIdentity(), SIGNING, configuration, editor);
+        ByteArrayOutputStream processOutput = new ByteArrayOutputStream();
+        PrintStream originalOut = System.out;
+        try (PrintStream output = new PrintStream(processOutput, true, StandardCharsets.UTF_8)) {
+            System.setOut(output);
+            editor.onStart();
+            service.onStart();
+        } finally {
+            System.setOut(originalOut);
+        }
+        try {
+            assertThat(processOutput.toString(StandardCharsets.UTF_8))
+                    .doesNotContain("---ROOT PASSWORD: ")
+                    .contains("---ROOT PASSWORD FILE: " + destination);
+            assertThat(Files.getPosixFilePermissions(destination))
+                    .isEqualTo(PosixFilePermissions.fromString("rw-------"));
+            assertThat(service.authenticateSshKeyEnrollment("root", Files.readAllBytes(destination)))
+                    .isInstanceOf(SshKeyEnrollmentAuthentication.Success.class);
+        } finally {
+            service.onStop();
+            editor.onStop();
+            storage.runtime.close();
+        }
     }
 
     private static OrionDocumentRevision defaultAclSnapshot() {
