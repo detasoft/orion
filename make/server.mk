@@ -62,9 +62,9 @@ enroll-admin-key: ## Enroll an admin SSH key
 		-l root $(ORION_SSH_HOST) enroll-key
 	@printf 'Admin SSH key enrolled using the SSH client configuration.\n'
 
-run-server: require-key-material-password ## Build without tests and start the Orion server
+run-server: require-key-material-password ## Build and start Orion with Git span tracing
 	node "$(CURDIR)/make/dev-process.cjs" run server -- \
-		$(MAKE) --no-print-directory start-server
+		$(MAKE) --no-print-directory start-server SERVER_TRACE=1
 
 run-agent: ## Start the local agent
 	node "$(CURDIR)/make/dev-process.cjs" run agent -- \
@@ -76,9 +76,18 @@ run-dev: require-key-material-password ## Build without tests and start Orion al
 		node "$(CURDIR)/make/run-dev.cjs" "$(NPM)" \
 		$(MAKE) --no-print-directory start-server
 
+server_modules := core/bootstrap
+ifeq ($(SERVER_TRACE),1)
+server_modules := core/bootstrap,:trace-agent
+server_trace_opts := -Dorion.trace.rules=build-tools/trace-agent/git.trace
+ifeq ($(findstring /trace-agent-,$(filter -javaagent:%,$(JAVA_OPTS))),)
+server_trace_opts += -javaagent:build-tools/trace-agent/target/trace-agent-1.0-SNAPSHOT-agent.jar=target/server-traces
+endif
+endif
+
 start-server:
-	$(MAVEN) package -Pdist -pl core/bootstrap -am -DskipTests -Dorion.distribution.archive.skip=true
-	exec "$(CURDIR)/core/bootstrap/target/orion-dist/bin/orion" run $(ORION_ARGS)
+	$(MAVEN) package -Pdist -pl $(server_modules) -am -DskipTests -Dorion.distribution.archive.skip=true
+	JAVA_OPTS="$(server_trace_opts) $${JAVA_OPTS}" exec "$(CURDIR)/core/bootstrap/target/orion-dist/bin/orion" run $(ORION_ARGS)
 
 run-session: session-host ## Start a local terminal session; optionally set COMMAND
 	$(MAVEN) package -Pdev,agentd-local-session -T 4 -q -pl agent/agentd -am -DskipTests \

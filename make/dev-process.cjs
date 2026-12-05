@@ -116,6 +116,7 @@ async function run(service, command, args) {
             for (const stream of [child.stdout, child.stderr]) {
                 createInterface({ input: stream }).on('line', line => {
                     fs.writeSync(logDescriptor, `${line}\n`);
+                    if (line.startsWith('Span journal: ')) console.log(line);
                     const passwordLine = line.indexOf('---ROOT PASSWORD: ');
                     if (passwordLine >= 0) console.log(line.slice(passwordLine));
                 });

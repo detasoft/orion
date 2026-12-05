@@ -104,3 +104,11 @@ test('orphan recovery also stops a descendant that ignores SIGTERM', async t => 
         });
     });
 });
+
+test('server reports the journal opened by the agent while keeping other output in the log', async t => {
+    const f = await fixture(t);
+    const output = f.command('run', 'server', '--', process.execPath, '-e',
+        "console.error('Span journal: /tmp/server traces/spans.tsv'); console.log('ordinary server output')");
+    assert.match(output, /^Span journal: \/tmp\/server traces\/spans\.tsv$/m);
+    assert.doesNotMatch(output, /ordinary server output/);
+});
