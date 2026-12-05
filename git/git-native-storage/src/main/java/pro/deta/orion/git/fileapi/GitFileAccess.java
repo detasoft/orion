@@ -5,8 +5,8 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
-import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
+import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackId;
@@ -50,7 +50,7 @@ import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
  * updating a ref is a separate repository operation.
  */
 public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
-    private final NativeGitRepository repository;
+    private final GitHashAlgorithm hashAlgorithm;
     private final GitIndexAccess index;
     private final PackId packId;
     private PackHandle bytes;
@@ -62,10 +62,10 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     GitFileAccess(GitFileApi resource, GitIndexAccess index, VcRevision revision)
             throws IOException, GitOperationException {
         resource.super(revision);
-        this.repository = resource.repository;
         this.index = index;
         this.packId = index.packId().orElseThrow(() -> new IllegalArgumentException("Pack access required"));
-        storage = repository.storage().createAccess();
+        hashAlgorithm = resource.repository.hashAlgorithm();
+        storage = resource.repository.storage().createAccess();
         try {
             if (revision instanceof VcRevision.Stored stored) {
                 ObjectId parent = new ObjectId(stored.value());
@@ -227,7 +227,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     private ObjectId writeObject(GitObjectType type, long size, BufferedByteInputV2 input) throws IOException {
-        MessageDigest hash = repository.hashAlgorithm().newDigest();
+        MessageDigest hash = hashAlgorithm.newDigest();
         hash.update((type.name().toLowerCase(Locale.ROOT) + " " + size + "\0")
                 .getBytes(StandardCharsets.US_ASCII));
         if (bytes == null) {
