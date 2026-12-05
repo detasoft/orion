@@ -1,0 +1,47 @@
+Shared span journal
+
+Goal
+Trace selected operations in tests first and use the same mechanism in production.
+Use the journal to inspect a running operation, reconstruct call paths, find repeated access
+to the same data through different paths, and measure elapsed time and overlap.
+
+Identity and parentage
+Each JVM generates a random prefix once at startup and allocates span IDs from a local atomic counter.
+The prefix and local ID together identify a span across runs. Reserve local ID 0 for the JVM root.
+Start the root in premain. Start each test invocation as a child of that root. Within the test,
+record each invocation of an explicitly annotated @TraceOperation, including repeated calls.
+The parent is the nearest enclosing recorded operation, including across uninstrumented calls.
+For asynchronous work, capture the initiating span at submission. Preserve that parent when the task
+runs on a platform or virtual thread, even if the initiating operation has already ended.
+Determine parentage through instrumentation and explicit context propagation without ThreadLocal.
+
+Events and storage
+Multiple concurrent JVMs append to one physical file without interprocess locking.
+Each event carries its JVM prefix once and its local span ID. START carries a timestamp,
+operation name, local parent ID (absent for the JVM root), and selected runtime input attributes.
+END carries a timestamp, outcome and any selected result attributes. The parent shares the
+event prefix. These fields suffice to reconstruct the tree without a separate trace ID.
+For example, the following interleaved records omit timestamps for readability:
+
+    START A 0 - JVM
+    START B 0 - JVM
+    START A 1 0 fetchTest
+    START A 2 1 readObject oid=abc
+    END   A 2   ok cache.hit=true
+
+Record every selected invocation without sampling or silent drops. Keep recording overhead low.
+Flush buffered events when the buffer fills or a timer expires, including while producers are idle.
+At orderly shutdown, emit END for the JVM root and flush remaining events. After abrupt termination,
+report a START with no observed END as incomplete. A flush makes records visible to readers;
+survival of buffered data after a crash or power failure is a separate durability question.
+
+Verification
+Run two JVMs against one file with overlapping local IDs. Verify every expected event can be decoded
+and paired with its own start or end. Validate the lock-free append strategy on the target filesystem,
+including concurrent flushes and an interrupted final write. ID uniqueness alone cannot protect bytes.
+Check that a stalled operation becomes visible before shutdown and that parallel child tasks retain
+their initiating parent and runtime attributes. Compare instrumented and baseline runs to measure cost.
+
+Open choices
+The event encoding, append primitive, buffer thresholds and production entry points are still open.
+Load-time versus build-time weaving and a possible OTLP export path are separate implementation choices.
