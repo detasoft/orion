@@ -1,0 +1,47 @@
+/* GitHub — values taken from @primer/primitives 11.10.0, including its status scale. */
+
+[data-theme="github"] {
+  --canvas: #f6f8fa;
+  --surface: #fff;
+  --surface-soft: #f6f8fa;
+  --surface-raised: #fff;
+  --border: #d1d9e0;
+  --border-strong: #818b98;
+  --text: #1f2328;
+  --muted: #59636e;
+  --faint: #818b98;
+  --accent: #0969da;
+  --accent-strong: #0550ae;
+  --accent-hover: #218bff;
+  --accent-text: #fff;
+  --accent-shadow: 0 4px 12px rgb(9 105 218 / 20%);
+  --sidebar: #f6f8fa;
+  --sidebar-text: #1f2328;
+  --sidebar-muted: #59636e;
+  --shadow: 0 16px 48px rgb(31 35 40 / 12%);
+  --state-ok: #1a7f37;
+  --state-idle: #9a6700;
+  --state-error: #d1242f;
+}
+
+[data-theme="github"] .dark-mode {
+  --canvas: #0d1117;
+  --surface: #151b23;
+  --surface-soft: #11161f;
+  --surface-raised: #262c36;
+  --border: #3d444d;
+  --border-strong: #656c76;
+  --text: #f0f6fc;
+  --muted: #9198a1;
+  --faint: #6e7681;
+  --accent: #4493f8;
+  --accent-strong: #1f6feb;
+  --accent-hover: #58a6ff;
+  --sidebar: #010409;
+  --sidebar-text: #f0f6fc;
+  --sidebar-muted: #9198a1;
+  --shadow: 0 20px 55px rgb(1 4 9 / 60%);
+  --state-ok: #3fb950;
+  --state-idle: #d29922;
+  --state-error: #f85149;
+}

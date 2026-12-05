@@ -1,0 +1,44 @@
+/* Emerald — neutral zinc in light, Primer-based dark, green accent. */
+
+[data-theme="emerald"] {
+  --canvas: #f4f4f5;
+  --surface: #fff;
+  --surface-soft: #fafafa;
+  --surface-raised: #fff;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text: #09090b;
+  --muted: #52525b;
+  --faint: #8e8e97;
+  --accent: #047857;
+  --accent-strong: #065f46;
+  --accent-hover: #059669;
+  --accent-text: #fff;
+  --accent-shadow: 0 4px 12px rgb(4 120 87 / 22%);
+  --sidebar: #ededef;
+  --sidebar-text: #09090b;
+  --sidebar-muted: #52525b;
+  --shadow: 0 16px 48px rgb(0 0 0 / 11%);
+  --state-ok: #22c55e;
+  --state-idle: #f59e0b;
+  --state-error: #ef4444;
+}
+
+[data-theme="emerald"] .dark-mode {
+  --canvas: #0d1117;
+  --surface: #151b23;
+  --surface-soft: #11161f;
+  --surface-raised: #262c36;
+  --border: #3d444d;
+  --border-strong: #656c76;
+  --text: #f0f6fc;
+  --muted: #9198a1;
+  --faint: #6e7681;
+  --accent: #10b981;
+  --accent-strong: #047857;
+  --accent-hover: #34d399;
+  --sidebar: #010409;
+  --sidebar-text: #f0f6fc;
+  --sidebar-muted: #9198a1;
+  --shadow: 0 20px 55px rgb(1 4 9 / 60%);
+}

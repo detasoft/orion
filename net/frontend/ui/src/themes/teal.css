@@ -1,0 +1,41 @@
+/* Teal — neutral zinc in both modes. */
+
+[data-theme="teal"] {
+  --canvas: #f4f4f5;
+  --surface: #fff;
+  --surface-soft: #fafafa;
+  --surface-raised: #fff;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text: #09090b;
+  --muted: #52525b;
+  --faint: #8e8e97;
+  --accent: #0d9488;
+  --accent-strong: #0f766e;
+  --accent-hover: #14b8a6;
+  --accent-text: #fff;
+  --accent-shadow: 0 4px 12px rgb(13 148 136 / 22%);
+  --sidebar: #ededef;
+  --sidebar-text: #09090b;
+  --sidebar-muted: #52525b;
+  --shadow: 0 16px 48px rgb(0 0 0 / 11%);
+  --state-ok: #22c55e;
+  --state-idle: #f59e0b;
+  --state-error: #ef4444;
+}
+
+[data-theme="teal"] .dark-mode {
+  --canvas: #0a0a0b;
+  --surface: #141416;
+  --surface-soft: #1d1d20;
+  --surface-raised: #27272b;
+  --border: #27272b;
+  --border-strong: #3f3f46;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --sidebar: #111113;
+  --sidebar-text: #fafafa;
+  --sidebar-muted: #a1a1aa;
+  --shadow: 0 20px 55px rgb(0 0 0 / 58%);
+}
