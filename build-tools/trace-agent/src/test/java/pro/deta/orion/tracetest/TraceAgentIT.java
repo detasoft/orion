@@ -36,7 +36,7 @@ class TraceAgentIT {
         Path woven = temporary.resolve("woven");
         Path rules = temporary.resolve("trace.rules");
         String fixture = Fixture.class.getName();
-        Files.writeString(rules, fixture + "#branch = remote\n" + fixture + "#late = attempt\n");
+        Files.writeString(rules, fixture + "#branch = *\n" + fixture + "#late = attempt\n");
         TraceWeaver plugin = new TraceWeaver(rules.toString());
         TypeDescription type = new TypeDescription.ForLoadedType(Fixture.class);
         if (plugin.matches(type)) {
@@ -111,8 +111,10 @@ class TraceAgentIT {
                     assertEquals(8, row.length);
                 } else if (row[7].endsWith(".branch")) {
                     assertTrue(parent.endsWith(".scenario"));
-                    assertEquals("remote=origin", row[8]);
-                    assertEquals(9, row.length);
+                    assertEquals(11, row.length);
+                    assertTrue(row[8].matches("platform=.+@[0-9]+"), row[8]);
+                    assertTrue(row[9].matches("virtual=.+@[0-9]+"), row[9]);
+                    assertEquals("remote=origin", row[10]);
                 } else if (row[7].endsWith(".orphan")) {
                     assertEquals("status=done", row[8]);
                     assertEquals("JVM", parent);
