@@ -1,0 +1,145 @@
+# Make the distribution build from a clean checkout
+
+## Request
+October 28 and November 24–28 plans. Reproduce parent BOM resolution with an empty Maven repository; repair the actual cause if still present. Resolve the AgentD native session-host debug/release prerequisite without preinstalling Orion artifacts or copying binaries.
+
+## Acceptance
+- Root validation and make dist succeed on a clean Linux checkout with tests enabled and build cache disabled; record SHA, environment, exit status, artifact path and SHA-256.
+
+## Attempt result
+
+- Attempted: 2026-11-29T03:50:00Z.
+- Source SHA: `e88e46692dd3b4b85706585a59e40c9acf4bee28`; clean local clone at
+  `/tmp/orion-clean-linux-e88e4669`, mounted as `/workspace` in a disposable
+  `mcr.microsoft.com/devcontainers/java:1-21` container.
+- Environment: Linux aarch64, Microsoft OpenJDK 21.0.7+6-LTS, empty container
+  Maven repository; no host Maven settings, credentials, installed Orion
+  artifacts, or native binaries were supplied.
+- `./mvnw validate -N -Dmaven.build.cache.enabled=false`: exit 1.
+- `make dist MAVEN="./mvnw -Dmaven.build.cache.enabled=false"`: exit 2.
+  Tests were not disabled; execution stopped before Maven and tests started.
+- Both commands failed downloading the configured wrapper distribution:
+  `maven-mvnd-2.0.0-rc-4-deta-1-darwin-aarch64.zip`. A separate container
+  `curl -IL --max-time 30` diagnostic received GitHub's redirect, then exited 7:
+  `Failed to connect to release-assets.githubusercontent.com port 443`.
+- No artifact was produced; artifact path and SHA-256 are unavailable.
+- Remaining: restore container access to the release download, establish the
+  Linux-compatible build toolchain (the configured archive is Darwin-specific),
+  then reproduce BOM resolution and the debug/release native prerequisite and
+  complete the clean build. Neither historical defect was retested by this
+  attempt. No build code was changed. Queue execution stopped at this task.
+
+## Retry result
+
+- Retried: 2026-11-29T03:53:00Z, in fresh containers with the same Linux image
+  and an empty Maven repository each time.
+- The unchanged `e88e4669` checkout again failed downloading `deta-1`:
+  root validation exit 1, distribution Make exit 2.
+- A second attempt copied only the user's pending wrapper configuration for
+  `2.0.0-rc-4-deta-2` into the temporary checkout. This diagnostic snapshot is
+  `e88e4669` plus that uncommitted configuration, not a clean committed revision.
+  Both commands again failed before Maven started (exit 1 and Make exit 2).
+- An explicit `curl -sS -IL` probe of the configured `deta-2` Darwin ARM64
+  archive URL returned HTTP 404. The updated URL is not publicly downloadable
+  in this environment; this is distinct from the earlier connection failure.
+- No compilation, tests, or artifact generation occurred. The user's wrapper
+  change in the main worktree was preserved and not staged or committed.
+  The task remains pending; later queue entries were not executed.
+
+## Published wrapper verification
+
+- Checked at 2026-11-29T04:01:04Z. GitHub now lists `2.0.0-rc-4-deta-2` with
+  a Darwin ARM64 archive and its checksum. The archive downloaded on macOS
+  and matched SHA-256 `ca2a1f2fb86ac9ee1fec186c193684461a550d3dfe06ae02db57ea2d6fdf0909`.
+- A clean macOS checkout of `534df02a6b8df1cd955c65542f2041a9593dcb4b`
+  passed `./mvnw validate -N -Dmaven.build.cache.enabled=false` with a fresh
+  `-Dmaven.repo.local` directory (exit 0). Log: `/tmp/orion-deta2-clean-macos-validate.log`.
+- The Linux container received HTTP 302 from GitHub for the Darwin archive
+  and then failed to connect to `release-assets.githubusercontent.com`.
+  The release currently has no Linux archive. Linux validation, the native
+  prerequisite, and distribution packaging remain unverified.
+
+## Linux build attempt on the native-test fix
+
+- Verified at 2026-11-29T05:32:35Z. Base SHA
+  `ecafbc7887e74b455ff97c81aa687509cea82def` already selects the Maven-built
+  session-host in AgentD tests. Subsequent runs included local test-only fixes
+  in `TestRunAnalysisTest.java` and `unix_process_host.rs`.
+- Linux ARM64 Docker image `mcr.microsoft.com/devcontainers/java:1-21`,
+  Microsoft JDK 21.0.7, Rust 1.97.0, and the portable Maven 4.0.0-rc-7
+  distribution from the `deta-2` release's `mvn/` directory. Build cache disabled.
+- Root `validate -N` passed (exit 0) with an initially empty Maven repository.
+  Unauthenticated GitHub Packages rejected the Rust Maven Plugin download
+  with HTTP 401. The existing `make rust-maven-plugin-install` goal built
+  and installed only that tool from tag `rust-maven-plugin-0.1.0`.
+- Corrected the run-analysis fixture filenames to match the recorder's
+  timestamp encoding. The old fixture failed on Linux with `expected: <1>
+  but was: <0>`; all six tests passed with the encoded filenames.
+- The PTY fixture now reports SIGINT from the foreground process and retains
+  the parent until cleanup. The original foreground test timed out on three
+  focused Linux runs; the corrected test passed alone and all 34 tests in
+  the Linux `unix_process_host` suite passed in the final distribution attempt.
+- Linux `mvn package -Pdist -pl agent/agentd -am` passed (exit 0, Docker
+  `--init`), including all 333 AgentD tests with zero failures, errors, or skips.
+  No Orion artifact was preinstalled and no native binary was copied.
+- Full Linux `make dist` and `make test` both returned exit 2. In
+  `agent-provisioning`, 68 tests ran with three errors. Two process-control
+  fixtures place the executable outside its declared release directory.
+  `RemoteAgentdAdoptionShellTest` fails unpublished lock proof. The shell
+  command disables globbing before the `/proc/$pid/fd/*` enumeration; that
+  is a candidate cause and has not been verified by a patch.
+- macOS `make test` also returned exit 2 with four Rust process-cleanup test
+  failures. The same four failures reproduced on the unchanged base SHA in
+  `make session-host-test`. The two test fixes remain uncommitted because the
+  required full check did not pass.
+- Logs in `/tmp/orion-linux-task2-final.EmOMPJ/`: `validate.log`,
+  `plugin.log`, `clean-dist.log`, `linux-precommit.log`, `agentd-dist-init.log`.
+  The source directories were fresh checkouts with only the stated test edits.
+  No bootstrap archive was produced, so no artifact path or digest is available.
+
+## Linux distribution built; pre-commit check still failing
+
+- Verified at 2026-11-29T06:16:41Z on Linux ARM64 with the same toolchain and
+  base SHA `ecafbc7887e74b455ff97c81aa687509cea82def`. The fresh distribution
+  checkout contained only the six working-tree Java and Rust changes for
+  this task. Build cache disabled, tests enabled, and no preinstalled Orion
+  artifacts or copied native binaries.
+- Fixed the lock proof by scoping filename expansion to the descriptor
+  enumeration. After repairing the fixture paths, the old proof caused three
+  errors in eight focused tests. The corrected proof passed all 14 focused
+  tests, including rejection of an open file without an actual lock.
+- Corrected two session-server test assumptions: the root path has no filename,
+  and a durable acknowledgement can already be beyond the saved cursor.
+- `make dist`: exit 0. AgentD ran 333 tests, provisioning ran 68, and
+  agent-session-server ran 308. All passed with no errors or skips.
+- Artifact: `/tmp/orion-linux-task2-final.EmOMPJ/distribution/core/bootstrap/target/orion-dist.tar.gz`.
+  SHA-256 `5c37e05ae1c6d4aba476a6f8a459164e2741561f14b6b2a6cdc3a33705971c72`.
+  Root validation with an initially empty Maven repository passed in the
+  earlier attempt above. Dist build log: `/tmp/orion-linux-task2-final.EmOMPJ/distribution.log`.
+- Linux `make test`: exit 2. The failing case was invocation 4 of
+  `AtomicPushInteroperabilityTest.commitsBothRefsOrRejectsBothWhenOneOldIdIsStale`.
+  The same case failed on the unchanged base SHA in an isolated focused run
+  (five tests, one error, zero skipped): `REPORT_STATUS (TRANSPORT_UNAVAILABLE)`.
+  See `distribution-precommit.log` and `baseline-git.log` in the same directory.
+- The required pre-commit check remains failing. The changes remain unstaged,
+  and this task stays pending until that check passes.
+
+## Execution result
+
+- Completed: 2026-12-05T05:43:26Z. Clean source revision:
+  `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`.
+- Linux ARM64 Docker container, Microsoft JDK 21.0.7, Rust 1.97.0, and the
+  portable Maven 4.0.0-rc-7 from the `deta-2` release. The Maven repository
+  started empty. The build cache was disabled and tests were enabled.
+- `mvn validate -N` passed with the empty repository. The documented
+  `make rust-maven-plugin-install` built the pinned plugin from its tag.
+- `make dist` passed on the clean checkout. Maven built the native session-host
+  used by AgentD, with no copied binary or preinstalled Orion runtime artifacts.
+  All 333 AgentD tests and 308 agent session server tests passed without skips.
+- Full Linux `make test` passed before committing the four test corrections.
+  Its working tree had the same code and tests as `b1e7f788`. The Git fix
+  `5aaa441a` resolved the atomic push failure (all five variants passed).
+- Artifact: `/tmp/orion-agentd-git-verify.Jb4cyi/release-b1e7f788/core/bootstrap/target/orion-dist.tar.gz`.
+  SHA-256: `5855f9e544d49cb9bb3dd78c950d75ff78029c3ec121e716d19ac9a3c6c749bd`.
+- Logs in `/tmp/orion-agentd-git-verify.Jb4cyi/`: `release-validate-b1e7f788.log`,
+  `release-dist-b1e7f788.log`, `git-matrix.log`, and `full.log`.
