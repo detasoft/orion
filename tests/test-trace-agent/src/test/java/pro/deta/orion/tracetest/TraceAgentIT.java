@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TraceAgentIT {
     @Test
-    void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path output) throws Exception {
+    void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path temporary) throws Exception {
+        Path output = Path.of(System.getProperty("orion.trace.testOutput", temporary.toString()));
         Path jar;
         try (var files = Files.list(Path.of("target"))) {
             jar = files.filter(p -> p.toString().endsWith("-agent.jar")).findFirst().orElseThrow();

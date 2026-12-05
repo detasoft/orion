@@ -1,6 +1,11 @@
 # Test trace agent
 
-Run the integration check with `make test-all MODULE=tests/test-trace-agent TEST=TraceAgentIT`.
+From this module, run `make test` to execute the two-JVM test and print its Failsafe report
+and raw span journal. Run `make results` to read the last successful manual run again.
+Each run keeps its journal and both JVM logs under `target/manual-traces/`. The leading
+`interrupted previous append` line is intentional test input.
+
+From the repository root, run the integration check with `make test-all MODULE=tests/test-trace-agent TEST=TraceAgentIT`.
 Attach the shaded agent to each test JVM, passing the same directory to all forks:
 
 ```text
