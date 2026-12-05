@@ -53,7 +53,7 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
     private static final String ACL_FILE = "orion.xml";
     private static final String TEST_PASSWORD = "password";
     private static final String TEST_PASSWORD_HASH = new OrionPasswordHashingService()
-            .calculateHash(pro.deta.orion.crypto.PasswordHashingAlgorithm.SHA1, TEST_PASSWORD.toCharArray());
+            .calculateHash(TEST_PASSWORD.toCharArray());
 
     @TempDir
     Path tempDir;
@@ -154,12 +154,12 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
 
     private static AccessControl defaultAccessControlWithUsers(String... extraUserIds) {
         AccessControl base = DefaultAccessControl.create(
-                TEST_PASSWORD_HASH, CredentialType.SHA1);
+                TEST_PASSWORD_HASH, CredentialType.ARGON2);
         List<User> users = new ArrayList<>(base.users());
         for (String userId : extraUserIds) {
             users.add(new User(userId, null, null, userId + "@example.test",
                     List.of(new Credential(
-                            CredentialType.SHA1, TEST_PASSWORD_HASH)),
+                            CredentialType.ARGON2, TEST_PASSWORD_HASH)),
                     List.of(), List.of()));
         }
         return new AccessControl(users, base.roles(), base.grants());

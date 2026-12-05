@@ -28,7 +28,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.config.OrionConfigurationConcurrentUpdateException;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.crypto.PasswordHashingAlgorithm;
 import pro.deta.orion.auth.AuthenticationResult;
 import pro.deta.orion.auth.AccessControlCredentialUpdate;
 import pro.deta.orion.auth.AccessControlUserUpdate;
@@ -605,17 +604,30 @@ class OrionAccessControlServiceImplTest {
     }
 
     @Test
+    void rejectsLegacySha1PasswordsForSignInAndSshKeyEnrollment() {
+        AclFixture primary = new AclFixture();
+        AclFixture.User alice = user("alice");
+        alice.addCredential(CredentialType.SHA1, "be1ec2bc9b9735be8fc708736e8e74a5bd46af75");
+        primary.getUsers().add(alice);
+        byte[] password = "root-password".getBytes(StandardCharsets.UTF_8);
+        try (ServiceFixture fixture = fixture(primary)) {
+            assertThat(fixture.service.authenticateUser("alice", password))
+                    .isInstanceOf(AuthenticationResult.Failure.class);
+            assertThat(fixture.service.authenticateSshKeyEnrollment("alice", password))
+                    .isInstanceOf(SshKeyEnrollmentAuthentication.Failure.class);
+        }
+    }
+
+    @Test
     void userMutationsArePersistedAndActiveWhenTheyReturn() throws Exception {
         OrionPasswordHashingService hashing = new OrionPasswordHashingService();
         try (ServiceFixture fixture = fixture(new AclFixture())) {
             fixture.createOrUpdateUser(userUpdate("alice",
-                    hashing.calculateHash(pro.deta.orion.crypto.PasswordHashingAlgorithm.ARGON2,
-                            "first-password".toCharArray())));
+                    hashing.calculateHash("first-password".toCharArray())));
             assertThat(fixture.service.authenticateUser("alice", "first-password".getBytes(StandardCharsets.UTF_8)))
                     .isInstanceOf(AuthenticationResult.Success.class);
             fixture.createOrUpdateUser(userUpdate("alice",
-                    hashing.calculateHash(pro.deta.orion.crypto.PasswordHashingAlgorithm.ARGON2,
-                            "second-password".toCharArray())));
+                    hashing.calculateHash("second-password".toCharArray())));
             assertThat(fixture.service.authenticateUser("alice", "first-password".getBytes(StandardCharsets.UTF_8)))
                     .isInstanceOf(AuthenticationResult.Failure.class);
             assertThat(fixture.service.authenticateUser("alice", "second-password".getBytes(StandardCharsets.UTF_8)))
@@ -746,22 +758,22 @@ class OrionAccessControlServiceImplTest {
         AtomicReference<Runnable> duringPasswordCheck = new AtomicReference<>();
         OrionPasswordHashingService hashing = new OrionPasswordHashingService() {
             @Override
-            public boolean comparePassword(PasswordHashingAlgorithm algorithm, String expected, byte[] provided) {
+            public boolean comparePassword(String expected, byte[] provided) {
                 Runnable reload = duringPasswordCheck.getAndSet(null);
                 if (reload != null) {
                     reload.run();
                 }
-                return super.comparePassword(algorithm, expected, provided);
+                return super.comparePassword(expected, provided);
             }
         };
         AclFixture primary = new AclFixture();
         AclFixture.User alice = user("alice");
-        String passwordHash = hashing.calculateHash(PasswordHashingAlgorithm.SHA1, "password".toCharArray());
-        alice.addCredential(CredentialType.SHA1, passwordHash);
+        String passwordHash = hashing.calculateHash("password".toCharArray());
+        alice.addCredential(CredentialType.ARGON2, passwordHash);
         alice.addRole("operators");
         primary.getUsers().add(alice);
         AclFixture.User bob = user("bob");
-        bob.addCredential(CredentialType.SHA1, passwordHash);
+        bob.addCredential(CredentialType.ARGON2, passwordHash);
         primary.getUsers().add(bob);
         AclFixture.Role role = new AclFixture.Role();
         role.setId("operators");
@@ -1272,7 +1284,7 @@ class OrionAccessControlServiceImplTest {
         primary.getUsers().add(user("root")
                 .addCredential(CredentialType.OPENSSH_PUBLIC_KEY, key(KEY_ONE.getPublic())));
         primary.getUsers().add(user("alice")
-                .addCredential(CredentialType.ARGON2, "old-hash"));
+                .addCredential(CredentialType.SHA1, "old-hash"));
 
         try (ServiceFixture fixture = fixture(primary)) {
             fixture.createOrUpdateUser(userUpdate("alice", "new-hash"));
@@ -1294,7 +1306,7 @@ class OrionAccessControlServiceImplTest {
         primary.getUsers().add(user("root")
                 .addCredential(CredentialType.OPENSSH_PUBLIC_KEY, key(KEY_ONE.getPublic())));
         primary.getUsers().add(user("alice")
-                .addCredential(CredentialType.ARGON2, "old-hash"));
+                .addCredential(CredentialType.SHA1, "old-hash"));
 
         try (ServiceFixture fixture = fixture(primary)) {
             VcRevision revision = fixture.editor.current().revision();

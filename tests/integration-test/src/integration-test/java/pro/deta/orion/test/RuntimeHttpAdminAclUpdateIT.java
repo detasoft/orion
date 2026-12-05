@@ -34,13 +34,12 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.crypto.PasswordHashingAlgorithm.SHA1;
 
 class RuntimeHttpAdminAclUpdateIT {
     private static final String ACL_FILE = "orion.xml";
     private static final String TEST_PASSWORD = "password";
     private static final String TEST_PASSWORD_HASH = new OrionPasswordHashingService()
-            .calculateHash(SHA1, TEST_PASSWORD.toCharArray());
+            .calculateHash(TEST_PASSWORD.toCharArray());
 
     @TempDir
     Path tempDir;
@@ -140,7 +139,7 @@ class RuntimeHttpAdminAclUpdateIT {
             User root = acl.users().getFirst();
             User operator = new User("operator", root.first(), root.last(),
                     "operator@example.test", List.of(new Credential(
-                            CredentialType.SHA1, TEST_PASSWORD_HASH)),
+                            CredentialType.ARGON2, TEST_PASSWORD_HASH)),
                     root.roles(), root.grants());
             List<User> users = new ArrayList<>(acl.users());
             users.add(operator);
@@ -357,7 +356,7 @@ class RuntimeHttpAdminAclUpdateIT {
 
     private static User passwordUser(String userId) {
         return new User(userId, null, null, userId + "@example.test",
-                List.of(new Credential(CredentialType.SHA1, TEST_PASSWORD_HASH)),
+                List.of(new Credential(CredentialType.ARGON2, TEST_PASSWORD_HASH)),
                 List.of(), List.of());
     }
 

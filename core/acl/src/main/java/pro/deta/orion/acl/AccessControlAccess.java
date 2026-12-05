@@ -26,7 +26,6 @@ import java.security.PublicKey;
 import java.util.*;
 import java.util.function.UnaryOperator;
 import static pro.deta.orion.schema.acl.CredentialType.OPENSSH_PUBLIC_KEY;
-import static pro.deta.orion.crypto.PasswordHashingAlgorithm.ARGON2;
 
 /** Edits ACL data through the same configuration candidate and completion boundary. */
 @Slf4j
@@ -396,7 +395,7 @@ public class AccessControlAccess {
     private void lockRoot(List<Credential> credentials) {
         char[] markerSecret = orionPasswordHashingService.generateRandomString(32);
         try {
-            String markerHash = orionPasswordHashingService.calculateHash(ARGON2, markerSecret);
+            String markerHash = orionPasswordHashingService.calculateHash(markerSecret);
             credentials.add(new Credential(
                     CredentialType.ARGON2,
                     ROOT_LOCKED_GENERATION_PREFIX + UUID.randomUUID(),

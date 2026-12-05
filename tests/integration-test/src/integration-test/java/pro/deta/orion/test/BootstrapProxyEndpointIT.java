@@ -34,7 +34,6 @@ import pro.deta.orion.auth.AccessControlCredentialUpdate;
 import pro.deta.orion.auth.AccessControlRepositoryGrantUpdate;
 import pro.deta.orion.auth.AccessControlUserUpdate;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.crypto.PasswordHashingAlgorithm;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Credential;
@@ -111,9 +110,8 @@ class BootstrapProxyEndpointIT {
             }
             User updatedRoot = new User(currentRoot.id(), currentRoot.first(),
                     currentRoot.last(), currentRoot.email(), List.of(new Credential(
-                            CredentialType.SHA1,
-                            new OrionPasswordHashingService().calculateHash(
-                                    PasswordHashingAlgorithm.SHA1, PASSWORD.toCharArray()))),
+                            CredentialType.ARGON2,
+                            new OrionPasswordHashingService().calculateHash(PASSWORD.toCharArray()))),
                     currentRoot.roles(), grants);
             List<User> users = new ArrayList<>(currentAcl.users());
             users.set(0, updatedRoot);
@@ -305,10 +303,9 @@ class BootstrapProxyEndpointIT {
     }
 
     private static AccessControlUserUpdate user(String name, KeyPair key, String repository, boolean write) {
-        String hash = new OrionPasswordHashingService().calculateHash(
-                PasswordHashingAlgorithm.SHA1, PASSWORD.toCharArray());
+        String hash = new OrionPasswordHashingService().calculateHash(PASSWORD.toCharArray());
         return new AccessControlUserUpdate(name, name + "@example.test", List.of(
-                new AccessControlCredentialUpdate(CredentialType.SHA1, hash),
+                new AccessControlCredentialUpdate(CredentialType.ARGON2, hash),
                 new AccessControlCredentialUpdate(CredentialType.OPENSSH_PUBLIC_KEY,
                         PublicKeyEntry.toString(key.getPublic()))),
                 List.of(new AccessControlRepositoryGrantUpdate(repository, true, write, false, false, "main")));

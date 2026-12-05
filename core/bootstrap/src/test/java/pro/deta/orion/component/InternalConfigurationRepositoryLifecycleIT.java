@@ -24,7 +24,6 @@ import pro.deta.orion.auth.TokenAuthenticationResult;
 import pro.deta.orion.auth.TokenIssueResult;
 import pro.deta.orion.auth.TokenRefreshResult;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.crypto.PasswordHashingAlgorithm;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
@@ -312,10 +311,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                     .findFirst()
                     .orElseThrow();
             List<Credential> credentials = new ArrayList<>(root.credentials());
-            credentials.add(new Credential(CredentialType.SHA1,
-                    new OrionPasswordHashingService().calculateHash(
-                            PasswordHashingAlgorithm.SHA1,
-                            "legacy-root-password".toCharArray())));
+            credentials.add(new Credential(CredentialType.ARGON2,
+                    new OrionPasswordHashingService().calculateHash("legacy-root-password".toCharArray())));
             credentials.add(new Credential(
                     CredentialType.JWT_SIGNING_PUBLIC_KEY,
                     "legacy-jwt-key",
@@ -1089,20 +1086,18 @@ class InternalConfigurationRepositoryLifecycleIT {
 
     private static byte[] aclBytes(String userId, String password) throws Exception {
         OrionPasswordHashingService hashingService = new OrionPasswordHashingService();
-        String hash = hashingService.calculateHash(PasswordHashingAlgorithm.SHA1, password.toCharArray());
+        String hash = hashingService.calculateHash(password.toCharArray());
         User user = new User(userId, null, null, userId + "@example.test",
-                List.of(new Credential(CredentialType.SHA1, hash)),
+                List.of(new Credential(CredentialType.ARGON2, hash)),
                 List.of(), List.of());
         return accessControlBytes(new AccessControl(List.of(user), List.of(), List.of()));
     }
 
     private static byte[] missingRootAclBytes() throws Exception {
         OrionPasswordHashingService hashingService = new OrionPasswordHashingService();
-        String hash = hashingService.calculateHash(
-                PasswordHashingAlgorithm.SHA1,
-                "alice-password".toCharArray());
+        String hash = hashingService.calculateHash("alice-password".toCharArray());
         User alice = new User("alice", null, null, "alice@example.test",
-                List.of(new Credential(CredentialType.SHA1, hash)),
+                List.of(new Credential(CredentialType.ARGON2, hash)),
                 List.of("ALICE"), List.of());
         AccessControl acl = new AccessControl(List.of(alice), List.of(
                 new Role("ALICE", List.of(), List.of("ALICE_READ")),
@@ -1130,12 +1125,10 @@ class InternalConfigurationRepositoryLifecycleIT {
 
     private static byte[] defaultAclBytes(String password) throws Exception {
         OrionPasswordHashingService hashingService = new OrionPasswordHashingService();
-        String hash = hashingService.calculateHash(
-                PasswordHashingAlgorithm.SHA1,
-                password.toCharArray());
+        String hash = hashingService.calculateHash(password.toCharArray());
         return accessControlBytes(DefaultAccessControl.create(
                 hash,
-                CredentialType.SHA1));
+                CredentialType.ARGON2));
     }
 
     private static byte[] accessControlBytes(AccessControl accessControl) throws Exception {

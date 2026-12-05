@@ -57,7 +57,7 @@ class RuntimeHttpGitRouteIT {
     private static final String TEST_PASSWORD = "password";
     private static final String USERNAME = "http-git-user";
     private static final String TEST_PASSWORD_HASH = new OrionPasswordHashingService()
-            .calculateHash(pro.deta.orion.crypto.PasswordHashingAlgorithm.SHA1, TEST_PASSWORD.toCharArray());
+            .calculateHash(TEST_PASSWORD.toCharArray());
 
     @TempDir
     Path tempDir;
@@ -486,7 +486,7 @@ class RuntimeHttpGitRouteIT {
             String branch,
             boolean force) {
         AccessControl base = DefaultAccessControl.create(
-                TEST_PASSWORD_HASH, CredentialType.SHA1);
+                TEST_PASSWORD_HASH, CredentialType.ARGON2);
         List<GrantExpression> expressions = new ArrayList<>();
         expressions.add(new GrantExpression(GrantKey.REPOSITORY, repositoryName));
         expressions.add(new GrantExpression(GrantKey.BRANCH, branch));
@@ -508,7 +508,7 @@ class RuntimeHttpGitRouteIT {
         }
         Grant grant = new Grant("REPOSITORY_" + repositoryName, expressions);
         User user = new User(USERNAME, null, null, USERNAME + "@example.test",
-                List.of(new Credential(CredentialType.SHA1, TEST_PASSWORD_HASH)),
+                List.of(new Credential(CredentialType.ARGON2, TEST_PASSWORD_HASH)),
                 List.of(), List.of(grant));
         List<User> users = new ArrayList<>(base.users());
         users.add(user);

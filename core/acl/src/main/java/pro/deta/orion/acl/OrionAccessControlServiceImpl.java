@@ -60,8 +60,6 @@ import java.security.GeneralSecurityException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import static pro.deta.orion.schema.acl.CredentialType.OPENSSH_PUBLIC_KEY;
-import static pro.deta.orion.crypto.PasswordHashingAlgorithm.ARGON2;
-import static pro.deta.orion.crypto.PasswordHashingAlgorithm.SHA1;
 import static pro.deta.orion.util.Result.Failure.generalFailure;
 
 @Slf4j
@@ -654,7 +652,7 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
     private void resetRootPassword(OrionDocumentRevision snapshot) {
         char[] rootPassword = orionPasswordHashingService.generateRandomString(10);
         try {
-            String passwordHash = orionPasswordHashingService.calculateHash(ARGON2, rootPassword);
+            String passwordHash = orionPasswordHashingService.calculateHash(rootPassword);
             String authenticationGeneration = UUID.randomUUID().toString();
             AccessControl current = snapshot.result()
                     .valueOrFailure("Cannot read configuration document")
@@ -779,8 +777,7 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
     private boolean performPasswordAuthentication(User user, byte[] credential) {
         for (Credential candidate : user.credentials()) {
             if (candidate != null
-                    && (candidate.type() == CredentialType.ARGON2
-                    || candidate.type() == CredentialType.SHA1)
+                    && candidate.type() == CredentialType.ARGON2
                     && credentialMatches(user, candidate, credential)) {
                 return true;
             }
@@ -821,14 +818,11 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
             case OPENSSH_PUBLIC_KEY -> {
                 yield publicKeysAreEqual(c.value(), provided);
             }
-            case SHA1 -> {
-                yield orionPasswordHashingService.comparePassword(SHA1, c.value(), provided);
-            }
-            case MD5 -> false;
+            case SHA1, MD5 -> false;
             case PLAIN -> false;
             case SHA3_256 -> false;
             case ARGON2 -> {
-                yield orionPasswordHashingService.comparePassword(ARGON2, c.value(), provided);
+                yield orionPasswordHashingService.comparePassword(c.value(), provided);
             }
             case JWT_SIGNING_PUBLIC_KEY, OIDC_SUBJECT -> false;
         };

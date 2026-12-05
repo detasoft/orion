@@ -12,7 +12,6 @@ import pro.deta.orion.auth.PlainRootTokenAccessForTests;
 import pro.deta.orion.auth.AccessControlUserUpdate;
 import pro.deta.orion.auth.AccessControlCredentialUpdate;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.crypto.PasswordHashingAlgorithm;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.test.integration.git.GitHttpTestServer;
@@ -377,10 +376,10 @@ class RuntimeHttpAdminApiIT {
             assertThat(recoveryPassword.status()).isEqualTo(HttpURLConnection.HTTP_UNAUTHORIZED);
 
             char[] password = "token-user-password".toCharArray();
-            String hash = new OrionPasswordHashingService().calculateHash(PasswordHashingAlgorithm.SHA1, password);
+            String hash = new OrionPasswordHashingService().calculateHash(password);
             AccessControlUserUpdate update = new AccessControlUserUpdate(
                 "token-user", "token-user@example.test",
-                List.of(new AccessControlCredentialUpdate(CredentialType.SHA1, hash)), List.of());
+                List.of(new AccessControlCredentialUpdate(CredentialType.ARGON2, hash)), List.of());
             TestRuntimeBootstrap.withAccess(orion.component().configurationEditor(),
                     new pro.deta.orion.internal.ChangeMetadata(
                             new UserEmail(update.id(), update.email()),
