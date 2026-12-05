@@ -195,3 +195,15 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   on `ff33d0d9c`. Surefire reported 3,745 tests, seven skipped, and no
   failures or errors. All 54 scoped-log tests passed. The shaded bootstrap
   JAR confirmed the three updated versions.
+
+## Commons Lang update
+
+- Managed the Commons Lang dependency brought in by Commons Compress
+  at 3.22.0. OSV returned GHSA-j288-q9x7-2f5v for the previous 3.16.0
+  and no advisories for 3.22.0.
+- `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-lang-full.log` passed in an isolated copy based on
+  `20135588a`. Surefire reported 3,745 tests, seven skipped, and no
+  failures or errors. All nine segment compression tests passed. The
+  shaded bootstrap JAR matched Commons Lang 3.22.0 by metadata and a
+  representative class.
