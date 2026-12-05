@@ -61,7 +61,6 @@ public final class AgentControlService implements AgentService {
     private final Map<String, String> capabilities;
     private final Duration timeout;
     private final LongSupplier nanoTime;
-    private final LongSupplier epochMillis;
     private final ControlConnectionLoop controlLoop;
     private final SessionRegistry registry;
     private final SessionCommandLanes commandLanes = new SessionCommandLanes(4, 64, 32);
@@ -123,7 +122,6 @@ public final class AgentControlService implements AgentService {
         this.capabilities = Map.copyOf(capabilities);
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
-        this.epochMillis = System::currentTimeMillis;
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("handshake timeout must not be negative");
         }
@@ -605,7 +603,7 @@ public final class AgentControlService implements AgentService {
             expected = handshake.connection().orElse(null);
         }
         AgentMessage.Heartbeat heartbeat = new AgentMessage.Heartbeat(
-                context.agentLabel(), context.instanceId(), Math.max(0, epochMillis.getAsLong()));
+                context.agentLabel(), context.instanceId(), Math.max(0, System.currentTimeMillis()));
         CompletionStage<Void> sending;
         try {
             sending = controlLoop.boundHeartbeat(transport.sendControlCbor(codec.encode(heartbeat)));
