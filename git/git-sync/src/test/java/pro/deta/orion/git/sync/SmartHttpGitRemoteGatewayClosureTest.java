@@ -1,5 +1,6 @@
 package pro.deta.orion.git.sync;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectInserter;
 import org.junit.jupiter.api.Test;
@@ -51,23 +52,24 @@ class SmartHttpGitRemoteGatewayClosureTest {
             try (SmartHttpGitRemoteGateway gateway = gateway(Map.of(
                     "refs/heads/main", complete.id(), "refs/heads/release", incomplete.id(),
                     "refs/heads/alias", complete.id()), pack(complete, incomplete))) {
-                assertThatThrownBy(() -> {
-                    if (attach) {
-                        new GitAttachment(repository, gateway, new GitCommitRelationships() {
-                            @Override
-                            public boolean isAncestor(String ancestor, String descendant) {
-                                throw new AssertionError("incomplete fetch must not reach planning");
-                            }
+                ThrowingCallable operation;
+                if (attach) {
+                    GitAttachment attachment = new GitAttachment(repository, gateway, new GitCommitRelationships() {
+                        @Override
+                        public boolean isAncestor(String ancestor, String descendant) {
+                            throw new AssertionError("incomplete fetch must not reach planning");
+                        }
 
-                            @Override
-                            public Optional<String> mergeBase(String first, String second) {
-                                throw new AssertionError("incomplete fetch must not reach planning");
-                            }
-                        }).attach();
-                    } else {
-                        gateway.fetchHeads(repository);
-                    }
-                }).isInstanceOf(GitRemoteException.class)
+                        @Override
+                        public Optional<String> mergeBase(String first, String second) {
+                            throw new AssertionError("incomplete fetch must not reach planning");
+                        }
+                    });
+                    operation = attachment::attach;
+                } else {
+                    operation = () -> gateway.fetchHeads(repository);
+                }
+                assertThatThrownBy(operation).isInstanceOf(GitRemoteException.class)
                         .hasMessage("Remote Git complete object validation failed");
                 assertThat(repository.refs()).containsExactlyInAnyOrderEntriesOf(before);
             }
