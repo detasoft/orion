@@ -85,3 +85,20 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   shaded bootstrap JAR identified 12.0.42.
 - The previous Linux archive still contains Jetty 12.0.12. Rescan a fresh
   Linux release archive after the remaining dependency and JDK work.
+
+## Bouncy Castle update
+
+- Updated the shared Bouncy Castle version from 1.79 to 1.87.
+  OSV returned no advisories for the new `bcprov-jdk18on`,
+  `bcpkix-jdk18on`, and `bcutil-jdk18on` versions.
+- The focused key-material and ACME run passed 35 tests with no failures,
+  errors, or skips. The first full run stopped on two assertions in the
+  concurrent `OrionUtilsTest` change. After that change was corrected,
+  `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-bc-full-retry.log` exited 0.
+- Representative classes from all three dependencies matched the Maven
+  Central 1.87 jars byte-for-byte in the shaded bootstrap JAR. All three
+  upstream jars carry an identical `META-INF/LICENSE.md`, but that exact
+  text did not match a license or notice resource in the shaded output.
+  Release notice reconciliation and validation of a fresh Linux archive
+  remain open.
