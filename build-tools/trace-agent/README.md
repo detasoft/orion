@@ -32,12 +32,16 @@ top-level application operation, of the JVM root. Existing JUnit tests need no s
 In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
 `ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
 
-Each start record (`S`) contains the class and method name. Select input values separately on each operation,
-for example `@TraceOperation(args = {"ref", "depth"})` on `fetch(String ref, String oid, int depth)`.
-S then includes `ref` and `depth` in the listed order. Plain `@TraceOperation` selects zero inputs.
+Each start record (`S`) contains the class and method name. Mark selected parameters with `@TraceOperation`,
+for example `@TraceOperation void fetch(@TraceOperation String ref, String oid, @TraceOperation int depth)`.
+The equivalent method annotation is `@TraceOperation({"ref", "depth"})`. Both forms record the selected
+parameters once in declaration order. Use `@TraceOperation("*")` on a method to record every argument.
+A bare method annotation with no marked parameters records only the span.
 Compile classes that select inputs with `javac -parameters` (Maven property `maven.compiler.parameters=true`).
 Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its E record.
-Strings, primitive values and their boxed types are recorded by value. For other non-null arguments
+Strings, primitive values and their boxed types are recorded by value. A `Traceable` supplies its value via `traceValue()`.
+Collections list their elements in iteration order using the same formatting rules, for example
+`updates=[refs/heads/main, refs/tags/v1]`. For other non-null arguments
 the journal stores the runtime type and a JVM-local instance number, for example `byte[]@12`.
 The same object keeps its number across spans. Distinct objects receive different numbers even
 when their contents compare equal. Maps and arrays are never traversed for this identifier.

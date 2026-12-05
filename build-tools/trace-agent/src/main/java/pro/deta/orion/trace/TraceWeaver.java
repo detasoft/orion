@@ -14,6 +14,7 @@ import net.bytebuddy.pool.TypePool;
 import net.bytebuddy.build.Plugin;
 import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.method.MethodDescription;
+import net.bytebuddy.description.method.ParameterDescription;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.dynamic.DynamicType;
@@ -55,8 +56,12 @@ public final class TraceWeaver implements Plugin {
         ElementMatcher.Junction<MethodDescription> child = isAnnotatedWith(named(TraceOperation.class.getName()))
                 .and(not(root)).and(not(isAbstract())).and(not(isNative()));
         ElementMatcher<MethodDescription> attributes = method -> {
-            AnnotationDescription annotation = method.getDeclaredAnnotations().ofType(TraceOperation.class);
-            return annotation != null && annotation.getValue("args").resolve(String[].class).length > 0;
+            AnnotationDescription operation = method.getDeclaredAnnotations().ofType(TraceOperation.class);
+            if (operation != null && operation.getValue("value").resolve(String[].class).length > 0) return true;
+            for (ParameterDescription parameter : method.getParameters()) {
+                if (parameter.getDeclaredAnnotations().isAnnotationPresent(TraceOperation.class)) return true;
+            }
+            return false;
         };
         Advice.WithCustomMapping forTests = Advice.withCustomMapping().bind(TestRoot.class, true);
         Advice.WithCustomMapping forChildren = Advice.withCustomMapping().bind(TestRoot.class, false);

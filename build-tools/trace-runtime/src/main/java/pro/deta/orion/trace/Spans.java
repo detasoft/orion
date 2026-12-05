@@ -12,7 +12,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.StringJoiner;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -122,19 +128,21 @@ public final class Spans {
 
     public static String inputAttributes(Method method, Object[] arguments) {
         StringBuilder fields = new StringBuilder();
+        TraceOperation operation = method.getAnnotation(TraceOperation.class);
+        Set<String> names = operation == null ? new HashSet<>() : new HashSet<>(Arrays.asList(operation.value()));
+        boolean all = names.remove("*");
         Parameter[] parameters = method.getParameters();
-        for (String name : method.getAnnotation(TraceOperation.class).args()) {
-            int index = 0;
-            while (index < parameters.length &&
-                    !(parameters[index].isNamePresent() && parameters[index].getName().equals(name))) {
-                index++;
+        for (int index = 0; index < parameters.length; index++) {
+            Parameter parameter = parameters[index];
+            if (names.remove(parameter.getName()) || all || parameter.isAnnotationPresent(TraceOperation.class)) {
+                if (!parameter.isNamePresent()) {
+                    throw new IllegalArgumentException("Compile " + method + " with -parameters to use @TraceOperation");
+                }
+                appendField(fields, parameter.getName(), argumentValue(arguments[index], null));
             }
-            if (index == parameters.length) {
-                throw new IllegalArgumentException("Cannot trace parameter '" + name + "' on " + method
-                        + ". Check @TraceOperation args and compile with -parameters.");
-            }
-            appendField(fields, name, argumentValue(arguments[index]));
         }
+        if (!names.isEmpty()) throw new IllegalArgumentException("Unknown trace parameters " + names
+                + " on " + method + ". Check the names and compile with -parameters.");
         return fields.toString();
     }
 
@@ -145,7 +153,16 @@ public final class Spans {
         return value.substring(0, end) + "…";
     }
 
-    private static String argumentValue(Object value) {
+    private static String argumentValue(Object value, IdentityHashMap<Collection<?>, Boolean> ancestors) {
+        if (value instanceof Traceable traceable) return limitString(traceable.traceValue());
+        if (value instanceof Collection<?> items) {
+            if (ancestors == null) ancestors = new IdentityHashMap<>();
+            if (ancestors.put(items, true) != null) return "(this Collection)";
+            StringJoiner elements = new StringJoiner(", ", "[", "]");
+            for (Object item : items) elements.add(argumentValue(item, ancestors));
+            ancestors.remove(items);
+            return elements.toString();
+        }
         if (value instanceof String text) return limitString(text);
         if (value == null || value instanceof Boolean || value instanceof Character
                 || value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long

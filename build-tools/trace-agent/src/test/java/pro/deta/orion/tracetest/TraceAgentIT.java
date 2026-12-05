@@ -113,12 +113,13 @@ class TraceAgentIT {
                     assertEquals("JVM", parent);
                 } else if (row[7].endsWith(".late")) {
                     assertTrue(parent.endsWith(".scenario"));
+                    assertEquals(List.of("ref=main", "attempt=2"), List.of(row).subList(8, row.length));
                     assertTrue(ended.contains(row[1] + "/" + row[3]));
                 } else {
                     assertTrue(row[7].endsWith(".leaf"));
                     assertTrue(parent.endsWith(".branch"));
-                    assertEquals("ref=refs/heads/main", row[8]);
-                    assertEquals("attempt=2", row[9]);
+                    assertEquals("ref=refs/heads/main", row[9]);
+                    assertEquals("attempt=2", row[8]);
                     assertTrue(row[10].matches("buffer=byte\\[\\]@[0-9]+"), row[10]);
                     assertTrue(row[11].matches("context=.*Opaque@[0-9]+"), row[11]);
                     String buffer = buffersByBranch.putIfAbsent(row[1] + "/" + row[3], row[10]);
@@ -183,12 +184,12 @@ class TraceAgentIT {
             branch(platform, virtual, "origin");
             pending.add(virtual.submit(() -> {
                 FINISHED.await();
-                late();
+                late("main", 2);
                 return null;
             }));
         }
 
-        @TraceOperation(args = "remote")
+        @TraceOperation("remote")
         private void branch(ExecutorService platform, ExecutorService virtual, String remote) throws Exception {
             while (!Files.exists(gate)) Thread.sleep(20);
             byte[] buffer = new byte[8];
@@ -198,8 +199,9 @@ class TraceAgentIT {
             virtual.submit(task).get();
         }
 
-        @TraceOperation(args = {"ref", "attempt", "buffer", "context", "label"})
-        private static void leaf(String oid, int attempt, String ref, byte[] buffer, Object context, String label) {
+        @TraceOperation
+        private static void leaf(String oid, @TraceOperation int attempt, @TraceOperation String ref,
+                @TraceOperation byte[] buffer, @TraceOperation Object context, @TraceOperation String label) {
             Spans.attribute("cache.hit", "true");
             throw new IllegalStateException();
         }
@@ -207,7 +209,7 @@ class TraceAgentIT {
         @TraceOperation
         private static void orphan() {}
 
-        @TraceOperation
-        private static void late() {}
+        @TraceOperation("*")
+        private static void late(String ref, int attempt) {}
     }
 }
