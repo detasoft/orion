@@ -417,7 +417,7 @@ class GitIndexApiTest {
                 return null;
             });
             byte[] original = Files.readAllBytes(directory.resolve("refs.mv"));
-            assertThatThrownBy(() -> new LocalGitIndex(directory, MAIN, GitHashAlgorithm.SHA1).createAccess())
+            assertThatThrownBy(() -> new LocalGitIndex(directory, MAIN, GitHashAlgorithm.SHA1))
                     .isInstanceOf(IOException.class).hasMessageContaining("hash algorithm");
             assertThat(Files.readAllBytes(directory.resolve("refs.mv"))).isEqualTo(original);
         }

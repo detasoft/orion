@@ -134,17 +134,19 @@ class GitBlockingWireSessionTest {
         GitWireConfiguration all = GitWireConfiguration.allSupported();
         GitWireConfiguration disabled = new GitWireConfiguration(all.uploadPack(), all.receivePack(),
                 new GitWireConfiguration.ProtocolV2(true, true, true, false));
+        InitialRequestData initialRequest = initial(GitProtocolVersion.V2, InitialRequestService.UPLOAD_PACK);
         for (String option : List.of("server-option", "server-option=a\0b",
                 "server-option=a\nb", "server-option=a\n")) {
             ByteArrayOutputStream response = new ByteArrayOutputStream();
-            assertThatThrownBy(() -> session(packets("command=ls-refs", option, "DELIM", "FLUSH"), response)
-                    .serveSmartHttpPost(initial(GitProtocolVersion.V2, InitialRequestService.UPLOAD_PACK)))
+            GitBlockingWireSession wire = session(packets("command=ls-refs", option, "DELIM", "FLUSH"), response);
+            assertThatThrownBy(() -> wire.serveSmartHttpPost(initialRequest))
                     .isInstanceOf(IOException.class);
             assertThat(response.size()).isZero();
         }
         ByteArrayOutputStream response = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> session(packets("command=ls-refs", "server-option=foo bar", "DELIM", "FLUSH"),
-                response, disabled).serveSmartHttpPost(initial(GitProtocolVersion.V2, InitialRequestService.UPLOAD_PACK)))
+        GitBlockingWireSession wire = session(
+                packets("command=ls-refs", "server-option=foo bar", "DELIM", "FLUSH"), response, disabled);
+        assertThatThrownBy(() -> wire.serveSmartHttpPost(initialRequest))
                 .isInstanceOf(IOException.class);
         assertThat(response.size()).isZero();
     }

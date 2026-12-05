@@ -38,7 +38,8 @@ class GitProtocolReaderTest {
         for (byte[] payload : new byte[][]{{(byte) 0xc3, 0x28}, {(byte) 0xe2, (byte) 0x82}, {(byte) 0x80, '\n'}}) {
             try (BufferedByteInputV2 input = inputWithMarker(payload)) {
                 GitProtocolContext.Reader reader = reader(input);
-                assertThatThrownBy(() -> ((GitPktLine.Data) reader.readGitPktLine()).text())
+                GitPktLine.Data packet = (GitPktLine.Data) reader.readGitPktLine();
+                assertThatThrownBy(packet::text)
                         .isInstanceOf(IOException.class).hasMessageContaining("Invalid UTF-8");
                 assertThat(input.readUnsignedByte()).isEqualTo('N');
             }
@@ -51,7 +52,8 @@ class GitProtocolReaderTest {
             byte[] payload = line.getBytes(StandardCharsets.UTF_8);
             try (BufferedByteInputV2 input = inputWithMarker(payload)) {
                 GitProtocolContext.Reader reader = reader(input);
-                assertThatThrownBy(() -> ((GitPktLine.Data) reader.readGitPktLine()).text())
+                GitPktLine.Data packet = (GitPktLine.Data) reader.readGitPktLine();
+                assertThatThrownBy(packet::text)
                         .isInstanceOf(IOException.class).hasMessageContaining("Control character");
                 assertThat(input.readUnsignedByte()).isEqualTo('N');
             }

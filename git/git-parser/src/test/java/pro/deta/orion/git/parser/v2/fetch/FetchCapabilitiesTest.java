@@ -209,10 +209,8 @@ class FetchCapabilitiesTest {
             }
         };
         advertised.add(value(FILTER));
-        assertThatThrownBy(() -> {
-            var iterator = new FetchNegotiatorIterator(denied, HTTP);
-            iterator.next(new NegotiationMessage.Have(ID));
-        }).isInstanceOf(IOException.class).hasMessageContaining(FILTER.wireName());
+        assertThatThrownBy(() -> new FetchNegotiatorIterator(denied, HTTP))
+                .isInstanceOf(IOException.class).hasMessageContaining(FILTER.wireName());
         assertThat(denied.commonObjects()).isEmpty();
     }
 

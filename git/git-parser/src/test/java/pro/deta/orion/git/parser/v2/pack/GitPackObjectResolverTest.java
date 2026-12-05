@@ -154,8 +154,9 @@ class GitPackObjectResolverTest {
                     owner.withAccess(Optional.of(PackId.create()), index -> {
                         ObjectId base = store(storage, owner, GitObjectType.BLOB, new byte[]{1});
                         List<PackMetadata> before = index.packs();
-                        assertThatThrownBy(() -> ingest(pack(delta(base, new byte[]{1, 1, (byte) 0x90, 1})),
-                                storage, index)).isInstanceOf(IOException.class).hasMessageContaining("cycle");
+                        byte[] source = pack(delta(base, new byte[]{1, 1, (byte) 0x90, 1}));
+                        assertThatThrownBy(() -> ingest(source, storage, index))
+                                .isInstanceOf(IOException.class).hasMessageContaining("cycle");
                         assertThat(index.packs()).isEqualTo(before);
                         return null;
                     });
