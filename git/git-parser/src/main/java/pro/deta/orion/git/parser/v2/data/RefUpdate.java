@@ -2,6 +2,7 @@ package pro.deta.orion.git.parser.v2.data;
 
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.trace.Traceable;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -14,7 +15,12 @@ import java.util.Optional;
  * Opening an access with updates checks expected values immediately. Apply rechecks them under the
  * index lock before publication. A failed ref update does not undo independent pack publication.
  */
-public record RefUpdate(RefId ref, Optional<ObjectId> expectedOld, Optional<ObjectId> newId) {
+public record RefUpdate(RefId ref, Optional<ObjectId> expectedOld, Optional<ObjectId> newId) implements Traceable {
+    @Override
+    public String traceValue() {
+        return ref.value();
+    }
+
     public RefUpdate {
         Objects.requireNonNull(ref, "ref");
         Objects.requireNonNull(expectedOld, "expectedOld");

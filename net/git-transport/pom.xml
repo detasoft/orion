@@ -12,6 +12,10 @@
     </parent>
     <artifactId>git-transport</artifactId>
 
+    <properties>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>pro.deta.orion.tests</groupId>

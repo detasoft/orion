@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.fileapi.GitFileApi;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
@@ -275,6 +276,7 @@ public class NativeGitRepository implements AutoCloseable {
         return publishRefs(updates, atomic);
     }
 
+    @TraceOperation("*")
     public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
         List<RefUpdateResult> results;
         try {

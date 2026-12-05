@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git.auth;
 
+import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.auth.check.OrionSecurityException;
 import pro.deta.orion.auth.check.resource.BranchResource;
@@ -54,8 +55,9 @@ public final class AuthenticatedRepositoryAccessHook
     }
 
     @Override
+    @TraceOperation
     public void beforeFetch(
-            String repositoryName,
+            @TraceOperation String repositoryName,
             List<String> branchNames) {
         Objects.requireNonNull(branchNames, "branchNames");
         if (branchNames.isEmpty()) {
@@ -98,6 +100,7 @@ public final class AuthenticatedRepositoryAccessHook
     }
 
     @Override
+    @TraceOperation("*")
     public void beforeUpdate(
             String repositoryName,
             String refName,

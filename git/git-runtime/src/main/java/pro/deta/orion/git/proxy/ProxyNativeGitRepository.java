@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.fileapi.GitFileApi;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -88,6 +89,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         observation.set(new SyncObservation(status, Instant.now()));
     }
 
+    @TraceOperation
     public void refresh() {
         synchronized (repository) {
             requireAvailable();
@@ -108,10 +110,11 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     }
 
     @Override
+    @TraceOperation
     public List<RefUpdateResult> publishReceivedPack(
             Optional<PackChecksum> received,
-            List<RefUpdate> updates,
-            boolean atomic) {
+            @TraceOperation List<RefUpdate> updates,
+            @TraceOperation boolean atomic) {
         synchronized (repository) {
             requireAvailable();
             try {
@@ -245,10 +248,11 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         return List.copyOf(results);
     }
 
+    @TraceOperation
     private List<Boolean> push(
             Optional<PackChecksum> received,
-            List<RefUpdate> updates,
-            boolean atomic) {
+            @TraceOperation List<RefUpdate> updates,
+            @TraceOperation boolean atomic) {
         try {
             return transportFactory.withTransport(
                     location,

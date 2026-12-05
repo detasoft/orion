@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage.receive;
 
+import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
@@ -18,8 +19,9 @@ import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 public final class NativeGitReceivePack {
     private NativeGitReceivePack() {}
 
-    public static List<RefUpdateResult> complete(String repositoryName, NativeGitRepository repository,
-            List<RefUpdate> updates, boolean atomic, GitNativeRepositoryAccessHook accessHook,
+    @TraceOperation
+    public static List<RefUpdateResult> complete(@TraceOperation String repositoryName, NativeGitRepository repository,
+            @TraceOperation List<RefUpdate> updates, @TraceOperation boolean atomic, GitNativeRepositoryAccessHook accessHook,
             Function<List<RefUpdate>, List<RefUpdateResult>> publisher) {
         try {
             return repository.storage().withAccess(bytes -> repository.index().withAccess(access -> {
