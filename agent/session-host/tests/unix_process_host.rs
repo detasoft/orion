@@ -1555,7 +1555,8 @@ fn sends_interactive_signals_to_the_foreground_process_group() {
         &[
             "/bin/sh",
             "-c",
-            "set -m; sleep 30 & printf '%s\n' $! > \"$1\"; printf READY; sleep 30; printf FINISHED",
+            "set -m; sleep 30 & printf '%s\n' $! > \"$1\"; \
+             /bin/sh -c 'trap \"printf FINISHED; exit 0\" INT; printf READY; sleep 30'; read -r unused",
             "foreground-signal",
             background_pid_file.to_str().unwrap(),
         ],

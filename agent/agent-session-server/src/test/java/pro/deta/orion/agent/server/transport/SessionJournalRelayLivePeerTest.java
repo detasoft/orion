@@ -47,6 +47,8 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SessionJournalRelayLivePeerTest {
     private static final AgentProtocolLimits LIMITS = AgentProtocolLimits.journalDefaults();
     private static final SessionId SESSION = new SessionId("n");
+    private static final Pattern ACKNOWLEDGED_EVENT_ID = Pattern.compile("\"acknowledgedEventId\"\\s*:\\s*([0-9]+)");
     @TempDir Path root;
 
     @Test
@@ -92,8 +95,12 @@ class SessionJournalRelayLivePeerTest {
                 await(() -> storage.lastEventId(SESSION).isPresent()
                         && Files.exists(directory.resolve("control-retention-state")));
                 cursor = storage.lastEventId(SESSION).orElseThrow();
-                await(() -> Files.readString(directory.resolve("control-retention-state"))
-                        .contains("\"acknowledgedEventId\":" + cursor));
+                await(() -> {
+                    Matcher acknowledged = ACKNOWLEDGED_EVENT_ID.matcher(
+                            Files.readString(directory.resolve("control-retention-state")));
+                    return acknowledged.find()
+                            && new EventId(Long.parseUnsignedLong(acknowledged.group(1))).compareTo(cursor) >= 0;
+                });
                 online.set(Optional.empty());
             }
             assertThat(host.isAlive()).isTrue();

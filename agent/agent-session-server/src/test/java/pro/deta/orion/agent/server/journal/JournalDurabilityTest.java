@@ -1519,7 +1519,7 @@ class JournalDurabilityTest {
         void forceDirectoryChannel(DurableDirectory directory, FileChannel channel)
                 throws IOException {
             actions.add("force-directory:" + directory.path().getFileName());
-            if (directory.path().getFileName().toString().equals(SESSION.value())) {
+            if (Path.of(SESSION.value()).equals(directory.path().getFileName())) {
                 sessionDirectoryForceCount++;
                 if (sessionDirectoryForceCount == failSessionDirectoryForceNumber) {
                     throw new IOException("simulated segment entry directory force failure");

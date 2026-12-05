@@ -15,10 +15,10 @@ class TestRunAnalysisTest {
 
     @Test
     void aggregatesLastRunsByModuleClassAndMethodAndComparesMatchingGroups() throws Exception {
-        Files.writeString(directory.resolve("2026-11-09T10_00_00Z.jsonl"),
+        Files.writeString(directory.resolve("2026-11-09T10%3A00%3A00Z.jsonl"),
                 row("2026-11-09T10:00:00Z", "a", "A", "fast", 0, 10, "SUCCESSFUL", 11)
                         + row("2026-11-09T10:00:00Z", "b", "B", "onlyOld", 0, 3, "SKIPPED", 12));
-        Files.writeString(directory.resolve("2026-11-09T11_00_00Z.jsonl"),
+        Files.writeString(directory.resolve("2026-11-09T11%3A00%3A00Z.jsonl"),
                 row("2026-11-09T11:00:00Z", "a", "A", "fast", 0, 30, "FAILED", 21));
         for (String by : List.of("module", "class", "method")) {
             Map<String, Object> summary = TestRunAnalysis.analyze("summary",
