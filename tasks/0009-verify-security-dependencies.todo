@@ -120,3 +120,24 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   classes matched the upstream jars byte-for-byte, and the AWS Netty
   client, Netty SSL handler, and Netty channel classes were absent.
   The old Linux archive still requires replacement and a new scan.
+
+## Jackson update
+
+- Imported the upstream Jackson 2.21.9 LTS BOM and removed redundant
+  version pins. OSV returned no advisories for the six queried module
+  coordinates managed by the BOM, including annotations at 2.21.
+- The focused bootstrap configuration, JSON command, HTTP schema, and Git
+  metadata suites ran 22 tests with no failures, errors, or skips.
+  A concurrent change initially interrupted compilation at
+  `RootPasswordReset`. Full runs in the shared checkout also encountered
+  missing compiled ACL and common classes while other builds ran there.
+- Repeated `RUST_TEST_THREADS=1 make test
+  MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-jackson-full-isolated.log` in a separate local copy
+  of `628709db` with the same five changed POM files. Exit 0.
+  Surefire reported 3,740 tests, 7 skipped, no failures or errors.
+- The new shaded bootstrap JAR contained Jackson Core, Databind, and YAML
+  2.21.9, with Annotations 2.21. AWS SDK 2.29.41 still carries a relocated
+  Jackson Core 2.15.2, verified from its packaged version class. This copy
+  requires separate review against GHSA-72hv-8253-57qq,
+  GHSA-7hhh-6rmp-j9qf, and GHSA-r7wm-3cxj-wff9.

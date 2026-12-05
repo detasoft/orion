@@ -27,7 +27,7 @@
     <testcontainers.version>1.20.4</testcontainers.version>
     <assertj.version>3.26.3</assertj.version>
     <jetty.version>12.0.42</jetty.version>
-    <jackson.version>2.17.2</jackson.version>
+    <jackson.version>2.21.9</jackson.version>
     <zstd-jni.version>1.5.7-11</zstd-jni.version>
     <jaxb.version>4.0.8</jaxb.version>
     <aws.sdk.version>2.29.41</aws.sdk.version>
@@ -167,14 +167,11 @@
         <version>33.3.1-jre</version>
       </dependency>
       <dependency>
-        <groupId>com.fasterxml.jackson.dataformat</groupId>
-        <artifactId>jackson-dataformat-yaml</artifactId>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
         <version>${jackson.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.fasterxml.jackson.dataformat</groupId>
-        <artifactId>jackson-dataformat-xml</artifactId>
-        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>jakarta.xml.bind</groupId>
