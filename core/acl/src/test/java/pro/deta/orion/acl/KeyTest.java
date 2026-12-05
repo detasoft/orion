@@ -9,6 +9,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.List;
 
 public class KeyTest {
     @Test
@@ -54,10 +57,13 @@ fCAazUawfs5J+m0itPYcodbnYa68+lUCznhqK4xf1Po5AgMBAAE=
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAea3dh/09YLAW6avBUEmRywMDHCoHMsVIkmk73QuwtO",
                 "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCgeia1LIIfqT7VcLBpc5M0qoSx3dKwW9Yp3yGNOXAuPxUoD9gNYuMKnqaUv1gWwPJoUDX4VcxeKbW1rGjRDkMps+h2J/UGUJSER/In6PMPBmfVr3tEpU0YeFNDqN7pi7u7hFliVSACG/SIDVNY6o3ih/dID67Mf6M3v8bvUyWwVJYlWuuZj43f2QnVmwrD/+GSSjSwKE+vxkB2TUopFQPc4HLo2UT3aqHz6xhS8ISGtgslx6HPl/dPocWD0ei4PKnnGlAWXND8/fI752xJJub+goqKuXF6yRvXXYhGONU1OfMHanPFFX1gNl2V9oDbw3mISv9l3/e0KkseCuhYOUceCsIYfEAmYafG1neWzCjO0nk1nxoXPjE3QWNHtfbFZBQQQyj+zDTlE+plNWC1dyQ0BoOGa/qa4ndoW/+WhIamdhkY/8gyxvmFeBTdkYcZUuk/ZuMrMYKGCtchmaLUj6NVLIv8Xug7FtyS3q7J432JLR+1Hmf1pAKvOv89YApJBbM="
         };
-        int i = 0;
+        List<String> keyTypes = new ArrayList<>();
         for (String key : keys) {
-            System.out.println("Key position: " + i++ );
-            KeyUtils.readPublicKeyFromString(key);
+            PublicKey parsed = KeyUtils.readPublicKeyFromString(key);
+            keyTypes.add(org.apache.sshd.common.config.keys.KeyUtils.getKeyType(parsed));
         }
+        Assertions.assertThat(keyTypes).containsExactly(
+                "ssh-rsa", "ssh-rsa", "ssh-ed25519", "ecdsa-sha2-nistp256",
+                "ecdsa-sha2-nistp256", "ssh-ed25519", "ssh-rsa");
     }
 }
