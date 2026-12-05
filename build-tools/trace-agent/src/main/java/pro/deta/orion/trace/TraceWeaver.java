@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.jar.asm.MethodVisitor;
@@ -53,6 +54,10 @@ public final class TraceWeaver implements Plugin {
                 throw new IllegalArgumentException(file + ":" + lineNumber + ": duplicate rule for " + sides[0]);
             }
         }
+    }
+
+    boolean rulesDiffer(TraceWeaver other, String className) {
+        return !Objects.equals(rules.get(className), other.rules.get(className));
     }
 
     static {

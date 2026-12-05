@@ -19,6 +19,7 @@ import java.util.Set;
 import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
+import pro.deta.orion.trace.TraceAgent;
 import pro.deta.orion.trace.TraceWeaver;
 import pro.deta.orion.trace.Spans;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,61 @@ import pro.deta.orion.trace.TraceOperation;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TraceAgentIT {
+    @Test
+    void reloadsRulesForLoadedClasses(@TempDir Path directory) throws Exception {
+        Path rules = directory.resolve("live.trace");
+        Files.writeString(rules, "");
+        Process child = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-javaagent:" + System.getProperty("orion.fixture.agent") + "=" + directory,
+                "-Dorion.trace.rules=" + rules, "-cp", System.getProperty("java.class.path"),
+                ReloadFixture.class.getName(), rules.toString())
+                .redirectErrorStream(true).redirectOutput(directory.resolve("child.log").toFile()).start();
+        try {
+            assertTrue(child.waitFor(30, TimeUnit.SECONDS));
+            assertEquals(0, child.exitValue(), Files.readString(directory.resolve("child.log")));
+        } finally {
+            child.destroyForcibly();
+        }
+        List<String> calls = new ArrayList<>();
+        for (String line : Files.readAllLines(directory.resolve("spans.tsv"))) {
+            if (line.startsWith("S\t") && line.contains("ReloadFixture.operation")) {
+                calls.add(line.substring(line.indexOf("ReloadFixture.operation") + "ReloadFixture.operation".length()));
+            }
+        }
+        String journal = Files.readString(directory.resolve("spans.tsv"));
+        assertTrue(journal.contains("Later.mark\tvalue=loadedAfterReload"), Files.readString(directory.resolve("child.log")));
+        assertEquals(List.of("\tref=first", "\tref=second\tattempt=2", "\tref=afterFailure\tattempt=3"), calls);
+    }
+
+    public static class ReloadFixture {
+        public static void main(String[] args) throws Exception {
+            Path rules = Path.of(args[0]);
+            String rule = ReloadFixture.class.getName() + "#operation = ";
+            operation("before", 0);
+            String futureRule = "\n" + ReloadFixture.class.getName() + "$Later#mark = value";
+            Files.writeString(rules, rule + "ref" + futureRule);
+            assertTrue(TraceAgent.reload() >= 1);
+            operation("first", 1);
+            Later.mark("loadedAfterReload");
+            Files.writeString(rules, rule + "*" + futureRule);
+            assertEquals(1, TraceAgent.reload());
+            assertEquals(0, TraceAgent.reload());
+            operation("second", 2);
+            Files.writeString(rules, rule + "missing" + futureRule);
+            assertThrows(IllegalArgumentException.class, TraceAgent::reload);
+            operation("afterFailure", 3);
+            Files.writeString(rules, "");
+            assertEquals(2, TraceAgent.reload());
+            operation("removed", 4);
+        }
+
+        private static void operation(String ref, int attempt) {}
+
+        private static class Later {
+            static void mark(String value) {}
+        }
+    }
+
     @Test
     void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path temporary) throws Exception {
         Path output = Path.of(System.getProperty("orion.trace.testOutput", temporary.toString()));

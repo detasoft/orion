@@ -100,9 +100,15 @@ class is instrumented from its original bytecode:
   -Dorion.trace.rules="$PWD/build-tools/trace-agent/git.trace"
 ```
 
-The woven application runs with the selected rules embedded in its classes. Only the load-time
-agent reads the rules on JVM startup; changes to its file take effect on the next launch.
-Already woven classes keep their build-time selection when an agent is also present.
+The load-time agent reads the file at startup. After editing it, call
+`pro.deta.orion.trace.TraceAgent.reload()` inside the same JVM. The call returns the number of loaded
+classes retransformed. Future class loads use the updated rules. Invocations already on the stack
+finish with their original instrumentation. Removing a file rule preserves annotation-based spans.
+Reload requires a retransformation-capable JVM and reports errors to its caller. The file is read
+on explicit reload; there is no file watcher.
+
+The woven application runs with its rules embedded. Already woven classes keep their build-time
+selection when an agent is also present.
 
 ## Reading the journal
 
