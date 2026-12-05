@@ -8,7 +8,7 @@ report := target/failsafe-reports/pro.deta.orion.tracetest.TraceAgentIT.txt
 test:
 	@mkdir -p "$(runs)"
 	@set -eu; run=$$(mktemp -d "$(CURDIR)/$(runs)/run.XXXXXX"); \
-		echo "Recording TraceAgentIT in $$run"; \
+		echo "Span journal: $$run/spans.tsv"; \
 		$(MAKE) -C ../.. test-all MODULE=tests/test-trace-agent TEST=TraceAgentIT \
 			MAVEN="$(MAVEN) -Dmaven.build.cache.enabled=false -Dorion.trace.testOutput=\"$$run\"" </dev/null; \
 		test -s "$$run/spans.tsv"; \

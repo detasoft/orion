@@ -3,6 +3,7 @@ package pro.deta.orion.trace;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.nio.ByteBuffer;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -43,9 +45,16 @@ public final class Spans {
     static synchronized void open(Path directory) throws IOException {
         if (journal != null) return;
         Files.createDirectories(directory);
-        journal = FileChannel.open(directory.resolve("spans.tsv"), StandardOpenOption.CREATE,
+        Path file = directory.resolve("spans.tsv").toAbsolutePath().normalize();
+        journal = FileChannel.open(file, StandardOpenOption.CREATE,
                 StandardOpenOption.WRITE, StandardOpenOption.APPEND);
-        event("START", 0, "-", "JVM", "");
+        System.err.println("Span journal: " + file);
+        List<String> arguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
+        StringBuilder fields = new StringBuilder();
+        for (int i = 0; i < arguments.size(); i++) {
+            appendField(fields, "jvm.arg." + i, arguments.get(i));
+        }
+        event("START", 0, "-", "JVM", fields.toString());
         Timer timer = new Timer("span journal flush", true);
         timer.schedule(new TimerTask() {
             @Override

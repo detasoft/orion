@@ -52,7 +52,7 @@ class TraceAgentIT {
                 String option = i == 0 ? "-javaagent:" + jar + "=" + output : "-Dorion.trace.directory=" + output;
                 String path = i == 0 ? cp : woven + java.io.File.pathSeparator + cp;
                 children.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                        option, "-cp", path, Fixture.class.getName(), gate.toString())
+                        option, "-Dtrace.marker=two words\t=", "-cp", path, Fixture.class.getName(), gate.toString())
                         .redirectErrorStream(true).redirectOutput(output.resolve("jvm" + i + ".log").toFile()).start());
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
@@ -66,7 +66,10 @@ class TraceAgentIT {
             for (int i = 0; i < children.size(); i++) {
                 Process child = children.get(i);
                 assertTrue(child.waitFor(30, TimeUnit.SECONDS));
-                assertEquals(0, child.exitValue(), Files.readString(output.resolve("jvm" + i + ".log")));
+                Path log = output.resolve("jvm" + i + ".log");
+                assertEquals(0, child.exitValue(), Files.readString(log));
+                assertEquals(1, Files.readAllLines(log).stream()
+                        .filter(("Span journal: " + journal.toAbsolutePath().normalize())::equals).count());
             }
         } finally {
             for (Process child : children) child.destroyForcibly();
@@ -84,6 +87,13 @@ class TraceAgentIT {
                 if (row[7].equals("JVM")) {
                     assertEquals("0", row[2]);
                     assertEquals("-", row[3]);
+                    boolean foundMarker = false;
+                    for (int field = 8; field < row.length - 1; field++) {
+                        String prefix = "jvm.arg." + (field - 8) + "=";
+                        assertTrue(row[field].startsWith(prefix));
+                        if (row[field].equals(prefix + "-Dtrace.marker%3Dtwo words%09%3D")) foundMarker = true;
+                    }
+                    assertTrue(foundMarker, "Missing JVM launch argument");
                     continue;
                 }
                 String parent = starts.get(row[1] + "/" + row[3])[7];
@@ -95,7 +105,8 @@ class TraceAgentIT {
                 } else {
                     assertTrue(row[7].contains(".leaf("));
                     assertTrue(parent.contains(".branch("));
-                    assertEquals("oid=x%09y", row[8]);
+                    assertEquals("ref=refs/heads/main", row[8]);
+                    assertEquals(10, row.length);
                     if (row[6].equals("true")) virtualLeaves++;
                 }
             } else {
@@ -154,13 +165,13 @@ class TraceAgentIT {
         @TraceOperation
         private void branch(ExecutorService platform, ExecutorService virtual) throws Exception {
             while (!Files.exists(gate)) Thread.sleep(20);
-            Runnable task = () -> assertThrows(IllegalStateException.class, () -> leaf("x\ty"));
+            Runnable task = () -> assertThrows(IllegalStateException.class, () -> leaf("refs/heads/main", "abc123"));
             platform.submit(task).get();
             virtual.submit(task).get();
         }
 
         @TraceOperation
-        private static void leaf(@TraceAttribute("oid") String oid) {
+        private static void leaf(@TraceAttribute("ref") String ref, String oid) {
             Spans.attribute("cache.hit", "true");
             throw new IllegalStateException();
         }

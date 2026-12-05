@@ -17,7 +17,8 @@ children. Inside a test, each method annotated with `@TraceOperation` records a 
 In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
 `ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
 
-Use `@TraceAttribute("git.object.id")` on a selected parameter to capture its string value at entry.
+Annotate an input parameter, for example `fetch(@TraceAttribute("ref") String ref)`, to record the
+requested ref in START before the operation resolves an object ID.
 Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its END record.
 Select values whose conversion to text is cheap and safe to record.
 
@@ -31,7 +32,7 @@ root starts at the first instrumented test. Both modes default to `target/test-t
 
 ## Reading the journal
 
-Each JVM appends to `spans.tsv` in the output directory using a random UUID prefix and local IDs.
+Each JVM prints the absolute journal path to stderr when it opens the file and appends to `spans.tsv` in the output directory using a random UUID prefix and local IDs.
 Fields in each UTF-8 record are tab separated:
 
 ```text
@@ -39,7 +40,9 @@ kind  prefix  id  parent  monotonicNs  threadId  virtual  methodOrOutcome  [key=
 ```
 
 Join START and END by (prefix, id). ID 0 is the JVM root. A START names its parent by local ID
-or uses a dash for the JVM root. END uses a dash and records the outcome. Timestamps can be
+or uses a dash for the JVM root. The root START records VM options reported by RuntimeMXBean in
+launch order as `jvm.arg.0`, `jvm.arg.1`, etc. These can contain property values supplied with `-D`.
+Arguments passed to the application's `main` are outside this list. END uses a dash and records the outcome. Timestamps can be
 subtracted within one JVM. Percent escapes encode percent signs, tabs, line endings and equals signs.
 
 Each batch starts on a fresh line. Skip empty lines and flag records missing the final tab and dot as
