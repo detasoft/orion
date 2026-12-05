@@ -56,6 +56,9 @@ public class OrionUtils {
         } catch (TimeoutException e) {
             return new Result.Failure<>(Result.FailureCode.TIMEOUT);
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             log.error("Error of waiting for a future {}", f, e);
             return new Result.Failure<>(Result.FailureCode.GENERAL);
         }

@@ -221,6 +221,9 @@ public final class AgentControlService implements AgentService {
         } catch (HandshakeException failure) {
             throw failure;
         } catch (Exception failure) {
+            if (failure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new HandshakeException("AgentD control handshake failed", failure);
         } finally {
             synchronized (this) {

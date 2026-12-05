@@ -303,6 +303,26 @@ class AgentControlServiceTest {
     }
 
     @Test
+    void preservesInterruptionWhenWaitingForWelcome() throws Exception {
+        FakeTransport transport = new FakeTransport();
+        try (AgentControlService service = service(
+                transport, AgentHandshakeTest.context(), Duration.ofSeconds(1))) {
+            try {
+                Thread.currentThread().interrupt();
+
+                assertThatExceptionOfType(HandshakeException.class)
+                        .isThrownBy(service::start)
+                        .withCauseInstanceOf(InterruptedException.class);
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+                assertThat(transport.closed).isTrue();
+                assertThat(service.connection()).isEmpty();
+            } finally {
+                Thread.interrupted();
+            }
+        }
+    }
+
+    @Test
     void appliesOneDeadlineAcrossConnectSendAndWelcome() {
         AtomicLong nanoTime = new AtomicLong();
         FakeTransport transport = new FakeTransport();
