@@ -64,7 +64,7 @@ public final class Spans {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             synchronized (Spans.class) {
                 timer.cancel();
-                event("END", 0, "-", "returned", "");
+                event("END", 0, "-", "", "");
                 flush();
                 closed = true;
                 try {
@@ -100,7 +100,7 @@ public final class Spans {
         if (failure != null) throw failure;
         Thread thread = Thread.currentThread();
         String line = kind + "\t" + PREFIX + "\t" + id + "\t" + parent + "\t" + System.nanoTime()
-                + "\t" + thread.threadId() + "\t" + thread.isVirtual() + "\t" + escape(value) + attributes + "\t.\n";
+                + "\t" + thread.threadId() + "\t" + thread.isVirtual() + "\t" + escape(value) + attributes + "\r\n";
         // Start each append on a fresh line so a partial previous append cannot absorb a valid record.
         if (buffer.size() == 0) buffer.write('\n');
         buffer.writeBytes(line.getBytes(StandardCharsets.UTF_8));
@@ -182,7 +182,7 @@ public final class Spans {
         if (span == null) return;
         restore(span.previous);
         synchronized (span) {
-            event("END", span.id, "-", error == null ? "returned" : error.getClass().getName(),
+            event("END", span.id, "-", error == null ? "" : error.getClass().getName(),
                     span.attributes == null ? "" : span.attributes.toString());
         }
     }

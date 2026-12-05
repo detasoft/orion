@@ -44,17 +44,17 @@ Each JVM prints the absolute journal path to stderr when it opens the file and a
 Fields in each UTF-8 record are tab separated:
 
 ```text
-kind  prefix  id  parent  monotonicNs  threadId  virtual  methodOrOutcome  [key=value ...]  .
+kind  prefix  id  parent  monotonicNs  threadId  virtual  methodOrOutcome  [key=value ...]
 ```
 
 Join START and END by (prefix, id). ID 0 is the JVM root. A START names its parent by local ID
 or uses a dash for the JVM root. The root START records VM options reported by RuntimeMXBean in
 launch order as `jvm.arg.0`, `jvm.arg.1`, etc. These can contain property values supplied with `-D`.
-Arguments passed to the application's `main` are outside this list. END uses a dash and records the outcome. Timestamps can be
+Arguments passed to the application's `main` are outside this list. END uses a dash for the parent and leaves the outcome empty on success or records the exception class. Timestamps can be
 subtracted within one JVM. Percent escapes encode percent signs, tabs, line endings and equals signs.
 
-Each batch starts on a fresh line. Skip empty lines and flag records missing the final tab and dot as
-incomplete. Buffers flush after 16 KiB, every 100 ms while idle, and on orderly JVM shutdown.
+Complete records end in CRLF. Each batch starts with a single LF to separate an interrupted
+previous append. Skip empty lines and treat nonempty lines without a terminating CRLF as incomplete. Buffers flush after 16 KiB, every 100 ms while idle, and on orderly JVM shutdown.
 Use a local filesystem supporting atomic append by concurrent writers. Each batch uses a single
 append write. A short write or I/O error fails recording. Flush makes data visible to readers;
 a killed JVM can lose buffered events, and an unmatched START means no END was observed.

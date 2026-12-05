@@ -78,10 +78,13 @@ class TraceAgentIT {
         Map<String, String> buffersByBranch = new HashMap<>();
         Set<String> contexts = new HashSet<>();
         int virtualLeaves = 0;
-        for (String line : Files.readAllLines(journal)) {
+        String contents = Files.readString(journal);
+        assertTrue(contents.startsWith("interrupted previous append\n"));
+        assertTrue(contents.endsWith("\r\n"));
+        for (String line : contents.split("\n")) {
             if (line.isEmpty() || line.equals("interrupted previous append")) continue;
-            String[] row = line.split("\t");
-            assertEquals(".", row[row.length - 1], line);
+            assertTrue(line.endsWith("\r"), line);
+            String[] row = line.substring(0, line.length() - 1).split("\t", -1);
             String key = row[1] + "/" + row[2];
             if (row[0].equals("START")) {
                 assertNull(starts.put(key, row), key);
@@ -89,7 +92,7 @@ class TraceAgentIT {
                     assertEquals("0", row[2]);
                     assertEquals("-", row[3]);
                     boolean foundMarker = false;
-                    for (int field = 8; field < row.length - 1; field++) {
+                    for (int field = 8; field < row.length; field++) {
                         String prefix = "jvm.arg." + (field - 8) + "=";
                         assertTrue(row[field].startsWith(prefix));
                         if (row[field].equals(prefix + "-Dtrace.marker%3Dtwo words%09%3D")) foundMarker = true;
@@ -100,11 +103,11 @@ class TraceAgentIT {
                 String parent = starts.get(row[1] + "/" + row[3])[7];
                 if (row[7].endsWith(".scenario")) {
                     assertEquals("JVM", parent);
-                    assertEquals(9, row.length);
+                    assertEquals(8, row.length);
                 } else if (row[7].endsWith(".branch")) {
                     assertTrue(parent.endsWith(".scenario"));
                     assertEquals("remote=origin", row[8]);
-                    assertEquals(10, row.length);
+                    assertEquals(9, row.length);
                 } else if (row[7].endsWith(".late")) {
                     assertTrue(parent.endsWith(".scenario"));
                     assertTrue(ended.contains(row[1] + "/" + row[3]));
@@ -119,7 +122,7 @@ class TraceAgentIT {
                     if (buffer != null) assertEquals(buffer, row[10]);
                     assertTrue(contexts.add(row[1] + "/" + row[11]), "Different instances must have distinct IDs");
                     assertEquals("label=" + "a".repeat(126) + "…", row[12]);
-                    assertEquals(14, row.length);
+                    assertEquals(13, row.length);
                     if (row[6].equals("true")) virtualLeaves++;
                 }
             } else {
@@ -130,6 +133,8 @@ class TraceAgentIT {
                 if (start[7].endsWith(".leaf")) {
                     assertEquals("java.lang.IllegalStateException", row[7]);
                     assertEquals("cache.hit=true", row[8]);
+                } else {
+                    assertEquals("", row[7]);
                 }
             }
         }
