@@ -71,3 +71,17 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   explicit owner decisions on remaining risks, and run the dependency,
   license and runtime checks again on the resulting archive. No risks
   were accepted and no versions were changed by this audit.
+
+## Jetty update
+
+- Updated the shared Jetty version from 12.0.12 to 12.0.42, within
+  the 12.0 release line. OSV returned no advisories for the 15 previously
+  inventoried Jetty coordinates queried at 12.0.42.
+- The initial parallel run stopped at 7 Rust failures in `unix_process_host`.
+  `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-jetty-full.log` exited 0. The three Jetty suites
+  ran 30 tests with no failures, errors, or skips. All reported Jetty
+  dependencies on their classpaths and all 12 Jetty descriptors in the
+  shaded bootstrap JAR identified 12.0.42.
+- The previous Linux archive still contains Jetty 12.0.12. Rescan a fresh
+  Linux release archive after the remaining dependency and JDK work.
