@@ -10,6 +10,7 @@ import pro.deta.orion.cloudflare.model.Zone;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @EnabledIfSystemProperty(named = "cloudflare.it.enabled", matches = "true")
@@ -21,8 +22,10 @@ public class IntegrationCloudflareIT {
         assumeTrue(config.getApiToken() != null && !config.getApiToken().isBlank(),
                 "CLOUDFLARE_API_TOKEN is required for Cloudflare integration tests");
 
-        updateCloudFlareDns(config, "deta.pro", "jump.deta.pro", "A", "18.156.78.214");
-        updateCloudFlareDns(config, "deta.pro", "jump.deta.pro", "TXT", "JOPA");
+        assertTrue(updateCloudFlareDns(config, "deta.pro", "jump.deta.pro", "A", "18.156.78.214"),
+                "Cloudflare must report a successful A record update");
+        assertTrue(updateCloudFlareDns(config, "deta.pro", "jump.deta.pro", "TXT", "JOPA"),
+                "Cloudflare must report a successful TXT record update");
     }
 
     public boolean updateCloudFlareDns(CloudflareConfig config, String zoneName, String name, String type, String value) {

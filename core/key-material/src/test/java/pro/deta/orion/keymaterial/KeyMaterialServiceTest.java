@@ -279,7 +279,14 @@ class KeyMaterialServiceTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-
+            assertThat(service.inventory()).containsExactly(signing, ec, rsa);
+            assertThat(service.containsAlias(rsa.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isTrue();
+            assertThat(service.containsAlias(ec.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isTrue();
+            assertThat(service.containsAlias(signing.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isFalse();
+            assertThat(service.containsAlias(signing.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING))).isTrue();
+            assertThat(service.read(rsa).keyPair().getPrivate().getAlgorithm()).isEqualTo("RSA");
+            assertThat(service.read(ec).keyPair().getPrivate().getAlgorithm()).isEqualTo("EC");
+            assertThat(service.read(signing).keyPair().getPrivate().getAlgorithm()).isEqualTo("RSA");
         }
     }
 
