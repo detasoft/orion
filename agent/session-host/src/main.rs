@@ -4,6 +4,9 @@ use orion_session_host::cli::{self, Command};
 use orion_session_host::platform::{self, PlatformKind};
 use orion_session_host::protocol::{CONTROL_VERSION, JOURNAL_VERSION};
 
+#[cfg(target_os = "linux")]
+mod agentd_process;
+
 const USAGE: &str = "\
 Usage:
   session-host --session-id ID --start-command-id ID --session-dir PATH --cwd PATH [OPTIONS] -- COMMAND [ARG...]
@@ -27,6 +30,13 @@ Options:
 ";
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    {
+        let mut args = std::env::args_os().skip(1);
+        if args.next().is_some_and(|arg| arg == "agentd-process") {
+            return ExitCode::from(agentd_process::run(args.collect()));
+        }
+    }
     match cli::parse(std::env::args_os()) {
         Ok(Command::Help) => {
             print!("{USAGE}");

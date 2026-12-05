@@ -2,6 +2,7 @@ package pro.deta.orion.provisioning;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pro.deta.orion.agentd.runtime.BundledSessionHost;
 import pro.deta.orion.agent.protocol.AgentGeneration;
 import pro.deta.orion.agent.protocol.AgentLabel;
 import pro.deta.orion.agent.protocol.AgentLaunchId;
@@ -44,12 +45,15 @@ class RemoteAgentdAdoptionShellTest {
         Files.setPosixFilePermissions(lockPath, PosixFilePermissions.fromString("rw-------"));
         String program = "import fcntl,sys,time; f=open(sys.argv[1],'r+'); "
                 + "fcntl.lockf(f,fcntl.LOCK_EX); print('ready',flush=True); time.sleep(60)";
-        Process owner = new ProcessBuilder(agentd.toString(), "-c", program, lockPath.toString()).start();
+        AgentdLaunchRequest request = request(state);
+        Files.copy(BundledSessionHost.install(root), release.resolve("session-host"),
+                java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+        Process owner = new ProcessBuilder(agentd.toString(), "-c", program, lockPath.toString(),
+                "--launch-id", request.launchId().value().toString()).start();
         BufferedReader output = new BufferedReader(
                 new InputStreamReader(owner.getInputStream(), StandardCharsets.UTF_8));
         assertThat(output.readLine()).isEqualTo("ready");
         try {
-            AgentdLaunchRequest request = request(state);
             long pid = owner.pid();
             String stat = Files.readString(Path.of("/proc", Long.toString(pid), "stat"));
             String[] fieldsAfterCommand = stat.substring(stat.lastIndexOf(") ") + 2).split(" ");

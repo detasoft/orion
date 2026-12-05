@@ -33,6 +33,11 @@
         </dependency>
         <dependency>
             <groupId>pro.deta.orion</groupId>
+            <artifactId>session-host</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>pro.deta.orion</groupId>
             <artifactId>agentd</artifactId>
             <scope>test</scope>
         </dependency>

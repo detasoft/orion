@@ -109,9 +109,7 @@ public final class RemoteAgentdProvisioner {
                 return adopted;
             }
             if (previous != null) {
-                RemoteAgentdProcessControl control = new RemoteAgentdProcessControl(
-                        operation, installed.platform(), request.stateDirectory(), installRoot,
-                        System::nanoTime, duration -> Thread.sleep(duration));
+                RemoteAgentdProcessControl control = processControl(operation, installed, request);
                 control.terminate(previous, recoveryOptions);
             } else if (hasProcessLock(operation, request, installed.platform())) {
                 throw new ProvisioningException(
@@ -197,9 +195,7 @@ public final class RemoteAgentdProvisioner {
         }
         AgentdProcessIdentity identity = observeNativeIdentity(operation, result, request, lock);
         requireObservedIdentity(identity, requiredIdentity);
-        RemoteAgentdProcessControl control = new RemoteAgentdProcessControl(
-                operation, result.platform(), request.stateDirectory(), installRoot,
-                System::nanoTime, duration -> Thread.sleep(duration));
+        RemoteAgentdProcessControl control = processControl(operation, result, request);
         try {
             control.proveUnpublishedIdentity(identity);
             publishIdentityWithRecovery(operation, identity, result.platform(), startupTimeout, control);
@@ -269,9 +265,7 @@ public final class RemoteAgentdProvisioner {
                 throw failure;
             }
             AgentdProcessIdentity identity = observeNativeIdentity(operation, result, request, lock);
-            RemoteAgentdProcessControl control = new RemoteAgentdProcessControl(
-                    operation, result.platform(), request.stateDirectory(), installRoot,
-                    System::nanoTime, duration -> Thread.sleep(duration));
+            RemoteAgentdProcessControl control = processControl(operation, result, request);
             try {
                 control.proveUnpublishedIdentity(identity);
                 publishIdentityWithRecovery(operation, identity, result.platform(), startupTimeout, control);
@@ -321,9 +315,7 @@ public final class RemoteAgentdProvisioner {
         }
         requireRequestedIdentity(identity, result, request);
         requireObservedIdentity(identity, requiredIdentity);
-        RemoteAgentdProcessControl control = new RemoteAgentdProcessControl(
-                operation, result.platform(), request.stateDirectory(), installRoot,
-                System::nanoTime, duration -> Thread.sleep(duration));
+        RemoteAgentdProcessControl control = processControl(operation, result, request);
         try {
             if (control.inspect(identity) != RemoteAgentdProcessControl.ProcessState.MATCHING) {
                 throw new ProvisioningException(
@@ -424,8 +416,7 @@ public final class RemoteAgentdProvisioner {
             ProvisioningResult result,
             AgentdLaunchRequest request,
             AgentdProcessLockMetadata lock) throws ProvisioningException {
-        String command = nativeProbe(result.platform(), lock.pid());
-        RemoteCommandResult response = operation.execute(command, new byte[0]);
+        RemoteCommandResult response = processControl(operation, result, request).observe(lock);
         if (response.exitCode() != 0 || response.stdoutTruncated()) {
             throw new ProvisioningException(
                     ProvisioningFailure.UNCERTAIN_IDENTITY, "Launched AgentD native identity is unavailable");
@@ -537,15 +528,11 @@ public final class RemoteAgentdProvisioner {
                 + "-" + request.launchId().value() + ".identity";
     }
 
-    private static String nativeProbe(RemotePlatform platform, long pid) {
-        return switch (platform) {
-            case LINUX_X86_64, LINUX_AARCH64 -> "pid=" + pid
-                    + "; [ -r \"/proc/$pid/stat\" ] || exit 3; line=$(cat \"/proc/$pid/stat\") || exit 82; "
-                    + "rest=${line##*) }; set -- $rest; token=${20}; "
-                    + "exe=$(readlink \"/proc/$pid/exe\") || exit 82; printf '%s\\n%s\\n' \"$token\" \"$exe\"";
-            case MACOS_X86_64, MACOS_AARCH64 -> throw new IllegalStateException(
-                    "macOS AgentD replacement must fail before native identity probing");
-        };
+    private RemoteAgentdProcessControl processControl(
+            RemoteCommandExecutor operation, ProvisioningResult result, AgentdLaunchRequest request) {
+        return new RemoteAgentdProcessControl(
+                operation, result.platform(), request.stateDirectory(), installRoot,
+                result.releaseDirectory() + "/session-host", System::nanoTime, Thread::sleep);
     }
 
     private ProvisioningResult install(

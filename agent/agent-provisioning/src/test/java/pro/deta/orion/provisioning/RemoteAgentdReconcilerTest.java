@@ -63,7 +63,7 @@ class RemoteAgentdReconcilerTest {
             assertThat(executor.commands.get(executor.commands.size() - 1)).contains("current.next-");
             assertThat(executor.commands.indexOf(executor.publicationCommand))
                     .isLessThan(executor.commands.size() - 1);
-            assertThat(indexContaining(executor.commands, "/fdinfo/"))
+            assertThat(indexContaining(executor.commands, "agentd-process prove"))
                     .isLessThan(executor.commands.indexOf(executor.publicationCommand));
             assertThat(executor.inputs).noneMatch(input -> new String(input, StandardCharsets.UTF_8)
                     .contains("permit") && input.length > "permit\n".length());
@@ -118,8 +118,8 @@ class RemoteAgentdReconcilerTest {
 
             assertThat(replacement.identity()).isEqualTo(identity);
             assertThat(executor.commands).filteredOn(command -> command.contains(".identity.next")).hasSize(2);
-            assertThat(executor.commands.get(3)).contains("/fdinfo/");
-            assertThat(executor.commands.get(5)).contains("/fdinfo/");
+            assertThat(executor.commands.get(3)).contains("agentd-process prove");
+            assertThat(executor.commands.get(5)).contains("agentd-process prove");
         }
     }
 
@@ -142,7 +142,7 @@ class RemoteAgentdReconcilerTest {
                         "/opt/orion/releases/1"), request, Duration.ofSeconds(1));
 
         assertThat(replacement.state()).isEqualTo(AgentdReplacementResult.State.ADOPTED);
-        int proof = indexContaining(executor.commands, "/fdinfo/");
+        int proof = indexContaining(executor.commands, "agentd-process prove");
         int publication = executor.commands.indexOf(executor.publicationCommand);
         assertThat(proof).isLessThan(publication);
         assertThat(executor.commands).noneMatch(command -> command.contains("nohup"));
@@ -201,7 +201,7 @@ class RemoteAgentdReconcilerTest {
         assertThat(executor.commands).hasSize(1);
         assertThat(executor.commands)
                 .noneMatch(command -> command.contains(".identity.next")
-                        || command.contains("current.next-") || command.contains("/proc/"));
+                        || command.contains("current.next-") || command.contains("agentd-process"));
     }
 
     @Test
@@ -222,7 +222,7 @@ class RemoteAgentdReconcilerTest {
                 .isEqualTo(ProvisioningFailure.UNCERTAIN_IDENTITY);
         assertThat(executor.commands).hasSize(2);
         assertThat(executor.commands)
-                .noneMatch(command -> command.contains("/fdinfo/")
+                .noneMatch(command -> command.contains("agentd-process prove")
                         || command.contains(".identity.next") || command.contains("current.next-"));
     }
 

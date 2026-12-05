@@ -22,7 +22,7 @@ class RemoteAgentdProcessControlTest {
         RemoteAgentdProcessControl control = control(executor);
 
         assertThat(control.inspect(identity())).isEqualTo(RemoteAgentdProcessControl.ProcessState.MATCHING);
-        assertThat(executor.commands.getFirst()).contains("agentd.lock", "identities", "/proc/");
+        assertThat(executor.commands.getFirst()).contains("agentd.lock", "identities", "agentd-process inspect");
     }
 
     @Test
@@ -35,7 +35,7 @@ class RemoteAgentdProcessControlTest {
                 .isInstanceOf(ProvisioningException.class)
                 .extracting(error -> ((ProvisioningException) error).failure())
                 .isEqualTo(ProvisioningFailure.UNCERTAIN_IDENTITY);
-        assertThat(executor.commands).allMatch(command -> !command.contains("kill -KILL"));
+        assertThat(executor.commands).allMatch(command -> !command.contains("agentd-process kill"));
     }
 
     @Test
@@ -46,8 +46,8 @@ class RemoteAgentdProcessControlTest {
         control.terminate(identity(), options());
 
         assertThat(executor.commands).hasSize(3);
-        assertThat(executor.commands.getFirst()).contains("kill -TERM \"$pid\"");
-        assertThat(executor.commands.get(2)).contains("agentd.lock", "identities", "kill -KILL");
+        assertThat(executor.commands.getFirst()).contains("agentd-process term");
+        assertThat(executor.commands.get(2)).contains("agentd.lock", "identities", "agentd-process kill");
     }
 
     @Test
@@ -84,20 +84,22 @@ class RemoteAgentdProcessControlTest {
         AtomicLong clock = new AtomicLong();
         RemoteAgentdProcessControl control = new RemoteAgentdProcessControl(
                 executor, RemotePlatform.LINUX_X86_64, "/var/lib/orion/agent", "/opt/orion",
+                "/opt/orion/releases/2/session-host",
                 clock::getAndIncrement, duration -> { });
 
         assertThatThrownBy(() -> control.terminate(identity(), options()))
                 .isInstanceOf(ProvisioningException.class)
                 .extracting(error -> ((ProvisioningException) error).failure())
                 .isEqualTo(ProvisioningFailure.TERMINATION_TIMEOUT);
-        assertThat(executor.commands).filteredOn(command -> command.contains("kill -TERM")).hasSize(1);
-        assertThat(executor.commands).filteredOn(command -> command.contains("kill -KILL")).hasSize(1);
+        assertThat(executor.commands).filteredOn(command -> command.contains("agentd-process term")).hasSize(1);
+        assertThat(executor.commands).filteredOn(command -> command.contains("agentd-process kill")).hasSize(1);
         assertThat(executor.commands).noneMatch(command -> command.contains("nohup"));
     }
 
     private static RemoteAgentdProcessControl control(FakeExecutor executor) {
         return new RemoteAgentdProcessControl(
                 executor, RemotePlatform.LINUX_X86_64, "/var/lib/orion/agent", "/opt/orion",
+                "/opt/orion/releases/2/session-host",
                 System::nanoTime, duration -> { });
     }
 

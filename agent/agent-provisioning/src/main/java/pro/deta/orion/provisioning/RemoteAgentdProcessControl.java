@@ -2,7 +2,6 @@ package pro.deta.orion.provisioning;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.function.LongSupplier;
 
 public final class RemoteAgentdProcessControl {
@@ -12,6 +11,7 @@ public final class RemoteAgentdProcessControl {
     private final RemotePlatform platform;
     private final String stateDirectory;
     private final String installRoot;
+    private final String helper;
     private final LongSupplier nanoTime;
     private final AgentdSleeper sleeper;
 
@@ -20,6 +20,7 @@ public final class RemoteAgentdProcessControl {
             RemotePlatform platform,
             String stateDirectory,
             String installRoot,
+            String helper,
             LongSupplier nanoTime,
             AgentdSleeper sleeper) {
         if (executor == null || platform == null || nanoTime == null || sleeper == null) {
@@ -29,13 +30,14 @@ public final class RemoteAgentdProcessControl {
         this.platform = platform;
         this.stateDirectory = requireAbsolute(stateDirectory);
         this.installRoot = requireAbsolute(installRoot);
+        this.helper = requireAbsolute(helper);
         this.nanoTime = nanoTime;
         this.sleeper = sleeper;
     }
 
     public ProcessState inspect(AgentdProcessIdentity expected) throws ProvisioningException {
         requireSupported(expected, "inspection");
-        RemoteCommandResult result = executor.execute(verificationCommand(expected, null), new byte[0]);
+        RemoteCommandResult result = execute("inspect", expected);
         if (result.exitCode() == 3) {
             return ProcessState.GONE;
         }
@@ -54,14 +56,14 @@ public final class RemoteAgentdProcessControl {
 
     void proveUnpublishedIdentity(AgentdProcessIdentity expected) throws ProvisioningException {
         requireSupported(expected, "unpublished lock inspection");
-        RemoteCommandResult result = executor.execute(unpublishedVerificationCommand(expected), new byte[0]);
+        RemoteCommandResult result = execute("prove", expected);
         requireSuccess(result, "unpublished lock inspection", expected);
     }
 
     public void terminate(AgentdProcessIdentity expected, AgentdRecoveryOptions options)
             throws ProvisioningException, InterruptedException {
         requireSupported(expected, "termination");
-        RemoteCommandResult term = executor.execute(verificationCommand(expected, "TERM"), new byte[0]);
+        RemoteCommandResult term = execute("term", expected);
         if (isGone(term)) {
             return;
         }
@@ -69,7 +71,7 @@ public final class RemoteAgentdProcessControl {
         if (awaitExit(expected, options.terminationGrace())) {
             return;
         }
-        RemoteCommandResult kill = executor.execute(verificationCommand(expected, "KILL"), new byte[0]);
+        RemoteCommandResult kill = execute("kill", expected);
         if (isGone(kill)) {
             return;
         }
@@ -84,7 +86,7 @@ public final class RemoteAgentdProcessControl {
             throws ProvisioningException, InterruptedException {
         long deadline = saturatingAdd(nanoTime.getAsLong(), timeout.toNanos());
         do {
-            RemoteCommandResult probe = executor.execute(liveProbeCommand(expected), new byte[0]);
+            RemoteCommandResult probe = execute("live", expected);
             if (isGone(probe)) {
                 return true;
             }
@@ -96,126 +98,37 @@ public final class RemoteAgentdProcessControl {
         } while (true);
     }
 
-    private String verificationCommand(AgentdProcessIdentity expected, String signal) {
-        StringBuilder command = new StringBuilder(metadataVerificationPrefix(expected))
-                .append(platformProbe(expected))
-                .append(lockOwnershipProof(expected));
-        if (signal == null) {
-            command.append("cat -- ").append(PosixShell.quote(identityFile(expected)));
-        } else {
-            command.append("kill_error=$(kill -").append(signal)
-                    .append(" \"$pid\" 2>&1); signal_status=$?; ")
-                    .append("if [ \"$signal_status\" -ne 0 ]; then ")
-                    .append(platformProbe(expected))
-                    .append("printf '%s' \"$kill_error\" >&2; exit 81; fi; printf signalled");
-        }
-        return command.toString();
+    RemoteCommandResult observe(AgentdProcessLockMetadata lock) throws ProvisioningException {
+        return execute("observe", lock.pid(), lock.launchId().value().toString(), lock.executable(), "", "",
+                lockText(lock.pid(), lock.startEpochMillis(), lock.launchId().value().toString(),
+                        lock.generation().value(), lock.executable()), "");
     }
 
-    String metadataVerificationCommand(AgentdProcessIdentity expected) {
-        return metadataVerificationPrefix(expected) + "printf verified";
+    private RemoteCommandResult execute(String mode, AgentdProcessIdentity expected) throws ProvisioningException {
+        boolean published = !mode.equals("prove") && !mode.equals("live");
+        String launchId = expected.launchId().value().toString();
+        String record = published
+                ? installRoot + "/identities/" + expected.generation().value() + "-" + launchId + ".identity" : "";
+        return execute(mode, expected.pid(), launchId, expected.executable(), expected.nativeStartToken(), record,
+                lockText(expected.pid(), expected.startEpochMillis(), launchId,
+                        expected.generation().value(), expected.executable()),
+                published ? AgentdProcessRecord.serialize(expected) : "");
     }
 
-    private String unpublishedVerificationCommand(AgentdProcessIdentity expected) {
-        String lock = stateDirectory + "/agentd.lock";
-        String expectedLock = expectedLock(expected);
-        return new StringBuilder("set -f; uid=$(id -u); ")
-                .append(safetyCheck(stateDirectory, true))
-                .append(safetyCheck(lock, false))
-                .append("lock=$(base64 < ").append(PosixShell.quote(lock))
-                .append(" | tr -d '\\n') || exit 82; ")
-                .append("[ \"$lock\" = ").append(PosixShell.quote(encode(expectedLock))).append(" ] || exit 80; ")
-                .append("pid=").append(expected.pid()).append("; ")
-                .append(lockOwnershipProof(expected))
-                .append(platformProbe(expected))
-                .append("printf verified")
-                .toString();
+    private RemoteCommandResult execute(String mode, long pid, String launchId, String executable,
+            String token, String record, String lockBytes, String recordBytes) throws ProvisioningException {
+        String command = PosixShell.quote(helper) + " agentd-process " + mode + " " + pid + " "
+                + PosixShell.quote(launchId) + " " + PosixShell.quote(executable) + " " + PosixShell.quote(token)
+                + " " + PosixShell.quote(stateDirectory + "/agentd.lock") + " " + PosixShell.quote(record);
+        byte[] input = mode.equals("live") ? new byte[0]
+                : (lockBytes + '\0' + recordBytes).getBytes(StandardCharsets.UTF_8);
+        return executor.execute(command, input);
     }
 
-    private String metadataVerificationPrefix(AgentdProcessIdentity expected) {
-        String record = identityFile(expected);
-        String lock = stateDirectory + "/agentd.lock";
-        String expectedRecord = AgentdProcessRecord.serialize(expected);
-        String expectedLock = expectedLock(expected);
-        String encodedRecord = encode(expectedRecord);
-        String encodedLock = encode(expectedLock);
-        return new StringBuilder("set -f; uid=$(id -u); ")
-                .append(safetyCheck(stateDirectory, true))
-                .append(safetyCheck(stateDirectory + "/agentd.lock", false))
-                .append(safetyCheck(installRoot + "/identities", true))
-                .append(safetyCheck(record, false))
-                .append("record=$(base64 < ").append(PosixShell.quote(record))
-                .append(" | tr -d '\\n') || exit 82; ")
-                .append("lock=$(base64 < ").append(PosixShell.quote(lock))
-                .append(" | tr -d '\\n') || exit 82; ")
-                .append("[ \"$record\" = ").append(PosixShell.quote(encodedRecord)).append(" ] || exit 80; ")
-                .append("[ \"$lock\" = ").append(PosixShell.quote(encodedLock)).append(" ] || exit 80; ")
-                .toString();
-    }
-
-    private static String expectedLock(AgentdProcessIdentity expected) {
-        return "version=2\npid=" + expected.pid()
-                + "\nstartEpochMillis=" + expected.startEpochMillis()
-                + "\nlaunchId=" + expected.launchId().value()
-                + "\ngeneration=" + expected.generation().value()
-                + "\nexecutable=" + expected.executable() + "\n";
-    }
-
-    private String safetyCheck(String path, boolean directory) {
-        String quoted = PosixShell.quote(path);
-        String kind = directory ? "d" : "f";
-        String mode = directory ? "700" : "600";
-        String stat = switch (platform) {
-            case LINUX_X86_64, LINUX_AARCH64 ->
-                    "stat -c '%u:%a" + (directory ? "" : ":%s") + "' -- " + quoted;
-            case MACOS_X86_64, MACOS_AARCH64 ->
-                    "stat -f '%u:%Lp" + (directory ? "" : ":%z") + "' -- " + quoted;
-        };
-        String expected = directory ? "$uid:" + mode : "$uid:" + mode + ":";
-        String sizeCheck = directory ? "" : "metadata=$(" + stat + ") || exit 82; "
-                + "case \"$metadata\" in \"" + expected + "\"*) ;; *) exit 79 ;; esac; "
-                + "size=${metadata##*:}; [ \"$size\" -le " + AgentdProcessRecord.MAX_BYTES + " ] || exit 79; ";
-        String modeCheck = directory
-                ? "[ \"$(" + stat + ")\" = \"$uid:" + mode + "\" ] || exit 79; " : sizeCheck;
-        return "[ ! -L " + quoted + " ] || exit 79; [ -" + kind + " " + quoted + " ] || exit 79; "
-                + modeCheck;
-    }
-
-    private String platformProbe(AgentdProcessIdentity expected) {
-        String common = "pid=" + expected.pid() + "; ";
-        return switch (platform) {
-            case LINUX_X86_64, LINUX_AARCH64 -> common
-                    + "[ -r \"/proc/$pid/stat\" ] || { [ -e \"/proc/$pid\" ] && exit 82 || exit 3; }; "
-                    + "line=$(cat \"/proc/$pid/stat\") || exit 82; rest=${line##*) }; "
-                    + "set -- $rest; token=${20}; "
-                    + "exe=$(readlink \"/proc/$pid/exe\") || exit 82; "
-                    + "[ \"$token\" = " + PosixShell.quote(expected.nativeStartToken()) + " ] || exit 3; "
-                    + "[ \"$exe\" = " + PosixShell.quote(expected.executable()) + " ] || exit 80; ";
-            case MACOS_X86_64, MACOS_AARCH64 -> throw new IllegalStateException(
-                    "macOS process identity must be rejected before command rendering");
-        };
-    }
-
-    private String lockOwnershipProof(AgentdProcessIdentity expected) {
-        if (platform == RemotePlatform.MACOS_X86_64 || platform == RemotePlatform.MACOS_AARCH64) {
-            throw new IllegalStateException("macOS process lock proof is unsupported");
-        }
-        String lock = PosixShell.quote(stateDirectory + "/agentd.lock");
-        return "held=0; for fd in \"/proc/$pid/fd/\"*; do "
-                + "if [ \"$fd\" -ef " + lock + " ]; then fd_number=${fd##*/}; "
-                + "awk -v owner=\"$pid\" '$1 == \"lock:\" && $3 == \"POSIX\" "
-                + "&& $5 == \"WRITE\" && $6 == owner { found=1 } END { exit !found }' "
-                + "\"/proc/$pid/fdinfo/$fd_number\" && { held=1; break; }; fi; done; "
-                + "[ \"$held\" = 1 ] || exit 80; ";
-    }
-
-    private String liveProbeCommand(AgentdProcessIdentity expected) {
-        return platformProbe(expected) + "printf alive";
-    }
-
-    private String identityFile(AgentdProcessIdentity identity) {
-        return installRoot + "/identities/" + identity.generation().value()
-                + "-" + identity.launchId().value() + ".identity";
+    private static String lockText(long pid, long startEpochMillis, String launchId, long generation,
+            String executable) {
+        return "version=2\npid=" + pid + "\nstartEpochMillis=" + startEpochMillis + "\nlaunchId=" + launchId
+                + "\ngeneration=" + generation + "\nexecutable=" + executable + "\n";
     }
 
     private static void requireSuccess(
@@ -269,9 +182,5 @@ public final class RemoteAgentdProcessControl {
     private static long saturatingAdd(long value, long addition) {
         long result = value + addition;
         return result < value ? Long.MAX_VALUE : result;
-    }
-
-    private static String encode(String value) {
-        return Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 }
