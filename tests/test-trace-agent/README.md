@@ -1,7 +1,8 @@
 # Test trace agent
 
-From this module, run `make test` to execute the two-JVM test and print its Failsafe report
-and raw span journal. Run `make results` to read the last successful manual run again.
+From the repository root, run `make test-trace` to execute the two-JVM test and print its report
+and span journal. Run `make test-trace-results` to read the last successful manual run again.
+Inside this module, `make test` and `make results` are aliases for the same goals.
 Each run keeps its journal and both JVM logs under `target/manual-traces/`. The leading
 `interrupted previous append` line is intentional test input.
 

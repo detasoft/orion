@@ -242,3 +242,4 @@ test-jfr-report: ## Generate a report from existing JFR analytics
 
 include make/server.mk
 include tests/test-support/Makefile
+include tests/test-trace-agent/Makefile
