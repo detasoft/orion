@@ -5,3 +5,69 @@ October 31 and later release plans. Recheck production npm audit, dependency and
 
 ## Acceptance
 - No untriaged critical security or data-loss findings; actual dependency inventory matches artifact; accepted risks have owner decisions; record evidence without secrets.
+
+## Attempt result
+
+- 2026-12-05T06:49:11Z, Linux ARM64 archive built from
+  `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`, SHA-256
+  `9ab56edb06ce94857a2831972ba111407f99781fa00ee9bcdc19721d65f80837`.
+  This archive predates the temporary-file hardening in `08fb21f9`.
+- On the candidate UI lockfile, `npm audit --omit=dev --json --ignore-scripts`
+  exited 0 with zero findings. The full audit exited 1 with one high finding
+  in `ws` and five moderate findings in `@vue/test-utils`, `editorconfig`,
+  `glob`, `js-beautify`, and `minimatch`. That group is excluded from
+  the production audit. The historical October findings did not recur.
+- The shaded build log listed 106 third-party Maven artifacts. The JAR
+  retained 92 third-party Maven identities, of which 90 matched the shade log.
+  Evaluated the union of 108 coordinates, including the 16 missing POM
+  identities from the archive and the two metadata-only identities. The
+  Gson JAR metadata says 2.13.1, but all 173 Gson class files from the
+  shaded 2.8.1 dependency matched the archive byte-for-byte. The packaged
+  frontend files (23) and Linux ARM64 session-host executable matched the
+  candidate build outputs byte-for-byte.
+- License metadata resolved for 103 of 108 Maven coordinates, 29 crates
+  from the candidate Rust lockfile and 26 production UI coordinates. The
+  POM-based Maven inventory still needs license text/notice reconciliation
+  for H2 MVStore, javax.inject, and the three Bouncy Castle jars. This is
+  source/license metadata evidence for the lockfile and shade inputs.
+  A release SBOM must also account for nested/shaded components and the
+  bundled JDK, and identify which locked packages enter platform outputs.
+- OSV batch query on those 108 Maven, 29 crate and 26 npm coordinates
+  returned 88 distinct advisory IDs, excluding the separate npm development
+  audit and any JDK findings: 3 critical, 31 high, 34 moderate, 6 low,
+  and 14 with no database severity label in the OSV response.
+- Jetty 12.0.12 runs the HTTP/1.1 and HTTP/2 connectors, including cleartext
+  HTTP/2; HTTPS is off by default. Prioritize its high-severity HTTP/2
+  availability and HTTP request parsing findings
+  [GHSA-889j-63jv-qhr8](https://github.com/advisories/GHSA-889j-63jv-qhr8)
+  and [GHSA-355h-qmc2-wpwf](https://github.com/advisories/GHSA-355h-qmc2-wpwf).
+- The archive contains the versions flagged by
+  [Netty GHSA-c4c3-7fpv-j4q5](https://github.com/advisories/GHSA-c4c3-7fpv-j4q5)
+  and Bouncy Castle
+  [GHSA-574f-3g2m-x479](https://github.com/advisories/GHSA-574f-3g2m-x479)
+  and [GHSA-9pwp-9qqc-pr26](https://github.com/advisories/GHSA-9pwp-9qqc-pr26).
+  Orion's listeners use Jetty and its S3 transport uses the synchronous
+  Apache client. The specific Netty SNI server path was not identified.
+  Orion uses Bouncy Castle for key conversion; use of the affected GOST and
+  certificate-validation paths remains unverified. These observations do
+  not constitute release-owner risk acceptance.
+- RustSec reported zstd-family findings. The application creates stream
+  encoders and decoders for journal I/O. It does not directly call the
+  reused-context constructors named in
+  [RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391.html).
+  Remaining RustSec and high-severity Maven findings need reachability
+  decisions or remediation. The bundled Microsoft OpenJDK is 21.0.7,
+  behind vendor security builds on the same major line.
+  [Microsoft release notes](https://learn.microsoft.com/en-us/java/openjdk/release-notes)
+- Checked 135 archive files outside the JAR and 26,685 JAR members for
+  state paths, private key PEM, GitHub/AWS credential patterns and JWT
+  candidates. Three PEM-like matches were confined to unmodified Netty
+  classes that matched the upstream dependency byte-for-byte. No matching
+  Orion deployment state or credentials were found. Both production
+  config templates reference the key-material password by environment.
+  Tasks 0007 and 0008 supply same-archive evidence for SSH access denial,
+  key enrollment, token verification, and startup/recovery boundaries.
+- Release gate remains open. Remediate or triage the findings, record
+  explicit owner decisions on remaining risks, and run the dependency,
+  license and runtime checks again on the resulting archive. No risks
+  were accepted and no versions were changed by this audit.
