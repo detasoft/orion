@@ -223,6 +223,9 @@ final class LocalTerminalAttacher {
                 }
             }
         } catch (IOException | InterruptedException exception) {
+            if (exception instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             if (!stopped.get()) {
                 failure.compareAndSet(null, new ControlResult.Failed(
                         java.util.OptionalLong.empty(),
