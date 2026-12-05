@@ -6,23 +6,21 @@ Build the agent and run its integration test from the repository root:
 ./mvnw verify -pl :test-trace-agent -am
 ```
 
-To trace ordinary tests, enable the `test-trace` Maven profile after building the agent JAR.
-For example, to run the unit tests for one module and its reactor dependencies:
+After building the agent, enable it on the standard Make test goals:
 
 ```sh
-./mvnw test -Ptest-trace -pl :common -am -Dorion.trace.directory=/tmp/orion-traces
+make test TRACE=1
+make test TRACE=/tmp/orion-traces MODULE=core/common TEST=DecisionRequiredExceptionTest
+make test-all TRACE=1 MODULE=tests/test-trace-agent TEST=TraceAgentIT
 ```
 
-Surefire and Failsafe forked JVMs append to `spans.tsv` in the selected directory (default
-`target/test-traces` at the repository root). Supply an absolute directory to share one journal
-across modules. Rebuild the agent after changing it or cleaning its target directory. Override
-`orion.trace.agent` to use an already-built agent JAR from another location.
+`TRACE=1` writes to `target/test-traces/spans.tsv` at the repository root.
+A directory supplied as `TRACE` selects the destination for all forked test JVMs.
+Relative paths are resolved from the directory where Make runs.
 
-For the agent's own two-JVM test, `make test-trace TRACE_DIR=/tmp/agent-it` saves the fixture journal,
-JVM logs and report in the supplied directory. Each rerun replaces these fixture outputs.
-Use `make test-trace-results TRACE_DIR=/tmp/agent-it` to display them. The default destination is
-`tests/test-trace-agent/target/manual-traces/current`. Inside the module the aliases are `test` and
-`results`. The leading `interrupted previous append` line is intentional fixture input.
+For direct Maven invocations use `-Ptrace`, optionally with `-Dorion.trace.directory=/tmp/orion-traces`.
+Rebuild the agent after changing it or cleaning its target directory. Override `orion.trace.agent`
+to use an already-built agent JAR from another location.
 
 The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
 children. Inside a test, each method annotated with `@TraceOperation` records a nested span.

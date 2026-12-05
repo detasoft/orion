@@ -115,19 +115,27 @@ compile-only: ## Compile production code without compiling or running tests
 compile-all: ## Compile production and test code without running tests
 	$(MAVEN) test-compile -Pdev -T 4 -q -DskipTests
 
-test: ## Run package with unit tests; MODULE+TEST select tests, LOG sets a log file
-test-all: ## Run verify with unit and integration tests, including the Git matrix; supports MODULE+TEST and LOG
+test: ## Run unit tests; optional MODULE+TEST, LOG, TRACE=1 or TRACE=directory
+test-all: ## Run unit and integration tests, including the Git matrix; optional MODULE+TEST, LOG, TRACE
+ifneq ($(strip $(TRACE)),)
+trace_args = -Ptrace
+ifneq ($(TRACE),1)
+export ORION_MAKE_TRACE_DIR := $(if $(filter /%,$(TRACE)),$(TRACE),$(CURDIR)/$(TRACE))
+trace_args += "-Dorion.trace.directory=$$ORION_MAKE_TRACE_DIR"
+endif
+endif
+
 test test-all:
 	@if { [ -n '$(strip $(value MODULE))' ] && [ -z '$(strip $(value TEST))' ]; } \
 		|| { [ -z '$(strip $(value MODULE))' ] && [ -n '$(strip $(value TEST))' ]; }; then \
 		echo 'Set both MODULE and TEST for focused tests.' >&2; exit 2; \
 	fi
 	timeout --verbose --kill-after=10s $(TEST_TIMEOUT) \
-	$(MAVEN) $(if $(filter test-all,$@),verify,package) -Pdev -T 4 -q \
+	$(MAVEN) $(if $(filter test-all,$@),verify,package) -Pdev $(trace_args) -T 4 -q \
 		$(if $(strip $(value MODULE)),-pl '$(value MODULE)' -am \
 		$(if $(filter test-all,$@),-Dit.test='$(value TEST)' -Dfailsafe.failIfNoSpecifiedTests=false,\
 		-Dtest='$(value TEST)' -Dsurefire.failIfNoSpecifiedTests=false)) \
-		$(if $(strip $(value LOG)),-l '$(value LOG)')
+		$(if $(strip $(value LOG)),-l '$(value LOG)') $(if $(trace_args),</dev/null)
 
 pmd: ## Report unused fields, methods, variables and fields that could be local; optional MODULE=...
 	$(MAVEN) package -Pdev -pl build-tools/pmd-rules -am -DskipTests -q
@@ -242,4 +250,3 @@ test-jfr-report: ## Generate a report from existing JFR analytics
 
 include make/server.mk
 include tests/test-support/Makefile
-include tests/test-trace-agent/Makefile
