@@ -44,7 +44,9 @@
     <orion.test.analytics.run.dir>${orion.test.analytics.dir}/${orion.test.analytics.runId}</orion.test.analytics.run.dir>
     <orion.test.analytics.html>${orion.test.analytics.run.dir}/index.html</orion.test.analytics.html>
     <orion.test.debug>false</orion.test.debug>
-    <orion.test.jvm.args></orion.test.jvm.args>
+    <orion.test.trace.args></orion.test.trace.args>
+    <orion.test.jfr.args></orion.test.jfr.args>
+    <orion.test.jvm.args>${orion.test.trace.args} ${orion.test.jfr.args}</orion.test.jvm.args>
     <orion.test.jfr.directory>${orion.test.analytics.run.dir}/jfr</orion.test.jfr.directory>
     <orion.test.jfr.file.name>${project.artifactId}-test-${surefire.forkNumber}.jfr</orion.test.jfr.file.name>
     <orion.test.jfr.file>${orion.test.jfr.directory}/${orion.test.jfr.file.name}</orion.test.jfr.file>
@@ -477,11 +479,21 @@
       </build>
     </profile>
     <profile>
+      <id>test-trace</id>
+      <properties>
+        <maven.build.cache.enabled>false</maven.build.cache.enabled>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+        <orion.trace.directory>${maven.multiModuleProjectDirectory}/target/test-traces</orion.trace.directory>
+        <orion.trace.agent>${maven.multiModuleProjectDirectory}/tests/test-trace-agent/target/test-trace-agent-${revision}-agent.jar</orion.trace.agent>
+        <orion.test.trace.args>"-javaagent:${orion.trace.agent}=${orion.trace.directory}"</orion.test.trace.args>
+      </properties>
+    </profile>
+    <profile>
       <id>test-jfr</id>
       <properties>
         <orion.testDurations.enabled>true</orion.testDurations.enabled>
         <orion.testDurations.output>${orion.test.analytics.run.dir}/test-durations.jsonl</orion.testDurations.output>
-        <orion.test.jvm.args>-XX:StartFlightRecording=filename=${orion.test.jfr.file},${jfr.opts}</orion.test.jvm.args>
+        <orion.test.jfr.args>-XX:StartFlightRecording=filename=${orion.test.jfr.file},${jfr.opts}</orion.test.jfr.args>
       </properties>
       <build>
         <plugins>

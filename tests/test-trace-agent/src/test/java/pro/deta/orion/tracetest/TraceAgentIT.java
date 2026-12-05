@@ -31,18 +31,19 @@ class TraceAgentIT {
     @Test
     void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path temporary) throws Exception {
         Path output = Path.of(System.getProperty("orion.trace.testOutput", temporary.toString()));
+        Files.createDirectories(output);
         Path jar;
         try (var files = Files.list(Path.of("target"))) {
             jar = files.filter(p -> p.toString().endsWith("-agent.jar")).findFirst().orElseThrow();
         }
-        Path woven = output.resolve("woven");
+        Path woven = temporary.resolve("woven");
         TraceWeaver plugin = new TraceWeaver();
         TypeDescription type = new TypeDescription.ForLoadedType(Fixture.class);
         assertTrue(plugin.matches(type));
         plugin.apply(new ByteBuddy().redefine(Fixture.class), type,
                 ClassFileLocator.ForClassLoader.of(Fixture.class.getClassLoader())).make().saveIn(woven.toFile());
         String cp = System.getProperty("java.class.path");
-        Path gate = output.resolve("release");
+        Path gate = temporary.resolve("release");
         Path journal = output.resolve("spans.tsv");
         Files.writeString(journal, "interrupted previous append");
         List<Process> children = new ArrayList<>();

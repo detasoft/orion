@@ -1,17 +1,28 @@
 # Test trace agent
 
-From the repository root, run `make test-trace` to execute the two-JVM test and print its report
-and span journal. Run `make test-trace-results` to read the last successful manual run again.
-Inside this module, `make test` and `make results` are aliases for the same goals.
-Each run keeps its journal and both JVM logs under `target/manual-traces/`. The leading
-`interrupted previous append` line is intentional test input.
+Build the agent and run its integration test from the repository root:
 
-From the repository root, run the integration check with `make test-all MODULE=tests/test-trace-agent TEST=TraceAgentIT`.
-Attach the shaded agent to each test JVM, passing the same directory to all forks:
-
-```text
--javaagent:/absolute/path/to/test-trace-agent-1.0-SNAPSHOT-agent.jar=/tmp/orion-test-traces
+```sh
+./mvnw verify -pl :test-trace-agent -am
 ```
+
+To trace ordinary tests, enable the `test-trace` Maven profile after building the agent JAR.
+For example, to run the unit tests for one module and its reactor dependencies:
+
+```sh
+./mvnw test -Ptest-trace -pl :common -am -Dorion.trace.directory=/tmp/orion-traces
+```
+
+Surefire and Failsafe forked JVMs append to `spans.tsv` in the selected directory (default
+`target/test-traces` at the repository root). Supply an absolute directory to share one journal
+across modules. Rebuild the agent after changing it or cleaning its target directory. Override
+`orion.trace.agent` to use an already-built agent JAR from another location.
+
+For the agent's own two-JVM test, `make test-trace TRACE_DIR=/tmp/agent-it` saves the fixture journal,
+JVM logs and report in the supplied directory. Each rerun replaces these fixture outputs.
+Use `make test-trace-results TRACE_DIR=/tmp/agent-it` to display them. The default destination is
+`tests/test-trace-agent/target/manual-traces/current`. Inside the module the aliases are `test` and
+`results`. The leading `interrupted previous append` line is intentional fixture input.
 
 The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
 children. Inside a test, each method annotated with `@TraceOperation` records a nested span.
