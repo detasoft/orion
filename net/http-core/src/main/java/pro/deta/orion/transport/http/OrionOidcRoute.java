@@ -559,6 +559,7 @@ public final class OrionOidcRoute extends AbstractOrionHttpRoute {
     private void saveSession(String key, Session session) {
         byte[] plaintext = null;
         Path temporary = null;
+        Throwable primary = null;
         try {
             plaintext = mapper.writeValueAsBytes(session);
             String envelope = sessionCodec.serialize(keyMaterial.seal(
@@ -574,13 +575,26 @@ public final class OrionOidcRoute extends AbstractOrionHttpRoute {
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             sessions.put(key, session);
         } catch (IOException | GeneralSecurityException failure) {
-            throw new IllegalStateException("Cannot persist browser session", failure);
+            IllegalStateException persistence = new IllegalStateException("Cannot persist browser session", failure);
+            primary = persistence;
+            throw persistence;
+        } catch (RuntimeException | Error failure) {
+            primary = failure;
+            throw failure;
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
-            if (temporary != null) {
-                try {
-                    Files.deleteIfExists(temporary);
-                } catch (IOException failure) {
+            removeTemporarySessionFile(temporary, primary);
+        }
+    }
+
+    static void removeTemporarySessionFile(Path temporary, Throwable primary) {
+        if (temporary != null) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException failure) {
+                if (primary != null) {
+                    primary.addSuppressed(failure);
+                } else {
                     throw new UncheckedIOException("Cannot remove temporary session file", failure);
                 }
             }
