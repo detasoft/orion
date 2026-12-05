@@ -57,7 +57,7 @@ public final class ResourceUtils {
 
     private static void configureDefaultRootPattern() {
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
-        PatternLayout.defaultConverterMap.put("abbrevClass", AbbreviatedClassNameConverter.class.getName());
+        PatternLayout.DEFAULT_CONVERTER_SUPPLIER_MAP.put("abbrevClass", AbbreviatedClassNameConverter::new);
 
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
