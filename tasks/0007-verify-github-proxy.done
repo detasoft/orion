@@ -1,0 +1,34 @@
+# Validate first-user GitHub proxy workflow
+
+## Request
+October 28 and November 25–27 plans. Use an authorized disposable GitHub upstream to validate the owner's first-user scenario through Orion.
+
+## Acceptance
+- Clone, commit, push and fetch work; upstream SHA matches; read-only push is denied; access survives restart. Record PULL urgency and alternative limitations only when supplied by owner.
+
+## Execution result
+
+- 2026-12-05T06:33:46Z. Packaged Linux ARM64 Orion from
+  `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c` ran in Docker with ports
+  bound to host loopback. Git clients used SSH to Orion. Orion used
+  authenticated HTTPS to the private `detasoft/orion-test-trial` upstream.
+- Seeded the empty `main` and created the separate
+  `orion-proxy-smoke-20261205` test branch at
+  `db321715bd4106abd979bf7c3faa3e8e52f0dacb`. Subsequent test writes
+  targeted the test branch. Enrolled the initial administrator over SSH and
+  configured the system proxy and two branch-scoped users via the admin API.
+- Writer `git clone --branch`, `git commit`, `git push` and
+  `git fetch` through Orion passed. GitHub's refs API and Orion's fetch
+  both returned `3640e5ce0a23dc2cd7fb66e6c79a163386db490a`.
+- Reader `git ls-remote` passed. A reader `git push` was rejected
+  for a missing repository write grant and the GitHub ref stayed at the
+  seed SHA.
+- A direct GitHub update to the test branch at
+  `1112d28b8a65989f28ff6ab71c4806a6c69891f5` was visible through Orion.
+  After `docker restart`, the pinned SSH host key was accepted and
+  reader `git fetch` and a fresh `git clone --branch` returned that SHA,
+  matching GitHub. Restart emitted no root recovery password.
+- The second user creation initially returned HTTP 500 with
+  `OrionConfigurationConcurrentUpdateException: Configuration revision changed`.
+  Retrying the request succeeded with HTTP 201 and reader access was
+  verified through Git.
