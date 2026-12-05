@@ -1,7 +1,0 @@
-# Verify packaged distribution
-
-## Request
-October 28 and 31 plans. Run the DistributionArchiveIT checks with the intended distribution profile and inspect the extracted archive.
-
-## Acceptance
-- Both archive checks actually run and pass; launcher help works without chmod; configuration, runtime, notices and version are inventoried on the identified SHA.

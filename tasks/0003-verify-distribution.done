@@ -1,0 +1,26 @@
+# Verify packaged distribution
+
+## Request
+October 28 and 31 plans. Run the DistributionArchiveIT checks with the intended distribution profile and inspect the extracted archive.
+
+## Acceptance
+- Both archive checks actually run and pass; launcher help works without chmod; configuration, runtime, notices and version are inventoried on the identified SHA.
+
+## Execution result
+
+- 2026-12-05T05:52:07Z, Linux ARM64, source `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`.
+- `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT` with Maven
+  profile `dist`, cache disabled, and Surefire limited to no JVM unit tests:
+  exit 0. Failsafe ran both archive tests with zero failures, errors, or skips.
+- Build on the container's own filesystem. The earlier bind-mounted build
+  reported `test -x` success for a mode-0644 JAR and wrongly archived it as
+  0755. The extraction test caught this. A separate native-filesystem full
+  reactor attempt stopped at an AgentD unit test before Failsafe.
+- Fresh extraction: launcher and bundled Java 0755, `lib/orion.jar` 0644.
+  Launcher help worked without chmod. Bundled Microsoft OpenJDK is 21.0.7.
+- The JAR contains `config.toml`, `config.yml`, and bootstrap Maven metadata
+  for `1.0-SNAPSHOT`. Notices include `LICENSE`, both license texts,
+  `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, `TRADEMARKS.md`, and `RELEASES.md`.
+- Verified archive: `/tmp/orion-agentd-git-verify.Jb4cyi/orion-dist-b1e7f788-linux-aarch64.tar.gz`.
+  SHA-256 `9ab56edb06ce94857a2831972ba111407f99781fa00ee9bcdc19721d65f80837`.
+  It supersedes the bind-mounted archive recorded in task 0002.
