@@ -102,3 +102,21 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   text did not match a license or notice resource in the shaded output.
   Release notice reconciliation and validation of a fresh Linux archive
   remain open.
+
+## Netty update
+
+- Excluded the AWS SDK's asynchronous Netty HTTP client from the managed
+  S3 dependency. Orion's S3 clients use the synchronous AWS SDK client.
+  Updated the Netty Buffer version from 4.2.1.Final to 4.2.21.Final.
+  OSV returned no advisories for Buffer and Common at 4.2.21.Final.
+- `RUST_TEST_THREADS=1 make test-all MODULE=git/git-s3-storage
+  TEST='S3NativeGitRepositoryProviderIT,S3GitDataIT'
+  LOG=/tmp/orion-0009-netty-s3.log` exited 0. Failsafe ran nine MinIO
+  tests with no failures, errors, or skips. Their test classpaths contained
+  Netty Buffer and Common 4.2.21.Final and no AWS Netty client.
+- `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-netty-full.log` exited 0. The shaded bootstrap JAR
+  contained only Netty Buffer and Common 4.2.21.Final. Representative
+  classes matched the upstream jars byte-for-byte, and the AWS Netty
+  client, Netty SSL handler, and Netty channel classes were absent.
+  The old Linux archive still requires replacement and a new scan.
