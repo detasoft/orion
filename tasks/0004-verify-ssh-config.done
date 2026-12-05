@@ -1,0 +1,19 @@
+# Verify SSH configuration rejection and recovery
+
+## Request
+October 29–31 and subsequent stabilization plans. Recheck GitSshTransportEndToEndIT.directConfigurationPushRetainsValidStateUntilAValidCommitArrives using the applicable Failsafe goal; repair only reproduced defects.
+
+## Acceptance
+- Malformed configuration is classified as invalid rather than unavailable; last valid configuration remains active and a subsequent valid commit activates; record actual test result.
+
+## Execution result
+
+- 2026-12-05T05:54:02Z, Linux ARM64, clean `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`.
+- `make test-all MODULE=tests/integration-test
+  TEST='GitSshTransportEndToEndIT#directConfigurationPushRetainsValidStateUntilAValidCommitArrives'`
+  exited 0 with the build cache disabled and the unrelated JVM unit tests
+  filtered out. Failsafe: one test, zero failures, errors, or skips (5.255 s).
+- The invalid push retains the last valid configuration and reports it as
+  invalid. The next valid push activates its configuration. No fix was needed.
+- The earlier macOS attempt stopped in Rust unit tests before Failsafe.
+  Linux log: `/tmp/orion-agentd-git-verify.Jb4cyi/ssh-config-b1e7f788.log`.
