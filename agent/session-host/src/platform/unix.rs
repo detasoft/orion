@@ -1905,6 +1905,7 @@ fn prepare_descendant_tracking() -> io::Result<()> {
 #[cfg(target_os = "macos")]
 struct DescendantTracker {
     root: libc::pid_t,
+    root_start: u128,
     pty: PtySlaveIdentity,
     live: HashMap<libc::pid_t, (u128, u64)>,
     next_token: u64,
@@ -1913,13 +1914,12 @@ struct DescendantTracker {
 #[cfg(target_os = "macos")]
 impl DescendantTracker {
     fn new(root: libc::pid_t, pty: PtySlaveIdentity) -> io::Result<Self> {
-        let processes = macos_processes(pty)?;
-        let root_start = processes
-            .get(&root)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "PTY child disappeared"))?
-            .start;
+        let root_info = macos_process_info(root)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "PTY child disappeared"))?;
+        let root_start = macos_process_start(&root_info);
         Ok(Self {
             root,
+            root_start,
             pty,
             live: HashMap::from([(root, (root_start, 1))]),
             next_token: 2,
@@ -1931,7 +1931,7 @@ impl DescendantTracker {
     }
 
     fn refresh(&mut self) -> io::Result<()> {
-        let processes = macos_processes(self.pty)?;
+        let processes = macos_processes(self.pty, self.root_start)?;
         self.live.retain(|pid, (start, _)| {
             processes
                 .get(pid)
@@ -1982,7 +1982,7 @@ impl DescendantTracker {
         self.refresh()?;
         let pid = self.live.iter().find_map(|(pid, (_, candidate))| (*candidate == token).then_some(*pid))
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown or exited process token"))?;
-        let current = macos_processes(self.pty)?;
+        let current = macos_processes(self.pty, self.root_start)?;
         if !current.get(&pid).is_some_and(|process| {
             self.live.get(&pid).is_some_and(|(start, _)| *start == process.start)
         }) {
@@ -2027,7 +2027,22 @@ struct MacVnodeFdInfoWithPath {
 }
 
 #[cfg(target_os = "macos")]
-fn macos_processes(pty: PtySlaveIdentity) -> io::Result<HashMap<libc::pid_t, MacProcess>> {
+fn macos_process_info(pid: libc::pid_t) -> Option<libc::proc_bsdinfo> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of_val(&info) as libc::c_int;
+    let bytes = unsafe {
+        libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size)
+    };
+    (bytes == size).then_some(info)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_process_start(info: &libc::proc_bsdinfo) -> u128 {
+    (u128::from(info.pbi_start_tvsec) << 64) | u128::from(info.pbi_start_tvusec)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_processes(pty: PtySlaveIdentity, root_start: u128) -> io::Result<HashMap<libc::pid_t, MacProcess>> {
     let mut capacity = 4096_usize;
     let pids = loop {
         let mut pids = vec![0 as libc::pid_t; capacity];
@@ -2050,18 +2065,12 @@ fn macos_processes(pty: PtySlaveIdentity) -> io::Result<HashMap<libc::pid_t, Mac
 
     let mut processes = HashMap::new();
     for pid in pids {
-        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-        if unsafe {
-            libc::proc_pidinfo(
-                pid,
-                libc::PROC_PIDTBSDINFO,
-                0,
-                (&mut info as *mut libc::proc_bsdinfo).cast(),
-                size,
-            )
-        } != size
-        {
+        let Some(info) = macos_process_info(pid) else {
+            continue;
+        };
+        let start = macos_process_start(&info);
+        // Processes older than the held child cannot be its descendants.
+        if start < root_start {
             continue;
         }
         let session = unsafe { libc::getsid(pid) };
@@ -2073,7 +2082,7 @@ fn macos_processes(pty: PtySlaveIdentity) -> io::Result<HashMap<libc::pid_t, Mac
             MacProcess {
                 parent: info.pbi_ppid as libc::pid_t,
                 session,
-                start: (u128::from(info.pbi_start_tvsec) << 64) | u128::from(info.pbi_start_tvusec),
+                start,
                 holds_pty: macos_process_holds_pty(pid, info.pbi_nfiles, pty),
             },
         );
