@@ -11,6 +11,7 @@ import pro.deta.orion.util.VcChangeDescription;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.channel.ChannelExec;
+import org.apache.sshd.client.future.AuthFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
@@ -93,7 +94,8 @@ class PlaywrightTransportTest {
                                 orion.sshPort())
                         .verify(10, TimeUnit.SECONDS).getSession()) {
                     session.addPublicKeyIdentity(unknownKey);
-                    assertThatThrownBy(() -> session.auth().verify(10, TimeUnit.SECONDS))
+                    AuthFuture authentication = session.auth();
+                    assertThatThrownBy(() -> authentication.verify(10, TimeUnit.SECONDS))
                             .isInstanceOf(IOException.class)
                             .hasMessageContaining("No more authentication methods available");
                     assertThat(session.isAuthenticated()).isFalse();

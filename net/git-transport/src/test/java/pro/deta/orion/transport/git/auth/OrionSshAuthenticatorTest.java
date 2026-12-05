@@ -13,6 +13,7 @@ import org.apache.sshd.client.auth.keyboard.UserInteraction;
 import org.apache.sshd.client.auth.pubkey.UserAuthPublicKey;
 import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
 import org.apache.sshd.client.config.hosts.HostConfigEntry;
+import org.apache.sshd.client.future.AuthFuture;
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.AttributeRepository;
@@ -362,7 +363,8 @@ class OrionSshAuthenticatorTest {
             UserInteraction interaction) throws Exception {
         try (SshClient client = client(factories, interaction)) {
             try (ClientSession session = connect(client, fixture, username, keys)) {
-                assertThatThrownBy(() -> session.auth().verify(AUTH_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                AuthFuture authentication = session.auth();
+                assertThatThrownBy(() -> authentication.verify(AUTH_TIMEOUT_SECONDS, TimeUnit.SECONDS))
                         .isInstanceOf(IOException.class);
                 assertThat(session.isAuthenticated()).isFalse();
             }

@@ -13,6 +13,7 @@ import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.config.hosts.HostConfigEntry;
+import org.apache.sshd.client.future.AuthFuture;
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
@@ -324,7 +325,8 @@ class GitSshTransportStateMachineTest {
         try (SshClient client = client(List.of(UserAuthPasswordFactory.INSTANCE))) {
             try (ClientSession session = connect(client, port, username)) {
                 session.addPasswordIdentity(password);
-                assertThrows(IOException.class, () -> session.auth().verify(5, TimeUnit.SECONDS));
+                AuthFuture authentication = session.auth();
+                assertThrows(IOException.class, () -> authentication.verify(5, TimeUnit.SECONDS));
             }
         }
     }
