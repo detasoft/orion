@@ -150,9 +150,10 @@ class AgentProtocolCodecTest {
         writer.text(SESSION_ID.value());
         writer.unsigned(80);
         writer.unsigned(24);
+        byte[] encoded = writer.toByteArray();
 
         assertThatExceptionOfType(AgentProtocolException.class)
-                .isThrownBy(() -> CODEC.decode(writer.toByteArray()))
+                .isThrownBy(() -> CODEC.decode(encoded))
                 .extracting(AgentProtocolException::reason)
                 .isEqualTo(AgentProtocolException.Reason.MISSING_FIELD);
     }

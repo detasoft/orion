@@ -37,9 +37,12 @@ class SessionEventCodecTest {
     void rejectsPtyClosedWithNonArrayPayload() throws Exception {
         byte[] encoded = CODEC.encodeOpaque(new EventId(7), SessionEventType.PTY_CLOSED,
                 ProtocolBytes.copyOf(new byte[]{0x40}), List.of());
+        SessionEventRecord event = CODEC.decode(encoded);
 
         assertThatExceptionOfType(AgentProtocolException.class)
-                .isThrownBy(() -> CODEC.decodeKnownPayload(CODEC.decode(encoded)));
+                .isThrownBy(() -> CODEC.decodeKnownPayload(event))
+                .extracting(AgentProtocolException::reason)
+                .isEqualTo(AgentProtocolException.Reason.INVALID_FIELD);
     }
 
     @Test
