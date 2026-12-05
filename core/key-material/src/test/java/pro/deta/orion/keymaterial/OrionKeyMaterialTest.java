@@ -137,7 +137,7 @@ class OrionKeyMaterialTest {
         assertThatThrownBy(certificate::createContext).hasMessageContaining("issued certificate chain");
         assertThat(store.readCalls).isEqualTo(sourceReadsAfterSave);
         KeyMaterialId staleAccount = new KeyMaterialId(account.alias(), 2);
-        assertThatThrownBy(() -> material.read(staleAccount).keyPair())
+        assertThatThrownBy(() -> material.read(staleAccount))
                 .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("version");
 
         material.close();

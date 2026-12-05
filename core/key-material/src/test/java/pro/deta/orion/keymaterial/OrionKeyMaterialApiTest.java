@@ -253,9 +253,10 @@ class OrionKeyMaterialApiTest {
                         .isInstanceOf(IllegalArgumentException.class);
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            assertThatThrownBy(() -> material.read(ROOT)
-                    .keyPair()).isInstanceOf(GeneralSecurityException.class);
-            assertThatThrownBy(() -> material.read(IDENTITY).trustedCertificate())
+            KeyMaterialEntry rootEntry = material.read(ROOT);
+            assertThatThrownBy(rootEntry::keyPair).isInstanceOf(GeneralSecurityException.class);
+            KeyMaterialEntry identityEntry = material.read(IDENTITY);
+            assertThatThrownBy(identityEntry::trustedCertificate)
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("Trusted certificate");
             assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(trustedIdentity, Optional.empty(),
                     List.of(), TlsClientAuthentication.DISABLED))).isInstanceOf(GeneralSecurityException.class);
@@ -773,7 +774,7 @@ class OrionKeyMaterialApiTest {
             assertThat(reloaded.contains(SIGNING)).isFalse();
             assertThat(reloaded.contains(ROOT)).isFalse();
             assertThat(reloaded.inventory()).isEmpty();
-            assertThatThrownBy(() -> reloaded.read(ROOT).trustedCertificate())
+            assertThatThrownBy(() -> reloaded.read(ROOT))
                     .isInstanceOf(GeneralSecurityException.class);
         }
 

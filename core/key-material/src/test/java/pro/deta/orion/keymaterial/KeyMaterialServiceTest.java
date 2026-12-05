@@ -218,13 +218,12 @@ class KeyMaterialServiceTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events));
-        X509Certificate trustedCertificate = reloaded.read(descriptor).trustedCertificate();
+        KeyMaterialEntry entry = reloaded.read(descriptor);
+        X509Certificate trustedCertificate = entry.trustedCertificate();
 
         assertThat(trustedCertificate.getEncoded()).isEqualTo(issuerCertificate.getEncoded());
-        assertThatThrownBy(() -> reloaded
-                .read(new KeyMaterialId(KeyMaterialTestConstants.ORION_CA_CERT_2026_05_ALIAS,
-                1)).keyPair().getPrivate())
-                .isInstanceOf(Exception.class)
+        assertThatThrownBy(entry::keyPair)
+                .isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("Private key not found");
     }
 
