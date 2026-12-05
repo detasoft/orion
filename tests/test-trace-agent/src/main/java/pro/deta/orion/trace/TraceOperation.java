@@ -8,4 +8,6 @@ import java.lang.annotation.Target;
 /** Records a child span when the annotated method executes inside a traced test. */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
-public @interface TraceOperation {}
+public @interface TraceOperation {
+    String[] args() default {};
+}

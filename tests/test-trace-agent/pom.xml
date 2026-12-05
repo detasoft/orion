@@ -12,6 +12,9 @@
     </parent>
 
     <artifactId>test-trace-agent</artifactId>
+    <properties>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>net.bytebuddy</groupId>

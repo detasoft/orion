@@ -17,10 +17,18 @@ children. Inside a test, each method annotated with `@TraceOperation` records a 
 In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
 `ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
 
-Annotate an input parameter, for example `fetch(@TraceAttribute("ref") String ref)`, to record the
-requested ref in START before the operation resolves an object ID.
+Each START records the class and method name. Select input values separately on each operation,
+for example `@TraceOperation(args = {"ref", "depth"})` on `fetch(String ref, String oid, int depth)`.
+START then includes `ref` and `depth` in the listed order. Plain `@TraceOperation` selects zero inputs.
+Compile classes that select inputs with `javac -parameters` (Maven property `maven.compiler.parameters=true`).
 Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its END record.
-Select values whose conversion to text is cheap and safe to record.
+Strings, primitive values and their boxed types are recorded by value. For other non-null arguments
+the journal stores the runtime type and a JVM-local instance number, for example `byte[]@12`.
+The same object keeps its number across spans. Distinct objects receive different numbers even
+when their contents compare equal. Maps and arrays are never traversed for this identifier.
+String attribute values, including JVM arguments, are limited to 128 UTF-16 code units before TSV
+escaping. Longer values end with an ellipsis within the limit and preserve surrogate pairs.
+A null value is rendered as `null`.
 
 ## Build-time weaving
 

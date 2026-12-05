@@ -25,6 +25,7 @@ public final class Spans {
     private static final Map<Thread, Span> CURRENT = Collections.synchronizedMap(new HashMap<>());
     private static final AtomicLong IDS = new AtomicLong();
     private static final String PREFIX = UUID.randomUUID().toString();
+    private static final int MAX_STRING_LENGTH = 128;
     private static final int BUFFER_SIZE = 16384;
     private static final ByteArrayOutputStream buffer = new ByteArrayOutputStream(BUFFER_SIZE);
     private static FileChannel journal;
@@ -52,7 +53,7 @@ public final class Spans {
         List<String> arguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
         StringBuilder fields = new StringBuilder();
         for (int i = 0; i < arguments.size(); i++) {
-            appendField(fields, "jvm.arg." + i, arguments.get(i));
+            appendField(fields, "jvm.arg." + i, limitString(arguments.get(i)));
         }
         event("START", 0, "-", "JVM", fields.toString());
         Timer timer = new Timer("span journal flush", true);
@@ -123,15 +124,40 @@ public final class Spans {
     public static String inputAttributes(Method method, Object[] arguments) {
         StringBuilder fields = new StringBuilder();
         Parameter[] parameters = method.getParameters();
-        for (int i = 0; i < parameters.length; i++) {
-            TraceAttribute attribute = parameters[i].getAnnotation(TraceAttribute.class);
-            if (attribute != null) appendField(fields, attribute.value(), arguments[i]);
+        for (String name : method.getAnnotation(TraceOperation.class).args()) {
+            int index = 0;
+            while (index < parameters.length &&
+                    !(parameters[index].isNamePresent() && parameters[index].getName().equals(name))) {
+                index++;
+            }
+            if (index == parameters.length) {
+                throw new IllegalArgumentException("Cannot trace parameter '" + name + "' on " + method
+                        + ". Check @TraceOperation args and compile with -parameters.");
+            }
+            appendField(fields, name, argumentValue(arguments[index]));
         }
         return fields.toString();
     }
 
-    private static void appendField(StringBuilder target, String key, Object value) {
-        target.append('\t').append(escape(key)).append('=').append(escape(String.valueOf(value)));
+    private static String limitString(String value) {
+        if (value.length() <= MAX_STRING_LENGTH) return value;
+        int end = MAX_STRING_LENGTH - 1;
+        if (Character.isHighSurrogate(value.charAt(end - 1))) end--;
+        return value.substring(0, end) + "…";
+    }
+
+    private static String argumentValue(Object value) {
+        if (value instanceof String text) return limitString(text);
+        if (value == null || value instanceof Boolean || value instanceof Character
+                || value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
+                || value instanceof Float || value instanceof Double) {
+            return String.valueOf(value);
+        }
+        return value.getClass().getTypeName() + "@" + ObjectIds.id(value);
+    }
+
+    private static void appendField(StringBuilder target, String key, String value) {
+        target.append('\t').append(escape(key)).append('=').append(escape(value));
     }
 
     public static void attribute(String key, String value) {
@@ -139,7 +165,7 @@ public final class Spans {
         if (span == null) return;
         synchronized (span) {
             if (span.attributes == null) span.attributes = new StringBuilder();
-            appendField(span.attributes, key, value);
+            appendField(span.attributes, key, limitString(String.valueOf(value)));
         }
     }
 

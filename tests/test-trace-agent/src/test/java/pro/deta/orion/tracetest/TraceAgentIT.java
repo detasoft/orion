@@ -20,7 +20,6 @@ import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import pro.deta.orion.trace.TraceWeaver;
-import pro.deta.orion.trace.TraceAttribute;
 import pro.deta.orion.trace.Spans;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,11 +55,11 @@ class TraceAgentIT {
                         .redirectErrorStream(true).redirectOutput(output.resolve("jvm" + i + ".log").toFile()).start());
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
-            while (Files.readAllLines(journal).stream().filter(line -> line.contains(".branch(")).count() < 4
+            while (Files.readAllLines(journal).stream().filter(line -> line.contains(".branch\t")).count() < 4
                     && System.nanoTime() < deadline && children.stream().allMatch(Process::isAlive)) {
                 Thread.sleep(25);
             }
-            assertEquals(4, Files.readAllLines(journal).stream().filter(line -> line.contains(".branch(")).count(),
+            assertEquals(4, Files.readAllLines(journal).stream().filter(line -> line.contains(".branch\t")).count(),
                     Files.readString(output.resolve("jvm0.log")) + Files.readString(output.resolve("jvm1.log")));
             Files.createFile(gate);
             for (int i = 0; i < children.size(); i++) {
@@ -76,6 +75,8 @@ class TraceAgentIT {
         }
         Map<String, String[]> starts = new HashMap<>();
         Set<String> ended = new HashSet<>();
+        Map<String, String> buffersByBranch = new HashMap<>();
+        Set<String> contexts = new HashSet<>();
         int virtualLeaves = 0;
         for (String line : Files.readAllLines(journal)) {
             if (line.isEmpty() || line.equals("interrupted previous append")) continue;
@@ -97,16 +98,28 @@ class TraceAgentIT {
                     continue;
                 }
                 String parent = starts.get(row[1] + "/" + row[3])[7];
-                if (row[7].contains(".scenario(")) assertEquals("JVM", parent);
-                else if (row[7].contains(".branch(")) assertTrue(parent.contains(".scenario("));
-                else if (row[7].contains(".late(")) {
-                    assertTrue(parent.contains(".scenario("));
+                if (row[7].endsWith(".scenario")) {
+                    assertEquals("JVM", parent);
+                    assertEquals(9, row.length);
+                } else if (row[7].endsWith(".branch")) {
+                    assertTrue(parent.endsWith(".scenario"));
+                    assertEquals("remote=origin", row[8]);
+                    assertEquals(10, row.length);
+                } else if (row[7].endsWith(".late")) {
+                    assertTrue(parent.endsWith(".scenario"));
                     assertTrue(ended.contains(row[1] + "/" + row[3]));
                 } else {
-                    assertTrue(row[7].contains(".leaf("));
-                    assertTrue(parent.contains(".branch("));
+                    assertTrue(row[7].endsWith(".leaf"));
+                    assertTrue(parent.endsWith(".branch"));
                     assertEquals("ref=refs/heads/main", row[8]);
-                    assertEquals(10, row.length);
+                    assertEquals("attempt=2", row[9]);
+                    assertTrue(row[10].matches("buffer=byte\\[\\]@[0-9]+"), row[10]);
+                    assertTrue(row[11].matches("context=.*Opaque@[0-9]+"), row[11]);
+                    String buffer = buffersByBranch.putIfAbsent(row[1] + "/" + row[3], row[10]);
+                    if (buffer != null) assertEquals(buffer, row[10]);
+                    assertTrue(contexts.add(row[1] + "/" + row[11]), "Different instances must have distinct IDs");
+                    assertEquals("label=" + "a".repeat(126) + "…", row[12]);
+                    assertEquals(14, row.length);
                     if (row[6].equals("true")) virtualLeaves++;
                 }
             } else {
@@ -114,7 +127,7 @@ class TraceAgentIT {
                 assertTrue(ended.add(key));
                 String[] start = starts.get(key);
                 assertTrue(Long.parseLong(row[4]) >= Long.parseLong(start[4]));
-                if (start[7].contains(".leaf(")) {
+                if (start[7].endsWith(".leaf")) {
                     assertEquals("java.lang.IllegalStateException", row[7]);
                     assertEquals("cache.hit=true", row[8]);
                 }
@@ -123,6 +136,11 @@ class TraceAgentIT {
         assertEquals(22, starts.size());
         assertEquals(starts.keySet(), ended);
         assertEquals(4, virtualLeaves);
+    }
+
+    public static class Opaque extends HashMap<String, String> {
+        @Override
+        public String toString() { throw new AssertionError("Tracing invoked toString()"); }
     }
 
     public static class Fixture {
@@ -154,7 +172,7 @@ class TraceAgentIT {
         @Test
         void scenario(ExecutorService platform, ExecutorService virtual) throws Exception {
             OVERLAP.await(5, TimeUnit.SECONDS);
-            branch(platform, virtual);
+            branch(platform, virtual, "origin");
             pending.add(virtual.submit(() -> {
                 FINISHED.await();
                 late();
@@ -162,16 +180,18 @@ class TraceAgentIT {
             }));
         }
 
-        @TraceOperation
-        private void branch(ExecutorService platform, ExecutorService virtual) throws Exception {
+        @TraceOperation(args = "remote")
+        private void branch(ExecutorService platform, ExecutorService virtual, String remote) throws Exception {
             while (!Files.exists(gate)) Thread.sleep(20);
-            Runnable task = () -> assertThrows(IllegalStateException.class, () -> leaf("refs/heads/main", "abc123"));
+            byte[] buffer = new byte[8];
+            Runnable task = () -> assertThrows(IllegalStateException.class, () ->
+                    leaf("abc123", 2, "refs/heads/main", buffer, new Opaque(), "a".repeat(126) + "😀end"));
             platform.submit(task).get();
             virtual.submit(task).get();
         }
 
-        @TraceOperation
-        private static void leaf(@TraceAttribute("ref") String ref, String oid) {
+        @TraceOperation(args = {"ref", "attempt", "buffer", "context", "label"})
+        private static void leaf(String oid, int attempt, String ref, byte[] buffer, Object context, String label) {
             Spans.attribute("cache.hit", "true");
             throw new IllegalStateException();
         }

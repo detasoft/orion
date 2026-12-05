@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutorService;
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.asm.MemberSubstitution;
 import net.bytebuddy.build.Plugin;
+import net.bytebuddy.description.annotation.AnnotationDescription;
 import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
@@ -53,8 +54,10 @@ public final class TraceWeaver implements Plugin {
 
         ElementMatcher.Junction<MethodDescription> child = isAnnotatedWith(named(TraceOperation.class.getName()))
                 .and(not(root)).and(not(isAbstract())).and(not(isNative()));
-        ElementMatcher.Junction<MethodDescription> attributes =
-                hasParameters(whereAny(isAnnotatedWith(named(TraceAttribute.class.getName()))));
+        ElementMatcher<MethodDescription> attributes = method -> {
+            AnnotationDescription annotation = method.getDeclaredAnnotations().ofType(TraceOperation.class);
+            return annotation != null && annotation.getValue("args").resolve(String[].class).length > 0;
+        };
         Advice.WithCustomMapping forTests = Advice.withCustomMapping().bind(TestRoot.class, true);
         Advice.WithCustomMapping forChildren = Advice.withCustomMapping().bind(TestRoot.class, false);
         return builder
@@ -70,14 +73,14 @@ public final class TraceWeaver implements Plugin {
 
     public static class Entry {
         @Advice.OnMethodEnter
-        public static Spans.Span enter(@Advice.Origin("#t.#m#d") String name, @TestRoot boolean root) {
+        public static Spans.Span enter(@Advice.Origin("#t.#m") String name, @TestRoot boolean root) {
             return Spans.begin(name, root, "");
         }
     }
 
     public static class AttributedEntry {
         @Advice.OnMethodEnter
-        public static Spans.Span enter(@Advice.Origin("#t.#m#d") String name, @TestRoot boolean root,
+        public static Spans.Span enter(@Advice.Origin("#t.#m") String name, @TestRoot boolean root,
                 @Advice.Origin Method method, @Advice.AllArguments Object[] args) {
             return Spans.begin(name, root, Spans.inputAttributes(method, args));
         }
