@@ -247,6 +247,10 @@ class LegacySshCommandCatalogTest {
 
     @Test
     void anonymousAndOrdinaryUsersCannotRunAdministrativeCommands() {
+        for (String action : List.of("trace-upload", "trace-reload")) {
+            assertFailure(dispatch(action, SecurityContext.ANONYMOUS), CommandFailureCode.ACCESS_DENIED);
+            assertFailure(dispatch(action, user(List.of())), CommandFailureCode.ACCESS_DENIED);
+        }
         assertFailure(dispatch("state", SecurityContext.ANONYMOUS), CommandFailureCode.ACCESS_DENIED);
         assertFailure(dispatch("repositories", user(List.of())), CommandFailureCode.ACCESS_DENIED);
     }
@@ -279,6 +283,8 @@ class LegacySshCommandCatalogTest {
                         "state",
                         "status",
                         "repositories",
+                        "trace-upload",
+                        "trace-reload",
                         "shutdown");
 
         assertThat(dispatch("whoami", user(List.of())))

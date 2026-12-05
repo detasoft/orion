@@ -110,6 +110,21 @@ on explicit reload; there is no file watcher.
 The woven application runs with its rules embedded. Already woven classes keep their build-time
 selection when an agent is also present.
 
+### SSH administration
+
+`make run-server` initializes `target/server-traces/git.trace` from the checked-in sample on first start.
+Edit a local UTF-8 rules file and upload it over an authenticated SSH exec channel:
+
+```sh
+ssh -T -p 8022 root@localhost trace-upload < build-tools/trace-agent/git.trace
+ssh -T -p 8022 root@localhost trace-reload
+```
+
+Both commands require the application ADMIN grant. Upload reads up to 64 KiB from stdin, applies the
+rules and atomically replaces the server's configured file. Empty input clears the file rules.
+Reload rereads the existing server file after a local edit. Successful commands report the number of
+loaded classes retransformed.
+
 ## Reading the journal
 
 Run `make trace-tree` to display the spans and their inclusive elapsed times.

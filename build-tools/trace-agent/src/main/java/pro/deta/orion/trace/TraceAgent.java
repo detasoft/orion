@@ -5,7 +5,9 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,7 +16,7 @@ import java.util.Set;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.utility.JavaModule;
 
-public final class TraceAgent {
+public final class TraceAgent implements TraceRulesControl {
     private static Instrumentation jvm;
     private static String rulesFile;
     private static volatile Revision active;
@@ -35,19 +37,48 @@ public final class TraceAgent {
 
     /** Rereads the startup rules file and returns the number of loaded classes retransformed. */
     public static synchronized int reload() throws IOException, UnmodifiableClassException {
+        return apply(new Revision(configuredFile().toString()), null);
+    }
+
+    @Override
+    public int reloadRules() throws IOException, UnmodifiableClassException {
+        return reload();
+    }
+
+    @Override
+    public int uploadRules(byte[] contents) throws IOException, UnmodifiableClassException {
+        synchronized (TraceAgent.class) {
+            Path target = configuredFile();
+            Path staged = Files.createTempFile(target.getParent(), ".trace-rules-", ".tmp");
+            try {
+                Files.write(staged, contents);
+                return apply(new Revision(staged.toString()), staged);
+            } finally {
+                Files.deleteIfExists(staged);
+            }
+        }
+    }
+
+    private static Path configuredFile() {
         if (jvm == null || !jvm.isRetransformClassesSupported()) {
             throw new IllegalStateException("Start the trace agent on a JVM supporting retransformation");
         }
         if (rulesFile == null || rulesFile.isBlank()) throw new IllegalStateException("No orion.trace.rules file");
+        return Path.of(rulesFile).toAbsolutePath();
+    }
+
+    private static int apply(Revision next, Path staged) throws IOException, UnmodifiableClassException {
         Revision previous = active;
-        Revision next = new Revision(rulesFile);
         next.checking = true;
         active = next;
         try {
             int count = retransformChanged(previous, next);
             if (next.failure != null) throw new IllegalArgumentException("Cannot apply trace rules", next.failure);
+            if (staged != null) {
+                Files.move(staged, configuredFile(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            }
             return count;
-        } catch (RuntimeException | LinkageError | UnmodifiableClassException error) {
+        } catch (IOException | RuntimeException | LinkageError | UnmodifiableClassException error) {
             active = previous;
             try {
                 retransformChanged(next, previous);

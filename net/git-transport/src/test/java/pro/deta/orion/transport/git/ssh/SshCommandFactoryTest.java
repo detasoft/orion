@@ -184,7 +184,9 @@ class SshCommandFactoryTest {
         TrackingOutputStream output = new TrackingOutputStream();
         TrackingOutputStream error = new TrackingOutputStream();
 
-        ExitOutcome exit = run(factory(dispatcher), channel, "whoami", output, error);
+        InputStream input = new ByteArrayInputStream("trace rules".getBytes(StandardCharsets.UTF_8));
+        ExitOutcome exit = run(factory(dispatcher), channel, "whoami", output, error, input);
+        assertSame(input, recorded.get().context().input().orElseThrow());
 
         assertEquals(7, exit.code());
         assertEquals("", output.toString(StandardCharsets.UTF_8));

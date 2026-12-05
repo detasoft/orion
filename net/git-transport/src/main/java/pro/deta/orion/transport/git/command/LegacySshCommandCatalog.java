@@ -28,6 +28,10 @@ import pro.deta.orion.command.CommandQuery;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.util.OrionProvider;
+import pro.deta.orion.trace.TraceRulesControl;
+import java.io.IOException;
+import java.lang.instrument.UnmodifiableClassException;
+import java.util.ServiceLoader;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -131,6 +135,8 @@ public final class LegacySshCommandCatalog {
                 .action(adminDefinition("state", this::lifecycleStatus))
                 .action(adminDefinition("status", this::lifecycleStatus))
                 .action(adminDefinition("repositories", this::repositories))
+                .action(adminDefinition("trace-upload", this::updateTraceRules))
+                .action(adminDefinition("trace-reload", this::updateTraceRules))
                 .action(shutdownDefinition())
                 .build();
     }
@@ -243,6 +249,33 @@ public final class LegacySshCommandCatalog {
             return failure(CommandFailureCode.INVALID_ARGUMENTS, "Invalid AgentD launch parameters");
         } catch (ProvisioningException | AgentRegistryException | IllegalStateException failure) {
             return failure(CommandFailureCode.HANDLER_FAILED, "Could not issue an AgentD launch permit");
+        }
+    }
+
+    private CommandResult updateTraceRules(CommandInvocation invocation) {
+        TraceRulesControl control = ServiceLoader.load(TraceRulesControl.class).findFirst().orElse(null);
+        if (control == null) return failure(CommandFailureCode.SERVICE_UNAVAILABLE, "Trace agent is not running");
+        try {
+            int changed;
+            if ("trace-upload".equalsIgnoreCase(invocation.action())) {
+                if (invocation.context().input().isEmpty()) {
+                    return failure(CommandFailureCode.INVALID_ARGUMENTS, "Upload rules through SSH exec stdin");
+                }
+                int limit = 64 * 1024;
+                byte[] contents = invocation.context().input().get().readNBytes(limit + 1);
+                if (contents.length > limit) return failure(CommandFailureCode.INVALID_ARGUMENTS, "Rules exceed 64 KiB");
+                if (invocation.context().cancellation().isCancelled()) {
+                    return failure(CommandFailureCode.CANCELLED, "Upload cancelled");
+                }
+                changed = control.uploadRules(contents);
+            } else {
+                changed = control.reloadRules();
+            }
+            return new CommandResult.Message("Trace rules applied. Classes retransformed: " + changed);
+        } catch (IllegalArgumentException error) {
+            return failure(CommandFailureCode.INVALID_ARGUMENTS, error.getMessage());
+        } catch (IllegalStateException | IOException | UnmodifiableClassException error) {
+            return failure(CommandFailureCode.HANDLER_FAILED, error.getMessage());
         }
     }
 

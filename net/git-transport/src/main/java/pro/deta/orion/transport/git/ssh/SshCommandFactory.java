@@ -235,7 +235,7 @@ public class SshCommandFactory implements CommandFactory {
                     CommandPath.root(),
                     CommandPresentation.plain(),
                     cancellation,
-                    Map.of("transport", "ssh", "requestType", "exec"));
+                    Map.of("transport", "ssh", "requestType", "exec"), Optional.ofNullable(inputStream));
             return new CommandRequest(commandLine, context);
         }
 

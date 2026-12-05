@@ -11,6 +11,7 @@ ORION_HTTP_HOST ?= localhost
 ORION_HTTP_PORT ?= 8000
 VITE_PORT ?= 4173
 ORION_SSH_USER ?= root
+TRACE_RULES ?= build-tools/trace-agent/git.trace
 ORION_SSH_OPTIONS ?=
 ORION_TOKEN_TTL_SECONDS ?= 3600
 ORION_GIT_USER ?= $(ORION_SSH_USER)
@@ -33,7 +34,7 @@ ISSUE_TOKEN_COMMAND = ssh $(ORION_SSH_OPTIONS) -o BatchMode=yes \
 
 .PHONY: init-server run-server run-agent run-dev run-session start-server
 .PHONY: open-ui enroll-admin-key require-key-material-password
-.PHONY: status stop issue-token issue-token-raw
+.PHONY: status stop issue-token issue-token-raw trace-upload trace-reload
 .PHONY: browser-test browser-acme-test prepare-browser-test
 .PHONY: ssh-state ssh-status list-repos clone-repository clone-repo clone-http-repo
 .PHONY: admin-acl admin-acl-with-token
@@ -79,7 +80,13 @@ run-dev: require-key-material-password ## Build without tests and start Orion al
 server_modules := core/bootstrap
 ifeq ($(SERVER_TRACE),1)
 server_modules := core/bootstrap,:trace-agent
-server_trace_opts := -Dorion.trace.rules=build-tools/trace-agent/git.trace
+server_rules := target/server-traces/git.trace
+server_trace_opts := -Dorion.trace.rules=$(server_rules)
+$(server_rules):
+	@mkdir -p "$(@D)"
+	@cp build-tools/trace-agent/git.trace "$@"
+
+start-server: $(server_rules)
 ifeq ($(findstring /trace-agent-,$(filter -javaagent:%,$(JAVA_OPTS))),)
 server_trace_opts += -javaagent:build-tools/trace-agent/target/trace-agent-1.0-SNAPSHOT-agent.jar=target/server-traces
 endif
@@ -140,6 +147,12 @@ browser-acme-test: prepare-browser-test
 issue-token: ## Print a shell export for a temporary admin token
 	@token="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
 	printf 'export ORION_TOKEN=%s\n' "$$token"
+
+trace-upload: ## Upload and apply trace rules over SSH; optionally set TRACE_RULES=file
+	ssh $(ORION_SSH_OPTIONS) -T -p "$(ORION_SSH_PORT)" -l "$(ORION_SSH_USER)" "$(ORION_SSH_HOST)" trace-upload < "$(TRACE_RULES)"
+
+trace-reload: ## Reapply the server's trace rules file over SSH
+	ssh $(ORION_SSH_OPTIONS) -nT -p "$(ORION_SSH_PORT)" -l "$(ORION_SSH_USER)" "$(ORION_SSH_HOST)" trace-reload
 
 issue-token-raw: ## Print a temporary admin token
 	@$(ISSUE_TOKEN_COMMAND)
