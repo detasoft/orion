@@ -15,9 +15,6 @@
   --accent-hover: #22d3ee;
   --accent-text: #042f38;
   --accent-shadow: 0 4px 12px rgb(6 182 212 / 22%);
-  --sidebar: #dedee2;
-  --sidebar-text: #060608;
-  --sidebar-muted: #44444c;
   --shadow: 0 16px 48px rgb(0 0 0 / 12%);
   --state-ok: #22c55e;
   --state-idle: #f59e0b;
@@ -35,9 +32,6 @@
   --muted: #9a9aa4;
   --faint: #6b6b74;
   --accent-text: #fff;
-  --sidebar: #060607;
-  --sidebar-text: #fff;
-  --sidebar-muted: #9a9aa4;
   --shadow: 0 20px 55px rgb(0 0 0 / 55%);
 }
 

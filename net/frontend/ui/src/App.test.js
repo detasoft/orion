@@ -45,7 +45,7 @@ function mountApp() {
 }
 
 async function connect(wrapper) {
-  await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+  await wrapper.get('[aria-label="Settings"]').trigger('click')
   await wrapper.get('input[placeholder="Your Orion username"]').setValue('alice')
   await wrapper.get('form.modal').trigger('submit')
   await wrapper.find('.server-card').trigger('click')
@@ -187,24 +187,24 @@ describe('Orion navigation', () => {
     client.me.mockResolvedValue({ userId: 'reader', organization: '', admin: false })
     const wrapper = mountApp()
     await connect(wrapper)
-    expect(wrapper.findAll('.primary-nav .nav-item').map((item) => item.text())).not.toContain('Terminal')
+    expect(wrapper.findAll('.section-strip .section-link').map((item) => item.text())).not.toContain('Terminal')
     expect(window.location.hash).toBe('#/overview')
     expect(client.sessions).not.toHaveBeenCalled()
   })
 
   it('exposes section URLs as links and marks the current page', async () => {
     const wrapper = mountApp()
-    const repositories = wrapper.get('.primary-nav a[href="#/repositories"]')
+    const repositories = wrapper.get('.section-strip a[href="#/repositories"]')
     await repositories.trigger('click')
     expect(repositories.attributes('aria-current')).toBe('page')
-    expect(wrapper.get('.primary-nav a[href="#/overview"]').attributes('aria-current')).toBeUndefined()
+    expect(wrapper.get('.section-strip a[href="#/overview"]').attributes('aria-current')).toBeUndefined()
     expect(wrapper.get('.page-heading h1').text()).toBe('Repositories')
   })
 
   it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
     'leaves modified navigation clicks to the browser: %j', async (options) => {
       const wrapper = mountApp()
-      const link = wrapper.get('.primary-nav a[href="#/repositories"]')
+      const link = wrapper.get('.section-strip a[href="#/repositories"]')
       let prevented
       link.element.addEventListener('click', (event) => {
         prevented = event.defaultPrevented
@@ -233,19 +233,19 @@ describe('Orion navigation', () => {
     ['terminal', 'Terminal'],
   ])('restores %s from its URL on reload', async (route, title) => {
     const wrapper = mountApp()
-    await wrapper.findAll('.primary-nav .nav-item').find((item) => item.text() === title).trigger('click')
+    await wrapper.findAll('.section-strip .section-link').find((item) => item.text() === title).trigger('click')
     expect(window.location.hash).toBe(`#/${route}`)
     wrapper.unmount()
 
     const reloaded = mountApp()
     await flushPromises()
     expect(reloaded.get('.page-heading h1').text()).toBe(title)
-    expect(reloaded.get('.primary-nav .active').text()).toBe(title)
+    expect(reloaded.get('.section-strip .active').text()).toBe(title)
   })
 
   it('follows browser back and forward without adding duplicate entries', async () => {
     const wrapper = mountApp()
-    const select = (title) => wrapper.findAll('.primary-nav .nav-item')
+    const select = (title) => wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === title).trigger('click')
     await select('Repositories')
     await wrapper.get('.search-box input').setValue('filter')
@@ -292,7 +292,7 @@ describe('Orion navigation', () => {
     expect(client.keyMaterial).not.toHaveBeenCalled()
     identity.resolve({ userId: 'admin', organization: '', admin: true })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Issue ACME certificate'))
-    expect(wrapper.get('.primary-nav .active').text()).toBe('Key material')
+    expect(wrapper.get('.section-strip .active').text()).toBe('Key material')
     expect(window.location.hash).toBe('#/key-material')
   })
 
@@ -359,7 +359,7 @@ describe('Orion navigation', () => {
 })
 
 describe('Orion appearance', () => {
-  it('dismisses the appearance panel through a layer the sidebar cannot cover', async () => {
+  it('dismisses the appearance panel through a layer the sticky header cannot trap', async () => {
     const wrapper = mountApp()
     await wrapper.get('.topbar [aria-label="Appearance"]').trigger('click')
     expect(wrapper.find('.appearance-panel').exists()).toBe(true)
@@ -370,6 +370,39 @@ describe('Orion appearance', () => {
     layer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     await flushPromises()
     expect(wrapper.find('.appearance-panel').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Orion section switcher', () => {
+  it('offers the same sections as the header strip and navigates to the chosen one', async () => {
+    const wrapper = mountApp()
+    await connect(wrapper)
+    expect(wrapper.find('.section-menu').exists()).toBe(false)
+
+    await wrapper.get('.section-title').trigger('click')
+    expect(wrapper.findAll('.section-menu .section-link').map((item) => item.text()))
+      .toEqual(wrapper.findAll('.section-strip .section-link').map((item) => item.text()))
+
+    await wrapper.findAll('.section-menu .section-link')
+      .find((item) => item.text() === 'People').trigger('click')
+    expect(window.location.hash).toBe('#/people')
+    expect(wrapper.get('.section-title').text()).toContain('People')
+    expect(wrapper.find('.section-menu').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the section menu on Escape and stays in the current section', async () => {
+    const wrapper = mountApp()
+    await connect(wrapper)
+    await wrapper.get('.section-title').trigger('click')
+    expect(wrapper.find('.section-menu').exists()).toBe(true)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+
+    expect(wrapper.find('.section-menu').exists()).toBe(false)
+    expect(window.location.hash).toBe('#/overview')
     wrapper.unmount()
   })
 })
@@ -426,8 +459,7 @@ describe('Orion connection', () => {
     try {
       await connect(wrapper)
       expect(client.serverLogs).not.toHaveBeenCalled()
-      const open = () => wrapper.findAll('.sidebar-bottom .nav-item')
-        .find((item) => item.text() === 'Settings').trigger('click')
+      const open = () => wrapper.get('[aria-label="Settings"]').trigger('click')
       await open()
       await wrapper.get('input[aria-label="Server logs in browser console"]').setValue(true)
       await wrapper.get('.close-button').trigger('click')
@@ -461,7 +493,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     try {
       await connect(wrapper)
-      await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+      await wrapper.get('[aria-label="Settings"]').trigger('click')
       await wrapper.get('input[aria-label="Server logs in browser console"]').setValue(true)
       await wrapper.get('form.modal').trigger('submit')
       const signal = client.serverLogs.mock.calls[0][1]
@@ -488,7 +520,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     try {
       await connect(wrapper)
-      await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+      await wrapper.get('[aria-label="Settings"]').trigger('click')
       await wrapper.get('input[aria-label="Server logs in browser console"]').setValue(true)
       await wrapper.get('form.modal').trigger('submit')
       await flushPromises()
@@ -506,7 +538,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     try {
       await flushPromises()
-      await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+      await wrapper.get('[aria-label="Settings"]').trigger('click')
       expect(wrapper.find('input[aria-label="Server logs in browser console"]').exists()).toBe(false)
       expect(client.serverLogs).not.toHaveBeenCalled()
     } finally {
@@ -568,7 +600,7 @@ describe('Orion connection', () => {
 
   it('saves SSH clone settings without connecting to the server', async () => {
     const wrapper = mountApp()
-    await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+    await wrapper.get('[aria-label="Settings"]').trigger('click')
     expect(wrapper.get('[role="dialog"] h2').text()).toBe('Settings')
     expect(wrapper.findAll('.modal input')).toHaveLength(1)
     expect(wrapper.find('input[placeholder="Bearer token"]').exists()).toBe(false)
@@ -588,11 +620,11 @@ describe('Orion connection', () => {
     client.repositories.mockResolvedValue({ repositories: [{ name: 'team/project' }] })
     const wrapper = mountApp()
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
     expect(wrapper.text()).toContain('ssh://alice@localhost:8022/team/project.git')
     const disposals = client.dispose.mock.calls.length
     for (const username of ['bob', '']) {
-      await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+      await wrapper.get('[aria-label="Settings"]').trigger('click')
       await wrapper.get('input[placeholder="Your Orion username"]').setValue(username)
       await wrapper.get('form.modal').trigger('submit')
       await flushPromises()
@@ -616,7 +648,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     await flushPromises()
     const options = createOrionClient.mock.calls.at(-1)[0]
-    await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+    await wrapper.get('[aria-label="Settings"]').trigger('click')
     await wrapper.get('input[placeholder="Your Orion username"]').setValue('alice')
     options.onToken({ token: 'renewed', expiresAt: 200, organization: 'acme', userId: 'alice' })
     await wrapper.get('form.modal').trigger('submit')
@@ -634,7 +666,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     expect(wrapper.text()).not.toContain('Key material')
     await connect(wrapper)
-    const navigation = wrapper.findAll('.primary-nav .nav-item')
+    const navigation = wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Key material')
     expect(navigation).toBeDefined()
     await navigation.trigger('click')
@@ -717,7 +749,7 @@ describe('Orion connection', () => {
     expect(client.routes).not.toHaveBeenCalled()
     expect(client.transports).not.toHaveBeenCalled()
     expect(client.lifecycleState).not.toHaveBeenCalled()
-    expect(wrapper.findAll('.primary-nav .nav-item').map((item) => item.text())).toEqual(['Repositories'])
+    expect(wrapper.findAll('.section-strip .section-link').map((item) => item.text())).toEqual(['Repositories'])
     expect(wrapper.text()).toContain('acme/team/project')
     expect(wrapper.find('[aria-label="New repository"]').exists()).toBe(false)
     wrapper.unmount()
@@ -739,7 +771,7 @@ describe('Orion connection', () => {
 
   it('requires a connection before loading pending decisions', async () => {
     const wrapper = mountApp()
-    const decisions = wrapper.findAll('.primary-nav .nav-item')
+    const decisions = wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Pending decisions')
     expect(decisions).toBeDefined()
     await decisions.trigger('click')
@@ -756,7 +788,7 @@ describe('Orion connection', () => {
     }] })
     const wrapper = mountApp()
     await connect(wrapper)
-    await wrapper.findAll('.primary-nav .nav-item')
+    await wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Pending decisions').trigger('click')
     await vi.dynamicImportSettled()
     await flushPromises()
@@ -776,7 +808,7 @@ describe('Orion connection', () => {
     client.decisions.mockRejectedValue(Object.assign(new Error('Expired token'), { status }))
     const wrapper = mountApp()
     await connect(wrapper)
-    await wrapper.findAll('.primary-nav .nav-item')
+    await wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Pending decisions').trigger('click')
     await vi.dynamicImportSettled()
     await flushPromises()
@@ -790,7 +822,7 @@ describe('Orion connection', () => {
 
   it('offers remote aliases separately and requires a connection', async () => {
     const wrapper = mountApp()
-    const aliases = wrapper.findAll('.primary-nav .nav-item')
+    const aliases = wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Remote aliases')
 
     expect(aliases).toBeDefined()
@@ -807,7 +839,7 @@ describe('Orion connection', () => {
     }] })
     const wrapper = mountApp()
     await connect(wrapper)
-    const aliases = wrapper.findAll('.primary-nav .nav-item')
+    const aliases = wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Remote aliases')
     await aliases.trigger('click')
     await vi.dynamicImportSettled()
@@ -821,7 +853,7 @@ describe('Orion connection', () => {
 
   it('offers the terminal and requires a connection before opening a session', async () => {
     const wrapper = mountApp()
-    const terminal = wrapper.findAll('.primary-nav .nav-item')
+    const terminal = wrapper.findAll('.section-strip .section-link')
       .find((item) => item.text() === 'Terminal')
 
     expect(terminal).toBeDefined()
@@ -875,7 +907,7 @@ describe('Orion connection', () => {
     await wrapper.get('input[placeholder="team/project"]').setValue('platform/my-repo')
     await wrapper.get('form.modal').trigger('submit')
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     expect(client.createRepository).toHaveBeenCalledWith('platform/my-repo', null)
     expect(wrapper.text()).toContain('platform/my-repo')
@@ -966,7 +998,7 @@ describe('Orion connection', () => {
     expect(wrapper.get('.toast').text()).toBe(currentToast)
     expect(wrapper.text()).not.toContain('old/project')
     expect(wrapper.get('.server-card').text()).toContain(token ? 'Connected' : 'Not connected')
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
     expect(wrapper.findAll('.repository-row')).toHaveLength(0)
     wrapper.unmount()
   })
@@ -990,7 +1022,7 @@ describe('Orion connection', () => {
     expect(wrapper.get('input[placeholder="team/project"]').element.value).toBe('new/project')
     newRequest.resolve({ created: true })
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
     expect(wrapper.text()).toContain('new/project')
     expect(wrapper.text()).not.toContain('old/project')
     wrapper.unmount()
@@ -1034,7 +1066,7 @@ describe('Orion connection', () => {
       await flushPromises()
     }
 
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
     expect(wrapper.findAll('.repository-row')).toHaveLength(1)
     expect(wrapper.text()).toContain('Repository already exists')
   })
@@ -1059,7 +1091,7 @@ describe('Orion connection', () => {
     await wrapper.get('input[placeholder="team/project"]').setValue(name)
     await wrapper.get('form.modal').trigger('submit')
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     expect(wrapper.get('.clone-url code').text()).toBe(`${scheme}://git.example/r/${path}.git`)
     await wrapper.get(`[aria-label="Copy token-free ${label} clone command"]`).trigger('click')
@@ -1086,7 +1118,7 @@ describe('Orion connection', () => {
     await wrapper.get('input[placeholder="team/project"]').setValue('platform/console')
     await wrapper.get('form.modal').trigger('submit')
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     expect(wrapper.text()).toContain('platform/console')
     expect(wrapper.findAll('.clone-url')).toHaveLength(0)
@@ -1111,7 +1143,7 @@ describe('Orion connection', () => {
     const wrapper = mountApp()
     await connect(wrapper)
     for (const dismiss of ['close', 'escape', 'backdrop']) {
-      await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+      await wrapper.get('[aria-label="Settings"]').trigger('click')
       await wrapper.get('input[placeholder="Your Orion username"]').setValue('unsaved-user')
       if (dismiss === 'close') await wrapper.get('.close-button').trigger('click')
       else if (dismiss === 'escape') await wrapper.get('form.modal').trigger('keydown', { key: 'Escape' })
@@ -1119,7 +1151,7 @@ describe('Orion connection', () => {
       expect(wrapper.find('form.modal').exists()).toBe(false)
       expect(localStorage.getItem('orion.ui.ssh-username')).toBe('alice')
     }
-    await wrapper.findAll('.sidebar-bottom .nav-item').find((item) => item.text() === 'Settings').trigger('click')
+    await wrapper.get('[aria-label="Settings"]').trigger('click')
     expect(wrapper.get('input[placeholder="Your Orion username"]').element.value).toBe('alice')
     expect(sessionStorage.getItem('orion.ui.token')).toBe('token')
     wrapper.unmount()
@@ -1168,7 +1200,7 @@ describe('Orion connection', () => {
     await wrapper.get('input[placeholder="team/project"]').setValue('platform/console')
     await wrapper.get('form.modal').trigger('submit')
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     await wrapper.get('[aria-label="Copy token-free HTTP clone command"]').trigger('click')
     await flushPromises()
@@ -1188,7 +1220,7 @@ describe('Orion connection', () => {
     await wrapper.get('input[placeholder="team/project"]').setValue('platform/console')
     await wrapper.get('form.modal').trigger('submit')
     await flushPromises()
-    await wrapper.findAll('.primary-nav .nav-item')[1].trigger('click')
+    await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     await wrapper.get('[aria-label="Copy token-free HTTP clone command"]').trigger('click')
 

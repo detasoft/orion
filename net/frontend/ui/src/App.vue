@@ -55,7 +55,7 @@ const systemDark = ref(false)
 const darkMode = computed(() => (
   appearance.value.mode === 'system' ? systemDark.value : appearance.value.mode === 'dark'
 ))
-const sidebarOpen = ref(false)
+const sectionMenuOpen = ref(false)
 const createOpen = ref(false)
 const settingsDialog = ref(null)
 const submitting = ref(false)
@@ -183,7 +183,7 @@ function readRoute() {
   selectedSession.value = session
   selectedLogTask.value = task
   search.value = ''
-  sidebarOpen.value = false
+  sectionMenuOpen.value = false
 }
 
 function selectSession(session) {
@@ -206,7 +206,6 @@ function openSettings(dialog) {
   settingsDraft.value = { ...settings.value, serverLogs: serverLogsEnabled.value }
   draftConnectionState.value = 'disconnected'
   settingsDialog.value = dialog
-  sidebarOpen.value = false
 }
 
 function closeSettings() {
@@ -528,9 +527,10 @@ function followSystemMode(event) {
   systemDark.value = event.matches
 }
 
-function closeAppearance(event) {
+function closePopovers(event) {
   if (event.key === 'Escape') {
     appearanceOpen.value = false
+    sectionMenuOpen.value = false
   }
 }
 
@@ -561,7 +561,7 @@ onMounted(() => {
   darkMedia = darkMediaQuery()
   systemDark.value = !!darkMedia?.matches
   darkMedia?.addEventListener('change', followSystemMode)
-  window.addEventListener('keydown', closeAppearance)
+  window.addEventListener('keydown', closePopovers)
   settings.value = loadConnectionSettings()
   api.dispose()
   api = savedClient()
@@ -574,7 +574,7 @@ onUnmounted(() => {
   clearTimeout(toastTimer)
   window.removeEventListener('focus', renewSession)
   window.removeEventListener('hashchange', readRoute)
-  window.removeEventListener('keydown', closeAppearance)
+  window.removeEventListener('keydown', closePopovers)
   darkMedia?.removeEventListener('change', followSystemMode)
   document.removeEventListener('visibilitychange', renewSession)
   api.dispose()
@@ -585,96 +585,115 @@ onUnmounted(() => {
   <div class="app-shell" :class="{ 'dark-mode': darkMode }">
     <OrganizationSignIn v-if="signIn" :key="signIn.ticket || signIn.invitation || ''" v-bind="signIn"
       @signed-in="signedIn" @close="signIn = null" />
-    <div v-if="sidebarOpen" class="scrim" @click="sidebarOpen = false" />
-
-    <aside class="sidebar" :class="{ open: sidebarOpen }">
-      <div class="brand">
-        <span class="brand-mark"><span /></span>
-        <span class="brand-name">orion</span>
-      </div>
-
-      <nav class="primary-nav" aria-label="Primary navigation">
-        <p class="nav-label">Workspace</p>
-        <a
-          v-for="item in navItems"
-          :key="item.id"
-          :href="`#/${item.id}`"
-          :aria-current="activeView === item.id ? 'page' : undefined"
-          class="nav-item"
-          :class="{ active: activeView === item.id }"
-          @click="selectView(item.id, $event)"
-        >
-          <AppIcon :name="item.icon" :size="19" />
-          <span>{{ item.label }}</span>
-        </a>
-      </nav>
-
-      <div class="sidebar-bottom">
-        <button v-if="!isConnected" class="nav-item" @click="signIn = {}">Sign in with OIDC</button>
-        <button v-else class="nav-item" @click="signOut">Sign out</button>
-        <button class="nav-item" @click="openSettings('cloning')">
-          <AppIcon name="settings" :size="19" />
-          <span>Settings</span>
-        </button>
-        <button type="button" class="server-card" @click="openSettings('connection')">
-          <span class="server-icon"><AppIcon name="server" :size="17" /></span>
-          <span>
-            <strong>{{ serverName }}</strong>
-            <small><i :class="connectionState" />{{ serverLabel }}</small>
-          </span>
-          <AppIcon name="chevron" :size="16" />
-        </button>
-      </div>
-    </aside>
-
     <main class="main-content">
       <header class="topbar">
-        <button class="icon-button menu-button" aria-label="Open navigation" @click="sidebarOpen = true">
-          <AppIcon name="menu" />
-        </button>
-        <label v-if="activeView === 'repositories'" class="search-box">
-          <AppIcon name="search" :size="18" />
-          <input v-model="search" type="search" placeholder="Search repositories…" />
-        </label>
-        <div class="topbar-actions">
-          <div class="appearance-anchor">
-            <button
-              class="icon-button"
-              aria-label="Appearance"
-              :aria-expanded="appearanceOpen"
-              @click="appearanceOpen = !appearanceOpen"
-            >
-              <AppIcon :name="darkMode ? 'sun' : 'moon'" :size="18" />
+        <div class="topbar-main">
+          <a class="brand" href="#/overview" @click="selectView('overview', $event)">
+            <span class="brand-mark"><span /></span>
+            <span class="brand-name">orion</span>
+          </a>
+          <label v-if="activeView === 'repositories'" class="search-box">
+            <AppIcon name="search" :size="18" />
+            <input v-model="search" type="search" placeholder="Search repositories…" />
+          </label>
+          <div class="topbar-actions">
+            <button type="button" class="server-card" @click="openSettings('connection')">
+              <span class="server-icon"><AppIcon name="server" :size="17" /></span>
+              <span class="server-text">
+                <strong>{{ serverName }}</strong>
+                <small><i :class="connectionState" />{{ serverLabel }}</small>
+              </span>
+              <AppIcon name="chevron" :size="16" />
             </button>
-            <template v-if="appearanceOpen">
-              <Teleport to="body">
-                <div class="popover-layer" @mousedown="appearanceOpen = false"></div>
-              </Teleport>
-              <AppearancePanel
-                class="appearance-popover"
-                :appearance="appearance"
-                @update="updateAppearance"
-              />
-            </template>
+            <div class="appearance-anchor">
+              <button
+                class="icon-button"
+                aria-label="Appearance"
+                :aria-expanded="appearanceOpen"
+                @click="appearanceOpen = !appearanceOpen"
+              >
+                <AppIcon :name="darkMode ? 'sun' : 'moon'" :size="18" />
+              </button>
+              <template v-if="appearanceOpen">
+                <Teleport to="body">
+                  <div class="popover-layer" @mousedown="appearanceOpen = false"></div>
+                </Teleport>
+                <AppearancePanel
+                  class="appearance-popover"
+                  :appearance="appearance"
+                  @update="updateAppearance"
+                />
+              </template>
+            </div>
+            <button class="icon-button" aria-label="Settings" @click="openSettings('cloning')">
+              <AppIcon name="settings" :size="18" />
+            </button>
+            <button v-if="!isConnected" class="ghost-button" @click="signIn = {}">
+              Sign in with OIDC
+            </button>
+            <button v-else class="ghost-button" @click="signOut">Sign out</button>
+            <button
+              class="primary-button compact"
+              v-if="!identity?.organization"
+              aria-label="New repository"
+              :disabled="!isConnected"
+              @click="createOpen = true"
+            >
+              <AppIcon name="plus" :size="18" />
+              <span>New repository</span>
+            </button>
           </div>
-          <button
-            class="primary-button compact"
-            v-if="!identity?.organization"
-            aria-label="New repository"
-            :disabled="!isConnected"
-            @click="createOpen = true"
-          >
-            <AppIcon name="plus" :size="18" />
-            <span>New repository</span>
-          </button>
         </div>
+
+        <nav class="section-strip" aria-label="Primary navigation">
+          <a
+            v-for="item in navItems"
+            :key="item.id"
+            :href="`#/${item.id}`"
+            :aria-current="activeView === item.id ? 'page' : undefined"
+            class="section-link"
+            :class="{ active: activeView === item.id }"
+            @click="selectView(item.id, $event)"
+          >
+            <AppIcon :name="item.icon" :size="17" />
+            <span>{{ item.label }}</span>
+          </a>
+        </nav>
       </header>
 
       <div class="page">
         <section class="page-heading">
-          <div>
-            <span class="eyebrow">Orion workspace</span>
-            <h1>{{ currentTitle[0] }}</h1>
+          <div class="section-switcher">
+            <h1>
+              <button
+                type="button"
+                class="section-title"
+                :aria-expanded="sectionMenuOpen"
+                @click="sectionMenuOpen = !sectionMenuOpen"
+              >
+                <span>{{ currentTitle[0] }}</span>
+                <AppIcon name="chevron" :size="20" />
+              </button>
+            </h1>
+            <template v-if="sectionMenuOpen">
+              <Teleport to="body">
+                <div class="popover-layer" @mousedown="sectionMenuOpen = false"></div>
+              </Teleport>
+              <nav class="section-menu" aria-label="Sections">
+                <a
+                  v-for="item in navItems"
+                  :key="item.id"
+                  :href="`#/${item.id}`"
+                  :aria-current="activeView === item.id ? 'page' : undefined"
+                  class="section-link"
+                  :class="{ active: activeView === item.id }"
+                  @click="selectView(item.id, $event)"
+                >
+                  <AppIcon :name="item.icon" :size="17" />
+                  <span>{{ item.label }}</span>
+                </a>
+              </nav>
+            </template>
             <p>{{ currentTitle[1] }}</p>
           </div>
         </section>
