@@ -159,3 +159,21 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   LOG=/tmp/orion-0009-aws-full.log` exited 0. Surefire reported 3,743 tests,
   7 skipped, no failures or errors. A fresh Linux release archive remains
   to be built and scanned.
+
+## Session-host zstd update
+
+- Updated zstd to 0.13.6, zstd-safe to 7.4.2, and zstd-sys to
+  2.2.0+zstd.1.6.0. OSV returned no advisories for these three selected
+  coordinates. Cargo changed only the three zstd lockfile entries.
+- The journal scanner test now reads a fixed two-event CBOR segment
+  encoded with zstd 0.13.3 and libzstd 1.5.7. It passed before the update
+  and with the new dependencies. Changing the first frame byte from
+  0x28 to 0x00 made the test fail with `Unknown frame descriptor`.
+  Restoring the byte made the test pass in the full runs.
+- `RUST_TEST_THREADS=1 make session-host-test` passed on macOS ARM64
+  with 149 tests and no failures or skips. `RUST_TEST_THREADS=1 cargo
+  test --locked --quiet` passed in a Linux ARM64 container with 202
+  tests and no failures or skips, after including the existing shared
+  protocol fixtures in the isolated checkout. The current Java reader,
+  zstd-jni 1.5.7-11, also decoded a frame from the updated Rust writer
+  byte-for-byte.
