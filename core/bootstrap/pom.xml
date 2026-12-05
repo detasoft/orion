@@ -126,6 +126,13 @@
                             </artifactSet>
                             <filters>
                                 <filter>
+                                    <artifact>com.nimbusds:nimbus-jose-jwt</artifact>
+                                    <excludes>
+                                        <!-- Nimbus relocates Gson classes but keeps their original Maven metadata. -->
+                                        <exclude>META-INF/maven/com.google.code.gson/gson/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
                                         <exclude>META-INF/*.SF</exclude>

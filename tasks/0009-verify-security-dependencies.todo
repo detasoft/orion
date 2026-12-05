@@ -207,3 +207,18 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   failures or errors. All nine segment compression tests passed. The
   shaded bootstrap JAR matched Commons Lang 3.22.0 by metadata and a
   representative class.
+
+## Gson update
+
+- Managed Gson at 2.15.0 for key material and the TOML reader. OSV
+  returned GHSA-4jrv-ppp4-jm57 for the former 2.8.1 and no advisories for
+  2.15.0 or Nimbus's relocated 2.13.1.
+- Filtered Nimbus's duplicate Maven descriptor from the bootstrap shade.
+  The final JAR metadata says 2.15.0 and all 220 unrelocated Gson classes
+  match that upstream JAR byte-for-byte. The 213 relocated Gson classes
+  still match Nimbus JOSE JWT 10.9.1, which embeds Gson 2.13.1. Account
+  for both copies when inventorying the release.
+- `RUST_TEST_THREADS=1 make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
+  LOG=/tmp/orion-0009-gson-full.log` passed in an isolated copy based on
+  `62bd6c20b`. Surefire reported 3,745 tests, seven skipped, and no
+  failures or errors. All 22 key-material and configuration checks passed.
