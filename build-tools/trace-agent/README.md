@@ -63,6 +63,11 @@ Both modes instrument Orion classes and classes in other packages that declare a
 
 ## Reading the journal
 
+Run `make trace-tree` to display the spans and their inclusive elapsed times.
+Select a journal with `TRACE=/path/to/directory` or `JOURNAL=/path/to/file`.
+`SPAN=prefix/id` selects one subtree; a local ID selects matches across JVMs, and a method name
+substring selects matching subtrees. Open spans display `open`.
+
 Each JVM prints the absolute journal path to stderr when it opens the file and appends to `spans.tsv` in the output directory using a random UUID prefix and local IDs.
 Fields in each UTF-8 record are tab separated:
 
