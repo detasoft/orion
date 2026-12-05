@@ -1,0 +1,44 @@
+# Test trace agent
+
+Run the integration check with `make test-all MODULE=tests/test-trace-agent TEST=TraceAgentIT`.
+Attach the shaded agent to each test JVM, passing the same directory to all forks:
+
+```text
+-javaagent:/absolute/path/to/test-trace-agent-1.0-SNAPSHOT-agent.jar=/tmp/orion-test-traces
+```
+
+The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
+children. Inside a test, each method annotated with `@TraceOperation` records a nested span.
+In Orion classes, instrumentation carries the submitting span through `Executor.execute` and
+`ExecutorService.submit` for platform and virtual workers. Other asynchronous APIs need their own propagation.
+
+Use `@TraceAttribute("git.object.id")` on a selected parameter to capture its string value at entry.
+Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its END record.
+Select values whose conversion to text is cheap and safe to record.
+
+## Build-time weaving
+
+The regular module JAR provides the Byte Buddy build plugin `pro.deta.orion.trace.TraceWeaver`.
+It applies the same method advice and executor substitutions as the Java agent. Apply the plugin to
+compiled classes and put the regular module JAR on the runtime classpath. Use one weaving mode per class.
+Set `-Dorion.trace.directory=/tmp/orion-test-traces` for prewoven classes. Without premain the JVM
+root starts at the first instrumented test. Both modes default to `target/test-traces`.
+
+## Reading the journal
+
+Each JVM appends to `spans.tsv` in the output directory using a random UUID prefix and local IDs.
+Fields in each UTF-8 record are tab separated:
+
+```text
+kind  prefix  id  parent  monotonicNs  threadId  virtual  methodOrOutcome  [key=value ...]  .
+```
+
+Join START and END by (prefix, id). ID 0 is the JVM root. A START names its parent by local ID
+or uses a dash for the JVM root. END uses a dash and records the outcome. Timestamps can be
+subtracted within one JVM. Percent escapes encode percent signs, tabs, line endings and equals signs.
+
+Each batch starts on a fresh line. Skip empty lines and flag records missing the final tab and dot as
+incomplete. Buffers flush after 16 KiB, every 100 ms while idle, and on orderly JVM shutdown.
+Use a local filesystem supporting atomic append by concurrent writers. Each batch uses a single
+append write. A short write or I/O error fails recording. Flush makes data visible to readers;
+a killed JVM can lose buffered events, and an unmatched START means no END was observed.

@@ -20,6 +20,7 @@
         <module>git-engine-interoperability-matrix</module>
         <module>integration-test-support</module>
         <module>test-duration-recorder</module>
+        <module>test-trace-agent</module>
         <module>integration-test</module>
         <module>test-support</module>
     </modules>

@@ -1,0 +1,173 @@
+package pro.deta.orion.tracetest;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.description.type.TypeDescription;
+import net.bytebuddy.dynamic.ClassFileLocator;
+import pro.deta.orion.trace.TraceWeaver;
+import pro.deta.orion.trace.TraceAttribute;
+import pro.deta.orion.trace.Spans;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import pro.deta.orion.trace.TraceOperation;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TraceAgentIT {
+    @Test
+    void tracesOverlappingRootsAcrossPlatformAndVirtualWorkers(@TempDir Path output) throws Exception {
+        Path jar;
+        try (var files = Files.list(Path.of("target"))) {
+            jar = files.filter(p -> p.toString().endsWith("-agent.jar")).findFirst().orElseThrow();
+        }
+        Path woven = output.resolve("woven");
+        TraceWeaver plugin = new TraceWeaver();
+        TypeDescription type = new TypeDescription.ForLoadedType(Fixture.class);
+        assertTrue(plugin.matches(type));
+        plugin.apply(new ByteBuddy().redefine(Fixture.class), type,
+                ClassFileLocator.ForClassLoader.of(Fixture.class.getClassLoader())).make().saveIn(woven.toFile());
+        String cp = System.getProperty("java.class.path");
+        Path gate = output.resolve("release");
+        Path journal = output.resolve("spans.tsv");
+        Files.writeString(journal, "interrupted previous append");
+        List<Process> children = new ArrayList<>();
+        try {
+            for (int i = 0; i < 2; i++) {
+                String option = i == 0 ? "-javaagent:" + jar + "=" + output : "-Dorion.trace.directory=" + output;
+                String path = i == 0 ? cp : woven + java.io.File.pathSeparator + cp;
+                children.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        option, "-cp", path, Fixture.class.getName(), gate.toString())
+                        .redirectErrorStream(true).redirectOutput(output.resolve("jvm" + i + ".log").toFile()).start());
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
+            while (Files.readAllLines(journal).stream().filter(line -> line.contains(".branch(")).count() < 4
+                    && System.nanoTime() < deadline && children.stream().allMatch(Process::isAlive)) {
+                Thread.sleep(25);
+            }
+            assertEquals(4, Files.readAllLines(journal).stream().filter(line -> line.contains(".branch(")).count(),
+                    Files.readString(output.resolve("jvm0.log")) + Files.readString(output.resolve("jvm1.log")));
+            Files.createFile(gate);
+            for (int i = 0; i < children.size(); i++) {
+                Process child = children.get(i);
+                assertTrue(child.waitFor(30, TimeUnit.SECONDS));
+                assertEquals(0, child.exitValue(), Files.readString(output.resolve("jvm" + i + ".log")));
+            }
+        } finally {
+            for (Process child : children) child.destroyForcibly();
+        }
+        Map<String, String[]> starts = new HashMap<>();
+        Set<String> ended = new HashSet<>();
+        int virtualLeaves = 0;
+        for (String line : Files.readAllLines(journal)) {
+            if (line.isEmpty() || line.equals("interrupted previous append")) continue;
+            String[] row = line.split("\t");
+            assertEquals(".", row[row.length - 1], line);
+            String key = row[1] + "/" + row[2];
+            if (row[0].equals("START")) {
+                assertNull(starts.put(key, row), key);
+                if (row[7].equals("JVM")) {
+                    assertEquals("0", row[2]);
+                    assertEquals("-", row[3]);
+                    continue;
+                }
+                String parent = starts.get(row[1] + "/" + row[3])[7];
+                if (row[7].contains(".scenario(")) assertEquals("JVM", parent);
+                else if (row[7].contains(".branch(")) assertTrue(parent.contains(".scenario("));
+                else if (row[7].contains(".late(")) {
+                    assertTrue(parent.contains(".scenario("));
+                    assertTrue(ended.contains(row[1] + "/" + row[3]));
+                } else {
+                    assertTrue(row[7].contains(".leaf("));
+                    assertTrue(parent.contains(".branch("));
+                    assertEquals("oid=x%09y", row[8]);
+                    if (row[6].equals("true")) virtualLeaves++;
+                }
+            } else {
+                assertEquals("END", row[0]);
+                assertTrue(ended.add(key));
+                String[] start = starts.get(key);
+                assertTrue(Long.parseLong(row[4]) >= Long.parseLong(start[4]));
+                if (start[7].contains(".leaf(")) {
+                    assertEquals("java.lang.IllegalStateException", row[7]);
+                    assertEquals("cache.hit=true", row[8]);
+                }
+            }
+        }
+        assertEquals(22, starts.size());
+        assertEquals(starts.keySet(), ended);
+        assertEquals(4, virtualLeaves);
+    }
+
+    public static class Fixture {
+        private static final CountDownLatch FINISHED = new CountDownLatch(1);
+        private static final ConcurrentLinkedQueue<Future<Void>> pending = new ConcurrentLinkedQueue<>();
+        private static Path gate;
+        private static final CyclicBarrier OVERLAP = new CyclicBarrier(2);
+
+        public static void main(String[] args) throws Exception {
+            gate = Path.of(args[0]);
+            try (ExecutorService roots = Executors.newFixedThreadPool(2);
+                 ExecutorService platform = Executors.newSingleThreadExecutor();
+                 ExecutorService virtual = Executors.newVirtualThreadPerTaskExecutor()) {
+                Callable<Void> task = () -> {
+                    new Fixture().scenario(platform, virtual);
+                    orphan();
+                    return null;
+                };
+                Future<Void> first = roots.submit(task);
+                Future<Void> second = roots.submit(task);
+                first.get();
+                second.get();
+                FINISHED.countDown();
+                for (Future<Void> future : pending) future.get();
+                platform.submit(Fixture::orphan).get();
+            }
+        }
+
+        @Test
+        void scenario(ExecutorService platform, ExecutorService virtual) throws Exception {
+            OVERLAP.await(5, TimeUnit.SECONDS);
+            branch(platform, virtual);
+            pending.add(virtual.submit(() -> {
+                FINISHED.await();
+                late();
+                return null;
+            }));
+        }
+
+        @TraceOperation
+        private void branch(ExecutorService platform, ExecutorService virtual) throws Exception {
+            while (!Files.exists(gate)) Thread.sleep(20);
+            Runnable task = () -> assertThrows(IllegalStateException.class, () -> leaf("x\ty"));
+            platform.submit(task).get();
+            virtual.submit(task).get();
+        }
+
+        @TraceOperation
+        private static void leaf(@TraceAttribute("oid") String oid) {
+            Spans.attribute("cache.hit", "true");
+            throw new IllegalStateException();
+        }
+
+        @TraceOperation
+        private static void orphan() {}
+
+        @TraceOperation
+        private static void late() {}
+    }
+}
