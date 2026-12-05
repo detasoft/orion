@@ -140,7 +140,7 @@ def source_usage(directories, owners, reachable):
             ignored = (r'//[^\n]*|/\*.*?\*/|"""(?:\\.|(?!""").)*"""|"(?:\\.|[^"\\])*"|'
                        + r"'(?:\\.|[^'\\])*'")
             source = re.sub(ignored, " ", path.read_text(encoding="utf-8"), flags=re.S)
-            source = re.sub(r"\s*\.\s*", ".", source)
+            source = re.sub(r"(?:(?<!\s)\s+)?\.\s*", ".", source)
             package = re.search(r"\bpackage\s+([\w.]+)", source)
             tokens = set(re.findall(r"\b[\w$]+\b", source))
             if package:
@@ -168,7 +168,7 @@ def render_pom(text, old, new, coordinates):
         return text
     stack = []
     section = None
-    tokens = r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<(/?)([\w:-]+)(?:\s[^<>]*?)?\s*(/?)>"
+    tokens = r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<(/?)([\w:-]+)(?:\s[^<>]*?)?(/?)>"
     for token in re.finditer(tokens, text, flags=re.S):
         closing, name, empty = token.groups()
         if name is None:
