@@ -452,6 +452,44 @@ class KeyMaterialOperationsTest {
     }
 
     @Test
+    void trustsBothVersionsOfClientAuthorityInEitherOrder() throws Exception {
+        TestCertificateChain.Authority server = TestCertificateChain.root("Server");
+        TestCertificateChain.Authority first = TestCertificateChain.root("First client CA");
+        TestCertificateChain.Authority second = TestCertificateChain.root("Second client CA");
+        try (OrionKeyMaterial material = service()) {
+            KeyMaterialId identity = new KeyMaterialId("server", 1);
+            KeyPair key = generateKey(material, identity, Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                    KeyMaterialAlgorithm.RSA, 2048);
+            KeyMaterialId installed = installCertificateChain(material, identity,
+                    List.of(TestCertificateChain.leaf("server", key, server)), Optional.empty(), Optional.empty());
+            KeyMaterialId oldRoot = new KeyMaterialId("client-ca", 1);
+            setTrustedCertificate(material, oldRoot, Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                    KeyMaterialAlgorithm.RSA, first.certificate());
+            KeyMaterialId newRoot;
+            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
+                newRoot = edit.setTrustedCertificate(oldRoot, second.certificate());
+                edit.commit(VcChangeDescription.EMPTY);
+            }
+            SSLContext firstClient = signedClient(server, first);
+            SSLContext secondClient = signedClient(server, second);
+            SSLContext untrustedClient = signedClient(server, server);
+            for (List<KeyMaterialId> roots : List.of(List.of(oldRoot, newRoot), List.of(newRoot, oldRoot))) {
+                CertificateIdentity tls = material.certificateIdentity(new TlsMaterialConfiguration(
+                        installed, Optional.empty(), roots, TlsClientAuthentication.REQUIRED));
+                assertThat(handshake(tls, firstClient)).isEqualTo(new HandshakeResult(true, true));
+                assertThat(handshake(tls, secondClient)).isEqualTo(new HandshakeResult(true, true));
+                assertThat(handshake(tls, untrustedClient).successful()).isFalse();
+            }
+        }
+    }
+
+    private static SSLContext signedClient(TestCertificateChain.Authority server,
+            TestCertificateChain.Authority issuer) throws Exception {
+        KeyPair key = TestCertificateChain.keyPair();
+        return clientContext(server.certificate(), key, TestCertificateChain.leaf("client", key, issuer));
+    }
+
+    @Test
     void sealsConfigurationEnvelopeAcrossMaterialReload() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         KeyMaterialId cipher = new KeyMaterialId("configuration-v1", 1);

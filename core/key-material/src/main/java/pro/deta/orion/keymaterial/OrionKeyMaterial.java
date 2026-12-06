@@ -517,7 +517,7 @@ public class OrionKeyMaterial implements AutoCloseable {
             trustStore.load(null, password);
             for (KeyMaterialId trustedCertificate : clientTrust) {
                 trustStore.setCertificateEntry(
-                        trustedCertificate.alias(),
+                        trustedCertificate.alias() + "@" + trustedCertificate.version(),
                         read(trustedCertificate).trustedCertificate());
             }
             TrustManagerFactory trustFactory = TrustManagerFactory.getInstance(
