@@ -52,6 +52,7 @@ public final class GitUploadPackClient {
         }
         try {
             wire.writeUploadRequest(request, advertisement);
+            session.finishRequest();
         } catch (IOException error) {
             throw transportFailure(
                     GitClientFailure.Phase.NEGOTIATION,

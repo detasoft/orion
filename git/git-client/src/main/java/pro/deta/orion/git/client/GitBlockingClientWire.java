@@ -80,7 +80,6 @@ final class GitBlockingClientWire {
             wire.writeTextLine("have " + have);
         }
         wire.writeTextLine("done");
-        wire.flush();
     }
 
     <T> GitUploadPackResult<T> readUploadPack(
@@ -206,7 +205,6 @@ final class GitBlockingClientWire {
                         error);
             }
         }
-        output.flush();
     }
 
     GitReceivePackResult readReceiveStatus(

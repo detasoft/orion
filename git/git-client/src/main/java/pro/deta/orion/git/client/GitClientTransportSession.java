@@ -15,6 +15,11 @@ public interface GitClientTransportSession extends AutoCloseable {
 
     BufferedByteOutput output();
 
+    /** Completes the request before reading its response. Streaming transports flush pending bytes. */
+    default void finishRequest() throws IOException {
+        output().flush();
+    }
+
     @Override
     void close() throws IOException;
 }

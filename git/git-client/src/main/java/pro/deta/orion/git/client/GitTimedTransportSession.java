@@ -22,6 +22,8 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     private final GitClientTransportSession delegate;
     private final BufferedByteInputV2 input;
     private final BufferedByteOutput output;
+    private final Duration writeTimeout;
+    private final Watchdog watchdog;
 
     static GitClientTransportSession wrap(
             GitClientTransportSession delegate,
@@ -46,8 +48,10 @@ final class GitTimedTransportSession implements GitClientTransportSession {
             Watchdog watchdog) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
         Objects.requireNonNull(options, "options");
-        input = new BufferedByteInputV2(new TimedInput(delegate.input(), options.readTimeout(), watchdog));
-        output = new TimedOutput(delegate.output(), options.writeTimeout(), watchdog);
+        writeTimeout = options.writeTimeout();
+        this.watchdog = watchdog;
+        input = new BufferedByteInputV2(new TimedInput(delegate.input(), options.readTimeout()));
+        output = new TimedOutput(delegate.output());
     }
 
     @Override
@@ -61,11 +65,19 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     }
 
     @Override
+    public void finishRequest() throws IOException {
+        within(writeTimeout, () -> {
+            delegate.finishRequest();
+            return null;
+        });
+    }
+
+    @Override
     public void close() throws IOException {
         delegate.close();
     }
 
-    private <T> T within(Duration timeout, Watchdog watchdog, IoCall<T> call)
+    private <T> T within(Duration timeout, IoCall<T> call)
             throws IOException {
         AtomicInteger state = new AtomicInteger();
         Cancellation cancellation = watchdog.schedule(() -> {
@@ -134,20 +146,16 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     private final class TimedInput implements BufferedByteInputV2.Source {
         private final BufferedByteInputV2 delegate;
         private final Duration timeout;
-        private final Watchdog watchdog;
-
         private TimedInput(
                 BufferedByteInputV2 delegate,
-                Duration timeout,
-                Watchdog watchdog) {
+                Duration timeout) {
             this.delegate = delegate;
             this.timeout = timeout;
-            this.watchdog = watchdog;
         }
 
         @Override
         public ByteBuffer read() throws IOException {
-            return within(timeout, watchdog, delegate::buffer);
+            return within(timeout, delegate::buffer);
         }
 
         @Override
@@ -159,21 +167,14 @@ final class GitTimedTransportSession implements GitClientTransportSession {
 
     private final class TimedOutput implements BufferedByteOutput {
         private final BufferedByteOutput delegate;
-        private final Duration timeout;
-        private final Watchdog watchdog;
 
-        private TimedOutput(
-                BufferedByteOutput delegate,
-                Duration timeout,
-                Watchdog watchdog) {
+        private TimedOutput(BufferedByteOutput delegate) {
             this.delegate = delegate;
-            this.timeout = timeout;
-            this.watchdog = watchdog;
         }
 
         @Override
         public void write(ByteBuf buffer) throws IOException {
-            within(timeout, watchdog, () -> {
+            within(writeTimeout, () -> {
                 delegate.write(buffer);
                 return null;
             });
@@ -181,7 +182,7 @@ final class GitTimedTransportSession implements GitClientTransportSession {
 
         @Override
         public void flush() throws IOException {
-            within(timeout, watchdog, () -> {
+            within(writeTimeout, () -> {
                 delegate.flush();
                 return null;
             });

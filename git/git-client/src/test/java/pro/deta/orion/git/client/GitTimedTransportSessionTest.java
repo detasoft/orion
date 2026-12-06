@@ -38,6 +38,24 @@ class GitTimedTransportSessionTest {
     }
 
     @Test
+    void appliesTheWriteTimeoutWhenFinishingARequest() {
+        ManualWatchdog watchdog = new ManualWatchdog();
+        CompletingSession session = new CompletingSession() {
+            @Override
+            public void finishRequest() {
+                watchdog.runExpiredAction();
+            }
+        };
+        GitClientTransportSession timed = timed(session, Duration.ofMillis(10), watchdog);
+
+        assertThatThrownBy(timed::finishRequest)
+                .isInstanceOf(GitClientTransportException.class)
+                .extracting(error -> ((GitClientTransportException) error).kind())
+                .isEqualTo(GitClientFailure.Kind.TIMEOUT);
+        assertThat(session.closed).isTrue();
+    }
+
+    @Test
     void completedReadIsNotClosedByLateWatchdog() throws Exception {
         CompletingSession session = new CompletingSession();
         ManualWatchdog watchdog = new ManualWatchdog();
@@ -96,7 +114,7 @@ class GitTimedTransportSessionTest {
         }
     }
 
-    private static final class CompletingSession implements GitClientTransportSession {
+    private static class CompletingSession implements GitClientTransportSession {
         private volatile boolean closed;
 
         @Override

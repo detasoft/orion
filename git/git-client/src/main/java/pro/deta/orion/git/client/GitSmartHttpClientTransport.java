@@ -566,6 +566,11 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
             return output;
         }
 
+        @Override
+        public void finishRequest() throws IOException {
+            output.finish();
+        }
+
         private InputStream postResponse() throws IOException {
             try {
                 HttpResponse<InputStream> completed = startPost().get(
@@ -729,6 +734,10 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
 
         @Override
         public void flush() throws IOException {
+            output.flush();
+        }
+
+        private void finish() throws IOException {
             if (!finished) {
                 start();
                 finished = true;

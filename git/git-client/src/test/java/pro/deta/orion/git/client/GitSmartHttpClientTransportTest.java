@@ -153,8 +153,11 @@ class GitSmartHttpClientTransportTest {
             GitReceivePackRequest pushRequest = new GitReceivePackRequest(
                     List.of(new GitReceivePackRequest.Command(
                             OLD_ID, NEW_ID, "refs/heads/main")),
-                    output -> output.write("PACKpush".getBytes(
-                            StandardCharsets.US_ASCII)));
+                    output -> {
+                        output.write("PACK".getBytes(StandardCharsets.US_ASCII));
+                        output.flush();
+                        output.write("push".getBytes(StandardCharsets.US_ASCII));
+                    });
             GitClientResult<GitReceivePackResult> push =
                     new GitReceivePackClient(transport).push(
                             server.repositoryUri(),

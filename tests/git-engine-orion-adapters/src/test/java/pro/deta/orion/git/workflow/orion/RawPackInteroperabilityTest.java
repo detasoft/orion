@@ -164,6 +164,9 @@ class RawPackInteroperabilityTest {
                 public BufferedByteOutput output() { return delegate.output(); }
 
                 @Override
+                public void finishRequest() throws IOException { delegate.finishRequest(); }
+
+                @Override
                 public void close() throws IOException {
                     try {
                         input.close();

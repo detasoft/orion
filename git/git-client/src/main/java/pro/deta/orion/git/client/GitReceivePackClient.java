@@ -56,6 +56,7 @@ public final class GitReceivePackClient {
                     advertisement,
                     session.output(),
                     options.maximumPackBytes());
+            session.finishRequest();
         } catch (IOException error) {
             throw GitUploadPackClient.transportFailure(
                     GitClientFailure.Phase.PACK_TRANSFER,
