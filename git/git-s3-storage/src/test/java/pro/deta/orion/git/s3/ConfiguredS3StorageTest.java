@@ -20,16 +20,19 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.util.OrionUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +46,36 @@ class ConfiguredS3StorageTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void closesWhenActivationNeedsTheFactoryDuringTransportShutdown() throws Exception {
+        S3Transport transport = new S3Transport();
+        ConfiguredNativeGitRepositoryFactory factory = new ConfiguredNativeGitRepositoryFactory(
+                NativeGitRepositoryBackend.inMemory(testRuntime.events()), transport, testRuntime.events());
+        OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl()),
+                List.of());
+        ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
+        CompletableFuture<Void> entered = new CompletableFuture<>();
+        CompletableFuture<Void> activate = new CompletableFuture<>();
+        FutureTask<Void> operation = new FutureTask<>(() -> transport.operation(() -> {
+            entered.complete(null);
+            activate.join();
+            factory.activate(() -> document, secrets, ignored -> false);
+            return null;
+        }));
+        FutureTask<Void> close = new FutureTask<>(factory::close, null);
+        Thread.ofPlatform().daemon().start(operation);
+        try {
+            entered.get(5, TimeUnit.SECONDS);
+            Thread closing = Thread.ofPlatform().daemon().start(close);
+            assertThat(OrionUtils.waitForCondition(() -> closing.getState() == Thread.State.WAITING)).isTrue();
+        } finally {
+            activate.complete(null);
+        }
+        operation.get(5, TimeUnit.SECONDS);
+        close.get(5, TimeUnit.SECONDS);
+        assertThatThrownBy(factory::repositoryNames).isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     void reopensRepositoryFromSerializedBindingsAndEncryptedCredentials() throws Exception {

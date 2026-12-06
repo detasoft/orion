@@ -33,15 +33,18 @@ import java.util.function.Supplier;
 /** Routes XML-bound repositories through the application-owned shared S3 transport. */
 public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepositoryBackend {
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
+    public void close() {
         try {
-            for (S3NativeGitRepositoryFactory factory : factories.values()) factory.close();
-            factories.clear();
-            bootstrap.close();
-        } finally {
             client.close();
+        } finally {
+            synchronized (this) {
+                if (!closed) {
+                    closed = true;
+                    for (S3NativeGitRepositoryFactory factory : factories.values()) factory.close();
+                    factories.clear();
+                    bootstrap.close();
+                }
+            }
         }
     }
 
