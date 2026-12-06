@@ -11,28 +11,12 @@ Run the commands below from the repository root on macOS or Linux.
 | Vite | `npm --prefix net/frontend/ui run dev` | UI development on `4173`, with hot updates and `/api` proxied to `8000` |
 | Server + Vite | `make run-dev` | Start both in one terminal; exiting either stops the other |
 
-These commands run in the foreground. `make run-dev` does not start AgentD: start the
-agent in another terminal after Orion is ready. Ctrl-C stops the processes owned
-by the command, including their descendants. A process that does not stop within
-ten seconds is killed.
+Run these commands in the foreground. Ctrl-C stops the processes started by
+the command. Allow up to ten seconds for shutdown.
 
-`make run-server` and `make run-dev` build the application automatically without tests,
-using Maven's build cache. The launcher then starts
-`core/bootstrap/target/orion-dist/bin/orion run` directly with its bundled JVM,
-using the same entry point as a deployed server. Java serves the packaged frontend;
-`make run-dev` also starts Vite with hot updates and `/api` proxied to Java on port `8000`.
-Node.js coordinates development processes and runs Vite; no Python, RAM disk, or global
-Maven lock is used in this startup path. The process launcher prevents duplicate services within one
-checkout, but does not serialize Maven builds. Avoid concurrent builds that
-rewrite the same module's `target` directory.
-
-Local startup prepares that directory without creating an archive.
-Use `make test` for tests. `make dist`
-creates `core/bootstrap/target/orion-dist.tar.gz` for delivery.
-
-At startup, `make run-dev` prints the Orion backend URL and Vite prints its actual `Local` URL.
-Both endpoints remain accessible: by default, Java serves the packaged UI at `http://localhost:8000`,
-and Vite serves the development UI at `http://localhost:4173` with `/api` forwarded to Java.
+Server startup builds the unpacked distribution with the Maven cache and skips
+tests. Avoid concurrent builds that write to the same module's `target` directory.
+For UI development, open the Vite `Local` URL printed by `make run-dev`.
 Set `VITE_PORT` to request a different Vite port, for example `make run-dev VITE_PORT=5173`.
 `ORION_HTTP_HOST` and `ORION_HTTP_PORT` set the proxy destination and must match the listener
 in Orion's `transport.http` configuration. Make passes this address as `VITE_BACKEND_URL`
@@ -118,17 +102,7 @@ export ORION_KEY_MATERIAL_PASSWORD='your-existing-store-password'
 make run-dev
 ```
 
-Once Orion is ready, start AgentD in a separate terminal:
-
-```sh
-make run-agent
-```
-
-The agent requests a launch permit over SSH and connects to
-`http://localhost:8000`. The default `AGENT_ARGS=--allow-unsecure` permits local
-HTTP; HTTPS still validates certificates. Use `AGENT_ARGS='--help'` to inspect
-the available server, state-directory, label, and SSH options. Include
-`--allow-unsecure` explicitly when overriding arguments for an HTTP server.
+To connect an agent, follow the [AgentD checkout guide](agent/agentd/README.md#run-from-the-checkout).
 
 Vite opens a browser with an authenticated development session under `make run-dev`.
 The opener waits up to two minutes for Orion and obtains a token through the

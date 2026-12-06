@@ -25,7 +25,7 @@ The executable jar also gets a convenience checksum:
 Build the self-contained `jlink` distribution with the optional `dist` profile:
 
 ```sh
-./mvnw package -Pdev,dist -pl core/bootstrap -am
+make dist
 ```
 
 The distribution build writes an unpacked image and an archive:
@@ -41,19 +41,11 @@ Run the regular artifact directly:
 java -jar core/bootstrap/target/bootstrap-0.1.0-all.jar
 ```
 
-Run the executable artifact from the command line:
+The executable JAR accepts `run`, `start`, `status`, `stop`, and `restart`, for example:
 
 ```sh
 core/bootstrap/target/bootstrap-0.1.0-executable.jar run
-core/bootstrap/target/bootstrap-0.1.0-executable.jar start
-core/bootstrap/target/bootstrap-0.1.0-executable.jar status
-core/bootstrap/target/bootstrap-0.1.0-executable.jar stop
-core/bootstrap/target/bootstrap-0.1.0-executable.jar restart
 ```
-
-The launcher keeps the LSB metadata required by init.d, then passes the command
-line to the JVM. Service commands such as `start`, `stop`, `status`, and
-`restart` are handled by Orion's Java entry point.
 
 For a Linux service-style installation, copy the executable artifact to the
 target host and register it under `/etc/init.d`:

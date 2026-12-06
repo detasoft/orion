@@ -17,7 +17,9 @@ ordinary AgentD runtime in the foreground. The permit stays in memory and is
 never passed in process arguments, written to a file, or printed by the launcher.
 Every new invocation obtains a fresh generation, launch ID, and single-use permit.
 
-Defaults are SSH `root@localhost:8022`, control `https://localhost:8443`, agent label
+The Make goal defaults to `AGENT_ARGS=--allow-unsecure` and connects to
+`http://localhost:8000`. Include that flag when overriding arguments for HTTP.
+Other defaults are SSH `root@localhost:8022`, agent label
 `local`, and owner-only local state under `orion_root/agentd-local`. Override these
 through `AGENT_ARGS`, for example:
 
@@ -30,17 +32,8 @@ The SSH request has a 30-second deadline. Failed SSH requests and malformed resp
 stop startup. Stopping AgentD leaves its native sessions running; another invocation
 reuses their state and registers a fresh AgentD instance.
 
-HTTPS must already be enabled on Orion with a certificate trusted by the AgentD JVM.
-The default `make run-server` configuration has HTTPS disabled. The launcher retains
-certificate and hostname validation and does not change server TLS configuration.
-For a private CA, configure the Maven JVM truststore before running the alias.
-
-The equivalent Maven command is:
-
-```sh
-mvn -pl agentd -am -Pdev,run-agent process-classes
-# Add -Dagentd.run.arguments='...' to pass launcher options.
-```
+For HTTPS, enable Orion's listener and use a certificate trusted by the AgentD JVM.
+For a private CA, configure the Maven JVM truststore.
 
 The server administrative SSH command is:
 

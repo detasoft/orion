@@ -540,12 +540,9 @@ try-with-resources. IDs must fit in 180 UTF-8 bytes. Scope is local to the execu
 thread: establish it explicitly in asynchronous workers. A task scope preserves
 the current user, while a user scope starts a new operation without an inherited task.
 
-### Local AgentD
-
-After enrolling an admin SSH key, start the agent with `make run-agent`.
-The [AgentD guide](../agent/agentd/README.md) covers launch permits, arguments and local state.
-
 ### AgentD control transport
+
+For checkout startup and launcher options, see the [AgentD guide](../agent/agentd/README.md#run-from-the-checkout).
 
 AgentD opens its long-lived control stream at `POST /agent/control`. The
 listener accepts this route over HTTP/2 on both HTTP and HTTPS connectors.
@@ -569,35 +566,12 @@ Orion persists server-side agent and reconciled session records below
 holds its process lock and local session journals. Remote host provisioning,
 SSH credential resolution, and packaged deployment are administered separately.
 
-`storage.location` defaults to local filesystem storage with `file:` locations.
-`bootstrap.configuration.location` can point to a local ACL directory with
-`file:` or to a repository in Orion's configured storage with
-`local:<repository>`. The [S3 Git backend](../git/git-s3-storage/README.md)
-supports repository metadata, refs and pack storage with `s3://bucket/prefix` locations. Runtime repositories
-reference scoped S3 connections in `config.xml`; one injected `S3Transport` shares
-its client and HTTP pool across connections. Runtime repositories support Git data operations;
-bootstrap configuration, key material and proxy caches must remain file-backed.
-
 ## ACL Startup Model
 
-ACL loading does not depend on Orion network transports. Startup first reads
-configuration, initializes repository storage, resolves
-`bootstrap.configuration`, and loads the ACL directly from the configured
-storage backend. Only after the ACL is available does Orion start external
-transports.
-
-That means `transport` settings never participate in ACL bootstrap. A
-repository-backed ACL such as `local:orion` is opened directly through the
-native storage backend, while a filesystem ACL uses the configured `file:`
-directory. Orion creates an empty configured repository or ref during first
-startup, commits the generated `orion.xml`, and reuses that commit on restart.
-New configuration includes an empty organization with ID `default`; it does not
-receive system administrator privileges. Existing configurations are preserved,
-including those without `default`.
-
-Use `local:orion` for the internal configuration repository or a filesystem
-path for an external Git repository. Relative paths resolve against the bootstrap
-base directory.
+Before starting the network transports, Orion reads the ACL directly from its
+configuration Git repository. Use `local:orion` for the internal repository or
+a filesystem path for an external Git repository. Relative paths resolve
+against the bootstrap base directory.
 
 When `createDefaultIfMissing` is enabled, a missing or empty directory is initialized
 as a bare Git repository. Existing repositories retain their history. A nonempty
@@ -610,12 +584,15 @@ pushing to a checked-out branch still apply. Ordinary ACL files and the former
 file-based installations must commit their desired ACL documents into a Git
 repository before switching to this configuration.
 
+On initialization Orion commits the generated `orion.xml` with an empty
+organization named `default` and no system administrator privileges.
+Existing configurations retain their organizations on restart.
+
 Accepted pushes to the configured ref reload the ACL; an invalid candidate
 leaves the last valid ACL active. The internal repository is returned by
 `GET /api/admin/repositories` together with user-created repositories.
-Runtime S3 connections use encrypted scoped configuration secrets or the AWS SDK
-default credentials chain. Bootstrap configuration and key-material storage stay
-file-backed.
+Runtime repositories can use the [S3 Git backend](../git/git-s3-storage/README.md).
+Bootstrap configuration, key material and proxy caches require file-backed storage.
 
 ## Remote Git Proxy Endpoints
 

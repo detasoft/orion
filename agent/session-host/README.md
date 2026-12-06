@@ -28,7 +28,7 @@ uses one `cgroup.kill` write when available, or signals the current fallback
 set once. Timing, retries, and escalation belong to callers. Descendants that
 fork after a fallback signal require another explicit control. Foreground
 signals are restricted to owned pidfds in the observed foreground group.
-See the [reconciliation notes](../docs/plans/tasks/05_native-session-host/01_linux-process-tree-control.md).
+See the [reconciliation notes](../../docs/plans/tasks/05_native-session-host/01_linux-process-tree-control.md).
 
 ### macOS
 
@@ -57,25 +57,12 @@ installed `cargo` executable, and Rustup selects the pinned toolchain from that
 file. The `rust-version` in `Cargo.toml` is an independent compatibility floor,
 not an exact build pin.
 
-```bash
-mvn package -pl session-host
-```
+From the repository root, use `make session-host` to build the release binary,
+`make session-host-test` to run the Rust tests, and `make dist` to package Orion.
 
-Maven stores Cargo outputs below `session-host/target/cargo` and copies the
-selected executable to
-`session-host/target/classes/META-INF/orion/native/session-host/<target>`.
-The `session-host` carrier JAR and the bootstrap executable JAR therefore
-include the native executable. The `dist` profile uses Cargo's release profile:
-
-```bash
-mvn package -Pdist -pl core/bootstrap -am
-```
-
-Run Rust tests through Maven:
-
-```bash
-mvn test -pl session-host
-```
+The Maven build stores Cargo output in `agent/session-host/target/cargo` and
+embeds the selected binary under `META-INF/orion/native/session-host/<target>`
+in the session-host and bootstrap JARs. The `dist` profile uses Cargo's release profile.
 
 Apache Maven Build Cache treats every checked-in file below `session-host` as
 an input and skips unchanged Cargo work. An invocation containing `clean`
@@ -189,6 +176,4 @@ evidence that the server committed anything by itself. Repeated and lower ACKs
 are harmless, and ACK never creates a `COMMAND_RESULT` or other journal record.
 
 The Java control client uses the same source-aware operation wrapper for effect
-commands and the EventId-only acknowledgement model for `ACK_JOURNAL`. See the
-[integration contract](../docs/plans/tasks/04_agentd/03_session-host-contract-alignment/TASK.md)
-for the remaining AgentD orchestration work.
+commands and the EventId-only acknowledgement model for `ACK_JOURNAL`.
