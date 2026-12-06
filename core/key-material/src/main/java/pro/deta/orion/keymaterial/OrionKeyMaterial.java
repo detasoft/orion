@@ -94,6 +94,16 @@ public class OrionKeyMaterial implements AutoCloseable {
         return owner.open(revision);
     }
 
+    public KeyMaterialId resolve(KeyMaterialId reference) {
+        if (reference.version() != 0) return reference;
+        requireAvailable();
+        try {
+            return new KeyMaterialId(reference.alias(), owner.latestVersion(reference.alias()));
+        } catch (GeneralSecurityException error) {
+            throw new IllegalStateException("Cannot resolve material alias: " + reference.alias(), error);
+        }
+    }
+
     public boolean contains(KeyMaterialId descriptor) throws GeneralSecurityException {
         Objects.requireNonNull(descriptor, "descriptor");
         requireAvailable();

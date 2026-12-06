@@ -4,7 +4,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.internal.ChangeMetadata;
+import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialCodec;
+import pro.deta.orion.keymaterial.KeyMaterialId;
+import pro.deta.orion.keymaterial.KeyMaterialOperation;
+import pro.deta.orion.keymaterial.KeyMaterialOptions;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeyMaterialRepository;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
+import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.storage.BlobStorage;
@@ -18,6 +27,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,6 +49,50 @@ class BlobOrionConfigurationStorageTest {
             assertThat(editor.status().validation()).isEqualTo("invalid");
             assertThat(editor.status().storedRevision()).contains("1");
             assertThat(editor.status().activeRevision()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesConfiguredVersionOnAclSaveAfterRotation(boolean pinned) throws Exception {
+        String identity = pinned ? "<identity alias=\"web\" version=\"1\"/>" : "<identity alias=\"web\"/>";
+        String xml = """
+                <orion schemaVersion="2"><system>
+                <accessControl><users/><roles/><grants/></accessControl>
+                <https><enabled>false</enabled><port>8443</port>%s</https>
+                </system><organizations/></orion>
+                """.formatted(identity);
+        try (OrionTestRuntime runtime = new OrionTestRuntime();
+             KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
+             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     new InMemoryBlobStorage(runtime.events()), new KeyMaterialCodec(options), runtime.events()))) {
+            InMemoryBlobStorage source = new InMemoryBlobStorage(xml.getBytes(StandardCharsets.UTF_8), false,
+                    runtime.events());
+            try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
+                KeyMaterialId first;
+                try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
+                    first = keys.generateKey("web", Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                            KeyMaterialAlgorithm.RSA, 2048);
+                    keys.commit(VcChangeDescription.EMPTY);
+                }
+                OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material, runtime.events());
+                runtime.own(editor::onStop);
+                editor.onStart();
+                try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
+                    keys.importKey(first, material.read(first).keyPair());
+                    keys.commit(VcChangeDescription.EMPTY);
+                }
+                assertThat(editor.current().result().valueOrFailure("configured")
+                        .system().https().orElseThrow().identity()).contains(new KeyMaterialId("web", pinned ? 1 : 0));
+                OrionConfigurationModification edit = editor.edit(editor.current(), ChangeMetadata.EMPTY);
+                User user = new User("alice", null, null, null, List.of(), List.of(), List.of());
+                edit.update(doc -> doc.replaceAccessControl(new AccessControl(List.of(user), List.of(), List.of())));
+                edit.apply();
+                runtime.awaitEvents();
+                String saved = new String(source.readBytes(new VcRevision.Latest()), StandardCharsets.UTF_8);
+                assertThat(saved).contains("<identity alias=\"web\" version=\"" + (pinned ? 1 : 0) + "\"/>",
+                        "<user id=\"alice\"");
+            }
         }
     }
 

@@ -128,7 +128,8 @@ public final class OrionV2Mapper {
     }
 
     private static KeyMaterialId toCurrent(OrionV2.MaterialReference source) {
-        return new KeyMaterialId(source.getAlias(), source.getVersion());
+        Long version = source.getVersion();
+        return new KeyMaterialId(source.getAlias(), version == null ? 0 : version);
     }
 
     private static OrionV2.MaterialReference fromCurrent(KeyMaterialId source) {

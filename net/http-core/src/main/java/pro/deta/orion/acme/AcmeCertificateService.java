@@ -159,7 +159,7 @@ public class AcmeCertificateService implements ServiceLifecycle {
         KeyMaterialId requestedAccount = input.accountMaterial();
         if (requestedAccount != null) {
             try {
-                keyMaterial.require(requestedAccount, Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
+                keyMaterial.require(keyMaterial.resolve(requestedAccount), Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
                         KeyMaterialAlgorithm.RSA);
             } catch (GeneralSecurityException invalid) {
                 throw new IllegalArgumentException("Select an existing RSA ACME account key");
@@ -331,6 +331,12 @@ public class AcmeCertificateService implements ServiceLifecycle {
         }
     }
 
+    private static Optional<KeyMaterialId> rotatedReference(
+            Optional<KeyMaterialId> previous, Optional<KeyMaterialId> updated) {
+        return updated.map(id -> previous.filter(ref -> ref.version() == 0 && ref.alias().equalsIgnoreCase(id.alias()))
+                .orElse(id));
+    }
+
     private OrionHttpsConfiguration activateCertificate(IssueSettings settings, KeyMaterialId identity,
             Optional<KeyMaterialId> issuer) {
         try {
@@ -343,7 +349,9 @@ public class AcmeCertificateService implements ServiceLifecycle {
                     }
                     OrionHttpsConfiguration previous = document.system().https().orElseThrow();
                     OrionHttpsConfiguration https = new OrionHttpsConfiguration(previous.enabled(),
-                            previous.address(), previous.port(), previous.publicUrl(), Optional.of(identity), issuer,
+                            previous.address(), previous.port(), previous.publicUrl(),
+                            rotatedReference(previous.identity(), Optional.of(identity)),
+                            rotatedReference(previous.serverIssuerTrustAnchor(), issuer),
                             previous.clientAuthentication(), previous.clientTrustAnchors(), previous.acme());
                     OrionDocument.SystemConfiguration system = document.system();
                     return new OrionDocument(new OrionDocument.SystemConfiguration(system.accessControl(),
@@ -595,7 +603,8 @@ public class AcmeCertificateService implements ServiceLifecycle {
                 () -> new ConfigurationUnavailableException("ACME account material is not configured"));
         KeyMaterialId identity = https.identity().orElseThrow(
                 () -> new ConfigurationUnavailableException("ACME TLS identity material is not configured"));
-        return new Material(account, identity, https.serverIssuerTrustAnchor());
+        return new Material(keyMaterial.resolve(account), keyMaterial.resolve(identity),
+                https.serverIssuerTrustAnchor().map(keyMaterial::resolve));
     }
 
     private static List<String> domainsFrom(IssueRequest request, OrionAcmeConfiguration configuration) {

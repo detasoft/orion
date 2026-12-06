@@ -10,8 +10,7 @@ after their aliases are retired from active use; rotation does not delete them.
 KMS has exactly two version concepts:
 
 - **Entry version** is an incrementing number for one material alias. It is part
-  of the entry identifier, `KeyMaterialId(alias, version)`, serialized in XML
-  references to keys, certificates, or certificate chains.
+  of the entry identifier, `KeyMaterialId(alias, version)`. An XML reference can pin this version.
 - **KMS revision** identifies the complete persisted KMS state. For Git storage
   it is the Git commit ID read from the content source. It is the expected
   revision on which a modification is based, not an independent numeric counter.
@@ -24,9 +23,10 @@ The following rules govern the KMS contract, references, and persistence:
 2. The version belongs to the entry, not only to its key pair. Installing or
    renewing a certificate chain also appends a new entry version, even when
    the private key stays the same.
-3. An XML reference identifies the explicit alias and numeric entry version.
-   Resolving it must not silently select the latest version for that alias.
-   Selecting an updated entry requires changing the reference to its new ID.
+3. An XML reference with a positive version selects that exact entry. With version zero or no version attribute,
+   TLS selects the latest live version when it applies a configuration snapshot. ACME selects the latest
+   live version at the start of each operation and uses that selection throughout the operation.
+   Saving the document writes `version="0"` for this selection.
 4. Publishing an updated entry version must change the KMS revision. A changed
    KMS revision does not imply that all entries changed: unrelated entries
    retain their IDs and versions.
@@ -40,8 +40,8 @@ The following rules govern the KMS contract, references, and persistence:
 
 For example, Git revision `R1` may contain `(server, 1)` and `(root, 3)`.
 Renewing the certificate chain for `server` appends `(server, 2)` and publishes
-Git revision `R2`. The root entry remains `(root, 3)`. Configuration that should
-use the renewed chain must select `(server, 2)` explicitly.
+Git revision `R2`. The root entry remains `(root, 3)`. On reload,
+`<identity alias="server"/>` selects version 2. A reference with `version="1"` keeps version 1.
 
 Descriptors and stored entries use the same entry version. Version ordering is
 meaningful only within one alias; configuration selects active and retained

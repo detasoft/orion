@@ -253,8 +253,8 @@ public class OrionV2 {
     public static final class MaterialReference {
         @XmlAttribute(required = true)
         private String alias;
-        @XmlAttribute(required = true)
-        private long version;
+        @XmlAttribute
+        private Long version;
     }
 
     @Data

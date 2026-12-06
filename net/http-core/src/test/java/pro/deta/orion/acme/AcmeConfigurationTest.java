@@ -18,6 +18,8 @@ import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.schema.orion.v2.OrionAcmeConfiguration;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -66,16 +68,17 @@ class AcmeConfigurationTest {
         }
     }
 
-    @Test
-    void enablesExistingShorthandDirectoryWithoutReplacingItsAccountKeyReference() throws Exception {
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1})
+    void enablesExistingShorthandDirectoryWithoutReplacingItsAccountKeyReference(long version) throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
             TestConfiguration desired = new TestConfiguration(events, new BootstrapConfiguration(), owner);
             OrionAcmeConfiguration acme = new OrionAcmeConfiguration(false,
                     URI.create("acme://letsencrypt.org/staging"), "admin@example.test", List.of("example.test"),
-                    null, Optional.of(new KeyMaterialId("account", 1)),
+                    null, Optional.of(new KeyMaterialId("account", version)),
                     60, 60, false, false, Optional.empty(), Optional.empty());
             OrionHttpsConfiguration https = new OrionHttpsConfiguration(false, "localhost", 8443, null,
-                    Optional.of(new KeyMaterialId("identity", 1)), Optional.empty(),
+                    Optional.of(new KeyMaterialId("identity", version)), Optional.empty(),
                     OrionHttpsConfiguration.ClientAuthentication.DISABLED,
                     List.of(), Optional.of(acme));
             OrionDocument initial = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),

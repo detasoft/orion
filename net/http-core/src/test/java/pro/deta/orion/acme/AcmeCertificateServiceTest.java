@@ -559,7 +559,32 @@ class AcmeCertificateServiceTest {
     }
 
     @Test
-    void activatesRenewedCertificateOnTheRunningHttpsListener() throws Exception {
+    void nextAcmeOperationReadsRotatedIdentityWithoutConfigurationReload() throws Exception {
+        try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
+            TestConfiguration pinned = desiredState(false);
+            AcmeCertificateService issuer = new AcmeCertificateService(pinned.editor(), owner,
+                    new RecordingIssuer(false), null, events.executor());
+            X509Certificate first = issue(issuer, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
+            OrionHttpsConfiguration configured = pinned.stored().result().valueOrFailure("configuration")
+                    .system().https().orElseThrow();
+            OrionHttpsConfiguration latest = new OrionHttpsConfiguration(false, configured.address(), configured.port(),
+                    configured.publicUrl(), Optional.of(new KeyMaterialId(configured.identity().orElseThrow().alias(), 0)),
+                    configured.serverIssuerTrustAnchor(), configured.clientAuthentication(), List.of(), configured.acme());
+            OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
+                    Optional.of(latest), List.of(), List.of(), List.of(), List.of(), List.of()), List.of());
+            TestConfiguration desired = new TestConfiguration(events, bootstrap(), owner);
+            desired.publish(document, Optional.of("first"));
+            AcmeCertificateService reader = new AcmeCertificateService(desired.editor(), owner, null, null, events.executor());
+            assertThat(reader.savedCertificate().orElseThrow().certificateChain()).containsExactly(first);
+            X509Certificate second = issue(issuer, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
+            assertThat(second).isNotEqualTo(first);
+            assertThat(reader.savedCertificate().orElseThrow().certificateChain()).containsExactly(second);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void activatesRenewedCertificateOnTheRunningHttpsListener(boolean latest) throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()),
                 events.events())) {
             BootstrapConfiguration bootstrap = bootstrap();
@@ -580,8 +605,17 @@ class AcmeCertificateServiceTest {
                     desired.editor(), owner, new RecordingIssuer(false), null, events.executor());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
+            TestConfiguration listener = latest ? new TestConfiguration(events, bootstrap, owner) : desired;
+            if (latest) {
+                OrionHttpsConfiguration unpinned = new OrionHttpsConfiguration(true, https.address(), availablePort,
+                        https.publicUrl(), Optional.of(new KeyMaterialId(https.identity().orElseThrow().alias(), 0)),
+                        https.serverIssuerTrustAnchor(), https.clientAuthentication(), List.of(), https.acme());
+                listener.publish(new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
+                        Optional.of(unpinned), List.of(), List.of(), List.of(), List.of(), List.of()), List.of()),
+                        Optional.of("listener"));
+            }
             ObjectMapper mapper = new ObjectMapper();
-            JettyHTTPServer server = new JettyHTTPServer(bootstrap, desired.editor(), owner,
+            JettyHTTPServer server = new JettyHTTPServer(bootstrap, listener.editor(), owner,
                     new OrionHttpRouteServlet(new OrionHttpRouteRegistry(Set.of()),
                             new OrionHttpResponseWriter(mapper)), null, null);
             NativeGitRepositoryProvider repositories = NativeGitRepositoryProvider.inMemory(events.events());
@@ -598,6 +632,10 @@ class AcmeCertificateServiceTest {
                 assertThat(renewed).isNotEqualTo(initial);
                 assertThat(server.boundHttpsPort()).isEqualTo(port);
                 events.awaitEvents();
+                if (latest) {
+                    assertThat(servedCertificate(port)).isEqualTo(initial);
+                    listener.publish(listener.stored().result().valueOrFailure("listener settings"), Optional.of("reload"));
+                }
                 assertThat(OrionUtils.waitForCondition(() -> {
                     try {
                         return servedCertificate(port).equals(renewed);

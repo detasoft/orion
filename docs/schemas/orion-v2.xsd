@@ -180,7 +180,7 @@
   <xs:complexType name="materialReference" final="extension restriction">
     <xs:sequence/>
     <xs:attribute name="alias" type="xs:string" use="required"/>
-    <xs:attribute name="version" type="xs:long" use="required"/>
+    <xs:attribute name="version" type="xs:long"/>
   </xs:complexType>
 
   <xs:complexType name="acme" final="extension restriction">

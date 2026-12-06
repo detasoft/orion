@@ -269,6 +269,11 @@ class OrionXmlTest {
         assertThat(serialized).contains("<identity alias=\"https-identity\" version=\"3\"");
         assertThat(serialized).contains("<accountMaterial alias=\"acme-account\" version=\"4\"");
         assertThat(serialized).doesNotContain("PRIVATE KEY");
+
+        String unpinned = serialized.replaceAll(" version=\"[0-9]+\"", "");
+        String latest = serialized.replaceAll(" version=\"[0-9]+\"", " version=\"0\"");
+        assertThat(write(read(unpinned))).isEqualTo(latest);
+        assertThat(write(read(latest))).isEqualTo(latest);
     }
 
     @Test

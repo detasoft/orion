@@ -200,11 +200,12 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
 
     private void requireKey(KeyMaterialId reference, KeyMaterialPurpose purpose)
             throws GeneralSecurityException {
-        configurationMaterial.require(reference, Set.of(purpose), KeyMaterialAlgorithm.RSA);
+        configurationMaterial.require(configurationMaterial.resolve(reference),
+                Set.of(purpose), KeyMaterialAlgorithm.RSA);
     }
 
     private void requireTrust(KeyMaterialId reference) throws GeneralSecurityException {
-        configurationMaterial.require(reference, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA);
+        requireKey(reference, KeyMaterialPurpose.TRUST_ANCHOR);
     }
 
     public void withAccess(ChangeMetadata metadata, VcRevision expectedRevision,

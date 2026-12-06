@@ -52,6 +52,11 @@ final class KeyMaterialService implements AutoCloseable {
         this.storageCertificateFactory = storageCertificateFactory;
     }
 
+    long latestVersion(String alias) throws GeneralSecurityException {
+        return store.find(alias).filter(entry -> !entry.deleted()).orElseThrow(
+                () -> new GeneralSecurityException("Key material alias not found: " + alias)).version();
+    }
+
     public boolean containsAlias(String alias, Set<KeyMaterialPurpose> requiredPurposes)
             throws GeneralSecurityException {
         requireOpen();
