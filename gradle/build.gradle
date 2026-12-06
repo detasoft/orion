@@ -125,7 +125,8 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
         systemProperty 'orion.testDurations.enabled', 'true'
         systemProperty 'orion.test.debug', 'false'
-        systemProperty 'orion.testDurations.output', ''
+        systemProperty 'orion.testDurations.output',
+                layout.buildDirectory.file("test-durations/$name/runs.jsonl").get().asFile
         systemProperty 'orion.test.log.level', 'DEBUG'
         systemProperty 'orion.test.log.categories', 'pro.deta.orion'
         if (weave) {
