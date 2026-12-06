@@ -11,6 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +90,28 @@ class ResourceReferenceResolverTest {
         String baseDir = resolver.resolve("${yaml:$ORION_CONFIG_DATA/bootstrap/baseDir}", String.class);
 
         assertThat(baseDir).isEqualTo("/var/lib/orion");
+    }
+
+    @Test
+    void resolvesIndependentYamlDocumentsConcurrently() throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        ResourceReferenceResolver first = standardResolver(Map.of("CONFIG", "value: first\n"), Map.of());
+        ResourceReferenceResolver second = standardResolver(Map.of("CONFIG", "value: second\n"), Map.of());
+        String expression = "${yaml:$CONFIG/value}";
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            for (int attempt = 0; attempt < 30; attempt++) {
+                Future<String> firstValue = executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return first.resolve(expression, String.class);
+                });
+                Future<String> secondValue = executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return second.resolve(expression, String.class);
+                });
+                assertThat(firstValue.get(5, TimeUnit.SECONDS)).isEqualTo("first");
+                assertThat(secondValue.get(5, TimeUnit.SECONDS)).isEqualTo("second");
+            }
+        }
     }
 
     @Test

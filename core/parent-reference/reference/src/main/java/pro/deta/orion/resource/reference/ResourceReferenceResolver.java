@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.Optional;
 
 public final class ResourceReferenceResolver {
-    private static final Yaml YAML = new Yaml(new SafeConstructor(new LoaderOptions()));
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private final ResourceReferenceScope scope;
@@ -344,7 +343,7 @@ public final class ResourceReferenceResolver {
         private Object parseDocument(DocumentFormat format, ResourceContent content) {
             try {
                 return switch (format) {
-                    case YAML -> YAML.load(content.asUtf8String());
+                    case YAML -> parseYaml(content.asUtf8String());
                     case XML -> parseXml(content.bytes());
                     case TOML -> new Toml().read(content.asUtf8String()).toMap();
                 };
@@ -428,6 +427,10 @@ public final class ResourceReferenceResolver {
             }
             return hasElementChild ? element.getTextContent() : element.getTextContent().trim();
         }
+    }
+
+    static Object parseYaml(String content) {
+        return new Yaml(new SafeConstructor(new LoaderOptions())).load(content);
     }
 
     private static Document parseXml(byte[] content)

@@ -7,9 +7,6 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
-import org.yaml.snakeyaml.LoaderOptions;
-import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -30,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ResourceReferenceScenarioTest {
     private static final String RESOURCE_ROOT = "pro/deta/orion/resource/reference/scenarios/";
-    private static final Yaml YAML_PARSER = new Yaml(new SafeConstructor(new LoaderOptions()));
 
     @Test
     void resolvesScenarioResourceFiles() throws Exception {
@@ -137,7 +133,7 @@ class ResourceReferenceScenarioTest {
         YAML {
             @Override
             Object parse(String source) {
-                return YAML_PARSER.load(source);
+                return ResourceReferenceResolver.parseYaml(source);
             }
         },
         TOML {
