@@ -36,6 +36,7 @@ import java.util.zip.DeflaterOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 class FileNativeGitRepositoryProviderTest {
     @org.junit.jupiter.api.extension.RegisterExtension
@@ -180,6 +181,35 @@ class FileNativeGitRepositoryProviderTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> reopened.find("team/repo"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsRepositoryRestoredUnderAnotherNamesDirectory(@TempDir Path rootDirectory) throws IOException {
+        Path sourceRoot = rootDirectory.resolve("source");
+        Path destinationRoot = rootDirectory.resolve("destination");
+        try (NativeGitRepositoryProvider source =
+                     NativeGitRepositoryProvider.file(sourceRoot, testRuntime.events());
+             NativeGitRepositoryProvider destination =
+                     NativeGitRepositoryProvider.file(destinationRoot, testRuntime.events())) {
+            source.create("team/source").valueOrFailure("source repository");
+            destination.create("team/destination").valueOrFailure("destination repository");
+        }
+        String metadata = "orion-native-repository.properties";
+        Path sourceDirectory = singlePathWithSuffix(sourceRoot, metadata).getParent();
+        Path destinationDirectory = singlePathWithSuffix(destinationRoot, metadata).getParent();
+        Files.move(destinationDirectory, rootDirectory.resolve("backup"));
+        Files.move(sourceDirectory, destinationDirectory);
+
+        try (NativeGitRepositoryProvider reopened =
+                     NativeGitRepositoryProvider.file(destinationRoot, testRuntime.events())) {
+            assertAll(
+                    () -> assertThatThrownBy(reopened::repositoryNames)
+                            .isInstanceOf(IllegalArgumentException.class)
+                            .hasMessageContaining("does not match its directory"),
+                    () -> assertThatThrownBy(() -> reopened.find("team/destination"))
+                            .isInstanceOf(IllegalArgumentException.class)
+                            .hasMessageContaining("does not match its directory"));
+        }
     }
 
     @Test

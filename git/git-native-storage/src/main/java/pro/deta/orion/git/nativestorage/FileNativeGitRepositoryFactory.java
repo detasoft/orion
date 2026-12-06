@@ -107,6 +107,9 @@ final class FileNativeGitRepositoryFactory implements NativeGitRepositoryBackend
         if (!canonicalName.value().equals(name)) {
             throw new IllegalArgumentException("Native repository metadata name is not canonical: " + name);
         }
+        if (!repositoryDirectory(canonicalName).equals(directory)) {
+            throw new IllegalArgumentException("Repository name does not match its directory: " + name);
+        }
         return new RepositoryMetadata(canonicalName, defaultHead);
     }
 
