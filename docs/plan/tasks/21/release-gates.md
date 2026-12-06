@@ -43,18 +43,42 @@ and artifact only.
 | Default matrix | [0006](../../../../tasks/0006-verify-full-matrix.done): `RUST_TEST_THREADS=1 make test-all MAVEN='./mvnw -Dmaven.build.cache.enabled=false' LOG=/tmp/orion-0006-full-matrix-5a7105d1.log` on macOS ARM64 at `5a7105d1550cd361893944d59d79ee3be3488008`. The daemon recorded exit 0 after the client disconnected. Surefire recorded 3,723 cases, five skipped. Failsafe recorded 513 cases, five skipped. Neither reported failures or errors. Cargo passed 149 tests. | The default matrix passed on that SHA. Reference Git controls, external Playwright, Cloudflare and two archive tests were gated off. The archive tests passed separately. The current baseline still needs its own matrix. |
 | First-user GitHub workflow | [0007](../../../../tasks/0007-verify-github-proxy.done): Linux ARM64 archive at `b1e7f788`. SSH clone, commit, push and fetch through Orion succeeded against a private HTTPS upstream. Orion and GitHub agreed on the resulting SHA. Reader push was denied and left the ref unchanged. A direct upstream update became visible, and the pinned host key and reader access survived `docker restart`. | End-to-end evidence for the stated preview scope on that archive. A first user-creation request hit a revision conflict and succeeded on retry. One-off fetch behavior was checked. Background mirroring and the owner's PULL urgency or alternative limitations are not established by this run. |
 | Installation and recovery | [0001](../../../../tasks/0001-fix-token-disclosure.done): the startup regression passed at `03b7167dfde04dc8f5a8096b999badca1e22efd2`. Per owner clarification, preserve initial credential output and explicit token helpers. [0008](../../../../tasks/0008-verify-install-recovery.done): Linux archive at `b1e7f788`, `tar -xzf`, first `orion run --create-if-missing`, SSH enrollment, normal restart and offline same-version restore all passed. A missing key-material path failed startup without changing repository bytes. | Verified for a matching, quiesced local generation. Normal restart emits no new recovery password. In-place upgrades, downgrades and live rollback remain outside the preview. |
-| Security and dependencies | [0009](../../../../tasks/0009-verify-security-dependencies.todo) remains open. On the old Linux archive's source, `npm audit --omit=dev --json --ignore-scripts` returned zero findings. The full audit reported one high and five moderate development findings. The artifact scan found no matching Orion secrets or state. Subsequent targeted and package checks covered Jetty, Bouncy Castle, Netty, Jackson, AWS SDK, zstd, Logback, Commons Lang and Gson. Commit `e5183d1fe` verified the Bouncy Castle notice in a Darwin archive. Commit `6e94f91b9` removed SHA-1 password authentication with six focused unit and nine integration cases passing. | The old scan predates the fixes. A fresh archive needs an inventory and advisory and license review including shaded dependencies, frontend, Rust binaries and the bundled JDK. Owner decisions on residual findings remain open. |
+| Security and dependencies | [0009](../../../../tasks/0009-verify-security-dependencies.done) completed on Linux ARM64 at `6dd95a70782a2c9f2a01ea7cf05cbc6ed3d1ca5e` with Eclipse Temurin 21.0.13.1+2. Archive SHA-256 `ce58c73fb91eab71a1ac8d4aa13d5f268b5aeb0f9216cf48c779f99154b38152`. OSV returned zero advisories for 104 Maven, 29 Cargo and 26 production npm coordinates. Production npm audit and the artifact credential-pattern scan returned no findings. | The archive lacked several upstream notices. The later packaging changes in `688fafb20` and `763843bec` automated collection from Maven, Cargo, Vite and the version-matched H2 source license. A Linux ARM64 archive built from `31adee8f6` plus those license changes passed all three `DistributionArchiveIT` checks. Its digest is `5469c58bb32ff5f5e3c8df6c4797e277786e06a278219e8d15ab752d92b94f7a`. The advisory result applies to the audited archive digest. |
 | Public Quick Start | [0011](../../../../tasks/0011-write-quick-start.done) and the [guide](../../../quick-start.md), committed in `d73eaa45761e196f9d8192dd118699f0591df287`. All nine Bash blocks passed syntax checks. The documented TOML passed first startup and restart in an isolated Linux ARM64 container using the `b1e7f788` archive. | Public asset download and the final published-asset walkthrough are unverified. No source build is needed for the documented installation. |
+
+### Linux ARM64 matrix on Eclipse Temurin
+
+The 6 December run used source `e637f4a4de79dd6162eeef6e05c28a45c70f329a`
+with the `OrionStartupIT` change from `28b637d4e0f942c6238b6b65cc3ed448ff859376`.
+The tests ran as a non-root user on Eclipse Temurin 21.0.13.1+2 with
+Maven 4.0.0-rc-7, Docker init, and Testcontainers access to Docker.
+
+`RUST_TEST_THREADS=1 make test-all` with the Maven build cache disabled
+and Maven's fail-at-end option exited 0. Surefire recorded 3,754 cases
+with three skipped. Failsafe recorded 517 cases with six skipped. Both
+recorded zero failures and errors. The Failsafe skips were the three
+archive tests, Cloudflare, external Playwright, and reference Git controls.
+
+The previous run on this source returned exit 2 when
+`OrionStartupIT#createdOrionConfigurationMatchesPublishedSchema` opened a
+second repository provider while Orion held the H2 index lock. The test
+now reads through the running server's provider. All ten startup tests
+passed in the focused run and in the full matrix.
+
+On the same source, `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT`
+with the dist profile and JVM unit tests filtered out passed all three
+archive tests. The Linux ARM64 archive SHA-256 is
+`067999a08660f5b5f6d94ff778f25a2b38599fec9686d897d0a7bb0d56fbafdf`.
 
 ### Immediate priorities
 
-1. Select one 0.1.0 candidate SHA after pending UI work settles. Build fresh
-   archives for the preview platforms and rerun `DistributionArchiveIT` and
-   the uncached default matrix on that SHA. Record the platform digests, exit
-   codes, counts and deliberate skips.
-2. Complete task 0009 on those artifacts. Reconcile shipped components and
-   notices, assess the bundled JDK and residual advisories, and record any
-   owner risk decisions before calling the gate complete.
+1. Select the publication SHA after pending changes settle. Build fresh
+   archives for the preview platforms and confirm both the archive tests
+   and uncached default matrix on that source. Record the platform digests,
+   exit codes, counts and deliberate skips.
+2. Repeat the dependency inventory, advisory scan and packaged notice check
+   on the selected release artifacts. Record any new findings and owner risk
+   decisions for those exact digests.
 3. Use a resulting archive for a fresh operator walkthrough. Confirm
    enrollment, GitHub writer and reader behavior, restart and the documented
    recovery boundary. Public download remains a separate verification until
