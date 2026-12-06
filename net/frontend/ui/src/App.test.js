@@ -1128,7 +1128,10 @@ describe('Orion connection', () => {
     await wrapper.findAll('.section-strip .section-link')[1].trigger('click')
 
     expect(wrapper.get('.clone-url code').text()).toBe(`${scheme}://git.example/r/${path}.git`)
-    await wrapper.get(`[aria-label="Copy token-free ${label} clone command"]`).trigger('click')
+    // A browser spends the click's transient activation on the first await, so a write that
+    // waits for anything beforehand is refused there. Only a same-task call survives.
+    wrapper.get(`[aria-label="Copy token-free ${label} clone command"]`).element.click()
+    expect(writeText, 'the write left the click that authorised it').toHaveBeenCalledOnce()
 
     expect(writeText).toHaveBeenCalledWith(
       'git --config-env=http.extraHeader=ORION_AUTH_HEADER'

@@ -79,7 +79,11 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            provider: playwright({
+              // Headless Chromium refuses both halves of a clipboard round-trip without
+              // these grants, whichever click the write is made from.
+              contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] },
+            }),
             instances: [{ browser: 'chromium' }],
             screenshotDirectory: 'target/vitest-screenshots',
           },
