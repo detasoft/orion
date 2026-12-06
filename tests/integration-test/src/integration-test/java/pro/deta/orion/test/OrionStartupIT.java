@@ -70,8 +70,8 @@ class OrionStartupIT {
     void freshStartCreatesInitialStorageAndStopsCleanly() throws IOException {
         Path orionRoot = tempDir.resolve("orion");
 
-        try (StartedOrion ignored = startServerWithConfig(serverConfiguration(orionRoot))) {
-            assertInitialConfigurationCreated(orionRoot);
+        try (StartedOrion orion = startServerWithConfig(serverConfiguration(orionRoot))) {
+            assertInitialConfigurationCreated(orion.repositoryProvider());
         }
 
         assertInitialConfigurationCreated(orionRoot);
@@ -93,18 +93,18 @@ class OrionStartupIT {
                         second.gitPort(), second.httpPort(), second.sshPort())).doesNotHaveDuplicates();
                 assertGitAndSshAcceptConnections(first);
                 assertGitAndSshAcceptConnections(second);
-                assertThat(validateOrionXml(first, readFileFromAclRepository(firstRoot)))
+                assertThat(validateOrionXml(first, readFileFromAclRepository(first.repositoryProvider())))
                         .containsEntry("valid", true);
-                assertThat(validateOrionXml(second, readFileFromAclRepository(secondRoot)))
+                assertThat(validateOrionXml(second, readFileFromAclRepository(second.repositoryProvider())))
                         .containsEntry("valid", true);
             }
             try (StartedOrion restarted = startServerWithConfig(firstConfiguration)) {
                 assertThat(restarted.httpUrl("/").getPort()).isPositive();
                 assertThat(restarted.httpUrl("/").getPort()).isNotEqualTo(second.httpUrl("/").getPort());
                 assertGitAndSshAcceptConnections(restarted);
-                assertThat(validateOrionXml(restarted, readFileFromAclRepository(firstRoot)))
+                assertThat(validateOrionXml(restarted, readFileFromAclRepository(restarted.repositoryProvider())))
                         .containsEntry("valid", true);
-                assertThat(validateOrionXml(second, readFileFromAclRepository(secondRoot)))
+                assertThat(validateOrionXml(second, readFileFromAclRepository(second.repositoryProvider())))
                         .containsEntry("valid", true);
             }
         }
@@ -135,7 +135,7 @@ class OrionStartupIT {
         Path orionRoot = tempDir.resolve("orion");
 
         try (StartedOrion orion = startServerWithConfig(serverConfiguration(orionRoot))) {
-            byte[] aclContent = readFileFromAclRepository(orionRoot);
+            byte[] aclContent = readFileFromAclRepository(orion.repositoryProvider());
 
             Map<String, Object> validation = validateOrionXml(orion, aclContent);
 
@@ -346,8 +346,15 @@ class OrionStartupIT {
     }
 
     private static void assertInitialConfigurationCreated(Path orionRoot) throws IOException {
-        assertThat(repositoryProvider(orionRoot).exists("orion")).isTrue();
-        AccessControl accessControl = readAcl(orionRoot);
+        try (NativeGitRepositoryProvider provider = repositoryProvider(orionRoot)) {
+            assertInitialConfigurationCreated(provider);
+        }
+    }
+
+    private static void assertInitialConfigurationCreated(NativeGitRepositoryProvider provider) throws IOException {
+        assertThat(provider.exists("orion")).isTrue();
+        byte[] content = readFileFromAclRepository(provider);
+        AccessControl accessControl = OrionXml.read(new ByteArrayInputStream(content)).system().accessControl();
         assertThat(hasUser(accessControl, "root")).isTrue();
         assertThat(hasRole(accessControl, "ROOT")).isTrue();
         assertThat(hasGrant(accessControl, "ALL_REPOSITORY")).isTrue();
@@ -364,24 +371,18 @@ class OrionStartupIT {
         }
     }
 
-    private static AccessControl readAcl(Path orionRoot) throws IOException {
-        byte[] content = readFileFromAclRepository(orionRoot);
-        return OrionXml.read(new ByteArrayInputStream(content)).system().accessControl();
-    }
-
     private static String aclHead(Path orionRoot) {
-        String head = repositoryProvider(orionRoot)
-                .openForRead("orion")
-                .valueOrFailure("ACL repository should exist")
-                .refs()
-                .get(Constants.R_HEADS + BRANCH);
-        assertThat(head).isNotNull();
-        return head;
+        try (NativeGitRepositoryProvider provider = repositoryProvider(orionRoot)) {
+            String head = provider.openForRead("orion").valueOrFailure("ACL repository should exist")
+                    .refs().get(Constants.R_HEADS + BRANCH);
+            assertThat(head).isNotNull();
+            return head;
+        }
     }
 
-    private static byte[] readFileFromAclRepository(Path orionRoot) throws IOException {
+    private static byte[] readFileFromAclRepository(NativeGitRepositoryProvider provider) throws IOException {
         try {
-            NativeGitRepository repository = repositoryProvider(orionRoot).openForRead("orion").valueOrFailure("repository");
+            NativeGitRepository repository = provider.openForRead("orion").valueOrFailure("repository");
             try (pro.deta.orion.git.fileapi.GitFileAccess operation =
                          repository.files().open(repository.index().resolve(repository.ref(Constants.R_HEADS + BRANCH)))) {
                 return operation.readBytes(ACL_FILE);
