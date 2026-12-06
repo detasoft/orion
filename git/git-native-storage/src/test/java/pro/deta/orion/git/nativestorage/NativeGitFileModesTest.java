@@ -33,6 +33,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -274,6 +275,64 @@ class NativeGitFileModesTest {
         try (NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
                 .find("demo").valueOrFailure("repository")) {
             assertContents(reopened, expected, modes);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesDistinctRawNamesWhenSavingANeighbor(boolean nested) throws Exception {
+        String prefix = nested ? "nested/" : "";
+        ObjectId executable;
+        ObjectId link;
+        try (NativeGitRepositoryProvider provider =
+                NativeGitRepositoryProvider.file(directory, testRuntime.events())) {
+            NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+            executable = write(repository, GitObjectType.BLOB, bytes("executable"));
+            link = write(repository, GitObjectType.BLOB, bytes("target"));
+            TreeFormatter tree = new TreeFormatter();
+            tree.append(new byte[]{(byte) 0xfe}, FileMode.EXECUTABLE_FILE, executable);
+            tree.append(new byte[]{(byte) 0xff}, FileMode.SYMLINK, link);
+            ObjectId treeId = write(repository, GitObjectType.TREE, tree.toByteArray());
+            if (nested) {
+                TreeFormatter root = new TreeFormatter();
+                root.append("nested", FileMode.TREE, treeId);
+                treeId = write(repository, GitObjectType.TREE, root.toByteArray());
+            }
+            ObjectId initial = write(repository, GitObjectType.COMMIT, bytes("tree " + treeId.name()
+                    + "\nauthor A <a@test> 0 +0000\ncommitter A <a@test> 0 +0000\n\nimported\n"));
+            assertThat(repository.updateRef("refs/heads/main", "0".repeat(40), initial.name()).status())
+                    .isEqualTo(RefUpdateResult.Status.APPLIED);
+            try (GitFileAccess file =
+                    repository.files().open(repository.index().resolve(repository.ref("main")))) {
+                file.write(prefix + "config.txt", bytes("updated"));
+                repository.refUpdate(repository.ref("main"), file.revision(),
+                        file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+            }
+        }
+
+        try (NativeGitRepositoryProvider provider =
+                     NativeGitRepositoryProvider.file(directory, testRuntime.events());
+             InMemoryRepository observed = new InMemoryRepository(new DfsRepositoryDescription());
+             RevWalk revisions = new RevWalk(observed);
+             TreeWalk tree = new TreeWalk(observed)) {
+            NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
+            copyPacks(reopened, observed);
+            ObjectId tip = ObjectId.fromString(reopened.refs().get("refs/heads/main"));
+            RevCommit commit = revisions.parseCommit(tip);
+            tree.addTree(commit.getTree());
+            tree.setRecursive(true);
+            HexFormat hex = HexFormat.of();
+            Map<String, Map.Entry<FileMode, ObjectId>> entries = new LinkedHashMap<>();
+            while (tree.next()) {
+                String rawPath = hex.formatHex(tree.getRawPath());
+                entries.put(rawPath, Map.entry(tree.getFileMode(0), tree.getObjectId(0)));
+            }
+            String prefixBytes = hex.formatHex(bytes(prefix));
+            assertThat(entries)
+                    .containsEntry(prefixBytes + "fe", Map.entry(FileMode.EXECUTABLE_FILE, executable))
+                    .containsEntry(prefixBytes + "ff", Map.entry(FileMode.SYMLINK, link))
+                    .containsKey(hex.formatHex(bytes(prefix + "config.txt")))
+                    .hasSize(3);
         }
     }
 

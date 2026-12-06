@@ -1,35 +1,5 @@
 # Native Git storage review
 
-## 8. Saving one file can rename or drop untouched imported tree entries
-
-**Problem.** Saving a regular file in a directory with imported non-UTF-8 names rewrites
-those names using replacement characters. Distinct names can also collapse to the same
-map key, dropping an untouched entry even though the file save succeeds.
-
-**Sources.** [The shared tree reader](src/main/java/pro/deta/orion/git/fileapi/GitFileApiSupport.java)
-decodes the name as UTF-8. [`GitFileAccess`](src/main/java/pro/deta/orion/git/fileapi/GitFileAccess.java)
-keys entries by the decoded name and re-encodes them when rebuilding a directory.
-[The bootstrap fetcher](../git-runtime/src/main/java/pro/deta/orion/git/proxy/NativeBootstrapGitFetcher.java)
-imports upstream objects. [`GitFile`](src/main/java/pro/deta/orion/git/fileapi/GitFile.java)
-commits edits through this file API.
-
-**Documented behavior and contract.** No UTF-8-only restriction was found for imported trees.
-[`NativeGitFileModesTest`](src/test/java/pro/deta/orion/git/nativestorage/NativeGitFileModesTest.java)
-already checks that unrelated imported entries survive a save, using valid Unicode names.
-Untouched tree names, modes, and object IDs must survive edits.
-
-**Minimal repair.** Carry original name bytes through the existing tree-entry representation
-and use those bytes for identity, order, and serialization. Encode string API paths at
-lookup. Verify preservation after edits in the root and a nested directory.
-
-**Alternatives and consequences.** Rejecting an unrepresentable imported name before publication
-would prevent silent loss with a smaller change, but would prevent file edits in those trees.
-
-**Confidence.** High for the static loss path. No affected deployed repository was identified.
-
-**Priority signals.** High importance because a successful edit can silently change unrelated
-files. Moderate repair effort, localized to tree handling with observable round-trip coverage.
-
 ## 9. File metadata can name a different repository than its storage directory
 
 **Problem.** If a restore puts metadata under a different repository's hashed directory,

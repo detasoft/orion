@@ -100,7 +100,7 @@ final class GitFileApiSupport {
         if (offset == data.length || offset == nameStart) {
             throw new GitOperationException("Malformed tree entry name in " + treeId);
         }
-        String name = new String(data, nameStart, offset - nameStart, StandardCharsets.UTF_8);
+        String name = new String(data, nameStart, offset - nameStart, StandardCharsets.ISO_8859_1);
         offset++;
 
         if (offset + 20 > data.length) {
@@ -146,6 +146,7 @@ final class GitFileApiSupport {
         return normalizedPath.toString().replace(File.separatorChar, '/');
     }
 
+    /** The name maps each original Git path byte to one character using ISO-8859-1. */
     record TreeEntry(
             FileMode mode,
             String name,

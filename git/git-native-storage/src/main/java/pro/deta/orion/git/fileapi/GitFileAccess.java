@@ -32,7 +32,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -104,7 +104,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             Map<String, TreeEntry> directory = rootEntries;
             String[] segments = normalized.split("/");
             for (int position = 0; position < segments.length; position++) {
-                entry = directory.get(segments[position]);
+                entry = directory.get(treeNameKey(segments[position]));
                 if (entry == null) {
                     throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
                 }
@@ -150,7 +150,8 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             throw new IllegalArgumentException("Git file is both saved and deleted: " + normalized);
         }
         ObjectId id = writeObject(GitObjectType.BLOB, size, input);
-        entries.put(normalized, new TreeEntry(mode, normalized.substring(normalized.lastIndexOf('/') + 1), id));
+        String name = treeNameKey(normalized.substring(normalized.lastIndexOf('/') + 1));
+        entries.put(normalized, new TreeEntry(mode, name, id));
     }
 
     public void write(String path, byte[] content) throws IOException {
@@ -295,6 +296,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
         for (String name : changedNames) {
             String path = prefix + name;
+            String nameKey = treeNameKey(name);
             TreeEntry replacement = entries.get(path);
             boolean remove = deleted.contains(path);
             boolean nestedChange = false;
@@ -304,7 +306,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                     break;
                 }
             }
-            TreeEntry previous = directory.get(name);
+            TreeEntry previous = directory.get(nameKey);
             if (nestedChange) {
                 if (replacement != null && (previous == null || previous.mode() != FileMode.TREE)) {
                     throw new IOException("Git file conflicts with a changed directory: " + path);
@@ -322,29 +324,29 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                     if (updated.isPresent()) {
                         throw new IOException("Git file conflicts with a changed directory: " + path);
                     }
-                    directory.put(name, replacement);
+                    directory.put(nameKey, replacement);
                 } else if (updated.isPresent()) {
-                    directory.put(name, new TreeEntry(FileMode.TREE, name, updated.orElseThrow()));
+                    directory.put(nameKey, new TreeEntry(FileMode.TREE, nameKey, updated.orElseThrow()));
                 } else {
-                    directory.remove(name);
+                    directory.remove(nameKey);
                 }
             } else if (replacement != null) {
                 if (previous != null && previous.mode() == FileMode.TREE) {
                     throw new IOException("Git path is a directory: " + path);
                 }
-                directory.put(name, replacement);
+                directory.put(nameKey, replacement);
             } else if (remove) {
                 if (previous != null && previous.mode() == FileMode.TREE) {
                     throw new IOException("Git path is a directory: " + path);
                 }
-                directory.remove(name);
+                directory.remove(nameKey);
             }
         }
         if (directory.isEmpty() && !prefix.isEmpty()) {
             return Optional.empty();
         }
         List<TreeEntry> sorted = new ArrayList<>(directory.values());
-        sorted.sort((left, right) -> Arrays.compareUnsigned(treeSortName(left), treeSortName(right)));
+        sorted.sort(Comparator.comparing(GitFileAccess::treeSortName));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         for (TreeEntry entry : sorted) {
             writeTreeEntry(output, entry.mode(), entry.name(), entry.objectId());
@@ -370,9 +372,12 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         return directory;
     }
 
-    private static byte[] treeSortName(TreeEntry entry) {
-        String name = entry.name() + (entry.mode() == FileMode.TREE ? "/" : "");
-        return name.getBytes(StandardCharsets.UTF_8);
+    private static String treeNameKey(String name) {
+        return new String(name.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
+    }
+
+    private static String treeSortName(TreeEntry entry) {
+        return entry.mode() == FileMode.TREE ? entry.name() + "/" : entry.name();
     }
 
     private ObjectId writeCommit(
@@ -420,7 +425,8 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             FileMode mode,
             String name,
             ObjectId objectId) {
-        output.writeBytes((Integer.toOctalString(mode.code()) + " " + name + "\0").getBytes(StandardCharsets.UTF_8));
+        output.writeBytes((Integer.toOctalString(mode.code()) + " " + name + "\0")
+                .getBytes(StandardCharsets.ISO_8859_1));
         output.writeBytes(HexFormat.of().parseHex(objectId.toHex()));
     }
 
