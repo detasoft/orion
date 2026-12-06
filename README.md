@@ -21,181 +21,24 @@ change between revisions.
 Follow the [archive Quick Start](docs/quick-start.md) to install Orion, enroll an
 SSH key, and clone, push, and fetch through a GitHub proxy.
 
-## Development requirements
-
-- JDK 21.
-- Maven Daemon 2.0.0-rc-4-deta-1 (Detasoft fork, bundling Maven 4.0.0-rc-7) is downloaded by `./mvnw`.
-  The pinned ZIP uses the JVM client and is tested on macOS ARM64; other platforms are not validated.
-  No separate Maven installation is required; the first invocation needs network access.
-- `make`, `ssh`, and `curl` are optional, but the local admin helpers use them.
-
 ## Development Quick Start
 
-Initialize and start Orion with the bundled local development configuration:
+From the checkout, use JDK 21 and the bundled Maven wrapper. Initialize a new
+local installation and enroll your SSH key from a second terminal:
 
 ```sh
 export ORION_KEY_MATERIAL_PASSWORD='choose-a-local-development-password'
 make init-server
-```
-
-For subsequent starts, use `make run-server` with the same material password.
-Both goals accept additional application options through `ORION_ARGS`.
-`init-server` explicitly permits creating missing key material; do not use it
-to recover lost keys from an existing installation. Restore its matching
-[key-material backup](docs/key-material-backup-and-restore.md) instead.
-
-For UI development, start Orion and Vite together from the repository root:
-
-```sh
-npm --prefix net/frontend/ui ci # Once, or after frontend dependencies change.
-make run-dev
-```
-
-Keep `ORION_KEY_MATERIAL_PASSWORD` set to the existing store's password.
-`make run-dev` builds Orion without tests and starts it alongside Vite using Node.js,
-which the frontend already requires. No separate build command is needed.
-The built distribution runs Orion, and npm runs Vite at `http://localhost:4173`.
-Vite opens your normal default browser already signed in.
-The terminal prints Orion's backend URL and Vite's separate `Local` URL; both are accessible directly.
-Use `make run-dev VITE_PORT=5173` to request a different UI port. The backend proxy address
-comes from `ORION_HTTP_HOST` and `ORION_HTTP_PORT` (defaults: `localhost` and `8000`).
-These variables must match Orion's `transport.http` configuration; they do not change its listener.
-The opener waits up to two minutes for Orion, issues an admin token using your
-enrolled SSH key, and verifies it before opening the tab. If port 4173 is occupied,
-it uses Vite's actual port. Set `BROWSER=none` to suppress automatic opening.
-For an already running development server, open another signed-in tab with:
-
-```sh
-make open-ui URL=http://localhost:4173
-```
-
-`URL` defaults to `http://localhost:4173` and must point to the Vite development UI.
-The opener accepts `ORION_TOKEN`, or obtains a token through `make issue-token-raw`
-with `ORION_SSH_HOST` (defaults to the URL hostname), `ORION_SSH_PORT`, and
-`ORION_SSH_OPTIONS`. If SSH enrollment is missing, run `make enroll-admin-key` first.
-The token travels in a URL fragment, which is not sent in HTTP requests; the dev UI
-immediately removes it from the address and keeps it in the tab's session storage.
-Production builds do not accept these login links. No separate browser profile,
-Playwright session, or container is used. Node.js and the system browser opener are required.
-
-`make run-server` and `make run-dev` automatically prepare the distribution directory with
-Maven's build cache enabled, without running Java, frontend, or Rust tests. Use `make test`
-to run tests. Orion then starts through `core/bootstrap/target/orion-dist/bin/orion run`
-with its bundled JVM.
-Local startup does not create or extract a distribution archive; `make dist` creates it for delivery.
-The packaged frontend is served by Java. `make run-dev` additionally starts Vite with
-hot updates and `/api` requests proxied to Java on `localhost:8000`.
-`make run-dev` forwards `ORION_ARGS`, `MAVEN`, and `NPM` to its child processes. To select a
-base directory through `ORION_ROOT`, use `bootstrap.baseDir: env:ORION_ROOT`
-in your configuration. Ctrl-C stops both process trees; processes that ignore shutdown
-are killed after ten seconds. If either service exits, the other is stopped too.
-Use `make init-server` first for a new installation. See [DEVELOPMENT.md](DEVELOPMENT.md)
-for process status, stopping, and PID records.
-
-By default the server uses `orion_root` as its base directory and
-`orion_root/repos` as repository storage. This directory is outside Maven's
-`target` tree, so `./mvnw clean` does not remove generated keys or the local ACL.
-The protected `material.p12` key-material store is created in the local
-`orion` repository alongside `orion.xml`; its password is read only from
-`ORION_KEY_MATERIAL_PASSWORD`. SSH commands use the client's normal SSH
-configuration and agent, so the administrator chooses which key to use.
-
-ACL configuration is always versioned in a Git repository. `local:orion` selects
-an internal Orion repository. A `file:/absolute/path/acl.git` location or a plain
-filesystem path selects an external local Git repository through the same Git
-file API and fetch/push boundary used for other external repositories. Relative
-paths resolve against the configured bootstrap base directory.
-
-When `createDefaultIfMissing` is enabled, a missing or empty directory is initialized
-as a bare Git repository. Existing repositories retain their history. A nonempty
-ordinary directory is rejected rather than importing or overwriting its files.
-The configured `ref` and `paths` select the ACL revision and documents; saves create
-commits and atomically update the ref, with revision checks for concurrent changes.
-Prefer bare repositories for writable ACL sources; Git's normal restrictions on
-pushing to a checked-out branch still apply. Ordinary ACL files and the former
-`.orion-acl-current` generation layout are no longer configuration sources. Existing
-file-based installations must commit their desired ACL documents into a Git
-repository before switching to this configuration.
-
-On first startup Orion creates a default ACL in the `orion` repository and
-prints the generated `root` password:
-
-```text
----ROOT PASSWORD: <generated-password>
-```
-
-Keep the server running and enroll a key selected by your SSH client from
-another terminal:
-
-```sh
+# In a second terminal, enter the recovery password printed by Orion.
 make enroll-admin-key
 ```
 
-Enter the generated recovery password at the hidden terminal prompt and select
-the proved key. The dedicated `enroll-key` SSH command atomically consumes the
-password and installs the selected key. Reconnect with that key before running
-`make issue-token`; token issue is public-key-only and never falls back to the
-recovery password. A later `--reset-root-pass` immediately invalidates prior
-root SSH credentials and root JWTs without changing other users or their JWTs.
-Server signing keys remain inside the protected material store and are never
-exported as SSH client identities.
-
-Default local listeners:
-
-- SSH Git transport: `localhost:8022`
-- HTTP Git transport: `http://localhost:8000/r/<repository>`
-- Native Git transport: `git://localhost:9419/<repository>`
-
-HTTPS is disabled in the initial desired state. Its listener, ACME policy, and
-material references belong to the versioned `orion.xml` document. Enabling
-HTTPS requires an identity with an installed certificate chain in the
-protected material store; Orion does not create a self-signed fallback.
-
-Administrators can configure and issue ACME certificates in **Key material** in
-the web UI, or over SSH with `/acme help`, `/acme show`, `/acme configure`, and
-`/acme issue`. Presets include Let's Encrypt, ZeroSSL, and Google Trust Services;
-`custom` accepts another HTTPS ACME directory URL. Both interfaces use the same
-saved configuration and certificate store. HTTP-01 requires the CA to reach
-the requested domains on port 80.
-
-```sh
-ssh -p 8022 admin@localhost /acme show
-ssh -p 8022 admin@localhost /acme configure \
-  revision=<revision-from-show> provider=zerossl \
-  email=admin@example.com domains=example.com \
-  eab-kid=<id> eab-hmac-key=<base64url-secret>
-ssh -p 8022 admin@localhost /acme issue
-```
-
-For `custom`, also provide `directory-url=https://ca.example/directory`.
-ZeroSSL and Google require an EAB key ID and HMAC key from the provider. EAB
-secrets are encrypted in the system configuration and are never returned by the
-settings API or SSH commands; SSH auditing redacts the HMAC parameter. Omit the
-HMAC key when saving unchanged provider/account settings to retain it. Changing
-the provider or EAB key ID requires fresh credentials and selects a new local
-account key. Issuing confirms acceptance of the selected provider's terms; there
-is no separate checkbox.
-
-The ACME account key and settings survive restarts. Subsequent issuance reuses
-the registered account, without replaying EAB: some providers, including Google,
-invalidate EAB after registration. After the first manual issuance, Orion checks
-for renewal every minute while its HTTP server is running and ACME is enabled.
-Renewal begins when one third of the certificate's lifetime remains, capped at
-30 days before expiry. Failed attempts retry after one hour; manual issuance is
-still available. HTTP-01 must remain reachable on port 80.
-
-The running HTTPS listener picks up a changed certificate on the next check,
-without restarting Orion or disconnecting existing clients. Activation failures
-retry without ordering another certificate. Issuance does not enable a disabled
-HTTPS listener or change its listener and client-authentication settings.
-**Key material** (Refresh) and `/acme show` report expiry, the next attempt, the
-last result, and activation errors. Attempt history is process-local; after a
-restart the renewal date is reconstructed from the saved certificate.
-
-Use `--config <location>` to point Orion at a different YAML or TOML
-configuration. Configuration paths can use `env:NAME`, for example
-`bootstrap.baseDir: env:ORION_ROOT`, to resolve a runtime directory from an
-environment variable.
+For later starts, run `make run-server` with the same material password.
+For UI development, install dependencies with `npm --prefix net/frontend/ui ci`,
+then use `make run-dev`. See the [development guide](DEVELOPMENT.md) for
+prerequisites, listener ports, browser sign-in, and process management.
+To recover an existing installation, follow the
+[key-material restore guide](docs/key-material-backup-and-restore.md).
 
 ## Distribution
 
@@ -512,44 +355,10 @@ Orion looks for configuration in this order:
 4. `classpath://config.toml`
 5. `classpath://config.yml`
 
-The bundled local configuration is equivalent to:
-
-```yaml
-bootstrap:
-  baseDir: orion_root
-  workDir: work
-  threadPoolSize: 10
-  configuration:
-    location: local:orion
-    ref: refs/heads/main
-    path: orion.xml
-    createDefaultIfMissing: true
-  keyMaterial:
-    location: local:orion
-    ref: refs/heads/main
-    path: material.p12
-    password: env:ORION_KEY_MATERIAL_PASSWORD
-    serverSigning:
-      algorithm: RSA
-      active:
-        alias: server-signing-v1
-        version: 1
-      verification: []
-storage:
-  location: repos
-  createOnPush: true
-transport:
-  defaultAddress: localhost
-  git:
-    enabled: true
-    port: 9419
-  http:
-    enabled: true
-    port: 8000
-  ssh:
-    enabled: true
-    port: 8022
-```
+The bundled defaults are in [config.toml](core/bootstrap-configuration/src/main/resources/config.toml)
+and [config.yml](core/bootstrap-configuration/src/main/resources/config.yml).
+Use `--config <location>` to select another file. Paths accept environment
+references such as `bootstrap.baseDir: env:ORION_ROOT`.
 
 SSH host keys are typed `SSH_HOST` entries in the material store. By default,
 the SSH transport serves every entry of that type and creates
@@ -704,102 +513,16 @@ YAML/TOML file.
 
 #### Provider registration examples
 
-All examples assume Orion is available at `https://orion.example.com`:
+Register the same Orion callback with each provider, for example
+`https://orion.example.com/api/auth/oidc/callback`. Request `openid email profile`
+and copy the exact issuer from the provider's discovery document.
 
-| Setting | Value |
+| Provider | Registration details |
 | --- | --- |
-| Orion `system/https/publicUrl` | `https://orion.example.com` |
-| Callback registered with every provider | `https://orion.example.com/api/auth/oidc/callback` |
-| Requested scopes | `openid email profile` |
-
-Replace example domains, realm names, and tenant IDs with your own values.
-The callback always points to **Orion**; the issuer points to the **provider**.
-Copy the issuer exactly from its discovery document, including a trailing slash
-when present. These are registration examples, not a claim that every provider's
-default token configuration satisfies Orion's requirements.
-
-**Google / Google Workspace**
-
-1. Open [Google Cloud credentials](https://console.cloud.google.com/apis/credentials)
-   and select the project for Orion. Configure the OAuth consent screen/audience.
-2. Create an OAuth client ID of type **Web application**, named `Orion`.
-3. Add `https://orion.example.com/api/auth/oidc/callback` to **Authorized redirect
-   URIs**. If the app is limited to test users, add the invited accounts.
-4. Enter the client ID and client secret in **People → Organization sign-in**
-   and save the provider.
-
-Issuer: `https://accounts.google.com`
-
-Discovery: `https://accounts.google.com/.well-known/openid-configuration`
-
-See [Google's OIDC registration guide](https://developers.google.com/identity/openid-connect/openid-connect).
-
-**Auth0**
-
-1. Open the [Auth0 Dashboard](https://manage.auth0.com/), choose your tenant, then
-   **Applications → Applications → Create Application**.
-2. Name it `Orion` and choose **Regular Web Applications**.
-3. In **Settings**, add `https://orion.example.com/api/auth/oidc/callback` to
-   **Allowed Callback URLs**. Keep RS256 signing and use client secret basic or
-   post authentication. Enable the connection users will sign in through.
-4. Copy **Client ID** and **Client Secret**. Use the issuer for the same tenant
-   domain used during login; users must have a verified email.
-
-Example issuer: `https://YOUR_TENANT.eu.auth0.com/`
-
-Discovery: `https://YOUR_TENANT.eu.auth0.com/.well-known/openid-configuration`
-
-Use your actual domain; a custom Auth0 domain also changes the issuer.
-See [Auth0 application settings](https://auth0.com/docs/get-started/applications/application-settings).
-
-**Keycloak**
-
-1. Open your deployment's admin console, for example
-   `https://sso.example.com/admin/`, and select the realm, such as `employees`.
-2. Under **Clients**, create an **OpenID Connect** client with client ID `orion`.
-3. Enable **Client authentication** and **Standard flow**. Set **Valid redirect
-   URIs** to `https://orion.example.com/api/auth/oidc/callback` and configure PKCE
-   method **S256**. Copy the secret from **Credentials**.
-4. Include the `email` and `profile` client scopes in ID tokens. Configure email
-   verification so invited users receive `email_verified: true` after verification;
-   do not replace verification with an unconditional claim.
-
-Example issuer: `https://sso.example.com/realms/employees`
-
-Discovery: `https://sso.example.com/realms/employees/.well-known/openid-configuration`
-
-If Keycloak uses an additional public path prefix, include it in the issuer.
-See [Keycloak client administration](https://www.keycloak.org/docs/latest/server_admin/)
-and [OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers).
-
-**Microsoft Entra ID (Azure AD)**
-
-1. Open the [Microsoft Entra admin center](https://entra.microsoft.com/), then
-   **Entra ID → App registrations → New registration**.
-2. Name the application `Orion` and choose a single tenant for the organization.
-3. Under **Authentication**, add a **Web** platform with redirect URI
-   `https://orion.example.com/api/auth/oidc/callback`.
-4. Under **Certificates & secrets**, create a client secret. Copy its **Value**,
-   not its secret ID, and the **Application (client) ID** from **Overview**.
-
-Example issuer: `https://login.microsoftonline.com/YOUR_TENANT_ID/v2.0`
-
-Discovery: `https://login.microsoftonline.com/YOUR_TENANT_ID/v2.0/.well-known/openid-configuration`
-
-Use the directory's tenant GUID, not `common` or `organizations`: Orion expects
-an exact issuer, not a tenant-dependent issuer template.
-
-**Current compatibility limitation:** ordinary Entra workforce tokens do not
-provide the verified-email guarantee required by this Orion flow. Adding an
-`email` claim alone is insufficient; Orion rejects tokens without boolean
-`email_verified: true`. Therefore this registration alone does not make direct
-Entra login ready to use. It needs a separate verified-email onboarding design
-or a broker that actually verifies email and issues compatible tokens. Do not
-hard-code `email_verified` to bypass the check.
-
-See [Entra app registration](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app),
-[redirect URI configuration](https://learn.microsoft.com/en-us/entra/identity-platform/how-to-add-redirect-uri),
-and [ID token claims and email limitations](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference).
+| [Google / Workspace](https://developers.google.com/identity/openid-connect/openid-connect) | Choose a Web application and register the callback as an authorized redirect URI. Issuer: `https://accounts.google.com`. |
+| [Auth0](https://auth0.com/docs/get-started/applications/application-settings) | Choose a Regular Web Application, allow the callback URL and use RS256. The issuer includes the login tenant or custom domain and its trailing slash. |
+| [Keycloak](https://www.keycloak.org/docs/latest/server_admin/) | Enable client authentication, standard flow and PKCE S256. Use the realm issuer and include the verified email and profile claims in ID tokens. |
+| [Microsoft Entra ID](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference) | Use a tenant-specific issuer. Ordinary workforce tokens lack the verified-email guarantee Orion requires for invitations. Direct registration alone is insufficient. |
 
 #### Troubleshooting provider setup
 
@@ -942,6 +665,47 @@ HTTPS and ACME are configured under `<system>` in the versioned `orion.xml`:
 ACME account and domain private keys remain inside `material.p12`. The ACME
 admin route returns only the public certificate chain.
 
+Administrators can configure and issue ACME certificates in **Key material** in
+the web UI, or over SSH with `/acme help`, `/acme show`, `/acme configure`, and
+`/acme issue`. Presets include Let's Encrypt, ZeroSSL, and Google Trust Services;
+`custom` accepts another HTTPS ACME directory URL. Both interfaces use the same
+saved configuration and certificate store. HTTP-01 requires the CA to reach
+the requested domains on port 80.
+
+```sh
+ssh -p 8022 admin@localhost /acme show
+ssh -p 8022 admin@localhost /acme configure \
+  revision=<revision-from-show> provider=zerossl \
+  email=admin@example.com domains=example.com \
+  eab-kid=<id> eab-hmac-key=<base64url-secret>
+ssh -p 8022 admin@localhost /acme issue
+```
+
+For `custom`, also provide `directory-url=https://ca.example/directory`.
+ZeroSSL and Google require an EAB key ID and HMAC key from the provider. EAB
+secrets are encrypted in the system configuration and are never returned by the
+settings API or SSH commands; SSH auditing redacts the HMAC parameter. Omit the
+HMAC key when saving unchanged provider/account settings to retain it. Changing
+the provider or EAB key ID requires fresh credentials and selects a new local
+account key. Issuing confirms acceptance of the selected provider's terms; there
+is no separate checkbox.
+
+The ACME account key and settings survive restarts. Subsequent issuance reuses
+the registered account, without replaying EAB: some providers, including Google,
+invalidate EAB after registration. After the first manual issuance, Orion checks
+for renewal every minute while its HTTP server is running and ACME is enabled.
+Renewal begins when one third of the certificate's lifetime remains, capped at
+30 days before expiry. Failed attempts retry after one hour; manual issuance is
+still available. HTTP-01 must remain reachable on port 80.
+
+The running HTTPS listener picks up a changed certificate on the next check,
+without restarting Orion or disconnecting existing clients. Activation failures
+retry without ordering another certificate. Issuance does not enable a disabled
+HTTPS listener or change its listener and client-authentication settings.
+**Key material** (Refresh) and `/acme show` report expiry, the next attempt, the
+last result, and activation errors. Attempt history is process-local; after a
+restart the renewal date is reconstructed from the saved certificate.
+
 ### Task and user logs
 
 The administrator's **Logs** screen reads saved task and user journals, including
@@ -968,20 +732,8 @@ the current user, while a user scope starts a new operation without an inherited
 
 ### Local AgentD
 
-After `make run-server` and the one-time `make enroll-admin-key`, start the
-agent in another terminal:
-
-```sh
-make run-agent
-```
-
-The alias defaults `AGENT_ARGS` to `--allow-unsecure`, connecting to
-`http://localhost:8000` over HTTP/2 without TLS. The launcher
-obtains a fresh launch permit through the administrative `issue-launch-permit`
-SSH command, using your enrolled key. AgentD state defaults to
-`orion_root/agentd-local`. Use `AGENT_ARGS='--help'` to see endpoint, state,
-label, and SSH options. When overriding `AGENT_ARGS` for HTTP, include
-`--allow-unsecure` explicitly.
+After enrolling an admin SSH key, start the agent with `make run-agent`.
+The [AgentD guide](agent/agentd/README.md) covers launch permits, arguments and local state.
 
 ### AgentD control transport
 
@@ -1032,6 +784,22 @@ startup, commits the generated `orion.xml`, and reuses that commit on restart.
 New configuration includes an empty organization with ID `default`; it does not
 receive system administrator privileges. Existing configurations are preserved,
 including those without `default`.
+
+Use `local:orion` for the internal configuration repository or a filesystem
+path for an external Git repository. Relative paths resolve against the bootstrap
+base directory.
+
+When `createDefaultIfMissing` is enabled, a missing or empty directory is initialized
+as a bare Git repository. Existing repositories retain their history. A nonempty
+ordinary directory is rejected rather than importing or overwriting its files.
+The configured `ref` and `paths` select the ACL revision and documents; saves create
+commits and atomically update the ref, with revision checks for concurrent changes.
+Prefer bare repositories for writable ACL sources; Git's normal restrictions on
+pushing to a checked-out branch still apply. Ordinary ACL files and the former
+`.orion-acl-current` generation layout are no longer configuration sources. Existing
+file-based installations must commit their desired ACL documents into a Git
+repository before switching to this configuration.
+
 Accepted pushes to the configured ref reload the ACL; an invalid candidate
 leaves the last valid ACL active. The internal repository is returned by
 `GET /api/admin/repositories` together with user-created repositories.
@@ -1108,39 +876,6 @@ pack selection. Unrestricted readers retain automatic delivery of annotated tags
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup, process lifecycle, PID records, and test commands.
 
-Use `make test` for routine verification and
-`make test MODULE=<module> TEST='<test-locator>'` for focused tests.
-Set `LOG=/tmp/orion-tests.log` to save Maven output to a file.
-Make invokes the pinned Maven Daemon through the official wrapper. Test and compile goals
-share a Git checkout lock; temporary files use the normal system location.
-
-Run routine local tests with the `dev` Maven profile:
-
-```sh
-./mvnw package -Pdev
-```
-
-Run the standard development verification:
-
-```sh
-./mvnw verify -Pdev
-```
-
-Build caching is enabled for Maven package builds. The Make test goals run through
-`package` so cached reactor dependencies are available as JARs. Unchanged modules can reuse a
-successful test result; changing sources, resources, or dependencies invalidates
-the affected cache entries. Test selectors, skip flags, and the matrix control
-switch are also checked.
-
-To force fresh verification, including after changing external Git/SSH tools or
-the JDK, bypass the cache:
-
-```sh
-make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
-```
-
-The same override works with focused `make test` invocations. The wrapper pins the daemon
-and its bundled Maven version; `.mvn/mvnd.properties` selects the `smart` builder.
 Use `./mvnw --version` to inspect the toolchain and `./mvnw --stop` to stop its daemons.
 
 Unit tests use normal log levels by default. Enable project DEBUG logging for a
@@ -1165,49 +900,15 @@ Run all tests with Java Flight Recorder analytics:
 make test-jfr
 ```
 
-The run uses allocation-heavy JFR settings and writes a report under
-`target/test-analytics/<run-id>/` with `index.html`, `summary.md`, CSV files,
-raw `.jfr` recordings, and SVG flame graphs. Maven prints the expected
-`file://.../index.html` report URL at the start of the JFR test run. The HTML
-report embeds the CSV tables with sortable columns and hides classloader
-allocation rows by default with a checkbox. For allocation work, start with
-`index.html`, `byte-array-test-allocations.csv`, `test-allocations.csv`, and
-`flamegraph-test-alloc.svg`; they show allocation stack hotspots and make it
-easier to find paths that materialize data into `byte[]` before writing instead
-of parsing or forwarding it incrementally. Raw unfiltered allocation files are
-also kept in the report directory.
-
-## Repository Layout
-
-- `core/` - configuration, ACL, authorization, Git engine, storage, and common
-  runtime utilities.
-- `net/` - Git and HTTP transports.
-- `integration/` - integration modules for external services.
-- `tests/` - shared test support, integration tests, and test utilities.
-- `infrastructure/` - Terraform and deployment-related helpers.
-- `docs/plans/` - design and implementation notes for larger changes.
+Open `target/test-analytics/<run-id>/index.html` for allocation reports, recordings,
+and flame graphs.
 
 ## License
 
-Orion is source-available under the Business Source License 1.1 with
-DETA PRO B.V. as the licensor. DETA PRO B.V. is available at
-https://www.deta-it.com. Each version changes to the GNU Affero General Public
-License version 3 or later four years after its first public distribution.
-
-Free production use is allowed for internal self-hosted business operations.
-Hosted access, SaaS, managed services, resale, embedding in a commercial
-product or service, paid support, paid maintenance, paid operations, and paid
-professional services where Orion is a material part of the offering require a
-commercial agreement with DETA PRO B.V.
-
-See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and
-[TRADEMARKS.md](TRADEMARKS.md). The canonical license texts are included in
-[LICENSE-BUSL-1.1.txt](LICENSE-BUSL-1.1.txt) and
-[LICENSE-AGPL-3.0-or-later.txt](LICENSE-AGPL-3.0-or-later.txt). Release
-distribution dates are tracked in [RELEASES.md](RELEASES.md).
-
-Commercial licensing and legal questions can be sent to info@deta-it.com or
-info@detasoft.net.
+Orion is source-available under the Business Source License 1.1. Each version
+changes to AGPL-3.0-or-later four years after its first public distribution.
+See the [license and additional use grant](LICENSE), [release manifest](RELEASES.md),
+[notices](NOTICE.md), and [trademark policy](TRADEMARKS.md).
 
 ## Contributing
 
