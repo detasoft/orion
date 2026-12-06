@@ -1,0 +1,22 @@
+# Reconcile daily release evidence and priorities
+
+## Request
+October 28–31 and November 24–28 plans. Update docs/plan/tasks/21/release-gates.md with verified results, preserving historical SHA-specific evidence and repeated dated requirements. Follow existing task-tree rules if touching its state.
+
+## Acceptance
+- Record SHA, commands, outcomes, fixes and remaining blockers; prioritize at most three immediate fixes; distinguish historical results from current evidence; missing original daily messages remain explicit; no release authorization inferred.
+
+## Execution result
+
+- 2026-12-06T04:11:27+01:00. Reconciled [release gates](../docs/plan/tasks/21/release-gates.md)
+  against documentation baseline `bb2149138f571687a3755fb1f6ec924b8713d71d`.
+  Recorded the source and artifact boundaries for archived build, SSH, S3,
+  matrix, GitHub, recovery, security and Quick Start evidence.
+- Kept the historical chronology intact, preserved repeated dated requirements
+  and recorded the original-message gaps. Limited immediate work to three
+  priorities. The final candidate's matrix, artifact security and license
+  evidence, and published-asset walkthrough remain open.
+- Verified with `git diff --check`, a byte comparison of the historical
+  chronology against HEAD, relative link checks, and `git cat-file -e` for
+  the cited commit SHAs. This documentation task ran no product tests and
+  changed no task-tree status or publication authorization.

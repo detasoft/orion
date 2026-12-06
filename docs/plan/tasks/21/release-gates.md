@@ -13,8 +13,9 @@ The authoritative unfinished implementation tasks remain under
 `docs/plans/tasks/21_pre-release-review/`. This evidence report does not replace
 that task tree or declare its acceptance criteria complete.
 
-Current candidate: `a6bb30c37d4def9dfe8e5782ccd76b83220f9394` (`main`).
-Verification started on 12 November 2026 on macOS/Darwin arm64, Corretto JDK
+The November verification candidate was
+`a6bb30c37d4def9dfe8e5782ccd76b83220f9394` (`main`). Verification started
+on 12 November 2026 on macOS/Darwin arm64, Corretto JDK
 21.0.2, the published Detasoft mvnd `2.0.0-rc-4-deta-1` wrapper, and build cache
 extension `net.detasoft.maven.extensions:maven-build-cache-extension:1.3.1-deta-1`.
 This host has existing toolchains and dependency caches; it is not a clean VM.
@@ -24,7 +25,65 @@ records an observed failure. `NOT TESTED` records an outstanding verification.
 `IN PROGRESS` is not a passing release gate. Historical results do not certify
 the current candidate. No Orion public release is authorized by this report.
 
-## Current checks
+## Release status as of 6 December 2026
+
+The reconciliation baseline is `bb2149138f571687a3755fb1f6ec924b8713d71d`.
+The [0.1.0 release notes](../../../../RELEASE_NOTES.md) describe an unreleased,
+single-server preview with local storage and an SSH-to-GitHub proxy. No
+complete matrix, final security inventory, or published-artifact walkthrough
+is recorded for this baseline. The checks below apply to their stated source
+and artifact only.
+
+| Gate | Latest recorded evidence | Implication for the preview |
+| --- | --- | --- |
+| Clean build | [0002](../../../../tasks/0002-fix-clean-build.done): Linux ARM64 at `b1e7f788135e83f6b39fd762a8bafceb77bc9e5c`. With an initially empty Maven repository, portable Maven from the patched `deta-2` distribution passed `mvn validate -N`. After building the pinned Rust Maven plugin, uncached `make dist` passed with tests enabled, including 333 AgentD and 308 session-server tests. Linux `make test` also passed on the code and tests committed at this SHA. | The patched wrapper resolves the historical BOM issue, and Maven supplies the native test binary. Commit `5aaa441a` corrected the atomic-push failure, with all five variants passing. The Linux result used portable Maven and does not establish Linux support for the Darwin wrapper. |
+| Archive | [0003](../../../../tasks/0003-verify-distribution.done): `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT` with `dist` and the cache disabled passed both checks on Linux ARM64 at `b1e7f788`. The archive used by the later Linux runtime checks has SHA-256 `9ab56edb06ce94857a2831972ba111407f99781fa00ee9bcdc19721d65f80837`. The checks caught executable-mode errors in a bind-mounted build. The passing archive was built on the container filesystem, with launcher and Java at 0755 and the application JAR at 0644. | Linux archive validation predates the 0.1.0 metadata and dependency changes. [0010](../../../../tasks/0010-prepare-release-metadata.done) records a separate Darwin ARM64 0.1.0 candidate from `e5183d1fe` plus the metadata changes in `4ad57d08d`. Both archive tests and its checksum check passed. The Darwin digest `b842c7116a5f0abfab807ebe70461575e0da507030b5c6c77499280538a713bf` identifies that archive only. |
+| SSH configuration push | [0004](../../../../tasks/0004-verify-ssh-config.done): `make test-all MODULE=tests/integration-test TEST='GitSshTransportEndToEndIT#directConfigurationPushRetainsValidStateUntilAValidCommitArrives'` passed on Linux ARM64 at `b1e7f788`, one case with no skips. Commit `9e447041f` distinguishes malformed content from unavailable storage. The test verified that the invalid push retains the last valid configuration and a later valid push activates. | Focused pass. The earlier mismatch and the macOS run stopped by prerequisite Rust tests remain historical results. |
+| S3 metadata | [0005](../../../../tasks/0005-verify-s3-metadata.done): `make test-all MODULE=git/git-s3-storage TEST='S3NativeGitRepositoryProviderIT#listsAllPagesAndRejectsCorruptOrMisplacedMetadata'` passed on macOS ARM64 at `4eae1e9191ed1257cf5063267132e6734439da62`, one MinIO case with no skips. | The historical failure did not reproduce. S3 is outside the preview scope. |
+| Default matrix | [0006](../../../../tasks/0006-verify-full-matrix.done): `RUST_TEST_THREADS=1 make test-all MAVEN='./mvnw -Dmaven.build.cache.enabled=false' LOG=/tmp/orion-0006-full-matrix-5a7105d1.log` on macOS ARM64 at `5a7105d1550cd361893944d59d79ee3be3488008`. The daemon recorded exit 0 after the client disconnected. Surefire recorded 3,723 cases, five skipped. Failsafe recorded 513 cases, five skipped. Neither reported failures or errors. Cargo passed 149 tests. | The default matrix passed on that SHA. Reference Git controls, external Playwright, Cloudflare and two archive tests were gated off. The archive tests passed separately. The current baseline still needs its own matrix. |
+| First-user GitHub workflow | [0007](../../../../tasks/0007-verify-github-proxy.done): Linux ARM64 archive at `b1e7f788`. SSH clone, commit, push and fetch through Orion succeeded against a private HTTPS upstream. Orion and GitHub agreed on the resulting SHA. Reader push was denied and left the ref unchanged. A direct upstream update became visible, and the pinned host key and reader access survived `docker restart`. | End-to-end evidence for the stated preview scope on that archive. A first user-creation request hit a revision conflict and succeeded on retry. One-off fetch behavior was checked. Background mirroring and the owner's PULL urgency or alternative limitations are not established by this run. |
+| Installation and recovery | [0001](../../../../tasks/0001-fix-token-disclosure.done): the startup regression passed at `03b7167dfde04dc8f5a8096b999badca1e22efd2`. Per owner clarification, preserve initial credential output and explicit token helpers. [0008](../../../../tasks/0008-verify-install-recovery.done): Linux archive at `b1e7f788`, `tar -xzf`, first `orion run --create-if-missing`, SSH enrollment, normal restart and offline same-version restore all passed. A missing key-material path failed startup without changing repository bytes. | Verified for a matching, quiesced local generation. Normal restart emits no new recovery password. In-place upgrades, downgrades and live rollback remain outside the preview. |
+| Security and dependencies | [0009](../../../../tasks/0009-verify-security-dependencies.todo) remains open. On the old Linux archive's source, `npm audit --omit=dev --json --ignore-scripts` returned zero findings. The full audit reported one high and five moderate development findings. The artifact scan found no matching Orion secrets or state. Subsequent targeted and package checks covered Jetty, Bouncy Castle, Netty, Jackson, AWS SDK, zstd, Logback, Commons Lang and Gson. Commit `e5183d1fe` verified the Bouncy Castle notice in a Darwin archive. Commit `6e94f91b9` removed SHA-1 password authentication with six focused unit and nine integration cases passing. | The old scan predates the fixes. A fresh archive needs an inventory and advisory and license review including shaded dependencies, frontend, Rust binaries and the bundled JDK. Owner decisions on residual findings remain open. |
+| Public Quick Start | [0011](../../../../tasks/0011-write-quick-start.done) and the [guide](../../../quick-start.md), committed in `d73eaa45761e196f9d8192dd118699f0591df287`. All nine Bash blocks passed syntax checks. The documented TOML passed first startup and restart in an isolated Linux ARM64 container using the `b1e7f788` archive. | Public asset download and the final published-asset walkthrough are unverified. No source build is needed for the documented installation. |
+
+### Immediate priorities
+
+1. Select one 0.1.0 candidate SHA after pending UI work settles. Build fresh
+   archives for the preview platforms and rerun `DistributionArchiveIT` and
+   the uncached default matrix on that SHA. Record the platform digests, exit
+   codes, counts and deliberate skips.
+2. Complete task 0009 on those artifacts. Reconcile shipped components and
+   notices, assess the bundled JDK and residual advisories, and record any
+   owner risk decisions before calling the gate complete.
+3. Use a resulting archive for a fresh operator walkthrough. Confirm
+   enrollment, GitHub writer and reader behavior, restart and the documented
+   recovery boundary. Public download remains a separate verification until
+   an asset is available.
+
+### Repeated requirements and source gaps
+
+The original October 28–31 instructions are preserved below and in
+[daily-plans.md](daily-plans.md). In particular, the later successful build
+and matrix do not remove the October 28 distribution and content checks,
+October 29 SSH and matrix checks, October 30 SSH and S3 follow-up, or October
+31 return to packaging and blocker triage.
+
+For November 24–28 the available records are task summaries. The full original
+messages were not available during this reconciliation, so the date ranges
+below preserve only the requirements attributed by those records:
+
+- November 24–26: preview metadata, notices and checksums (0010).
+- November 24–28: initial credential output and initialized restart (0001),
+  cold build and native test prerequisite (0002), and another complete matrix
+  on an identified SHA (0006).
+- November 25–26: public archive Quick Start (0011).
+- November 25–27: first-user GitHub proxy workflow (0007).
+
+November summaries do not certify every instruction in the original messages.
+The original October 26–27 messages remain missing as recorded below. This
+reconciliation changes neither task-tree state nor publication authorization.
+
+## November verification checks
 
 | Check | Status | Evidence and limits |
 | --- | --- | --- |
@@ -672,6 +731,6 @@ HTTPS wrapper path is unchanged.
 - [SSH outcomes](ssh-results.md), [unit-test log](test-log.md),
   [integration-test log](test-all-log.md), and [distribution errors](dist-errors.md)
   retain historical failures that need current reproduction or verified fixes.
-- In particular, the historical invalid-configuration SSH push, S3 metadata
-  rejection, and archive executable-mode failures are not marked resolved here
-  until current evidence establishes their outcomes.
+- The historical invalid-configuration SSH push, S3 metadata rejection, and
+  archive executable-mode results remain tied to their original runs. The
+  December rechecks and their narrower scopes are recorded above.
