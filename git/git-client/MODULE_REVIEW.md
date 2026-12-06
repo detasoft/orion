@@ -1,34 +1,5 @@
 # Git client review
 
-## 7. Receive-pack discovery rejects Git's alternate-object advertisement
-
-**Problem.** When a stock Git receive-pack advertises a `.have` object hint,
-the client rejects the advertisement and cannot discover or push to the repository.
-
-**Sources.** [`GitBlockingClientWire.parseAdvertisement`](src/main/java/pro/deta/orion/git/client/GitBlockingClientWire.java)
-passes the hint name through [normal ref validation](src/main/java/pro/deta/orion/git/client/GitClientValidation.java).
-The receive-pack client uses the same parser for discovery and push.
-[Smart HTTP tests](src/test/java/pro/deta/orion/git/client/GitSmartHttpClientTransportTest.java)
-exercise ordinary receive-pack advertisements.
-
-**Documented behavior and contract.** [Git receive-pack](https://github.com/git/git/blob/v2.52.0/builtin/receive-pack.c)
-emits the hint for alternate refs and namespace boundaries. The [Git client](https://raw.githubusercontent.com/git/git/v2.52.0/connect.c)
-uses it as optional pack optimization metadata. It must not be exposed as an actual ref.
-
-**Minimal repair.** Recognize and validate the specific receive-pack hint, then skip it
-when constructing the ref list. Preserve capability parsing even when a hint is the
-first record, and retain strict validation for real refs.
-
-**Alternatives and consequences.** Retaining hints in a separate collection could reduce
-pack transfers, but would add model state with no current consumer. Accepting arbitrary
-non-ref names would weaken validation.
-
-**Confidence.** High from the client parser and upstream implementation. The interoperability
-case was inspected statically.
-
-**Priority signals.** Moderate importance because affected remotes reject all pushes
-before negotiation. Easy repair at the advertisement boundary.
-
 ## 8. Native TCP sends URI escapes as literal repository path bytes
 
 **Problem.** A repository path containing URI escapes is sent without decoding. A stock

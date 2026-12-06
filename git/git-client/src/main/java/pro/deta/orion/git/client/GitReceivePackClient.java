@@ -43,7 +43,7 @@ public final class GitReceivePackClient {
         GitBlockingClientWire wire = new GitBlockingClientWire(session);
         GitRemoteAdvertisement advertisement;
         try {
-            advertisement = wire.readAdvertisement();
+            advertisement = wire.readAdvertisement(GitClientService.RECEIVE_PACK);
         } catch (IOException error) {
             throw GitUploadPackClient.transportFailure(
                     GitClientFailure.Phase.ADVERTISEMENT,
@@ -75,7 +75,7 @@ public final class GitReceivePackClient {
     private static GitRemoteAdvertisement discover(
             GitClientTransportSession session) throws GitClientProtocolException {
         try {
-            return new GitBlockingClientWire(session).readAdvertisement();
+            return new GitBlockingClientWire(session).readAdvertisement(GitClientService.RECEIVE_PACK);
         } catch (IOException error) {
             throw GitUploadPackClient.transportFailure(
                     GitClientFailure.Phase.ADVERTISEMENT,

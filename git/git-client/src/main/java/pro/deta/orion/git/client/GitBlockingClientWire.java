@@ -35,7 +35,7 @@ final class GitBlockingClientWire {
         wire = new GitBlockingWireTransport(input, session.output());
     }
 
-    GitRemoteAdvertisement readAdvertisement()
+    GitRemoteAdvertisement readAdvertisement(GitClientService service)
             throws IOException, GitClientProtocolException {
         List<String> lines = new ArrayList<>();
         while (true) {
@@ -52,7 +52,7 @@ final class GitBlockingClientWire {
             rejectServerError(line, GitClientFailure.Phase.ADVERTISEMENT);
             lines.add(stripLf(line));
         }
-        return parseAdvertisement(lines);
+        return parseAdvertisement(lines, service);
     }
 
     void writeUploadRequest(
@@ -363,7 +363,7 @@ final class GitBlockingClientWire {
         }
     }
 
-    private static GitRemoteAdvertisement parseAdvertisement(List<String> lines)
+    private static GitRemoteAdvertisement parseAdvertisement(List<String> lines, GitClientService service)
             throws GitClientProtocolException {
         Set<String> capabilities = new LinkedHashSet<>();
         Map<String, RefBuilder> refs = new LinkedHashMap<>();
@@ -393,6 +393,9 @@ final class GitBlockingClientWire {
             String name = line.substring(separator + 1);
             try {
                 GitClientValidation.requireObjectId(objectId, "objectId");
+                if (service == GitClientService.RECEIVE_PACK && ".have".equals(name)) {
+                    continue;
+                }
                 if (GitClientValidation.NULL_ID.equals(objectId)
                         && "capabilities^{}".equals(name)) {
                     continue;

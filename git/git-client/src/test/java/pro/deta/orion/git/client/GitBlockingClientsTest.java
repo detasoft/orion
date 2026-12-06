@@ -403,6 +403,42 @@ class GitBlockingClientsTest {
     }
 
     @Test
+    void acceptsReceivePackObjectHintsWithoutAdvertisingThemAsRefs() {
+        String ref = "refs/heads/main";
+        byte[] response = concat(
+                packet(NEW_ID + " .have\0report-status\n"),
+                packet(OLD_ID + " .have\n"),
+                packet(OLD_ID + " " + ref + "\n"),
+                flush());
+        RecordingTransport discovery = new RecordingTransport(response);
+        GitRemoteAdvertisement advertisement = success(new GitReceivePackClient(discovery)
+                .discover(REMOTE, GitClientOptions.defaults()));
+        assertThat(advertisement.capabilities()).containsExactly("report-status");
+        assertThat(advertisement.refs()).extracting(GitRemoteAdvertisement.Ref::name).containsExactly(ref);
+        assertThat(advertisement.findRef(ref).orElseThrow().objectId()).isEqualTo(OLD_ID);
+
+        RecordingTransport push = new RecordingTransport(concat(response,
+                packet("unpack ok\n"), packet("ok " + ref + "\n"), flush()));
+        GitReceivePackRequest request = new GitReceivePackRequest(
+                List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, ref)), output -> {});
+        assertThat(success(new GitReceivePackClient(push).push(REMOTE, GitClientOptions.defaults(), request))
+                .accepted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RECEIVE_PACK, z", "UPLOAD_PACK, a"})
+    void rejectsUnexpectedObjectHints(GitClientService service, String objectIdDigit) {
+        RecordingTransport transport = new RecordingTransport(
+                concat(packet(objectIdDigit.repeat(40) + " .have\n"), flush()));
+        GitClientOptions options = GitClientOptions.defaults();
+        GitClientResult<GitRemoteAdvertisement> result = switch (service) {
+            case RECEIVE_PACK -> new GitReceivePackClient(transport).discover(REMOTE, options);
+            case UPLOAD_PACK -> new GitUploadPackClient(transport).discover(REMOTE, options);
+        };
+        assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
+    }
+
+    @Test
     void discoversAsciiAndUnicodeRefsWithPeeledTags() {
         RecordingTransport transport = new RecordingTransport(concat(
                 packet(OLD_ID + " refs/heads/main\0report-status\n"),
