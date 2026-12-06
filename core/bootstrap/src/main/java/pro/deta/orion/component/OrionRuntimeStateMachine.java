@@ -128,9 +128,19 @@ public final class OrionRuntimeStateMachine extends AggregateLifecycleStateMachi
 
     private static pro.deta.orion.lifecycle.state.Void stopChildren(
             List<RuntimeChild> children) throws Exception {
+        Exception failure = null;
         for (int i = children.size() - 1; i >= 0; i--) {
-            children.get(i).stop().run();
+            try {
+                children.get(i).stop().run();
+            } catch (Exception stopFailure) {
+                if (failure == null) {
+                    failure = stopFailure;
+                } else if (failure != stopFailure) {
+                    failure.addSuppressed(stopFailure);
+                }
+            }
         }
+        if (failure != null) throw failure;
         return pro.deta.orion.lifecycle.state.Void.EMPTY;
     }
 

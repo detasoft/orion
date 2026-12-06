@@ -1,6 +1,7 @@
 package pro.deta.orion.component;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.acme.AcmeCertificateService;
 import pro.deta.orion.acl.OrionAccessControlStateMachine;
 import pro.deta.orion.config.OrionConfigurationEditorStateMachine;
 import pro.deta.orion.decision.Decision;
@@ -19,6 +20,7 @@ import pro.deta.orion.transport.http.JettyHTTPServerStateMachine;
 import pro.deta.orion.acme.AcmeCertificateServiceStateMachine;
 import pro.deta.orion.util.Result;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,6 +95,75 @@ class OrionRuntimeStateMachineTest {
 
     private static OrionRuntimeStateMachine runtime(DecisionRegistry decisions,
             OrionExecutorStateMachine executor, OrionEventManagerStateMachine events) {
+        return runtime(decisions, executor, events,
+                new AcmeCertificateServiceStateMachine(OrionRuntimeStateMachineTest::unstartedService));
+    }
+
+    @Test
+    void stopsRemainingChildrenAndReportsFailuresInShutdownOrder() {
+        List<String> stops = new ArrayList<>();
+        IllegalStateException acmeFailure = new IllegalStateException("ACME stop failed");
+        IllegalStateException eventFailure = new IllegalStateException("Event manager stop failed");
+        try (OrionExecutor executor = new OrionExecutor(2, new OrionThreadFactory()) {
+                    @Override
+                    public void onStop() {
+                        stops.add("executor");
+                        super.onStop();
+                    }
+                };
+                DecisionRegistry decisions = new DecisionRegistry(16, executor, (actor, scope) -> false)) {
+            OrionEventManager events = new OrionEventManager() {
+                @Override
+                public void onStop() {
+                    stops.add("events");
+                    super.onStop();
+                    throw eventFailure;
+                }
+            };
+            AcmeCertificateService acme = new AcmeCertificateService(null, null, null, null, executor) {
+                @Override
+                public void onStart() {
+                }
+
+                @Override
+                public boolean isEnabled() {
+                    return true;
+                }
+
+                @Override
+                public boolean isRunning() {
+                    return true;
+                }
+
+                @Override
+                public void onStop() {
+                    stops.add("acme");
+                    throw acmeFailure;
+                }
+            };
+            OrionExecutorStateMachine executorState = new OrionExecutorStateMachine(() -> executor);
+            OrionEventManagerStateMachine eventState = new OrionEventManagerStateMachine(() -> events);
+            AcmeCertificateServiceStateMachine acmeState = new AcmeCertificateServiceStateMachine(() -> acme);
+            OrionRuntimeStateMachine runtime = runtime(decisions, executorState, eventState, acmeState);
+            executorState.start();
+            eventState.start();
+            acmeState.start();
+
+            assertThatThrownBy(runtime::stop).isInstanceOf(StateTransitionFailedException.class)
+                    .satisfies(failure -> {
+                        assertThat(stops).containsExactly("acme", "events", "executor");
+                        assertThat(failure.getCause().getCause()).isSameAs(acmeFailure);
+                        assertThat(failure.getCause().getSuppressed()).singleElement()
+                                .satisfies(suppressed -> assertThat(suppressed.getCause()).isSameAs(eventFailure));
+                    });
+            assertThat(runtime.currentState()).isEqualTo(ERR);
+            assertThat(executor.isShutdown()).isTrue();
+        }
+    }
+
+    private static OrionRuntimeStateMachine runtime(DecisionRegistry decisions,
+            OrionExecutorStateMachine executor, OrionEventManagerStateMachine events,
+            AcmeCertificateServiceStateMachine acme) {
         return new OrionRuntimeStateMachine(executor, events,
                 new OrionConfigurationEditorStateMachine(OrionRuntimeStateMachineTest::unstartedService),
                 new OrionAccessControlStateMachine(OrionRuntimeStateMachineTest::unstartedService),
@@ -102,7 +173,7 @@ class OrionRuntimeStateMachineTest {
                         new GitSshTransportStateMachine(OrionRuntimeStateMachineTest::unstartedService),
                         new JettyHTTPServerStateMachine(OrionRuntimeStateMachineTest::unstartedService,
                                 OrionRuntimeStateMachineTest::unstartedService, new OrionEventManager(), null)),
-                new AcmeCertificateServiceStateMachine(OrionRuntimeStateMachineTest::unstartedService),
+                acme,
                 () -> { throw new AssertionError("Bootstrap proxies must not start"); }, decisions);
     }
     private static Result<Decision> register(DecisionRegistry decisions) {
