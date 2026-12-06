@@ -88,7 +88,7 @@ For an ordinary distribution, launch with the packaged agent and an absolute rul
 ```sh
 ./mvnw package -pl :trace-agent -am
 rules="$PWD/build-tools/trace-agent/git.trace"
-agent="$PWD/build-tools/trace-agent/target/trace-agent-1.0-SNAPSHOT-agent.jar"
+agent="$PWD/build-tools/trace-agent/target/trace-agent-0.1.0-agent.jar"
 JAVA_OPTS="-Dorion.trace.rules=$rules -javaagent:$agent=/tmp/orion-traces" ./orion/bin/orion run
 ```
 

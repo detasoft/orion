@@ -6,7 +6,9 @@ The date is part of the Business Source License change-date calculation in
 
 | Version | First public distribution | Change license | Change date |
 | --- | --- | --- | --- |
-| 1.0-SNAPSHOT | Unreleased | AGPL-3.0-or-later | Not started |
+| 0.1.0 | Unreleased | AGPL-3.0-or-later | Not started |
+
+The scope of the unreleased candidate is documented in [the release notes](RELEASE_NOTES.md).
 
 ## Release Procedure
 

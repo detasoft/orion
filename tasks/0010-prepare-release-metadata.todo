@@ -1,7 +1,0 @@
-# Prepare release version and artifact metadata
-
-## Request
-November 24–26 plans. Reconcile Maven and UI versions with owner-approved v0.1.0 scope; inspect notices and prepare release notes and checksums.
-
-## Acceptance
-- Version, artifact, notices and release notes agree; no invented public date or premature tag; unsupported features explicitly excluded.

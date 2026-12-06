@@ -1,0 +1,36 @@
+# Prepare release version and artifact metadata
+
+## Request
+November 24–26 plans. Reconcile Maven and UI versions with owner-approved v0.1.0 scope; inspect notices and prepare release notes and checksums.
+
+## Acceptance
+- Version, artifact, notices and release notes agree; no invented public date or premature tag; unsupported features explicitly excluded.
+
+
+## Execution result
+
+- 2026-12-06T03:06:46+00:00. Prepared unreleased developer preview 0.1.0.
+  Aligned the root, BOM and standalone build-tool Maven revisions with the UI
+  manifest and lockfile. Updated the trace-agent launcher path and artifact
+  examples. The release license manifest retains its unreleased status.
+- Added packaged release notes covering the single-server GitHub proxy,
+  recovery boundary and excluded features. Included the notes in the Maven
+  cache inputs. Added the upstream xterm and cbor2 license texts to
+  `THIRD_PARTY_NOTICES.md`.
+- Verified a local Darwin ARM64 build in an isolated source copy. Source
+  baseline `e5183d1fe` plus this change; concurrent UI edits were excluded.
+  `make dist MAVEN='./mvnw -Dmaven.build.cache.enabled=false -DskipTests'`
+  packaged the initial candidate. Rebuilt with final notices using
+  `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT MAVEN='./mvnw -Pdist -Dmaven.build.cache.enabled=false -Dtest=NoMatchingUnitTest -Dsurefire.failIfNoSpecifiedTests=false'`.
+  Both archive tests passed with no errors, failures or skips.
+- Read the application JAR from the verified tarball: all 28 packaged Orion
+  Maven descriptors, including bootstrap, report 0.1.0. All eight Orion
+  license, notice and release files in META-INF matched the source bytes.
+  The UI manifest and both lockfile root version entries report 0.1.0.
+- Local candidate in `core/bootstrap/target/release-candidate-0010/`:
+  `orion-0.1.0-darwin-arm64.tar.gz`, SHA-256
+  `b842c7116a5f0abfab807ebe70461575e0da507030b5c6c77499280538a713bf`.
+  `shasum -a 256 -c orion-0.1.0-darwin-arm64.tar.gz.sha256` returned OK.
+  This digest identifies only those archive bytes. Produce a new checksum
+  for each final platform archive. Final dependency review remains in 0009.
+  No release tag or public date was assigned.

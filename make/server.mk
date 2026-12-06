@@ -88,7 +88,7 @@ $(server_rules):
 
 start-server: $(server_rules)
 ifeq ($(findstring /trace-agent-,$(filter -javaagent:%,$(JAVA_OPTS))),)
-server_trace_opts += -javaagent:build-tools/trace-agent/target/trace-agent-1.0-SNAPSHOT-agent.jar=target/server-traces
+server_trace_opts += -javaagent:build-tools/trace-agent/target/trace-agent-0.1.0-agent.jar=target/server-traces
 endif
 endif
 

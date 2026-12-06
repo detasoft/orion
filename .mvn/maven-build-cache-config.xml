@@ -29,7 +29,7 @@
                         <dirScan>
                             <tagScanConfigs>
                                 <tagScanConfig tagName="directory" recursive="false"
-                                               glob="{LICENSE*,NOTICE.md,RELEASES.md,THIRD_PARTY_NOTICES.md,TRADEMARKS.md}"/>
+                                               glob="{LICENSE*,NOTICE.md,RELEASES.md,RELEASE_NOTES.md,THIRD_PARTY_NOTICES.md,TRADEMARKS.md}"/>
                             </tagScanConfigs>
                         </dirScan>
                     </execution>

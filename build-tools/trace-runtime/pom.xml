@@ -9,7 +9,7 @@
     </parent>
     <artifactId>trace-runtime</artifactId>
     <properties>
-        <revision>1.0-SNAPSHOT</revision>
+        <revision>0.1.0</revision>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>

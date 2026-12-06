@@ -202,15 +202,15 @@ Build runnable bootstrap artifacts with the `dev` profile:
 
 The build attaches two single-file jars:
 
-- `core/bootstrap/target/bootstrap-1.0-SNAPSHOT-all.jar` - a regular shaded
+- `core/bootstrap/target/bootstrap-0.1.0-all.jar` - a regular shaded
   `java -jar` artifact.
-- `core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar` - the same
+- `core/bootstrap/target/bootstrap-0.1.0-executable.jar` - the same
   application with Orion's POSIX/LSB launcher prepended for direct execution
   and init.d service installation.
 
 The executable jar also gets a convenience checksum:
 
-- `core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar.sha256`
+- `core/bootstrap/target/bootstrap-0.1.0-executable.jar.sha256`
 
 Build the self-contained `jlink` distribution with the optional `dist` profile:
 
@@ -228,17 +228,17 @@ The distribution build writes an unpacked image and an archive:
 Run the regular artifact directly:
 
 ```sh
-java -jar core/bootstrap/target/bootstrap-1.0-SNAPSHOT-all.jar
+java -jar core/bootstrap/target/bootstrap-0.1.0-all.jar
 ```
 
 Run the executable artifact from the command line:
 
 ```sh
-core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar run
-core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar start
-core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar status
-core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar stop
-core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar restart
+core/bootstrap/target/bootstrap-0.1.0-executable.jar run
+core/bootstrap/target/bootstrap-0.1.0-executable.jar start
+core/bootstrap/target/bootstrap-0.1.0-executable.jar status
+core/bootstrap/target/bootstrap-0.1.0-executable.jar stop
+core/bootstrap/target/bootstrap-0.1.0-executable.jar restart
 ```
 
 The launcher keeps the LSB metadata required by init.d, then passes the command
@@ -250,7 +250,7 @@ target host and register it under `/etc/init.d`:
 
 ```sh
 sudo install -d /opt/orion
-sudo install -m 755 core/bootstrap/target/bootstrap-1.0-SNAPSHOT-executable.jar \
+sudo install -m 755 core/bootstrap/target/bootstrap-0.1.0-executable.jar \
   /opt/orion/orion.jar
 sudo ln -s /opt/orion/orion.jar /etc/init.d/orion
 sudo service orion start
@@ -261,8 +261,8 @@ sudo service orion start
 Two local Make goals publish a version without running tests:
 
 ```sh
-make publish-github VERSION=1.0-SNAPSHOT RELEASE_NOTES=/tmp/orion-release-notes.md
-make publish-central VERSION=1.0-SNAPSHOT
+make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_KEY"
+make publish-central VERSION=0.1.0
 ```
 
 Before public distribution, update the version and dates in `RELEASES.md` and
@@ -271,9 +271,9 @@ checks separately; publishing does not establish that those checks passed.
 
 For GitHub, authenticate with `gh auth login`, check out a clean, committed
 version, and push its `v<VERSION>` tag to `detasoft/orion` first. `RELEASE_NOTES`
-must name a file containing the approved public release text; keep it outside
-the checkout. The goal creates a GitHub Release using that text and the title
-`Orion <VERSION>`. A version ending in `-SNAPSHOT` creates a prerelease.
+must name a file containing the approved public release text. The goal creates
+a GitHub Release using that text and the title `Orion <VERSION>`. A version ending
+in `-SNAPSHOT` creates a prerelease.
 An existing release receives additional platform assets without replacing
 existing files or changing its notes. Override `GITHUB_REPO` for another repository.
 
