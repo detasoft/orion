@@ -1,0 +1,150 @@
+plugins {
+    id 'base'
+    id 'asia.hombre.neorust' version '0.6.2' apply false
+    id 'com.github.node-gradle.node' version '7.1.0' apply false
+    id 'com.gradleup.shadow' version '9.6.1' apply false
+}
+
+def repository = layout.projectDirectory.dir('..')
+def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
+def weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent()
+def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
+def standaloneTools = ['trace-runtime', 'trace-agent', 'pmd-rules', 'javac-trace-plugin']
+def fixtureModules = [
+        'git-engine-test-support', 'git-engine-orion-adapters', 'git-engine-interoperability-matrix',
+        'integration-test-support', 'integration-test', 'test-duration-recorder', 'test-support'
+]
+def legalNotices = [
+        'LICENSE', 'LICENSE-BUSL-1.1.txt', 'LICENSE-AGPL-3.0-or-later.txt', 'NOTICE.md',
+        'RELEASES.md', 'RELEASE_NOTES.md', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md'
+]
+
+project(':bom') {
+    apply plugin: 'java-platform'
+    group = 'pro.deta.orion'
+    version = providers.gradleProperty('revision').getOrElse('0.1.0')
+}
+
+configure(subprojects.findAll { it.name != 'bom' }) {
+    apply plugin: 'java-library'
+
+    def directory = projectDir.toPath()
+    def relative = repository.asFile.toPath().relativize(directory).toString()
+            .replace(File.separatorChar, '/' as char)
+    def groupSuffix = relative.startsWith('core/parent-reference/')
+            ? '.core.ref' : ['core', 'connectors', 'integration', 'tests', 'net', 'git'].find {
+                relative.startsWith(it + '/')
+            }?.with { '.' + it } ?: ''
+    group = 'pro.deta.orion' + groupSuffix
+    version = providers.gradleProperty('revision').getOrElse('0.1.0')
+    layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)
+
+    repositories {
+        mavenCentral()
+    }
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    def lombok = 'org.projectlombok:lombok:1.18.44'
+    def daggerVersion = '2.59.2'
+    def daggerCompiler = "com.google.dagger:dagger-compiler:$daggerVersion"
+    def junit = name == 'pmd-rules' ? '5.11.4' : '5.11.0'
+    dependencies {
+        testImplementation platform("org.junit:junit-bom:$junit")
+        testImplementation 'org.junit.jupiter:junit-jupiter-params'
+        testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        if (name in fixtureModules) {
+            api platform("org.junit:junit-bom:$junit")
+            api 'org.junit.jupiter:junit-jupiter-api'
+            testImplementation 'org.junit.jupiter:junit-jupiter'
+            api 'org.assertj:assertj-core:3.26.3'
+        }
+        if (!(name in standaloneTools)) {
+            api project(':trace-runtime')
+            api "com.google.dagger:dagger:$daggerVersion"
+            if (name == 'schema') {
+                api lombok
+            } else {
+                compileOnly lombok
+                testCompileOnly lombok
+            }
+            annotationProcessor lombok
+            annotationProcessor daggerCompiler
+            testAnnotationProcessor lombok
+            testAnnotationProcessor daggerCompiler
+        }
+        if (weave && !(name in standaloneTools)) {
+            annotationProcessor project(':javac-trace-plugin')
+            testAnnotationProcessor project(':javac-trace-plugin')
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach { compile ->
+        options.release = 21
+        options.encoding = 'UTF-8'
+        def instrument = weave && !(project.name in standaloneTools)
+        if (instrument || project.name in retainedParameters) {
+            options.compilerArgs.add('-parameters')
+        }
+        if (instrument) {
+            // TraceWeaver marks output classes. A changed rule requires valid fresh javac output.
+            options.incremental = false
+            if (traceRules.isPresent()) {
+                inputs.file(traceRules).withPropertyName('traceRules').withPathSensitivity(PathSensitivity.NONE)
+            }
+            inputs.files(compile.classpath).withPropertyName('weaverClasspath')
+                    .withNormalizer(ClasspathNormalizer)
+            doFirst {
+                def arguments = [destinationDirectory.get().asFile.toURI().toASCIIString(),
+                                 traceRules.map { it.toURI().toASCIIString() }.getOrElse('-')]
+                arguments.addAll(compile.classpath.files.collect { it.toURI().toASCIIString() })
+                options.compilerArgs.add('-Xplugin:OrionTrace ' + arguments.join(' '))
+            }
+        }
+    }
+    if (!(name in standaloneTools)) {
+        configurations.matching { it.name.endsWith('Classpath') }.configureEach {
+            // Match Maven's managed version when Jetty requests a newer SLF4J API.
+            resolutionStrategy.force('org.slf4j:slf4j-api:2.0.19')
+        }
+        tasks.named('processResources') {
+            from(repository) {
+                include legalNotices
+                into 'META-INF'
+            }
+        }
+    }
+
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+        systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
+        systemProperty 'orion.testDurations.enabled', 'true'
+        systemProperty 'orion.test.debug', 'false'
+        systemProperty 'orion.testDurations.output', ''
+        systemProperty 'orion.test.log.level', 'DEBUG'
+        systemProperty 'orion.test.log.categories', 'pro.deta.orion'
+        if (weave) {
+            systemProperty 'orion.trace.directory', layout.buildDirectory.dir("traces/$name").get().asFile
+        }
+    }
+    tasks.named('test') {
+        include '**/Test*.class', '**/*Test.class', '**/*Tests.class', '**/*TestCase.class'
+        exclude '**/*$*.class'
+    }
+}
+
+apply from: 'dependencies.gradle'
+apply from: 'jvm.gradle'
+apply from: 'archives.gradle'
+
+tasks.named('assemble') {
+    dependsOn subprojects.collect { it.tasks.named('assemble') }
+}
+tasks.named('check') {
+    dependsOn subprojects.collect { it.tasks.named('check') }
+}

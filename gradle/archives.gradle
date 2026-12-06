@@ -1,0 +1,281 @@
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+def repository = layout.projectDirectory.dir('..')
+def noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']
+def signatures = ['META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA']
+def moduleDescriptors = ['module-info.class', 'META-INF/versions/*/module-info.class']
+
+['trace-agent', 'agentd', 'bootstrap', 'git-compat-tool'].each { name ->
+    project(":$name") {
+        apply plugin: 'com.gradleup.shadow'
+        tasks.named('shadowJar') {
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+            mergeServiceFiles()
+            exclude signatures
+            if (project.name != 'trace-agent') {
+                exclude moduleDescriptors
+            }
+        }
+    }
+}
+
+project(':trace-agent') {
+    def agentJar = tasks.named('shadowJar') {
+        archiveClassifier = 'agent'
+        dependencies {
+            include(dependency('net.bytebuddy:byte-buddy:.*'))
+            include(dependency('pro.deta.orion:trace-runtime:.*'))
+        }
+        relocate 'net.bytebuddy', 'pro.deta.orion.trace.internal.bytebuddy'
+        manifest {
+            attributes 'Premain-Class': 'pro.deta.orion.trace.TraceAgent',
+                    'Can-Retransform-Classes': 'true',
+                    'Multi-Release': 'true'
+        }
+    }
+    tasks.named('integrationTest') {
+        dependsOn agentJar
+        inputs.file(agentJar.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+        doFirst {
+            systemProperty 'orion.fixture.agent', agentJar.get().archiveFile.get().asFile
+        }
+    }
+}
+
+project(':agentd') {
+    def protocol = project(':agent-protocol')
+    def nativeHost = project(':session-host')
+    def commonRuntime = project(':common-runtime')
+    tasks.named('shadowJar') {
+        manifest {
+            attributes 'Main-Class': 'pro.deta.orion.agentd.AgentdMain', 'Enable-Native-Access': 'ALL-UNNAMED'
+        }
+        dependencies {
+            include(dependency('com.fasterxml.jackson.core:jackson-core:.*'))
+            include(dependency('com.github.luben:zstd-jni:.*'))
+            include(dependency('org.eclipse.jetty:jetty-(alpn-client|alpn-java-client|http|io|util):.*'))
+            include(dependency('org.eclipse.jetty.http2:jetty-http2-(client|common|hpack):.*'))
+            include(dependency('org.slf4j:slf4j-api:.*'))
+            include(dependency("${protocol.group}:agent-protocol:.*"))
+            if (providers.gradleProperty('traceWeave').isPresent()
+                    || providers.gradleProperty('traceRules').isPresent()) {
+                include(dependency('pro.deta.orion:trace-runtime:.*'))
+            }
+        }
+        from(commonRuntime.sourceSets.main.output) {
+            include 'pro/deta/orion/util/DevProcessRecord.class'
+        }
+        from(nativeHost.sourceSets.main.output) {
+            include 'META-INF/orion/native/session-host/**'
+        }
+    }
+}
+
+def gitToolJar = project(':git-compat-tool').tasks.named('shadowJar') {
+    manifest {
+        attributes 'Main-Class': 'pro.deta.orion.git.compat.GitCompatibilityTool'
+    }
+}
+
+project(':integration-test') {
+    tasks.named('integrationTest') {
+        dependsOn gitToolJar
+        inputs.file(gitToolJar.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+        workingDir = layout.buildDirectory
+        doFirst {
+            workingDir.mkdirs()
+            systemProperty 'cloudflare.it.enabled',
+                    providers.gradleProperty('cloudflare.it.enabled').getOrElse('false')
+            systemProperty 'git.compat.tool.jar', gitToolJar.get().archiveFile.get().asFile
+        }
+    }
+}
+
+project(':bootstrap') {
+    def libraries = configurations.runtimeClasspath.incoming.artifactView {
+        componentFilter { it instanceof ModuleComponentIdentifier && it.group != 'org.projectlombok' }
+    }.artifacts
+    def javaNotices = layout.buildDirectory.dir('notices/java')
+    def collectJavaNotices = tasks.register('collectJavaNotices') {
+        inputs.files(libraries.artifactFiles).withNormalizer(ClasspathNormalizer)
+        outputs.dir(javaNotices)
+        doLast {
+            sync {
+                into javaNotices
+                libraries.artifacts.each { library ->
+                    def id = library.id.componentIdentifier
+                    from(zipTree(library.file)) {
+                        into "${id.group.replace('.', '/')}/${id.module}/${id.version}"
+                        caseSensitive = false
+                        include noticePatterns
+                        exclude '**/*.class'
+                    }
+                }
+            }
+        }
+    }
+
+    def nativeCrate = project(':session-host').layout.projectDirectory
+    def cargoVendorDirectory = layout.buildDirectory.dir('notices/cargo')
+    def vendorCargo = tasks.register('vendorCargoNotices', Exec) {
+        workingDir = nativeCrate
+        commandLine 'cargo', 'vendor', '--locked', '--versioned-dirs', cargoVendorDirectory.get().asFile
+        inputs.files(nativeCrate.file('Cargo.toml'), nativeCrate.file('Cargo.lock'))
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(cargoVendorDirectory)
+    }
+
+    def serverJar = tasks.named('shadowJar') {
+        manifest {
+            attributes 'Main-Class': 'pro.deta.orion.App', 'Enable-Native-Access': 'ALL-UNNAMED'
+        }
+        dependencies {
+            exclude(dependency('org.junit.jupiter:.*:.*'))
+            exclude(dependency('org.junit.platform:.*:.*'))
+            exclude(dependency('org.opentest4j:opentest4j:.*'))
+            exclude(dependency('org.apiguardian:apiguardian-api:.*'))
+            exclude(dependency('org.projectlombok:lombok:.*'))
+        }
+        dependsOn collectJavaNotices, vendorCargo
+        from(javaNotices) {
+            into 'META-INF/orion/licenses/maven'
+        }
+        from(cargoVendorDirectory) {
+            into 'META-INF/orion/licenses/rust'
+            caseSensitive = false
+            include noticePatterns
+            exclude '**/*.class'
+        }
+    }
+
+    def launcher = layout.projectDirectory.file('src/main/launcher/orion-launcher.sh')
+    def executable = layout.buildDirectory.file("libs/bootstrap-$version-executable.jar")
+    def checksum = layout.buildDirectory.file("libs/bootstrap-$version-executable.jar.sha256")
+    def executableJar = tasks.register('executableJar') {
+        group = 'build'
+        description = 'Prepends the Orion shell launcher to the runnable server JAR and writes its SHA-256.'
+        def jarFile = serverJar.flatMap { it.archiveFile }
+        inputs.file(launcher).withPathSensitivity(PathSensitivity.NONE)
+        inputs.file(jarFile).withPathSensitivity(PathSensitivity.NONE)
+        outputs.files(executable, checksum)
+        doLast {
+            def output = executable.get().asFile
+            def sha256 = MessageDigest.getInstance('SHA-256')
+            output.withOutputStream { bytes ->
+                def digest = new DigestOutputStream(bytes, sha256)
+                launcher.asFile.withInputStream { it.transferTo(digest) }
+                jarFile.get().asFile.withInputStream { it.transferTo(digest) }
+            }
+            if (!output.setExecutable(true, false)) {
+                throw new GradleException("Could not make $output executable")
+            }
+            checksum.get().asFile.text = HexFormat.of().formatHex(sha256.digest()) + '\n'
+        }
+    }
+    tasks.named('assemble') {
+        dependsOn executableJar
+    }
+
+    def temurin = javaToolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(21)
+        vendor = JvmVendorSpec.ADOPTIUM
+    }
+    def runtimeImage = layout.buildDirectory.dir('temurin-runtime')
+    def javaModules = [
+        'java.base', 'java.compiler', 'java.desktop', 'java.instrument', 'java.management', 'java.naming',
+        'java.net.http', 'java.rmi', 'java.security.jgss', 'java.sql',
+        'jdk.charsets', 'jdk.crypto.ec', 'jdk.unsupported', 'jdk.zipfs'
+    ]
+    def linkRuntime = tasks.register('linkTemurin', Exec) {
+        inputs.dir(temurin.map { it.metadata.installationPath.dir('jmods') })
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('javaModules', javaModules)
+        outputs.dir(runtimeImage)
+        doFirst {
+            delete(runtimeImage)
+            commandLine temurin.get().metadata.installationPath.file('bin/jlink').asFile,
+                    '--add-modules', javaModules.join(','),
+                    '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6',
+                    '--output', runtimeImage.get().asFile
+        }
+    }
+
+    def h2Version = '2.4.240'
+    def h2Source = "https://github.com/h2database/h2database/tree/version-$h2Version"
+    def h2LicenseUrl = "https://raw.githubusercontent.com/h2database/h2database/version-$h2Version/LICENSE.txt"
+    def h2Sha256 = '827b84bb8f84dbd60d1a8955cefab142d65cc17d267e32996db400138a1e0fcf'
+    def h2Notices = layout.buildDirectory.dir('notices/h2')
+    def collectH2Notice = tasks.register('collectH2Notice') {
+        inputs.property('licenseUrl', h2LicenseUrl)
+        inputs.property('sha256', h2Sha256)
+        outputs.dir(h2Notices)
+        doLast {
+            def connection = URI.create(h2LicenseUrl).toURL().openConnection()
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 30_000
+            byte[] license = connection.inputStream.withCloseable { it.readAllBytes() }
+            def hash = HexFormat.of().formatHex(MessageDigest.getInstance('SHA-256').digest(license))
+            if (hash != h2Sha256) {
+                throw new GradleException("The upstream H2 license checksum has changed: $hash")
+            }
+            def output = h2Notices.get().asFile
+            output.mkdirs()
+            new File(output, 'LICENSE.txt').bytes = license
+            new File(output, 'SOURCE.txt').text = h2Source + '\n'
+        }
+    }
+    def image = layout.buildDirectory.dir('orion-dist')
+    def distribution = tasks.register('distributionImage', Sync) {
+        group = 'distribution'
+        description = 'Assembles the Orion distribution with an Eclipse Temurin 21 runtime.'
+        dependsOn linkRuntime, collectH2Notice
+        into image
+        doFirst {
+            // jlink emits read-only notices. Recreate the image when an input changes.
+            delete(image)
+        }
+        from('src/main/dist/bin/orion') {
+            into 'bin'
+            filePermissions { unix('rwxr-xr-x') }
+        }
+        from(serverJar.flatMap { it.archiveFile }) {
+            into 'lib'
+            rename { 'orion.jar' }
+        }
+        from(runtimeImage) {
+            into 'runtime'
+        }
+        from(h2Notices) {
+            into "licenses/h2-mvstore-$h2Version"
+        }
+    }
+    def archive = tasks.register('distributionArchive', Tar) {
+        group = 'distribution'
+        description = 'Packages the Orion distribution as a gzipped tar archive.'
+        dependsOn distribution
+        destinationDirectory = layout.buildDirectory
+        archiveFileName = 'orion-dist.tar.gz'
+        compression = Compression.GZIP
+        into 'orion'
+        from(image)
+        eachFile {
+            permissions { unix(file.canExecute() ? 'rwxr-xr-x' : 'rw-r--r--') }
+        }
+        dirPermissions { unix('rwxr-xr-x') }
+    }
+    tasks.register('distributionTest', Test) {
+        group = 'verification'
+        description = 'Verifies the packaged distribution, bundled runtime and third-party notices.'
+        dependsOn archive
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        include '**/DistributionArchiveIT.class'
+        inputs.file(archive.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+        doFirst {
+            systemProperty 'orion.distribution.archive', archive.get().archiveFile.get().asFile
+        }
+    }
+}

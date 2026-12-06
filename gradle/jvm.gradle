@@ -1,0 +1,123 @@
+project(':antlr-parser') {
+    configurations {
+        antlrTool {
+            canBeConsumed = false
+        }
+    }
+    dependencies {
+        antlrTool 'org.antlr:antlr4:4.13.2'
+    }
+    def grammar = layout.projectDirectory.file(
+            'src/main/resources/pro/deta/orion/resource/reference/ResourceReference.g4')
+    def generated = layout.buildDirectory.dir('generated/sources/antlr')
+    def generateParser = tasks.register('generateParser', JavaExec) {
+        group = 'build'
+        description = 'Generates the resource reference parser from the checked-in ANTLR grammar.'
+        classpath = configurations.antlrTool
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        mainClass = 'org.antlr.v4.Tool'
+        inputs.file(grammar).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(generated)
+        doFirst {
+            args '-visitor', '-no-listener', '-Xexact-output-dir', '-o',
+                    generated.get().dir('pro/deta/orion/resource/reference/generated').asFile,
+                    grammar.asFile
+        }
+    }
+    sourceSets.main.java.srcDir(generateParser.map { generated.get() })
+}
+
+project(':agent-protocol') {
+    tasks.named('processTestResources') {
+        from(layout.projectDirectory) {
+            include 'protocol/fixtures/**'
+        }
+    }
+}
+
+project(':integration-test') {
+    sourceSets.test.java.setSrcDirs(['src/integration-test/java'])
+    sourceSets.test.resources.setSrcDirs(['src/integration-test/resources'])
+}
+
+project(':javac-trace-plugin') {
+    tasks.named('test') {
+        doFirst {
+            systemProperty 'orion.javac.plugin.testClasspath', sourceSets.main.runtimeClasspath.asPath
+        }
+    }
+}
+
+[
+    'trace-agent', 'agentd', 'agent-provisioning', 'agent-session-server', 'bootstrap', 'http-core',
+    'git-s3-storage', 'git-engine-test-support', 'git-engine-orion-adapters',
+    'git-engine-interoperability-matrix', 'integration-test'
+].each { name ->
+    project(":$name") {
+        tasks.register('integrationTest', Test) {
+            group = 'verification'
+            description = 'Runs integration tests, including any required developer-provisioned services.'
+            testClassesDirs = sourceSets.test.output.classesDirs
+            classpath = sourceSets.test.runtimeClasspath
+            include '**/IT*.class', '**/*IT.class', '**/*ITCase.class'
+            exclude '**/*$*.class'
+            shouldRunAfter tasks.named('test')
+        }
+    }
+}
+
+project(':bootstrap') {
+    tasks.named('integrationTest') {
+        def frontend = project(':frontend-ui')
+        dependsOn ':frontend-ui:stageAgentAcceptance'
+        workingDir = frontend.layout.buildDirectory.dir('workspace/core/bootstrap')
+    }
+    tasks.withType(Test).configureEach {
+        jvmArgs '--add-exports', 'java.base/jdk.internal.access=ALL-UNNAMED'
+    }
+}
+
+project(':git-engine-interoperability-matrix') {
+    tasks.withType(Test).configureEach {
+        systemProperty 'git.matrix.controls', providers.gradleProperty('git.matrix.controls').getOrElse('false')
+    }
+}
+
+project(':schema') {
+    def schema = layout.buildDirectory.file('generated/schema/orion-v2.xsd')
+    tasks.register('generateXmlSchema', JavaExec) {
+        group = 'build'
+        description = 'Exports the Orion v2 XML schema.'
+        classpath = sourceSets.main.runtimeClasspath
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        mainClass = 'pro.deta.orion.schema.orion.OrionXmlSchema'
+        outputs.file(schema)
+        doFirst {
+            args schema.get().asFile
+        }
+    }
+}
+
+project(':pmd-rules') {
+    configurations {
+        pmdTool {
+            canBeConsumed = false
+        }
+    }
+    dependencies {
+        pmdTool 'net.sourceforge.pmd:pmd-cli:7.30.0'
+    }
+    tasks.register('analyze', JavaExec) {
+        group = 'verification'
+        description = 'Reports unused declarations using the existing Orion PMD rules.'
+        classpath = sourceSets.main.runtimeClasspath + configurations.pmdTool
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+        def selectedModule = providers.gradleProperty('pmdModule')
+        def targetModules = selectedModule.isPresent() ? [rootProject.project(selectedModule.get())]
+                : rootProject.subprojects.findAll { it.name != 'pmd-rules' }
+        def sources = targetModules.collect { it.file('src/main/java') }.findAll { it.isDirectory() }
+        args 'check', '--rulesets', 'orion-pmd.xml', '--no-fail-on-violation', '--no-cache'
+        sources.each { args '--dir', it }
+    }
+}

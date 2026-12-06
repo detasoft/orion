@@ -1,0 +1,84 @@
+import com.github.gradle.node.npm.task.NpmTask
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+plugins {
+    id 'com.github.node-gradle.node'
+}
+
+def scratch = layout.buildDirectory.dir('workspace')
+def work = scratch.map { it.dir('net/frontend/ui') }
+def dist = work.map { it.dir('target/dist') }
+def frontend = fileTree(projectDir) {
+    include 'src/**', 'public/**', 'package.json', 'package-lock.json', 'index.html', 'vite.config.*'
+}
+def protocol = project(':agent-protocol').layout.projectDirectory
+
+def stageFrontend = tasks.register('stageFrontend', Sync) {
+    into scratch
+    from(frontend) {
+        into 'net/frontend/ui'
+    }
+    from(protocol) {
+        include 'protocol/fixtures/**'
+        into 'agent/agent-protocol'
+    }
+    preserve {
+        include 'net/frontend/ui/node_modules/**', 'net/frontend/ui/target/**', 'core/bootstrap/**'
+    }
+}
+
+node {
+    version = '22.22.2'
+    download = true
+    nodeProjectDir = work
+    workDir = layout.buildDirectory.dir('node')
+    npmInstallCommand = 'ci'
+}
+
+tasks.named('npmInstall') {
+    dependsOn stageFrontend
+}
+
+def npmBuild = tasks.register('npmBuild', NpmTask) {
+    dependsOn tasks.named('npmInstall')
+    args = ['run', 'build']
+    inputs.files(frontend).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('nodeVersion', node.version)
+    outputs.dir(dist)
+}
+tasks.register('npmTest', NpmTask) {
+    dependsOn tasks.named('npmInstall')
+    args = ['test']
+}
+tasks.named('test') {
+    dependsOn tasks.named('npmTest')
+}
+tasks.named('processResources') {
+    dependsOn npmBuild
+    from(dist) {
+        into 'META-INF/orion/frontend'
+    }
+}
+
+tasks.register('stageAgentAcceptance') {
+    dependsOn tasks.named('npmInstall')
+    def launcher = node.resolvedNodeDir.file('bin/node')
+    def fixture = project(':bootstrap').layout.projectDirectory.file(
+            'src/test/resources/session-terminal-acceptance.mjs')
+    def stagedLauncher = work.map { it.file('target/node/node/node') }
+    def stagedFixture = scratch.map {
+        it.file('core/bootstrap/src/test/resources/session-terminal-acceptance.mjs')
+    }
+    inputs.files(launcher, fixture).withPathSensitivity(PathSensitivity.NONE)
+    outputs.files(stagedLauncher, stagedFixture)
+    doLast {
+        def launcherPath = stagedLauncher.get().asFile.toPath()
+        Files.createDirectories(launcherPath.parent)
+        Files.deleteIfExists(launcherPath)
+        Files.createSymbolicLink(launcherPath, launcher.get().asFile.toPath())
+        def fixturePath = stagedFixture.get().asFile.toPath()
+        Files.createDirectories(fixturePath.parent)
+        Files.copy(fixture.asFile.toPath(), fixturePath, StandardCopyOption.REPLACE_EXISTING)
+    }
+}

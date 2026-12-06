@@ -1,0 +1,48 @@
+import asia.hombre.neorust.task.CargoBuild
+import asia.hombre.neorust.task.CargoTest
+
+def manifest = layout.projectDirectory.file('Cargo.toml')
+def targetDir = layout.buildDirectory.dir('cargo')
+def platform = providers.exec {
+    workingDir = projectDir
+    commandLine 'cargo', '-vV'
+}.standardOutput.asText.map { output ->
+    def host = output.readLines().find { it.startsWith('host: ') }?.substring('host: '.length())
+    if (!host || !(host ==~ /(?:aarch64|x86_64)-(?:apple-darwin|unknown-linux-gnu)/)) {
+        throw new GradleException("Unsupported session-host Cargo platform: $host")
+    }
+    host
+}
+def nativeExecutable = platform.flatMap { host -> targetDir.map { it.file("$host/release/session-host") } }
+
+def configureCargo = { task ->
+    task.manifestPath = manifest
+    task.targetDirectory = targetDir
+    task.workingDir = projectDir.absolutePath
+    task.locked = true
+    task.doNotTrackState('Cargo owns the incremental state of the existing crate.')
+}
+def cargoBuild = tasks.register('cargoBuild', CargoBuild) {
+    group = 'build'
+    description = 'Builds the session-host executable using the checked-in Cargo manifest and lockfile.'
+    configureCargo(it)
+    target = platform
+    release = true
+    bin.add('session-host')
+}
+def cargoTest = tasks.register('cargoTest', CargoTest) {
+    group = 'verification'
+    description = 'Runs the session-host crate tests.'
+    configureCargo(it)
+    targetDirectory = layout.buildDirectory.dir('cargo-test')
+}
+tasks.named('test') {
+    dependsOn cargoTest
+}
+tasks.named('processResources') {
+    dependsOn cargoBuild
+    from(nativeExecutable) {
+        into platform.map { "META-INF/orion/native/session-host/$it" }
+        filePermissions { unix('rwxr-xr-x') }
+    }
+}

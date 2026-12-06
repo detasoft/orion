@@ -1,0 +1,57 @@
+rootProject.name = 'orion'
+
+[
+    'bom': 'bom',
+    'trace-runtime': 'build-tools/trace-runtime',
+    'trace-agent': 'build-tools/trace-agent',
+    'pmd-rules': 'build-tools/pmd-rules',
+    'agentd': 'agent/agentd',
+    'agent-protocol': 'agent/agent-protocol',
+    'agent-session-server': 'agent/agent-session-server',
+    'agent-provisioning': 'agent/agent-provisioning',
+    'session-host': 'agent/session-host',
+    'schema': 'core/schema',
+    'bootstrap-configuration': 'core/bootstrap-configuration',
+    'configuration': 'core/configuration',
+    'antlr-parser': 'core/parent-reference/antlr-parser',
+    'reference': 'core/parent-reference/reference',
+    'resolvers': 'core/parent-reference/resolvers',
+    'acl': 'core/acl',
+    'key-material': 'core/key-material',
+    'bootstrap': 'core/bootstrap',
+    'common': 'core/common',
+    'common-runtime': 'core/common-runtime',
+    'authorization': 'core/authorization',
+    'command': 'core/command',
+    'bc': 'connectors/bc',
+    'cloudflare-api': 'integration/cloudflare-api',
+    'git-engine-test-support': 'tests/git-engine-test-support',
+    'git-engine-orion-adapters': 'tests/git-engine-orion-adapters',
+    'git-engine-interoperability-matrix': 'tests/git-engine-interoperability-matrix',
+    'integration-test-support': 'tests/integration-test-support',
+    'test-duration-recorder': 'tests/test-duration-recorder',
+    'integration-test': 'tests/integration-test',
+    'test-support': 'tests/test-support',
+    'frontend-ui': 'net/frontend/ui',
+    'net-core': 'net/net-core',
+    'git-transport': 'net/git-transport',
+    'http-core': 'net/http-core',
+    'transport': 'net/transport',
+    'git-parser': 'git/git-parser',
+    'git-native-storage': 'git/git-native-storage',
+    'git-s3-storage': 'git/git-s3-storage',
+    'git-client': 'git/git-client',
+    'git-runtime': 'git/git-runtime',
+    'git-sync': 'git/git-sync',
+    'git-compat-tool': 'git/git-compat-tool',
+    'javac-trace-plugin': 'build-tools/javac-trace-plugin',
+].each { name, directory ->
+    include(name)
+    project(":$name").projectDir = file("../$directory")
+}
+
+['frontend-ui': 'frontend.gradle', 'session-host': 'native.gradle'].each { name, script ->
+    def descriptor = project(":$name")
+    def buildScript = rootDir.toPath().resolve(script)
+    descriptor.buildFileName = descriptor.projectDir.toPath().relativize(buildScript).toString()
+}
