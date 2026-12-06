@@ -233,3 +233,39 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   `META-INF/THIRD_PARTY_NOTICES.md` inside the JAR extracted from the
   archive against the original text of all three dependency notices.
   The Linux archive and complete license inventory remain open.
+
+## Orion 0.1.0 Linux ARM64 candidate on Eclipse Temurin
+
+- 2026-12-06. Built committed source `46083cb4d` with the gzip test
+  correction in this checkpoint. The build used Eclipse Temurin
+  21.0.13.1+2, Maven 4.0.0-rc-7, and Rust 1.97.0. The official Temurin
+  download matched SHA-256
+  `8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1`.
+- `RUST_TEST_THREADS=1 make dist` with Maven's dev profile and cache
+  disabled passed. `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT`
+  with the dist profile and JVM unit tests filtered out passed both
+  archive checks. Archive SHA-256:
+  `f593adc3c5ba276d39afcc3225b270f97fa0a24dcfa9a05194187167bcc670e2`.
+- On the first 0.1.0 build the gzip availability test failed because
+  this JDK probed `read()` at EOF. The fixture injected failures in
+  both `read()` and `available()`, though the assertion expected only
+  the latter. Removed the extra read failure from this test. All 13
+  gzip tests passed on Temurin and the full `RUST_TEST_THREADS=1 make test`
+  passed in the primary checkout with Maven cache disabled.
+- The archive's Java reported Temurin 21.0.13.1+2 and the launcher ran
+  without permission changes. In a fresh local installation an
+  unauthenticated admin request returned HTTP 403 both before and after
+  restart. The recovery password was printed only during initialization.
+- Production `npm audit --omit=dev --json --ignore-scripts` returned
+  zero findings. Checked 107 Maven coordinates, 29 crates and 26 npm
+  coordinates with OSV. Maven inputs came from the shade log and JAR
+  metadata, with AWS's and Nimbus's relocated JSON libraries added.
+  OSV returned one moderate advisory, GHSA-p53j-g8pw-4w5f, for
+  `net.i2p.crypto:eddsa:0.3.0`. Orion registers that SSH provider and
+  references its private-key type in OpenSSH key conversion. The
+  candidate still requires a provider decision or replacement.
+- Scanned 143 files outside the JAR and 27,658 JAR files for deployment
+  state paths and common private-key, JWT, GitHub and AWS credential
+  patterns. No matches. The packaged third-party notice matched the
+  source snapshot. A complete license reconciliation and the full
+  current-candidate integration matrix remain open.

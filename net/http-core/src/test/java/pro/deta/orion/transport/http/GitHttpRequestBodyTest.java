@@ -140,15 +140,6 @@ class GitHttpRequestBodyTest {
         AtomicBoolean availabilityChecked = new AtomicBoolean();
         InputStream source = new java.io.FilterInputStream(new ByteArrayInputStream(gzip(REQUEST))) {
             @Override
-            public int read() throws IOException {
-                int value = super.read();
-                if (value == -1) {
-                    throw failure;
-                }
-                return value;
-            }
-
-            @Override
             public int available() throws IOException {
                 availabilityChecked.set(true);
                 throw failure;
