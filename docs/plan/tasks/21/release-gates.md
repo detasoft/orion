@@ -70,6 +70,29 @@ with the dist profile and JVM unit tests filtered out passed all three
 archive tests. The Linux ARM64 archive SHA-256 is
 `067999a08660f5b5f6d94ff778f25a2b38599fec9686d897d0a7bb0d56fbafdf`.
 
+### Operator walkthrough on the verified Linux archive
+
+The 6 December walkthrough verified the archive checksum and ran the
+[Quick Start](../../../quick-start.md) configuration in a fresh Linux
+ARM64 container. The upstream was a disposable loopback Git repository
+served over HTTPS with authentication and a trusted fixture certificate.
+
+- First startup printed one recovery password. OpenSSH Ed25519 enrollment,
+  token issuance on a new connection, and the admin user listing succeeded.
+- The proxy reported `success`. The writer cloned, committed, pushed, and
+  fetched on `main`. The fetched and upstream SHAs matched at
+  `ff770843b1f7c9c4f2b5d1b9971c22bf5c9b7ead`. The reader could list the
+  ref. Orion rejected the reader's push for a missing write grant, and
+  the upstream ref stayed at its previous SHA.
+- A normal restart and a separate startup from the matching offline
+  state copy retained the trusted SSH host key and the writer's fetch
+  access. The original admin token still listed the restored reader.
+  Both starts emitted zero recovery password markers.
+
+The public releases page showed no release assets. Downloading the
+published archive and running this sequence against GitHub with that
+artifact remain separate release checks.
+
 ### Immediate priorities
 
 1. Select the publication SHA after pending changes settle. Build fresh
