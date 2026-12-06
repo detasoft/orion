@@ -33,7 +33,7 @@ public final class FileGitSyncStateStore extends GitSyncStateStore {
 
     private final Path directory;
     private final DirectorySync directorySync;
-    private final Map<StateKey, GitSyncSnapshot> loaded = new HashMap<>();
+    private Map<StateKey, GitSyncSnapshot> loaded = new HashMap<>();
 
     public FileGitSyncStateStore(Path directory) {
         this(directory, FileGitSyncStateStore::forceDirectory);
@@ -59,6 +59,9 @@ public final class FileGitSyncStateStore extends GitSyncStateStore {
 
     @Override
     protected synchronized GitSyncSnapshot readSnapshot(StateKey key) {
+        if (loaded == null) {
+            throw new IllegalStateException("Reopen Git synchronization state after failed directory sync");
+        }
         GitSyncSnapshot existing = loaded.get(key);
         if (existing != null) {
             return existing;
@@ -75,6 +78,12 @@ public final class FileGitSyncStateStore extends GitSyncStateStore {
             UnaryOperator<GitSyncSnapshot> update) {
         GitSyncSnapshot updated = update.apply(readSnapshot(key));
         writeFile(statePath(key), updated);
+        try {
+            directorySync.force(directory);
+        } catch (IOException error) {
+            loaded = null;
+            throw new UncheckedIOException("Failed to sync Git state directory", error);
+        }
         loaded.put(key, updated);
         return updated;
     }
@@ -123,7 +132,6 @@ public final class FileGitSyncStateStore extends GitSyncStateStore {
                     path,
                     StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
-            directorySync.force(directory);
         } catch (AtomicMoveNotSupportedException error) {
             cleanup(temporary, error);
             throw new UncheckedIOException(

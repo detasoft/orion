@@ -3,14 +3,19 @@ package pro.deta.orion.git.sync;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 class FileGitSyncStateStoreTest {
     private static final String REPOSITORY = "team/project";
@@ -112,6 +117,34 @@ class FileGitSyncStateStoreTest {
                         "Authorization",
                         "Basic",
                         "packBytes");
+    }
+
+    @Test
+    void requiresReopeningAfterDirectorySyncFailsDuringClaim(@TempDir Path directory) {
+        IOException syncFailure = new IOException("Directory sync failed");
+        AtomicBoolean failNext = new AtomicBoolean();
+        GitSyncStateStore store = new FileGitSyncStateStore(directory, ignored -> {
+            if (failNext.getAndSet(false)) {
+                throw syncFailure;
+            }
+        });
+        GitOutboundWork original = store.enqueue(REPOSITORY, UPSTREAM, MAIN, A);
+        failNext.set(true);
+
+        assertThatThrownBy(() -> store.claimNext(REPOSITORY, UPSTREAM, Instant.EPOCH))
+                .isInstanceOf(UncheckedIOException.class).hasCause(syncFailure);
+        assertAll(
+                () -> assertThatThrownBy(() -> store.snapshot(REPOSITORY, UPSTREAM))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("Reopen"),
+                () -> assertThatThrownBy(() -> store.enqueue(REPOSITORY, UPSTREAM, "refs/heads/other", B))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("Reopen"));
+
+        GitSyncStateStore reopened = new FileGitSyncStateStore(directory);
+        GitOutboundWork recovered = reopened.snapshot(REPOSITORY, UPSTREAM).work(MAIN).orElseThrow();
+        assertThat(recovered.inFlight()).isFalse();
+        assertThat(recovered.attempt()).isEqualTo(1);
+        assertThat(recovered.sequence()).isEqualTo(original.sequence());
+        assertThat(reopened.claimNext(REPOSITORY, UPSTREAM, Instant.EPOCH)).isPresent();
     }
 
     @Test
