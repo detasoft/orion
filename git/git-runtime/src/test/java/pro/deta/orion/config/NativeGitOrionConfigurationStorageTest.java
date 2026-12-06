@@ -432,6 +432,35 @@ class NativeGitOrionConfigurationStorageTest {
     }
 
     @Test
+    void editsActiveRevisionAfterAnUnrelatedCommitAndRejectsAConflictingSave() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        OrionVersionedConfigurationStorage storage = preparedStorage(provider);
+        storage.save(new VcRevision.Absent(), document("initial"), ChangeMetadata.EMPTY);
+        OrionConfigurationEditor editor = editor(storage);
+        testRuntime.own(editor::onStop);
+        editor.onStart();
+        VcRevision initial = editor.current().revision();
+        NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
+        VcRevision.Ref branch = repository.ref("refs/heads/configuration");
+        try (GitFileAccess files = repository.files().open(repository.index().resolve(branch))) {
+            files.write("README.md", bytes("independent change"));
+            repository.refUpdate(branch, files.revision(), files.commit(VcChangeDescription.EMPTY));
+        }
+        testRuntime.awaitEvents();
+        assertThat(editor.current().revision()).isEqualTo(initial);
+        OrionConfigurationModification winner = editor.edit(initial, ChangeMetadata.EMPTY);
+        OrionConfigurationModification stale = editor.edit(initial, ChangeMetadata.EMPTY);
+        winner.modify(document("winner"));
+        winner.apply();
+        stale.modify(document("loser"));
+        assertThatThrownBy(stale::apply).isInstanceOf(OrionConfigurationConcurrentUpdateException.class);
+        assertThat(storage.load().result().valueOrFailure("stored configuration")).isEqualTo(document("winner"));
+        try (GitFileAccess files = repository.files().open(repository.index().resolve(branch))) {
+            assertThat(files.readBytes("README.md")).isEqualTo(bytes("independent change"));
+        }
+    }
+
+    @Test
     void staleVersionedSaveCannotOverwriteWinningAclOrUnrelatedFiles(@TempDir Path rootDirectory) throws Exception {
         NativeGitRepositoryProvider provider =
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());

@@ -138,6 +138,10 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
     public OrionConfigurationModification edit(
             VcRevision expectedRevision, ChangeMetadata metadata) {
         Objects.requireNonNull(expectedRevision, "expectedRevision");
+        OrionDocumentRevision active = activeConfiguration;
+        if (active != null && expectedRevision.equals(active.revision())) {
+            return edit(active, metadata);
+        }
         OrionDocumentRevision snapshot = load();
         snapshot.result().failOnFailure("Cannot load configuration for update");
         if (!snapshot.revision().equals(expectedRevision)) {
