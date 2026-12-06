@@ -20,12 +20,20 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
 
     public final O open(VcRevision.ReadTarget revision) {
         Objects.requireNonNull(revision, "revision");
+        if (canOpenSnapshotDuringCommit()) {
+            return Objects.requireNonNull(createOperation(revision), "operation");
+        }
         resourceLock.readLock().lock();
         try {
             return Objects.requireNonNull(createOperation(revision), "operation");
         } finally {
             resourceLock.readLock().unlock();
         }
+    }
+
+    /** Whether the backend can pin a consistent snapshot while a commit is in progress. */
+    protected boolean canOpenSnapshotDuringCommit() {
+        return false;
     }
 
     protected abstract O createOperation(VcRevision.ReadTarget revision);

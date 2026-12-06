@@ -1,24 +1,23 @@
 # Module review: core/common-runtime
 
-## 2. Publishing a revision under the commit lock can block reads needed by publication
+## 2. Local and in-memory blob publication can block reads of committed revisions
 
-VcOperation holds the write lock through commitChanges. A backend can publish a change within that call;
-a publisher waiting for another thread to open the resource prevents that reader from acquiring the lock.
+`LocalBlobStorage` and `InMemoryBlobStorage` publish change events inside the write lock held
+by `VcOperation.commit`. If publication waits for another thread to open a snapshot of the
+same resource, that thread must wait for the lock the committing thread still holds.
 
 **Sources.** [VcResource.java](src/main/java/pro/deta/orion/util/VcResource.java),
 [LocalBlobStorage.java](src/main/java/pro/deta/orion/storage/LocalBlobStorage.java),
-[configuration event consumer](../configuration/src/main/java/pro/deta/orion/config/BlobOrionConfigurationStorage.java#L103),
-[GitBlobStorageTest.java](../bootstrap/src/test/java/pro/deta/orion/GitBlobStorageTest.java#L302),
-[22_vc-event-publication.md](../../docs/plans/tasks/22_vc-event-publication.md).
+[InMemoryBlobStorage.java](src/main/java/pro/deta/orion/storage/InMemoryBlobStorage.java),
+[BlobStorageTest.java](src/test/java/pro/deta/orion/storage/BlobStorageTest.java).
 
-**Contract and evidence.** Task 22 requires a committed revision to be readable during publication. The
-existing disabled Git-backed test describes that interleaving. The commit and its conflict checks must
-remain serialized.
+**Contract and evidence.** Snapshot acquisition, commit serialization and conflict checks
+must remain safe. The existing blob tests cover successful publication and conflict handling.
+The blocking publication scenario has not been reproduced for these backends.
 
-**Minimal repair and alternatives.** Separate mutation from notification at the shared commit boundary,
-retaining notification order and delivery only for successful writes. Moving locking to individual
-backends risks diverging conflict semantics. Re-enable the existing test and cover failed commits.
+**Minimal repair and alternatives.** Publish a successful change after releasing the
+snapshot lock while retaining notification order. Allowing unlocked reads would require
+independently establishing snapshot consistency for each backend.
 
-**Priority and confidence.** High impact from a stalled commit and readers. Medium-to-high repair effort
-across backend notification contracts. High confidence from the lock scope and documented test; no timing
-experiment was run.
+**Priority and confidence.** High impact if publication waits for a reader. High confidence
+in the lock dependency and unverified frequency in production.

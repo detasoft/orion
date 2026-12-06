@@ -299,7 +299,6 @@ class GitBlobStorageTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("Publication under commit lock: docs/plans/tasks/22_vc-event-publication.md")
     void allowsReadingMaterialWhileARefChangeIsBeingPublished() throws Exception {
         java.util.concurrent.atomic.AtomicReference<GitBlobStorage> activeStore =
                 new java.util.concurrent.atomic.AtomicReference<>();
@@ -307,14 +306,16 @@ class GitBlobStorageTest {
             pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager() {
                 @Override
                 public void publish(pro.deta.orion.event.type.OrionEvent event) {
-                    if (event instanceof pro.deta.orion.git.nativestorage.RepositoryRefChanged
+                    if (event instanceof pro.deta.orion.git.nativestorage.RepositoryRefChanged change
                             && activeStore.get() != null) {
                         try {
-                            executor.submit(() -> {
+                            VcRevision observed = executor.submit(() -> {
                                 try (BlobStorageOperations operation = activeStore.get().open(new VcRevision.Latest())) {
                                     return operation.revision();
                                 }
                             }).get(2, java.util.concurrent.TimeUnit.SECONDS);
+                            assertThat(observed)
+                                    .isEqualTo(new VcRevision.Stored(change.update().newId().orElseThrow().toHex()));
                         } catch (Exception failure) {
                             throw new AssertionError("Store read is blocked by ref event publication", failure);
                         }
