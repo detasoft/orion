@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -22,6 +23,7 @@ public final class AgentProcessLock implements AgentService {
             PosixFilePermissions.fromString("rwx------");
 
     private final Path path;
+    private final Path pidFile;
     private final AgentProcessMetadata metadata;
     private FileChannel channel;
     private FileLock lock;
@@ -32,6 +34,7 @@ public final class AgentProcessLock implements AgentService {
 
     AgentProcessLock(Path path, AgentProcessMetadata metadata) {
         this.path = path.toAbsolutePath().normalize();
+        this.pidFile = this.path.resolveSibling("agentd.pid");
         this.metadata = metadata;
     }
 
@@ -78,6 +81,7 @@ public final class AgentProcessLock implements AgentService {
                 throw new AgentAlreadyRunningException();
             }
             writeMetadata(opened);
+            writePid(parent, supportsPosix);
             channel = opened;
             lock = acquired;
         } catch (IOException | RuntimeException failure) {
@@ -96,9 +100,18 @@ public final class AgentProcessLock implements AgentService {
         IOException failure = null;
         if (lock != null) {
             try {
+                Files.deleteIfExists(pidFile);
+            } catch (IOException deleteFailure) {
+                failure = deleteFailure;
+            }
+            try {
                 lock.release();
             } catch (IOException releaseFailure) {
-                failure = releaseFailure;
+                if (failure == null) {
+                    failure = releaseFailure;
+                } else {
+                    failure.addSuppressed(releaseFailure);
+                }
             }
             lock = null;
         }
@@ -116,6 +129,16 @@ public final class AgentProcessLock implements AgentService {
         }
         if (failure != null) {
             throw failure;
+        }
+    }
+
+    private void writePid(Path directory, boolean supportsPosix) throws IOException {
+        Path temporary = Files.createTempFile(directory, "agentd-pid-", ".tmp", creationAttributes(supportsPosix));
+        try {
+            Files.writeString(temporary, metadata.pid() + "\n", StandardCharsets.US_ASCII);
+            Files.move(temporary, pidFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 

@@ -27,8 +27,10 @@ class AgentProcessLockTest {
     @Test
     void excludesConcurrentAgentAndAllowsReuseWithoutDeletingFile() throws Exception {
         Path lockFile = temporaryDirectory.resolve("state/agentd.lock");
+        Path pidFile = lockFile.resolveSibling("agentd.pid");
         try (AgentProcessLock first = new AgentProcessLock(lockFile, FIRST)) {
             first.start();
+            assertThat(pidFile).hasContent("101\n");
             assertThat(Files.readString(lockFile)).isEqualTo("""
                     version=2
                     pid=101
@@ -41,13 +43,19 @@ class AgentProcessLockTest {
             AgentProcessLock second = new AgentProcessLock(lockFile, SECOND);
             assertThatExceptionOfType(AgentAlreadyRunningException.class).isThrownBy(second::start);
             second.close();
+            assertThat(pidFile).hasContent("101\n");
         }
+        assertThat(pidFile).doesNotExist();
+
+        Files.writeString(pidFile, "stale\n");
 
         try (AgentProcessLock replacement = new AgentProcessLock(lockFile, SECOND)) {
             replacement.start();
+            assertThat(pidFile).hasContent("202\n");
             replacement.close();
             replacement.close();
         }
+        assertThat(pidFile).doesNotExist();
         assertThat(lockFile).exists();
     }
 
