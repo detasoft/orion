@@ -15,12 +15,17 @@ class KeyMaterialIdTest {
     }
 
     @Test
-    void rejectsMissingAliasesAndNonPositiveVersions() {
+    void acceptsZeroAsTheLatestVersionSelector() {
+        assertThat(new KeyMaterialId("signing", 0).version()).isZero();
+    }
+
+    @Test
+    void rejectsMissingAliasesAndNegativeVersions() {
         for (String alias : new String[]{null, "", " ", "\t"}) {
             assertThatThrownBy(() -> new KeyMaterialId(alias, 1))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        for (long version : new long[]{0, -1, Long.MIN_VALUE}) {
+        for (long version : new long[]{-1, Long.MIN_VALUE}) {
             assertThatThrownBy(() -> new KeyMaterialId("signing", version))
                     .isInstanceOf(IllegalArgumentException.class);
         }
