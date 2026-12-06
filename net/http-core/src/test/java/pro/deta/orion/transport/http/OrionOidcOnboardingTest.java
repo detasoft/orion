@@ -145,6 +145,34 @@ class OrionOidcOnboardingTest {
     }
 
     @Test
+    void createsSystemInvitationWhenOnlyASuccessorRevisionBecomesActive() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.configureSystem(List.of());
+            f.storage.publishSuccessor = true;
+
+            String token = f.inviteSystem(List.of());
+
+            assertThat(f.accounts.systemInvitation(token).provider()).isEqualTo("corporate");
+        }
+    }
+
+    @Test
+    void acceptsSystemInvitationWhenOnlyASuccessorRevisionBecomesActive() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.configureSystem(List.of());
+            String token = f.inviteSystem(List.of());
+            OidcProvider provider = f.document().system().oidcProviders().getFirst();
+            f.storage.publishSuccessor = true;
+
+            String userId = f.accounts.acceptSystem(token, "alice@example.test", provider,
+                    "external-alice", "Alice", "Example");
+
+            assertThat(f.document().system().accessControl().users()).extracting(User::id).containsExactly(userId);
+            assertThat(f.document().system().invitations()).isEmpty();
+        }
+    }
+
+    @Test
     void administratorInvitesASystemUserWithInitialRepositoryAccess() throws Exception {
         try (Fixture f = new Fixture()) {
             f.configureSystem(List.of());
@@ -1719,6 +1747,7 @@ class OrionOidcOnboardingTest {
         int saves;
         boolean conflict;
         boolean deferPublication;
+        boolean publishSuccessor;
         final CountDownLatch savedWithoutPublication = new CountDownLatch(1);
 
         @Override
@@ -1745,7 +1774,9 @@ class OrionOidcOnboardingTest {
                     .valueOrFailure("Cannot read configuration document")
                     .equals(document)) return stored;
             VcRevision.Stored saved = new VcRevision.Stored(Integer.toString(++saves));
-            snapshot = new OrionDocumentRevision(Result.of(document), saved);
+            VcRevision.Stored published = publishSuccessor
+                    ? new VcRevision.Stored(Integer.toString(++saves)) : saved;
+            snapshot = new OrionDocumentRevision(Result.of(document), published);
             if (deferPublication) savedWithoutPublication.countDown();
             else testRuntime.events().publish(new ConfigurationChanged(this, snapshot));
             return saved;

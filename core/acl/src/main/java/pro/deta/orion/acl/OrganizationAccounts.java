@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionConfigurationModification;
 import pro.deta.orion.util.OrionUtils;
+import pro.deta.orion.util.Result;
 import jakarta.inject.Singleton;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.internal.UserEmail;
@@ -31,6 +32,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /** Stores invitations and consumes them atomically with account creation in the configuration repository. */
@@ -102,7 +104,7 @@ public final class OrganizationAccounts {
             if (invitations.size() >= 1000) throw new IllegalArgumentException("Too many pending invitations");
             invitations.add(invitation);
             return replaceSystemAccounts(system, system.accessControl().users(), invitations);
-        }, "invite system user", author);
+        }, "invite system user", author, system -> system.invitations().contains(invitation));
         return new InvitationLink(token, expires);
     }
 
@@ -162,17 +164,22 @@ public final class OrganizationAccounts {
             List<SystemInvitation> invitations = new ArrayList<>(system.invitations());
             invitations.remove(invitation);
             return replaceSystemAccounts(system, users, invitations);
-        }, "accept system invitation", new UserEmail(userId, normalized));
+        }, "accept system invitation", new UserEmail(userId, normalized), system -> {
+            String tokenHash = digest(token);
+            return system.accessControl().users().stream().anyMatch(user -> user.id().equals(userId))
+                    && system.invitations().stream().noneMatch(invitation -> invitation.tokenHash().equals(tokenHash));
+        });
         return userId;
     }
 
     private void updateSystem(UnaryOperator<OrionDocument.SystemConfiguration> operation,
-            String message, UserEmail author) {
+            String message, UserEmail author, Predicate<OrionDocument.SystemConfiguration> activated) {
         OrionConfigurationModification edit = editor.edit(editor.current().revision(),
                 new ChangeMetadata(author, message))
                 .update(document -> new OrionDocument(operation.apply(document.system()), document.organizations()));
         edit.apply();
-        if (!OrionUtils.waitForCondition(() -> editor.current().revision().equals(edit.revision()))) {
+        if (!OrionUtils.waitForCondition(() -> editor.current().result() instanceof Result.Success<OrionDocument> active
+                && activated.test(active.value().system()))) {
             throw new IllegalStateException("Saved system account configuration was not activated");
         }
     }
