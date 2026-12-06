@@ -43,13 +43,10 @@ public interface OrionComponent {
     @TestOnly
     NativeGitRepositoryProvider nativeGitRepositoryProvider();
 
-    @TestOnly
     GitNativeTransportService nativeGitTransport();
 
-    @TestOnly
     GitSshTransportService sshTransport();
 
-    @TestOnly
     JettyHTTPServer httpTransport();
 
     @Named("runtime")

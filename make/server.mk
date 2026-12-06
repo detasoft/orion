@@ -1,15 +1,12 @@
 ORION_ROOT ?= $(CURDIR)/orion_root
-ORION_ARGS ?=
 NPM ?= npm
 URL ?=
 OBSERVE ?= 0
 TEST ?=
-AGENT_ARGS ?= --allow-unsecure
 ORION_SSH_HOST ?= localhost
 ORION_SSH_PORT ?= 8022
 ORION_HTTP_HOST ?= localhost
 ORION_HTTP_PORT ?= 8000
-VITE_PORT ?= 4173
 ORION_SSH_USER ?= root
 TRACE_RULES ?= build-tools/trace-agent/git.trace
 ORION_SSH_OPTIONS ?=
@@ -32,9 +29,7 @@ ISSUE_TOKEN_COMMAND = ssh $(ORION_SSH_OPTIONS) -o BatchMode=yes \
 	-o PreferredAuthentications=publickey -o PasswordAuthentication=no \
 	-p $(ORION_SSH_PORT) -l root $(ORION_SSH_HOST) issue-token $(ORION_TOKEN_TTL_SECONDS)
 
-.PHONY: init-server run-server run-agent run-dev run-session start-server
-.PHONY: open-ui enroll-admin-key require-key-material-password
-.PHONY: status stop issue-token issue-token-raw trace-upload trace-reload
+.PHONY: open-ui enroll-admin-key issue-token issue-token-raw trace-upload trace-reload
 .PHONY: browser-test browser-acme-test prepare-browser-test
 .PHONY: ssh-state ssh-status list-repos clone-repository clone-repo clone-http-repo
 .PHONY: admin-acl admin-acl-with-token
@@ -49,12 +44,6 @@ $(CLONE_HTTP_REPO_ARGS):
 endif
 endif
 
-require-key-material-password:
-	@test -n "$${ORION_KEY_MATERIAL_PASSWORD}" || { \
-		echo 'ORION_KEY_MATERIAL_PASSWORD is required for the protected key-material store.' >&2; \
-		exit 2; \
-	}
-
 enroll-admin-key: ## Enroll an admin SSH key
 	@env -u ORION_ROOT_PASSWORD -u DISPLAY -u SSH_ASKPASS -u SSH_ASKPASS_REQUIRE \
 		ssh $(ORION_SSH_OPTIONS) -o PreferredAuthentications=publickey,keyboard-interactive \
@@ -63,54 +52,8 @@ enroll-admin-key: ## Enroll an admin SSH key
 		-l root $(ORION_SSH_HOST) enroll-key
 	@printf 'Admin SSH key enrolled using the SSH client configuration.\n'
 
-run-server: require-key-material-password ## Build and start Orion with Git span tracing
-	node "$(CURDIR)/make/dev-process.cjs" run server -- \
-		$(MAKE) --no-print-directory start-server SERVER_TRACE=1
-
-run-agent: ## Start the local agent
-	node "$(CURDIR)/make/dev-process.cjs" run agent -- \
-		$(MAVEN) -pl agent/agentd -am -Pdev,run-agent \
-		-Dagentd.run.arguments="$(AGENT_ARGS)" process-classes
-
-run-dev: require-key-material-password ## Build without tests and start Orion alongside Vite
-	VITE_BACKEND_URL="http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)" VITE_PORT="$(VITE_PORT)" \
-		node "$(CURDIR)/make/run-dev.cjs" "$(NPM)" \
-		$(MAKE) --no-print-directory start-server
-
-server_modules := core/bootstrap
-ifeq ($(SERVER_TRACE),1)
-server_modules := core/bootstrap,:trace-agent
-server_rules := target/server-traces/git.trace
-server_trace_opts := -Dorion.trace.rules=$(server_rules)
-$(server_rules):
-	@mkdir -p "$(@D)"
-	@cp build-tools/trace-agent/git.trace "$@"
-
-start-server: $(server_rules)
-ifeq ($(findstring /trace-agent-,$(filter -javaagent:%,$(JAVA_OPTS))),)
-server_trace_opts += -javaagent:build-tools/trace-agent/target/trace-agent-0.1.0-agent.jar=target/server-traces
-endif
-endif
-
-start-server:
-	$(MAVEN) package -Pdist -pl $(server_modules) -am -DskipTests -Dorion.distribution.archive.skip=true
-	JAVA_OPTS="$(server_trace_opts) $${JAVA_OPTS}" exec "$(CURDIR)/core/bootstrap/target/orion-dist/bin/orion" run $(ORION_ARGS)
-
-run-session: session-host ## Start a local terminal session; optionally set COMMAND
-	$(MAVEN) package -Pdev,agentd-local-session -T 4 -q -pl agent/agentd -am -DskipTests \
-		-Dagentd.local.command='$(COMMAND)'
-
-init-server: ## Initialize key material and run the Orion server for the first time
-	$(MAKE) run-server ORION_ARGS="--create-if-missing $(ORION_ARGS)"
-
 open-ui: ## Open the running development UI already signed in; optionally set URL (default localhost:4173)
 	node "$(CURDIR)/make/open-dev-ui.js" '$(if $(URL),$(URL),http://localhost:4173)'
-
-status: ## Show local dev process status; optionally set SERVICE=server, agent or vite
-	node "$(CURDIR)/make/dev-process.cjs" status $(SERVICE)
-
-stop: ## Stop local dev processes; optionally set SERVICE=server, agent or vite
-	node "$(CURDIR)/make/dev-process.cjs" stop $(SERVICE)
 
 prepare-browser-test:
 	@test -n '$(URL)' || { echo 'Set URL to the server under test; e.g. URL=http://localhost:8000' >&2; exit 2; }

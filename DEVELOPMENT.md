@@ -9,7 +9,7 @@ Run the commands below from the repository root on macOS or Linux.
 | Orion server | `make run-server` | Backend, packaged UI, HTTP on `8000`, SSH on `8022` by default |
 | AgentD | `make run-agent` | Local agent connected to Orion; requires a running server and enrolled admin key |
 | Vite | `npm --prefix net/frontend/ui run dev` | UI development on `4173`, with hot updates and `/api` proxied to `8000` |
-| Server + Vite | `make run-dev` | Start both in one terminal; exiting either stops the other |
+| Server + Vite | `make run-dev` | Start both in one terminal |
 
 Run these commands in the foreground. Ctrl-C stops the processes started by
 the command. Allow up to ten seconds for shutdown.
@@ -137,27 +137,11 @@ make stop SERVICE=agent
 make stop
 ```
 
-`SERVICE` accepts `server`, `agent`, or `vite`. Without it, commands inspect or
-stop all three. Stopping the server or Vite owned by `make run-dev` also ends its paired
-process; the separately started AgentD remains independent.
-
-The launcher writes `target/dev-processes/server.pid`, `agent.pid`, and
-`vite.pid`. Each JSON record contains the supervisor and child PIDs plus their
-process start times. Status checks the recorded process identity, rather than
-treating file existence as proof that a process is alive. A running Maven
-process may still be compiling: `running` does not mean the HTTP server is ready
-or that AgentD has connected. Check startup output and the UI for readiness.
-
-Normal termination removes the record. After a crash, `make status` may report
-a stale record. Run `make stop SERVICE=<name>` to clean it up before restarting;
-the launcher refuses to overwrite an existing record. Stop can also recover a
-still-running child after its supervisor was killed. It does not signal a PID
-whose start time differs from the stored identity.
-
-Do not delete active PID records or run `clean` against their directory. The
-records cover these development launch commands only; they do not discover
-processes started by direct `./mvnw` or `java` invocations. `ORION_DEV_RUN_DIR` can
-override the record directory; use the same value for start, status, and stop.
+`SERVICE` accepts `server`, `agent`, or `vite`. Omit it to inspect or stop all
+three. Each service appends start and stop records to
+`target/dev-processes/processes.tsv`. Status and stop verify the PID and its
+start time against the running process. Set `ORION_DEV_PROCESS_LOG` consistently
+across start, status, and stop to use a different file.
 
 The packaged distribution's `start/stop/status` commands have their own existing
 service-manager PID file. AgentD's `agentd.lock` protects its state directory.
@@ -171,7 +155,7 @@ Neither is replaced by the checkout's development-process records.
 | `orion_root/agentd-local/` | Default connected AgentD state and its process lock |
 | `orion_root/logs/` | Default scoped server logs |
 | `core/bootstrap/target/logs/server.log` | Development server stdout and stderr across launches |
-| `target/dev-processes/` | Development launcher PID records |
+| `target/dev-processes/` | Local process journal |
 | Module `target/` directories | Maven and native build outputs |
 | `net/frontend/ui/node_modules/` | UI development dependencies |
 

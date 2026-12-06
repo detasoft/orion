@@ -7,6 +7,7 @@ import pro.deta.orion.agent.protocol.AgentLaunchId;
 import pro.deta.orion.agentd.core.AgentConfiguration;
 import pro.deta.orion.agentd.core.AgentLaunchContext;
 import pro.deta.orion.agentd.core.LaunchPermitReader;
+import pro.deta.orion.util.DevProcessRecord;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -72,7 +73,16 @@ public final class LocalAgentMain {
                 }
                 AgentConfiguration configuration = AgentConfiguration.parse(agentArguments.toArray(String[]::new));
                 System.out.println("Starting AgentD " + options.label() + " -> " + options.server());
-                AgentdMain.launch(configuration, context);
+                URI server = configuration.serverUri();
+                int port = server.getPort();
+                if (port < 0) port = "https".equals(server.getScheme()) ? 443 : 80;
+                Runnable recordStop = DevProcessRecord.started(
+                        "agent", configuration.stateDirectory(), "peer:" + port);
+                try {
+                    AgentdMain.launch(configuration, context);
+                } finally {
+                    recordStop.run();
+                }
             }
             exit = 0;
         } catch (IllegalArgumentException failure) {
