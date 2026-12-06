@@ -13,6 +13,9 @@ repository must stay unchanged during export. The output path must not exist;
 its parent directory must exist. The exporter creates a bare SHA-1 Git
 repository, validates it with `git fsck --full`, then publishes it at the output
 path. If conversion or validation fails, a new output path remains absent.
+Publication creates the output directory exclusively and installs `HEAD` last.
+If the process is interrupted abruptly during publication, it can leave an
+incomplete directory that must be removed before retrying.
 
 Tree entries are reordered according to Git's byte ordering. Referencing trees,
 commits, tags, and refs receive the corresponding new object IDs. The mapping

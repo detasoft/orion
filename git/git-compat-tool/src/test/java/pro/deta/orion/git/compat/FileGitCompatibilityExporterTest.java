@@ -204,6 +204,29 @@ class FileGitCompatibilityExporterTest {
     }
 
     @Test
+    void preservesAnEmptyDirectoryCreatedBeforePublication() throws Exception {
+        Path staged = Files.createDirectory(root.resolve("staged"));
+        Files.writeString(staged.resolve("HEAD"), "ref: refs/heads/main\n");
+        Path output = Files.createDirectory(root.resolve("demo.git"));
+
+        assertThatThrownBy(() -> FileGitCompatibilityExporter.publishRepository(staged, output))
+                .isInstanceOf(FileAlreadyExistsException.class);
+        assertThat(output).isEmptyDirectory();
+        assertThat(staged.resolve("HEAD")).isRegularFile();
+    }
+
+    @Test
+    void removesItsOutputDirectoryIfPublicationFailsBeforeInstallingHead() throws Exception {
+        Path staged = Files.createDirectory(root.resolve("staged"));
+        Files.createDirectory(staged.resolve("objects"));
+        Path output = root.resolve("demo.git");
+
+        assertThatThrownBy(() -> FileGitCompatibilityExporter.publishRepository(staged, output))
+                .isInstanceOf(java.nio.file.NoSuchFileException.class);
+        assertThat(output).doesNotExist();
+    }
+
+    @Test
     void preservesAnExistingOutputDirectory() throws Exception {
         Path store = root.resolve("store");
         try (NativeGitRepository ignored = NativeGitRepositoryProvider.file(store, testRuntime.events())

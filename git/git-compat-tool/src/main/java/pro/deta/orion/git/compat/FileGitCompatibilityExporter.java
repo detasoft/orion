@@ -17,11 +17,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -60,7 +63,6 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
             throw new IOException("Export parent directory does not exist: " + parent);
         }
         Path temporary = Files.createTempDirectory(parent, ".orion-git-export-");
-        boolean published = false;
         try (NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(
                 sourceStore, new pro.deta.orion.event.OrionEventManager())) {
             if (!provider.exists(repositoryName)) {
@@ -86,14 +88,39 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
                 writeIdMap(temporary, converted);
             }
             verifyWithGit(temporary);
-            Files.move(temporary, output, ATOMIC_MOVE);
-            published = true;
+            publishRepository(temporary, output);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         } finally {
-            if (!published) {
-                deleteTree(temporary);
+            deleteTree(temporary);
+        }
+    }
+
+    static void publishRepository(Path staged, Path output) throws IOException {
+        PosixFileAttributeView posix = Files.getFileAttributeView(staged, PosixFileAttributeView.class);
+        if (posix == null) {
+            Files.createDirectory(output);
+        } else {
+            Files.createDirectory(output, PosixFilePermissions.asFileAttribute(posix.readAttributes().permissions()));
+        }
+
+        Path head = staged.resolve(Constants.HEAD);
+        try {
+            try (DirectoryStream<Path> entries = Files.newDirectoryStream(staged)) {
+                for (Path entry : entries) {
+                    if (!entry.equals(head)) {
+                        Files.move(entry, output.resolve(entry.getFileName()));
+                    }
+                }
             }
+            Files.move(head, output.resolve(Constants.HEAD), ATOMIC_MOVE);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                deleteTree(output);
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 
