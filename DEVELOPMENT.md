@@ -198,7 +198,7 @@ Neither is replaced by the checkout's development-process records.
 | Module `target/` directories | Maven and native build outputs |
 | `net/frontend/ui/node_modules/` | UI development dependencies |
 
-Keep runtime data and secrets out of Git. See the root [README](README.md) for
+Keep runtime data and secrets out of Git. See the [administration guide](docs/administration.md#configuration) for
 server configuration and [frontend guide](net/frontend/ui/README.md) for UI details.
 
 ## Tests
@@ -232,3 +232,32 @@ For integration services and browser tests, follow
 [external-services guide](tests/external-services/README.md). `make help` lists
 all supported goals. `make browser-test URL=http://localhost:8000 OBSERVE=1`
 opens the fixture's noVNC view and tests an already running Orion instance.
+
+### Build and test diagnostics
+
+Use `./mvnw --version` to inspect the toolchain and `./mvnw --stop` to stop its daemons.
+
+Unit tests use normal log levels by default. Enable project DEBUG logging for a
+local test run with:
+
+```sh
+./mvnw package -Pdev -Dorion.test.debug=true
+```
+
+Tune the test log level and categories when needed:
+
+```sh
+./mvnw package -Pdev \
+  -Dorion.test.debug=true \
+  -Dorion.test.log.level=TRACE \
+  -Dorion.test.log.categories=pro.deta.orion.git,org.eclipse.jgit=WARN
+```
+
+Run all tests with Java Flight Recorder analytics:
+
+```sh
+make test-jfr
+```
+
+Open `target/test-analytics/<run-id>/index.html` for allocation reports, recordings,
+and flame graphs.
