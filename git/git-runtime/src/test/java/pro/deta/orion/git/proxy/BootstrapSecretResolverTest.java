@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
-import java.lang.reflect.Field;
 import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,6 +15,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 class BootstrapSecretResolverTest {
     @TempDir
@@ -45,19 +45,23 @@ class BootstrapSecretResolverTest {
     }
 
     @Test
-    void resolvesEnvironmentAndClearsOwnedCharacters() throws Exception {
+    void resolvesEnvironmentAsAnIsolatedCopyAndRejectsReadsAfterClose() {
         BootstrapSecretResolver resolver = new BootstrapSecretResolver(
                 Map.of("TOKEN", "sensitive-token"));
 
-        BootstrapSecret secret = resolver.resolve("Remote Git credential", "env:TOKEN");
-        char[] exposed = secret.copy();
-        char[] owned = ownedValue(secret);
-        assertThat(exposed).containsExactly("sensitive-token".toCharArray());
-
-        secret.close();
-
-        assertThat(owned).containsOnly('\0');
-        java.util.Arrays.fill(exposed, '\0');
+        try (BootstrapSecret secret = resolver.resolve("Remote Git credential", "env:TOKEN")) {
+            assertAll(
+                    () -> {
+                        char[] copy = secret.copy();
+                        assertThat(copy).containsExactly("sensitive-token".toCharArray());
+                        Arrays.fill(copy, '\0');
+                        assertThat(secret.copy()).containsExactly("sensitive-token".toCharArray());
+                    },
+                    () -> {
+                        secret.close();
+                        assertThatThrownBy(secret::copy).isInstanceOf(IllegalStateException.class);
+                    });
+        }
     }
 
     @Test
@@ -148,11 +152,5 @@ class BootstrapSecretResolverTest {
         assertThat(read).containsExactly((byte) 1, (byte) 2);
         assertThat(sized).containsOnly((byte) 0);
         Arrays.fill(read, (byte) 0);
-    }
-
-    private static char[] ownedValue(BootstrapSecret secret) throws Exception {
-        Field field = BootstrapSecret.class.getDeclaredField("value");
-        field.setAccessible(true);
-        return (char[]) field.get(secret);
     }
 }
