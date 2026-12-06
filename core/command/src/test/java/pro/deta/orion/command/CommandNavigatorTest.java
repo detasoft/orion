@@ -125,6 +125,16 @@ class CommandNavigatorTest {
     }
 
     @Test
+    void completesOnlyVisibleActionsAfterAnExplicitPath() {
+        assertCompletion(CommandPath.root(), "/session l", 10, "/session ls ", List.of("ls"));
+        assertCompletion(CommandPath.root(), "session ", 8, "session ls ", List.of("ls"));
+        assertCompletion(CommandPath.absolute(List.of("organization")), "../session l", 12,
+                "../session ls ", List.of("ls"));
+        assertCompletion(CommandPath.root(), "/session s", 10, "/session s", List.of());
+        assertCompletion(CommandPath.root(), "/session w", 10, "/session w", List.of());
+    }
+
+    @Test
     void replacesTheWholeActionAtBeginningMiddleAndEnd() {
         CommandNavigator single = new CommandNavigator(CommandNode.builder()
                 .action(definition("whoami", true)).build());

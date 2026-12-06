@@ -57,12 +57,16 @@ public final class CommandNavigator {
                 }
             }
         }
-        for (CommandDefinition definition : location.node().actions().values()) {
+        addVisibleActions(context, location.node(), entries);
+        return List.copyOf(entries);
+    }
+
+    private static void addVisibleActions(CommandContext context, CommandNode node, List<String> entries) {
+        for (CommandDefinition definition : node.actions().values()) {
             if (definition.visibility().test(context)) {
                 entries.add(definition.action());
             }
         }
-        return List.copyOf(entries);
     }
 
     public CommandCompletion.Result complete(
@@ -172,6 +176,11 @@ public final class CommandNavigator {
             argumentStart = 1;
         }
         CommandDefinition definition = findVisibleAction(context, location.node(), action);
+        if (definition == null && tokens.length == 1 && firstAsPath instanceof CommandNavigation.Located target) {
+            List<String> actions = new ArrayList<>();
+            addVisibleActions(context, target.location().node(), actions);
+            return actions;
+        }
         if (definition == null || tokens.length < argumentStart) {
             return null;
         }
