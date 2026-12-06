@@ -252,8 +252,9 @@ button,
 
 .search-box {
   display: flex;
-  width: min(390px, 42vw);
+  width: min(360px, 100%);
   height: 38px;
+  flex: 0 1 auto;
   align-items: center;
   gap: 10px;
   padding: 0 11px;
@@ -985,6 +986,7 @@ a.tile:hover {
   min-height: 68px;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1387,11 +1389,6 @@ a.tile:hover {
     height: 64px;
     gap: 8px;
     padding: 0 14px;
-  }
-
-  .search-box {
-    width: auto;
-    flex: 1;
   }
 
   .brand-name,

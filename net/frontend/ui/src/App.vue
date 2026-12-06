@@ -592,10 +592,6 @@ onUnmounted(() => {
             <span class="brand-mark"><span /></span>
             <span class="brand-name">orion</span>
           </a>
-          <label v-if="activeView === 'repositories'" class="search-box">
-            <AppIcon name="search" :size="18" />
-            <input v-model="search" type="search" placeholder="Search repositories…" />
-          </label>
           <div class="topbar-actions">
             <button type="button" class="server-card" @click="openSettings('connection')">
               <span class="server-icon"><AppIcon name="server" :size="17" /></span>
@@ -756,6 +752,10 @@ onUnmounted(() => {
               {{ filteredRepositories.length }} repositories
               <span v-if="isConnected">reported by Orion</span>
             </p>
+            <label class="search-box">
+              <AppIcon name="search" :size="18" />
+              <input v-model="search" type="search" placeholder="Search repositories…" />
+            </label>
             <button class="primary-button" :disabled="!isConnected" @click="createOpen = true">
               <AppIcon name="plus" :size="17" />New repository
             </button>

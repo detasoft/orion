@@ -358,6 +358,38 @@ describe('Orion navigation', () => {
   })
 })
 
+describe('Orion repository search', () => {
+  it('filters the list from the page toolbar, which the header no longer carries', async () => {
+    client.repositories.mockResolvedValue({ repositories: [
+      { name: 'platform/console' }, { name: 'team/agent' },
+    ] })
+    const wrapper = mountApp()
+    await connect(wrapper)
+    await wrapper.get('.section-strip a[href="#/repositories"]').trigger('click')
+
+    expect(wrapper.get('.content-toolbar .search-box').exists()).toBe(true)
+    expect(wrapper.find('.topbar .search-box').exists()).toBe(false)
+    expect(wrapper.findAll('.repository-row')).toHaveLength(2)
+
+    await wrapper.get('.search-box input').setValue('agent')
+    expect(wrapper.findAll('.repository-row').map((row) => row.get('.repo-name strong').text()))
+      .toEqual(['team/agent'])
+    wrapper.unmount()
+  })
+
+  it('keeps the header free of the search box on every section', async () => {
+    const wrapper = mountApp()
+    await connect(wrapper)
+
+    for (const link of wrapper.findAll('.section-strip .section-link')) {
+      await link.trigger('click')
+      expect(wrapper.find('.topbar .search-box').exists(), `${link.text()} puts a search box in the header`)
+        .toBe(false)
+    }
+    wrapper.unmount()
+  })
+})
+
 describe('Orion appearance', () => {
   it('dismisses the appearance panel through a layer outside the header', async () => {
     const wrapper = mountApp()
