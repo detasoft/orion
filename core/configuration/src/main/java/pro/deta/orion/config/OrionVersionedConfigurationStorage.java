@@ -8,11 +8,16 @@ import pro.deta.orion.util.VcRevision;
  * Reads document results with independent storage revisions and saves against an expected revision.
  * Reading throws if the storage revision cannot be determined; Absent means confirmed absence.
  * INVALID_CONTENT means source bytes were read but cannot be decoded as a configuration document.
+ * A revision is current while it identifies the same configuration content.
  */
 public interface OrionVersionedConfigurationStorage {
     OrionDocumentRevision load();
 
     OrionDocumentRevision load(VcRevision.Stored revision);
+
+    default boolean isCurrent(VcRevision revision) {
+        return load().revision().equals(revision);
+    }
 
     VcRevision.Stored save(VcRevision expectedRevision, OrionDocument document, ChangeMetadata metadata);
 }

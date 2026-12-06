@@ -28,6 +28,16 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
                 .orElseGet(VcRevision.Absent::new);
     }
 
+    @Override
+    public boolean isCurrent(VcRevision revision) {
+        CommitId expected = revision instanceof VcRevision.Stored stored ? new CommitId(stored.value()) : null;
+        try {
+            return fileEvents.file().isCurrent(expected);
+        } catch (GitOperationException failure) {
+            throw new IllegalStateException("Cannot check Git blob revision", failure);
+        }
+    }
+
     private void accept(GitFileChanged event) {
         VcRevision oldRevision = event.oldRevision()
                 .<VcRevision>map(id -> new VcRevision.Stored(id.toHex())).orElseGet(VcRevision.Absent::new);

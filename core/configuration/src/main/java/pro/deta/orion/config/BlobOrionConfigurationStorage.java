@@ -44,6 +44,11 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
         return read(Objects.requireNonNull(revision, "revision"));
     }
 
+    @Override
+    public boolean isCurrent(VcRevision revision) {
+        return source.isCurrent(revision);
+    }
+
     private OrionDocumentRevision read(VcRevision.ReadTarget revision) {
         try (BlobStorageOperations operation = source.open(revision)) {
             Result<OrionDocument> result;

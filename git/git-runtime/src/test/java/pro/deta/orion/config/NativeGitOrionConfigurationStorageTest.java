@@ -432,6 +432,27 @@ class NativeGitOrionConfigurationStorageTest {
     }
 
     @Test
+    void rejectsAnEditAgainstTheActiveRevisionWhenTheStoredFileIsInvalid() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        OrionVersionedConfigurationStorage storage = preparedStorage(provider);
+        VcRevision.Stored initial = storage.save(new VcRevision.Absent(), document("initial"), ChangeMetadata.EMPTY);
+        OrionConfigurationEditor editor = editor(storage);
+        testRuntime.own(editor::onStop);
+        editor.onStart();
+        NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
+        VcRevision.Ref branch = repository.ref("refs/heads/configuration");
+        try (GitFileAccess files = repository.files().open(repository.index().resolve(branch))) {
+            files.write(ACL_PATH, "<broken".getBytes(StandardCharsets.UTF_8));
+            repository.refUpdate(branch, files.revision(), files.commit(VcChangeDescription.EMPTY));
+        }
+        testRuntime.awaitEvents();
+
+        assertThat(editor.current().revision()).isEqualTo(initial);
+        assertThatThrownBy(() -> editor.edit(initial, ChangeMetadata.EMPTY))
+                .isInstanceOf(OrionConfigurationConcurrentUpdateException.class);
+    }
+
+    @Test
     void editsActiveRevisionAfterAnUnrelatedCommitAndRejectsAConflictingSave() throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);

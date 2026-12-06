@@ -13,6 +13,10 @@ public abstract class BlobStorage extends VcResource<BlobStorage.BlobStorageOper
         return read(revision, BlobStorageOperations::readContent);
     }
 
+    public boolean isCurrent(VcRevision revision) {
+        return read(new VcRevision.Latest(), operation -> operation.revision().equals(revision));
+    }
+
     public abstract class BlobStorageOperations extends VcOperation {
         protected BlobStorageOperations(VcRevision revision) {
             super(revision);

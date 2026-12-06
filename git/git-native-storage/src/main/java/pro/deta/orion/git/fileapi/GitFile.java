@@ -123,9 +123,8 @@ public final class GitFile {
     }
 
     public boolean isCurrent(CommitId revision) throws GitOperationException {
-        String head = provider.retained(repositoryName).refs().get(ref);
-        CommitId current = head == null ? null : new CommitId(head);
-        return Objects.equals(objectId(revision), objectId(current));
+        CommitId current = revision().orElse(null);
+        return Objects.equals(revision, current) || Objects.equals(objectId(revision), objectId(current));
     }
 
     @Override

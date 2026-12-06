@@ -140,6 +140,9 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
         Objects.requireNonNull(expectedRevision, "expectedRevision");
         OrionDocumentRevision active = activeConfiguration;
         if (active != null && expectedRevision.equals(active.revision())) {
+            if (!storage.isCurrent(expectedRevision)) {
+                throw new OrionConfigurationConcurrentUpdateException("Configuration revision changed", null);
+            }
             return edit(active, metadata);
         }
         OrionDocumentRevision snapshot = load();
