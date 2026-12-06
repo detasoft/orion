@@ -1,32 +1,5 @@
 # Git client review
 
-## 8. Native TCP sends URI escapes as literal repository path bytes
-
-**Problem.** A repository path containing URI escapes is sent without decoding. A stock
-Git server receives the escaped name instead of the repository selected by the URI.
-
-**Sources.** [`GitTcpClientTransport.validate` and `sendServiceRequest`](src/main/java/pro/deta/orion/git/client/GitTcpClientTransport.java)
-pass the raw path to the service request used by the TCP transport.
-[The raw pack interoperability test](../../tests/git-engine-orion-adapters/src/test/java/pro/deta/orion/git/workflow/orion/RawPackInteroperabilityTest.java)
-exercises the native TCP transport with the fixture's plain repository path.
-
-**Documented behavior and contract.** The [stock Git URL parser](https://raw.githubusercontent.com/git/git/v2.52.0/connect.c)
-decodes the URL before putting its path into the native Git request. Orion's TCP client
-must preserve normal URI path semantics and validate the decoded path at the wire boundary.
-
-**Minimal repair.** Decode the path once in the existing TCP URI validation and keep
-service request validation at that boundary. Add a compatibility case with an ordinary
-escaped repository name and verify the wire path.
-
-**Alternatives and consequences.** Decoding at a higher shared layer would also affect
-Smart HTTP, where the path is still part of an HTTP URI.
-
-**Confidence.** High for stock Git. Orion's own server path handling may mask the
-mismatch for some names.
-
-**Priority signals.** Moderate importance because encoded paths fail on native TCP.
-Easy repair confined to transport-specific validation.
-
 ## 9. Flushing a Smart HTTP pack source ends the request
 
 **Problem.** A caller that flushes between pack writes closes the Smart HTTP request

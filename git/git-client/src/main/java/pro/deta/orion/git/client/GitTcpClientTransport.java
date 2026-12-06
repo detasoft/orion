@@ -71,9 +71,9 @@ public final class GitTcpClientTransport implements GitClientTransport {
                 || remoteUri.getRawFragment() != null) {
             throw unsupported("Native Git TCP URI contains unsupported components");
         }
-        String path = remoteUri.getRawPath();
-        if (path == null || path.isBlank() || !path.startsWith("/")) {
-            throw unsupported("Native Git TCP URI requires an absolute repository path");
+        String path = remoteUri.getPath();
+        if (path == null || !path.startsWith("/") || path.indexOf('\0') >= 0) {
+            throw unsupported("Native Git TCP URI requires a valid absolute repository path");
         }
         int port = remoteUri.getPort() < 0 ? DEFAULT_PORT : remoteUri.getPort();
         return new Remote(remoteUri.getHost(), port, path);

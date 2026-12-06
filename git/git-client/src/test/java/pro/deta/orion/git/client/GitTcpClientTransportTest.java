@@ -2,11 +2,50 @@ package pro.deta.orion.git.client;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitTcpClientTransportTest {
+    @Test
+    void sendsTheDecodedRepositoryPathExactlyOnce() throws Exception {
+        String path = "/teams/café repo%20.git";
+        String host = "127.0.0.1";
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName(host))) {
+            listener.setSoTimeout(2000);
+            int port = listener.getLocalPort();
+            URI remote = new URI("git", null, host, port, path, null, null);
+            GitTcpClientTransport transport = new GitTcpClientTransport();
+            try (GitClientTransportSession ignored = transport.open(GitClientService.UPLOAD_PACK,
+                         URI.create(remote.toASCIIString()), GitClientOptions.defaults());
+                 Socket accepted = listener.accept()) {
+                accepted.setSoTimeout(2000);
+                InputStream request = accepted.getInputStream();
+                String header = new String(request.readNBytes(4), StandardCharsets.US_ASCII);
+                byte[] payload = request.readNBytes(Integer.parseInt(header, 16) - 4);
+                assertThat(payload).isEqualTo(
+                        ("git-upload-pack " + path + "\0host=" + host + ":" + port + "\0")
+                                .getBytes(StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    @Test
+    void rejectsPathContainingTheFieldDelimiterBeforeConnecting() throws Exception {
+        URI remote = new URI("git", null, "127.0.0.1", 0, "/repo\0name", null, null);
+        assertThatThrownBy(() -> new GitTcpClientTransport()
+                .open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()))
+                .isInstanceOf(GitClientTransportException.class)
+                .extracting(error -> ((GitClientTransportException) error).kind())
+                .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+    }
+
     @Test
     void rejectsNonGitUrisBeforeOpeningConnection() {
         GitTcpClientTransport transport = new GitTcpClientTransport();
