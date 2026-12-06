@@ -34,6 +34,15 @@ it('loads providers for the invitation organization and prevents switching its s
   expect(wrapper.findAll('option').map((item) => item.text())).toEqual(['corporate', 'google'])
 })
 
+it('reports a provider list the server left out instead of breaking the dialog', async () => {
+  api.providers.mockResolvedValue({})
+  const wrapper = mount(OrganizationSignIn)
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toBe('The server listed no sign-in providers.')
+  expect(wrapper.text()).not.toContain('Sign-in provider')
+  wrapper.unmount()
+})
+
 it('submits profile details with the verified ticket and returns the token', async () => {
   api.oidcProfile.mockResolvedValue({ first: 'Alice', last: '', email: 'alice@example.test', setup: true })
   api.completeOidc.mockResolvedValue({ token: 'session', organization: 'acme' })

@@ -37,6 +37,7 @@ function loadProviders() {
     if (selectedScope !== scope.value || selectedOrganization !== organization.value.trim()) return
     loadedScope.value = selectedScope
     loadedOrganization.value = selectedOrganization
+    if (!Array.isArray(result.providers)) throw new Error('The server listed no sign-in providers.')
     providers.value = result.providers
     provider.value = result.providers[0] ?? ''
     if (!provider.value) error.value = 'No sign-in provider is configured for this scope.'
