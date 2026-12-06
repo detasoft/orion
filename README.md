@@ -16,7 +16,12 @@ change between revisions.
   and ACME certificates.
 - YAML and TOML configuration with a runtime JSON schema endpoint.
 
-## Requirements
+## Quick Start
+
+Follow the [archive Quick Start](docs/quick-start.md) to install Orion, enroll an
+SSH key, and clone, push, and fetch through a GitHub proxy.
+
+## Development requirements
 
 - JDK 21.
 - Maven Daemon 2.0.0-rc-4-deta-1 (Detasoft fork, bundling Maven 4.0.0-rc-7) is downloaded by `./mvnw`.
@@ -24,7 +29,7 @@ change between revisions.
   No separate Maven installation is required; the first invocation needs network access.
 - `make`, `ssh`, and `curl` are optional, but the local admin helpers use them.
 
-## Quick Start
+## Development Quick Start
 
 Initialize and start Orion with the bundled local development configuration:
 

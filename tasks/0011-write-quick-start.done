@@ -1,0 +1,23 @@
+# Prepare public Quick Start
+
+## Request
+November 25–26 plans. Document installation from archive, initial configuration, SSH enrollment and GitHub upstream workflow without building from source.
+
+## Acceptance
+- Commands and expected results cover install, configure, clone, push, fetch and restart; unverified steps explicitly identified.
+
+## Execution result
+
+- 2026-12-06T04:08:42+01:00. Added [the archive Quick Start](../docs/quick-start.md)
+  and linked it from the README. The guide covers installation and checksum
+  verification, local configuration, SSH key enrollment, GitHub proxy setup,
+  clone, push, fetch, and restart with expected results.
+- Python `tomllib` parsed the documented TOML, `bash -n` accepted all nine
+  command blocks, and local documentation links resolved.
+- `shasum -a 256` matched the archive checksum recorded in task 0008.
+  `docker run --rm --network none` on Linux ARM64 extracted that archive,
+  confirmed bundled Java 21 and launcher help, and verified first startup
+  with the documented TOML and a restart without another recovery password.
+- SSH enrollment and the GitHub clone, push, fetch, and restart outcomes come
+  from tasks 0008 and 0007 on that same archive. The public download and exact
+  GitHub command sequence against a published asset were not rerun here.
