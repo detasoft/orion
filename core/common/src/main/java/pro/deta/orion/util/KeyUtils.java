@@ -1,16 +1,9 @@
 package pro.deta.orion.util;
 
 import lombok.extern.slf4j.Slf4j;
-import net.i2p.crypto.eddsa.EdDSAPrivateKey;
 import org.apache.sshd.common.config.keys.*;
-import org.apache.sshd.common.util.io.IoUtils;
-import org.apache.sshd.common.util.io.output.SecureByteArrayOutputStream;
 import org.apache.sshd.common.util.security.SecurityUtils;
-import org.apache.sshd.common.util.security.eddsa.OpenSSHEd25519PrivateKeyEntryDecoder;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
-import org.bouncycastle.crypto.params.AsymmetricKeyParameter;
-import org.bouncycastle.crypto.util.OpenSSHPrivateKeyUtil;
-import org.bouncycastle.crypto.util.PrivateKeyFactory;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openssl.PEMEncryptedKeyPair;
 import org.bouncycastle.openssl.PEMKeyPair;
@@ -46,34 +39,7 @@ public class KeyUtils {
         try {
             OutputStream os = preparePrivateKeyFile(path);
             PemWriter w = new PemWriter(new OutputStreamWriter(os));
-            String algorithm = privateKey.getAlgorithm();
-            if (algorithm.equals("ED25519")) {
-                // This generates a proper OpenSSH formatted ed25519 private key path.
-                // It is currently unused because the SSHD library in play doesn't work with proper keys.
-                // This is kept in the hope that in the future the library offers proper support.
-                AsymmetricKeyParameter keyParam = PrivateKeyFactory.createKey(privateKey.getEncoded());
-                byte[] encKey = OpenSSHPrivateKeyUtil.encodePrivateKey(keyParam);
-                w.writeObject(new PemObject("OPENSSH PRIVATE KEY", encKey));
-            } else if (algorithm.equals("EdDSA")) {
-                // This saves the ed25519 key in a path format that the current SSHD library can work with.
-                // We call it EDDSA PRIVATE KEY, but that string is given by us and nothing official.
-                if (privateKey instanceof EdDSAPrivateKey) {
-                    OpenSSHEd25519PrivateKeyEntryDecoder encoder = (OpenSSHEd25519PrivateKeyEntryDecoder)SecurityUtils.getOpenSSHEDDSAPrivateKeyEntryDecoder();
-                    EdDSAPrivateKey dsaPrivateKey = (EdDSAPrivateKey)privateKey;
-                    // Jumping through some hoops here, because the decoder expects the key type as a string at the
-                    // start, but the encoder doesn't put it in. So we have to put it in ourselves.
-                    SecureByteArrayOutputStream encos = new SecureByteArrayOutputStream();
-                    String type = encoder.encodePrivateKey(encos, dsaPrivateKey, null);
-                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    KeyEntryResolver.encodeString(bos, type);
-                    encos.writeTo(bos);
-                    w.writeObject(new PemObject("EDDSA PRIVATE KEY", bos.toByteArray()));
-                } else {
-                    log.warn("Unable to encode EdDSA key, got key type {} alg: {}", privateKey.getClass().getCanonicalName(), privateKey.getAlgorithm());
-                }
-            } else {
-                w.writeObject(new JcaMiscPEMGenerator(privateKey));
-            }
+            w.writeObject(new JcaMiscPEMGenerator(privateKey));
             w.flush();
             w.close();
         } catch (Exception e) {

@@ -32,8 +32,7 @@
     <jaxb.version>4.0.8</jaxb.version>
     <aws.sdk.version>2.59.16</aws.sdk.version>
     <acme4j.version>3.5.0</acme4j.version>
-    <sshd.version>2.13.2</sshd.version>
-    <eddsa.version>0.3.0</eddsa.version>
+    <sshd.version>2.18.0</sshd.version>
     <bouncycastle.version>1.87</bouncycastle.version>
     <maven-shade-plugin.version>3.5.0</maven-shade-plugin.version>
     <maven-antrun-plugin.version>3.1.0</maven-antrun-plugin.version>

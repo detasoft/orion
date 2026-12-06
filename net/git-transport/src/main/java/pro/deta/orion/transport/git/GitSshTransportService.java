@@ -11,7 +11,6 @@ import org.apache.sshd.common.io.nio2.Nio2ServiceFactoryFactory;
 import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.common.util.security.bouncycastle.BouncyCastleSecurityProviderRegistrar;
-import org.apache.sshd.common.util.security.eddsa.EdDSASecurityProviderRegistrar;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.forward.StaticDecisionForwardingFilter;
 import pro.deta.orion.auth.UserIdentity;
@@ -67,10 +66,6 @@ public class GitSshTransportService implements ServiceLifecycleStateMachineAdapt
         SecurityUtils.registerSecurityProvider(new BouncyCastleSecurityProviderRegistrar());
         if (SecurityUtils.isBouncyCastleRegistered()) {
             log.info("BouncyCastle is registered as a JCE provider");
-        }
-        SecurityUtils.registerSecurityProvider(new EdDSASecurityProviderRegistrar());
-        if (SecurityUtils.isProviderRegistered("EdDSA")) {
-            log.info("EdDSA is registered as a JCE provider");
         }
         try {
 //            CoreModuleProperties.NIO2_READ_TIMEOUT.set(sshd.getParentPropertyResolver(), Duration.ofHours(1));

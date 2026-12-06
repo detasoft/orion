@@ -269,3 +269,21 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   patterns. No matches. The packaged third-party notice matched the
   source snapshot. A complete license reconciliation and the full
   current-candidate integration matrix remain open.
+
+## Remove the legacy EdDSA provider
+
+- Updated Apache MINA SSHD to 2.18.0, using its Ed25519 support through
+  the existing Bouncy Castle provider. Removed the direct
+  `net.i2p.crypto:eddsa` dependency, explicit provider registration, and
+  unused nonstandard private-key export. The shaded JAR contains SSHD
+  2.18.0 and no classes or Maven metadata from the retired provider.
+- The Ed25519 variant of the SSH integration test initially failed with
+  `Not an EDDSA public key` because JGit test support pulled the retired
+  provider back onto the client classpath. Excluded that dependency.
+  The focused Failsafe run then passed both RSA and Ed25519 variants
+  of Git push, clone and pull, and the test classpath contained no
+  `net.i2p.crypto:eddsa`.
+- `RUST_TEST_THREADS=1 make test` with Maven cache disabled passed in
+  an isolated copy based on `c9d17067f`. Surefire reported 3,745 cases,
+  seven skipped, and no failures or errors. Rebuild and rescan the
+  Linux Temurin archive to verify this change in the release artifact.

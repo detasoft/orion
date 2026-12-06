@@ -33,6 +33,9 @@ import org.eclipse.jgit.transport.sshd.SshdSessionFactoryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.auth.PlainRootTokenAccessForTests;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -65,6 +68,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.PublicKey;
 import java.util.Arrays;
 import java.time.Instant;
@@ -98,12 +102,13 @@ class GitSshTransportEndToEndIT {
         }
     }
 
-    @Test
-    void authorizedUserCanPushCloneAndPullRepositoryOverSsh() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"RSA", "Ed25519"})
+    void authorizedUserCanPushCloneAndPullRepositoryOverSsh(String algorithm) throws Exception {
         /*
          * This is the primary end-to-end Git transport scenario.
          *
-         * 1. Load a pregenerated client SSH private key from test resources.
+         * 1. Select an RSA or Ed25519 client key.
          * 2. Start a real Orion runtime with material-store host keys and a pre-seeded ACL repository that trusts the
          *    client's public key.
          * 3. Create a normal local Git repository with one commit.
@@ -112,13 +117,15 @@ class GitSshTransportEndToEndIT {
          * 5. Clone the repository back through the same SSH transport and verify the checked-out file content.
          * 6. Push another commit from the source repository, pull it in the clone, and verify the clone sees the update.
          */
-        startedOrion = startOrion(tempDir.resolve("orion-root"), TRUSTED_USER_KEY);
+        KeyPair clientKey = "RSA".equals(algorithm) ? TRUSTED_USER_KEY
+                : KeyPairGenerator.getInstance(algorithm, new BouncyCastleProvider()).generateKeyPair();
+        startedOrion = startOrion(tempDir.resolve("orion-root"), clientKey);
 
         Path sourceDirectory = tempDir.resolve("source");
         Path cloneDirectory = tempDir.resolve("clone");
         String remoteUrl = startedOrion.sshUrl("project.git");
 
-        try (SshdSessionFactory ssh = acceptingPublicKeySshFactory(tempDir.resolve("ssh-home"), TRUSTED_USER_KEY);
+        try (SshdSessionFactory ssh = acceptingPublicKeySshFactory(tempDir.resolve("ssh-home"), clientKey);
              Git source = initRepository(sourceDirectory)) {
             assertThat(startedOrion.repositoryExists("project")).isFalse();
 
