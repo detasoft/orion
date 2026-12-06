@@ -1,24 +1,5 @@
 # Module review: core/bootstrap
 
-## 6. Service commands identify a running instance only by PID
-
-After an unclean exit the OS can reuse the recorded PID. Status then reports an unrelated process as
-Orion, and stop or restart can signal it.
-
-**Sources.** [OrionServiceManager.java](src/main/java/pro/deta/orion/OrionServiceManager.java#L52),
-[OrionServiceManagerTest.java](src/test/java/pro/deta/orion/OrionServiceManagerTest.java),
-[releasing.md](../../docs/releasing.md).
-
-**Contract and evidence.** The documented service commands manage the launched Orion instance. Existing
-stop and escalation tests exercise liveness, but do not distinguish two generations of the same PID.
-
-**Minimal repair and alternatives.** Persist a process identity such as PID plus start instant and verify
-it before signalling. Handle unverifiable legacy records without signalling. Command-line matching alone
-also matches another launch of the same service.
-
-**Priority and confidence.** High impact for a privileged service, medium repair effort. High confidence
-from the launch and lookup paths. Platform support for identity metadata needs testing.
-
 ## 7. One failed child stop skips the remaining shutdown hooks
 
 The root stops children in reverse order. An exception from the first hook exits the loop. ACME can throw
