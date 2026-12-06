@@ -359,11 +359,13 @@ describe('Orion navigation', () => {
 })
 
 describe('Orion appearance', () => {
-  it('dismisses the appearance panel through a layer the sticky header cannot trap', async () => {
+  it('dismisses the appearance panel through a layer outside the header', async () => {
     const wrapper = mountApp()
     await wrapper.get('.topbar [aria-label="Appearance"]').trigger('click')
     expect(wrapper.find('.appearance-panel').exists()).toBe(true)
 
+    // The header is the containing block for its own fixed children, which would clip
+    // this layer to the header instead of the viewport. App.browser.test.js measures it.
     const layer = document.querySelector('.popover-layer')
     expect(layer.closest('.topbar')).toBe(null)
 

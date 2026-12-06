@@ -7,6 +7,7 @@
     "dev": "node ../../../make/dev-process.cjs run vite -- vite",
     "build": "vite build",
     "preview": "vite preview",
+    "pretest": "playwright install --only-shell chromium",
     "test": "vitest run"
   },
   "dependencies": {
@@ -16,8 +17,10 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.0.8",
+    "@vitest/browser-playwright": "4.1.12",
     "@vue/test-utils": "2.5.0",
     "jsdom": "27.4.0",
+    "playwright": "1.63.0",
     "vite": "8.3.8",
     "vitest": "4.1.12"
   }

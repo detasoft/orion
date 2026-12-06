@@ -193,7 +193,8 @@ button,
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 10;
+  /* Must stay above .popover-layer, or the layer covers the panel anchored here. */
+  z-index: 41;
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, var(--canvas) 92%, transparent);
@@ -292,7 +293,11 @@ button,
   position: relative;
 }
 
-/* Teleported to the body so it escapes the stacking context of the sticky header. */
+/*
+ * Teleported to the body because .topbar carries a backdrop-filter, which makes it
+ * the containing block for fixed descendants and would shrink this layer to the
+ * header. Its z-index stays below .topbar so the panel anchored there stays clickable.
+ */
 .popover-layer {
   position: fixed;
   z-index: 40;

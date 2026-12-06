@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { playwright } from '@vitest/browser-playwright'
 
 export default defineConfig({
   base: '/',
@@ -15,6 +16,34 @@ export default defineConfig({
     },
   },
   test: {
-    environment: 'jsdom',
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          environment: 'jsdom',
+          include: ['src/**/*.test.js'],
+          exclude: ['src/**/*.browser.test.js'],
+        },
+      },
+      {
+        // Layout, stacking order and hit-testing do not exist in jsdom, so whatever
+        // depends on them is asserted here against a real browser.
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.js'],
+          // Failure screenshots are build output, so they belong in the ignored target.
+          attachmentsDir: 'target/vitest-attachments',
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+            screenshotDirectory: 'target/vitest-screenshots',
+          },
+        },
+      },
+    ],
   },
 })
