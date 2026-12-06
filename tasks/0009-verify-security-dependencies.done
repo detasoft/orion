@@ -287,3 +287,47 @@ October 31 and later release plans. Recheck production npm audit, dependency and
   an isolated copy based on `c9d17067f`. Surefire reported 3,745 cases,
   seven skipped, and no failures or errors. Rebuild and rescan the
   Linux Temurin archive to verify this change in the release artifact.
+
+## Execution result
+
+- 2026-12-06T04:57:43+01:00. Rebuilt Orion 0.1.0 for Linux ARM64 from
+  `6dd95a70782a2c9f2a01ea7cf05cbc6ed3d1ca5e` with Eclipse Temurin
+  21.0.13.1+2, Maven 4.0.0-rc-7, and Rust 1.97.0. Archive SHA-256:
+  `ce58c73fb91eab71a1ac8d4aa13d5f268b5aeb0f9216cf48c779f99154b38152`.
+- `RUST_TEST_THREADS=1 make dist` with Maven's dev profile and cache
+  disabled passed, including 298 frontend tests. The initial attempt
+  needed Chromium system libraries in its Debian build container.
+  `make test-all MODULE=core/bootstrap TEST=DistributionArchiveIT` with
+  the dist profile and JVM unit tests filtered out passed both tests.
+- The extracted archive's Java reported Eclipse Temurin 21.0.13.1+2.
+  An unauthenticated admin request returned HTTP 403 before and after
+  restart, and SSH denied an unknown Ed25519 key. The recovery password
+  appeared once during initialization and was absent after normal startup.
+  Scanned 143 archive files and 27,654 JAR members for deployment state
+  paths and common private-key, JWT, GitHub and AWS credential patterns.
+  No matches were found. No secrets were retained as evidence.
+- The archive contains neither classes nor Maven descriptors from the
+  retired EdDSA provider. Matched all 23 packaged frontend files and
+  the Linux ARM64 session-host executable to the build outputs.
+  Replayed Vite with byte-identical output and identified the seven npm
+  packages contributing to the emitted JavaScript. Recorded the Cargo
+  dependency tree for Linux ARM64 separately from the lockfile.
+- OSV returned zero advisories for 104 Maven, 29 Cargo and 26 production
+  npm coordinates. The Maven list uses the bootstrap shade inputs and
+  the archive's embedded metadata, including JCTools, relocated Gson,
+  AWS's relocated Jackson, and FastDoubleParser 2.0.1 inside both
+  Jackson builds. Production `npm audit --omit=dev --json --ignore-scripts`
+  returned zero findings. No dependency vulnerability exceptions were accepted.
+- The license report resolved declarations for all scanned coordinates
+  and listed 85 bundled Temurin legal files, the JAR notices, and the
+  vendored Schubfach and FastDoubleParser notices. H2 MVStore declares
+  EPL 1.0 or MPL 2.0. The JSR 330 project declares Apache 2.0 for
+  javax.inject. The packaged Bouncy Castle notice matches the source.
+- The audit found a publication blocker. The bootstrap shade has
+  overlapping license and notice paths. The original Commons Lang
+  notice is missing from the archive, and the packaged third-party
+  notices lack an entry for H2 MVStore and the Rust Zstandard crates.
+  Complete the notice reconciliation required by the
+  [publication checklist](../docs/releasing.md#publishing) before
+  publishing. The full integration matrix for this source SHA was
+  outside the archive audit.
