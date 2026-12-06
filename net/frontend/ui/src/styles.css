@@ -1448,13 +1448,22 @@ a.tile:hover {
   }
 
   .repository-row {
-    grid-template-columns: 34px minmax(0, 1fr);
-    padding: 8px 0;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: start;
+    row-gap: 6px;
+    padding: 12px 0;
   }
 
-  .repo-update,
+  .repo-name {
+    grid-column: 2 / -1;
+  }
+
+  .repo-update {
+    grid-column: 2;
+  }
+
   .repo-size {
-    display: none;
+    grid-column: 3;
   }
 
   .panel-heading {
@@ -1481,8 +1490,14 @@ a.tile:hover {
   }
 
   .route-row {
-    grid-template-columns: 1fr;
-    gap: 5px;
+    /* A floor on the first column lines the authorizations up across rows. */
+    grid-template-columns: minmax(72px, auto) auto;
+    justify-content: start;
+    gap: 4px 14px;
+  }
+
+  .route-row code {
+    grid-column: 1 / -1;
   }
 
   .modal-layer {
