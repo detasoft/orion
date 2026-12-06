@@ -130,3 +130,28 @@ describe('Dialogs on a phone', () => {
     expect(corners.borderBottomLeftRadius, 'a sheet on the bottom edge has no rounded bottom').toBe('0px')
   })
 })
+
+describe('Section switcher', () => {
+  it('drops the title menu as soon as the section strip itself is visible', async () => {
+    await open('overview', '.section-switcher h1')
+    const switcher = document.querySelector('.section-switcher')
+
+    const title = switcher.querySelector('.section-title')
+    expect(title, 'the only navigation at this width is missing').not.toBe(null)
+    await userEvent.click(title)
+    expect(document.querySelector('.section-menu'), 'the menu does not open').not.toBe(null)
+
+    await page.viewport(900, 800)
+
+    await vi.waitFor(() => expect(switcher.querySelector('.section-title'),
+      'the switcher still repeats the strip beside it').toBe(null))
+    expect(document.querySelector('.section-menu'), 'the open menu outlived the switcher').toBe(null)
+    expect(switcher.querySelector('h1').textContent.trim()).toBe('Overview')
+    expect(box(document.querySelector('.section-strip')).height,
+      'the strip is hidden too, so this width has no navigation left').toBeGreaterThan(0)
+
+    await page.viewport(375, 812)
+    await vi.waitFor(() => expect(switcher.querySelector('.section-title')).not.toBe(null))
+    expect(document.querySelector('.section-menu'), 'the menu reopened on its own').toBe(null)
+  })
+})

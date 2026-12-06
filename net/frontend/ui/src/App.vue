@@ -57,6 +57,7 @@ const darkMode = computed(() => (
   appearance.value.mode === 'system' ? systemDark.value : appearance.value.mode === 'dark'
 ))
 const sectionMenuOpen = ref(false)
+const stripHidden = ref(false)
 const createOpen = ref(false)
 const settingsDialog = ref(null)
 const submitting = ref(false)
@@ -75,6 +76,7 @@ const serverLogsEnabled = ref(false)
 
 let renewalTimer
 let darkMedia = null
+let stripMedia = null
 let toastTimer
 let api = createOrionClient()
 let connectionAttempt = 0
@@ -528,6 +530,11 @@ function followSystemMode(event) {
   systemDark.value = event.matches
 }
 
+function followStripWidth(event) {
+  stripHidden.value = event.matches
+  if (!event.matches) sectionMenuOpen.value = false
+}
+
 function closePopovers(event) {
   if (event.key === 'Escape') {
     appearanceOpen.value = false
@@ -562,6 +569,11 @@ onMounted(() => {
   darkMedia = darkMediaQuery()
   systemDark.value = !!darkMedia?.matches
   darkMedia?.addEventListener('change', followSystemMode)
+  // Below this width styles.css hides the section strip, and the switcher is the only
+  // navigation left. Above it the switcher would only repeat the strip.
+  stripMedia = window.matchMedia ? window.matchMedia('(max-width: 820px)') : null
+  stripHidden.value = !!stripMedia?.matches
+  stripMedia?.addEventListener('change', followStripWidth)
   window.addEventListener('keydown', closePopovers)
   settings.value = loadConnectionSettings()
   api.dispose()
@@ -577,6 +589,7 @@ onUnmounted(() => {
   window.removeEventListener('hashchange', readRoute)
   window.removeEventListener('keydown', closePopovers)
   darkMedia?.removeEventListener('change', followSystemMode)
+  stripMedia?.removeEventListener('change', followStripWidth)
   document.removeEventListener('visibilitychange', renewSession)
   api.dispose()
 })
@@ -661,7 +674,8 @@ onUnmounted(() => {
       <div class="page">
         <section class="page-heading">
           <div class="section-switcher">
-            <h1>
+            <h1 v-if="!stripHidden">{{ currentTitle[0] }}</h1>
+            <h1 v-else>
               <button
                 type="button"
                 class="section-title"
@@ -672,7 +686,7 @@ onUnmounted(() => {
                 <AppIcon name="chevron" :size="20" />
               </button>
             </h1>
-            <template v-if="sectionMenuOpen">
+            <template v-if="stripHidden && sectionMenuOpen">
               <Teleport to="body">
                 <div class="popover-layer" @mousedown="sectionMenuOpen = false"></div>
               </Teleport>

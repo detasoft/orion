@@ -409,6 +409,20 @@ describe('Orion appearance', () => {
 })
 
 describe('Orion section switcher', () => {
+  // The switcher exists only where the header strip is hidden, and that is a width jsdom
+  // holds no opinion about, so these tests state it outright.
+  beforeEach(() => {
+    window.matchMedia = (query) => ({
+      matches: query.includes('max-width: 820px'),
+      addEventListener() {},
+      removeEventListener() {},
+    })
+  })
+
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
   it('offers the same sections as the header strip and navigates to the chosen one', async () => {
     const wrapper = mountApp()
     await connect(wrapper)
