@@ -18,6 +18,7 @@
         <rust-maven-plugin.version>0.1.0</rust-maven-plugin.version>
         <rust.incremental>true</rust.incremental>
         <rust.release>false</rust.release>
+        <rust.cargo>cargo</rust.cargo>
         <skipTests>false</skipTests>
         <maven.build.cache.input.1>.</maven.build.cache.input.1>
         <maven.build.cache.input.2>src</maven.build.cache.input.2>
@@ -132,6 +133,37 @@
             <properties>
                 <rust.release>true</rust.release>
             </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>collect-cargo-notices</id>
+                                <phase>prepare-package</phase>
+                                <goals><goal>run</goal></goals>
+                                <configuration>
+                                    <target>
+                                        <exec executable="${rust.cargo}" dir="${project.basedir}"
+                                              failonerror="true">
+                                            <arg value="vendor"/>
+                                            <arg value="--locked"/>
+                                            <arg value="--versioned-dirs"/>
+                                            <arg value="${project.build.directory}/notice-sources"/>
+                                        </exec>
+                                        <sync todir="${project.build.outputDirectory}/META-INF/orion/licenses/rust">
+                                            <fileset dir="${project.build.directory}/notice-sources"
+                                                     includes="**/LICENSE*,**/LICENCE*,**/NOTICE*,**/COPYING*,**/COPYRIGHT*"
+                                                     casesensitive="false"/>
+                                        </sync>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

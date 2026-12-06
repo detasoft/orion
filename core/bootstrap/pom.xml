@@ -15,6 +15,7 @@
 
     <properties>
         <orion.distribution.archive.skip>false</orion.distribution.archive.skip>
+        <h2.license.sha256>827b84bb8f84dbd60d1a8955cefab142d65cc17d267e32996db400138a1e0fcf</h2.license.sha256>
     </properties>
 
     <dependencies>
@@ -161,6 +162,17 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <executions>
                     <execution>
+                        <id>clear-maven-notices</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <delete dir="${project.build.outputDirectory}/META-INF/orion/licenses/maven"/>
+                                <delete dir="${project.build.directory}/dependency-notice-markers"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>create-executable-jar</id>
                         <phase>package</phase>
                         <goals>
@@ -181,6 +193,28 @@
                                           algorithm="SHA-256"
                                           fileext=".sha256"/>
                             </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.10.0</version>
+                <executions>
+                    <execution>
+                        <id>collect-maven-notices</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>unpack-dependencies</goal></goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <includeTypes>jar</includeTypes>
+                            <excludeGroupIds>pro.deta.orion,pro.deta.orion.core,pro.deta.orion.core.ref,pro.deta.orion.git,pro.deta.orion.net,pro.deta.orion.connectors,org.projectlombok</excludeGroupIds>
+                            <includes>**/*LICENSE*,**/*LICENCE*,**/*NOTICE*,**/COPYING*,**/COPYRIGHT*,**/license*,**/notice*</includes>
+                            <excludes>**/*.class</excludes>
+                            <useRepositoryLayout>true</useRepositoryLayout>
+                            <outputDirectory>${project.build.outputDirectory}/META-INF/orion/licenses/maven</outputDirectory>
+                            <markersDirectory>${project.build.directory}/dependency-notice-markers</markersDirectory>
                         </configuration>
                     </execution>
                 </executions>
@@ -272,6 +306,23 @@
                                                perm="755"/>
                                         <copy file="${project.build.directory}/${project.build.finalName}-all.jar"
                                               tofile="${project.build.directory}/orion-dist/lib/orion.jar"/>
+                                        <mkdir dir="${project.build.directory}/notice-sources"/>
+                                        <get src="https://raw.githubusercontent.com/h2database/h2database/version-${h2.version}/LICENSE.txt"
+                                             dest="${project.build.directory}/notice-sources/h2-${h2.version}.txt"
+                                             skipexisting="true" maxtime="30"/>
+                                        <checksum file="${project.build.directory}/notice-sources/h2-${h2.version}.txt"
+                                                  algorithm="SHA-256" property="h2.license.actual"/>
+                                        <fail message="The upstream H2 license checksum has changed">
+                                            <condition>
+                                                <not>
+                                                    <equals arg1="${h2.license.actual}" arg2="${h2.license.sha256}"/>
+                                                </not>
+                                            </condition>
+                                        </fail>
+                                        <copy file="${project.build.directory}/notice-sources/h2-${h2.version}.txt"
+                                              tofile="${project.build.directory}/orion-dist/licenses/h2-mvstore-${h2.version}/LICENSE.txt"/>
+                                        <echo file="${project.build.directory}/orion-dist/licenses/h2-mvstore-${h2.version}/SOURCE.txt"
+                                              message="https://github.com/h2database/h2database/tree/version-${h2.version}"/>
                                         <exec executable="${java.home}/bin/jlink" failonerror="true">
                                             <arg value="--add-modules"/>
                                             <arg value="java.base,java.compiler,java.desktop,java.instrument,java.management,java.naming"/>

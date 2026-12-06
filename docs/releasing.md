@@ -64,11 +64,11 @@ sudo service orion start
    Keep it marked unreleased until first public distribution. At publication,
    record the UTC calendar date and its fourth anniversary as the change date,
    consistent with the [project license](../LICENSE).
-2. Review the materials shipped in the archive, including third-party source,
-   generated code and binaries. Update the [third-party notices](../THIRD_PARTY_NOTICES.md)
-   with each component's name, version, source, license text and required notices.
-   Check the application JAR includes the Orion license, both canonical license
-   texts, notices, trademark policy, release manifest and release notes.
+2. Check the [third-party notices](../THIRD_PARTY_NOTICES.md) against the archive
+   contents. Review components that ship without license files or bundle their
+   own dependencies. Check the application JAR includes the Orion license, both
+   canonical license texts, notices, trademark policy, release manifest and
+   release notes.
 3. Run the release checks and prepare the dependency license report or SBOM
    for the exact build. Attach it to the release.
 
