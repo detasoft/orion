@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const responses = {
@@ -81,5 +81,52 @@ describe('Narrow route rows', () => {
     expect(box(methods).top).toBeGreaterThanOrEqual(box(path).bottom)
     expect(Math.round(box(methods).top)).toBe(Math.round(box(authorization).top))
     expect(box(authorization).left).toBeGreaterThan(box(methods).right)
+  })
+})
+
+describe('Section strip at medium widths', () => {
+  it('keeps every section reachable by scrolling instead of clipping the strip', async () => {
+    // Wide enough for the strip to stay visible, narrow enough for ten sections not to fit.
+    await page.viewport(900, 800)
+    // The admin-only sections arrive with the identity, and they are what overflows 900px.
+    await open('overview', '.section-strip .section-link[href="#/key-material"]')
+    const strip = document.querySelector('.section-strip')
+    const links = strip.querySelectorAll('.section-link')
+    const last = links[links.length - 1]
+
+    expect(box(strip).height, 'the strip is hidden at this width, so nothing is proven').toBeGreaterThan(0)
+    expect(strip.scrollWidth, 'every section already fits, so clipping cannot show up here')
+      .toBeGreaterThan(strip.clientWidth)
+    // scrollLeft can be set on a clipped element too, so only the computed value tells
+    // whether a reader with a wheel or a finger can reach what sticks out.
+    expect(['auto', 'scroll'], 'the overflow is clipped, so no gesture reaches the rest')
+      .toContain(getComputedStyle(strip).overflowX)
+    expect(box(last).left, 'the last section is already in view').toBeGreaterThan(box(strip).right)
+
+    strip.scrollLeft = strip.scrollWidth
+    expect(strip.scrollLeft, 'the strip refuses to scroll, so the sections past its edge are lost')
+      .toBeGreaterThan(0)
+    expect(box(last).right).toBeLessThanOrEqual(box(strip).right + 1)
+    expect(box(last).left).toBeGreaterThanOrEqual(box(strip).left - 1)
+  })
+})
+
+describe('Dialogs on a phone', () => {
+  it('opens as a sheet on the bottom edge instead of a centred card', async () => {
+    // The widest phone the breakpoint claims: below 440px every card is full-bleed anyway,
+    // so only here does the sheet's own width rule show up.
+    await page.viewport(600, 800)
+    const create = await open('repositories', '.content-toolbar .primary-button')
+    await userEvent.click(create)
+    await vi.waitFor(() => expect(document.querySelector('.modal')).not.toBe(null))
+    const modal = document.querySelector('.modal')
+
+    expect(Math.round(box(modal).width)).toBe(window.innerWidth)
+    expect(Math.round(box(modal).bottom)).toBe(window.innerHeight)
+    expect(box(modal).top, 'the sheet is taller than the phone and loses its top').toBeGreaterThanOrEqual(0)
+
+    const corners = getComputedStyle(modal)
+    expect(parseFloat(corners.borderTopLeftRadius)).toBeGreaterThan(0)
+    expect(corners.borderBottomLeftRadius, 'a sheet on the bottom edge has no rounded bottom').toBe('0px')
   })
 })
