@@ -6,6 +6,7 @@ import pro.deta.orion.git.parser.v2.capability.GitCapability;
 import pro.deta.orion.git.parser.v2.data.GitProtocolVersion;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
+import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.pack.PackIngestor;
 import pro.deta.orion.git.parser.v2.proto.GitProtocolContext;
@@ -41,7 +42,7 @@ public final class PushCommand implements GitCommand {
         }
         boolean unpacked = true;
         List<RefUpdateResult> results;
-        Optional<PackMetadata> received = Optional.empty();
+        Optional<PackChecksum> received = Optional.empty();
         try {
             if (request.requiresPack()) {
                 received = Optional.of(receivePack(protocolContext.input()));
@@ -65,7 +66,7 @@ public final class PushCommand implements GitCommand {
         protocolContext.writer().writePushStatus(request.capabilities(), unpacked, results);
     }
 
-    private PackMetadata receivePack(BufferedByteInputV2 input) throws IOException {
+    private PackChecksum receivePack(BufferedByteInputV2 input) throws IOException {
         return repository.withPackAccess(access -> {
             PackMetadata pack;
             try (PackIngestor ingestor = new PackIngestor(input, storage, access)) {
@@ -74,8 +75,8 @@ public final class PushCommand implements GitCommand {
             if (!storage.exists(pack.packId())) {
                 throw new IOException("Cannot publish missing pack: " + pack.packId());
             }
-            access.publishIndex(pack);
-            return pack;
+            storage.apply();
+            return access.publishIndex(pack).packChecksum();
         });
     }
 }

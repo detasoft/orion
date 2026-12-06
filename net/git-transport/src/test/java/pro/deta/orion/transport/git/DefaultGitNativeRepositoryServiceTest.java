@@ -37,7 +37,6 @@ import pro.deta.orion.git.parser.v2.fetch.NegotiationMessage;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -209,7 +208,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         RefUpdate feature = prepared.refUpdates().getFirst();
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results;
-            PackMetadata pack = ingest(repository, prepared.pack());
+            PackChecksum pack = ingest(repository, prepared.pack());
             results = context.publish(Optional.of(pack), List.of(
                     RefUpdate.fromWire("refs/heads/main", TAG_ID, NULL_ID), feature), atomic);
             assertThat(results).extracting(RefUpdateResult::status)
@@ -249,7 +248,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results;
-            PackMetadata pack = ingest(repository, update.pack());
+            PackChecksum pack = ingest(repository, update.pack());
             results = context.publish(Optional.of(pack), List.of(RefUpdate.fromWire(
                     "refs/heads/main", TAG_ID, update.refUpdates().getFirst().newId().orElseThrow().toHex())), true);
             assertThat(results).extracting(RefUpdateResult::status).containsExactly(EXPECTED_OLD_MISMATCH);
@@ -284,7 +283,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results;
-            PackMetadata pack = ingest(repository, update.pack());
+            PackChecksum pack = ingest(repository, update.pack());
             results = context.publish(Optional.of(pack), update.refUpdates(), true);
             assertThat(publishCalls).isEqualTo(1);
             assertThat(results).extracting(RefUpdateResult::status).containsExactly(EXPECTED_OLD_MISMATCH);
@@ -338,7 +337,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             return null;
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
-            PackMetadata pack = ingest(repository, next.pack());
+            PackChecksum pack = ingest(repository, next.pack());
             assertThat(context.publish(Optional.of(pack), next.refUpdates(), true))
                     .extracting(RefUpdateResult::status).containsExactly(APPLIED);
             assertThat(calls).contains("update demo refs/heads/main false");
@@ -577,9 +576,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         return new FetchCommand(context, capabilities).prepareNegotiation(request, GitTransport.HTTP);
     }
 
-    private static PackMetadata ingest(NativeGitRepository repository, byte[] bytes) throws IOException {
+    private static PackChecksum ingest(NativeGitRepository repository, byte[] bytes) throws IOException {
         try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes))) {
-            return repository.ingestAndPublish(input);
+            return repository.ingestAndPublish(input).packChecksum();
         }
     }
 

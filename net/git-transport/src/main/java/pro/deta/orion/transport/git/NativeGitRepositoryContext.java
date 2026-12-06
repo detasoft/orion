@@ -14,7 +14,6 @@ import pro.deta.orion.git.parser.v2.fetch.NegotiationContext;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.read.GitObjectGraph;
 
 import java.io.IOException;
@@ -152,15 +151,8 @@ final class NativeGitRepositoryContext extends GitRepositoryContext {
     }
 
     @Override
-    public List<RefUpdateResult> publish(Optional<PackMetadata> pack, List<RefUpdate> updates, boolean atomic)
+    public List<RefUpdateResult> publish(Optional<PackChecksum> received, List<RefUpdate> updates, boolean atomic)
             throws IOException {
-        Optional<PackChecksum> received;
-        if (pack.isPresent()) {
-            storage().apply();
-            received = Optional.of(repository.publishPack(pack.orElseThrow()).packChecksum());
-        } else {
-            received = Optional.empty();
-        }
         return NativeGitReceivePack.complete(name, repository, updates, atomic, accessHook,
                 accepted -> provider.publish(repository, received, accepted, atomic));
     }

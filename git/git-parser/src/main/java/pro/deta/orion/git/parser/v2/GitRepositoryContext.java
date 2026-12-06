@@ -10,7 +10,6 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
@@ -108,18 +107,12 @@ public class GitRepositoryContext implements AutoCloseable {
         return indexApi.withAccess(Optional.of(PackId.create()), operation);
     }
 
-    public List<RefUpdateResult> publish(Optional<PackMetadata> pack, List<RefUpdate> updates, boolean atomic)
+    public List<RefUpdateResult> publish(Optional<PackChecksum> received, List<RefUpdate> updates, boolean atomic)
             throws IOException {
         if (indexApi == null) {
             throw new IllegalStateException("Ref publication requires an index factory");
         }
-        if (pack.isPresent()) {
-            PackMetadata metadata = pack.orElseThrow();
-            if (!storage.exists(metadata.packId())) {
-                throw new IOException("Cannot publish missing pack: " + metadata.packId());
-            }
-            storage.apply();
-            indexApi.withAccess(Optional.of(metadata.packId()), access -> access.publishIndex(metadata));
+        if (received.isPresent()) {
             return storageApi.withAccess(reader -> publishRefs(reader, indexApi, updates, atomic));
         }
         return publishRefs(storage, indexApi, updates, atomic);

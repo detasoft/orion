@@ -92,6 +92,35 @@ class PushCommandTest {
     }
 
     @Test
+    void retainsReadablePackWhenIndexPublicationReturnsAnErrorAfterWriting() throws Exception {
+        byte[] content = {1};
+        ObjectId object = objectId(GitObjectType.BLOB, content);
+        byte[] request = request(pack(blob(content)), ZERO + " " + object + " " + REF + "\0report-status");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (GitStorageApi storage = new InMemoryStorage();
+             BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(request))) {
+            try (GitRepositoryContext repository = new GitRepositoryContext(storage, indexApi) {
+                @Override
+                public <T> T withPackAccess(GitIndexApi.Operation<T, IOException> operation) throws IOException {
+                    super.withPackAccess(operation);
+                    throw new IOException("Pack index write acknowledgement lost");
+                }
+            }) {
+                new PushCommand(repository, advertised()).action(context(input, output));
+            }
+
+            assertThat(output.toByteArray()).isEqualTo(
+                    report("unpack unpacker error\n", "ng " + REF + " unpacker error\n"));
+            indexApi.withAccess(index -> storage.withAccess(reader -> {
+                assertThat(index.snapshotRefs(new RefSelection.All()).refs()).doesNotContainKey(REF);
+                assertThat(index.locations(object)).hasSize(1);
+                assertThat(GitObjectRead.exists(reader, index, object)).isTrue();
+                return null;
+            }));
+        }
+    }
+
+    @Test
     void publishesAThinPackWithItsExternalBaseAndLeavesTheInputOpen() throws Exception {
         GitStorageApi storageApi = new LocalGitStorage(directory);
         GitStorageAccess storage = storageApi.createAccess();
