@@ -22,8 +22,8 @@ class SystemInvitationTest {
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                 Optional.empty(), List.of(), List.of(), List.of(), List.of(), List.of(invitation)), List.of());
         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-        OrionXml.write(document, xml);
-        OrionDocument restored = OrionXml.read(new ByteArrayInputStream(xml.toByteArray()));
+        OrionDocumentCodec.write(document, xml);
+        OrionDocument restored = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
         assertThat(restored.system().invitations()).containsExactly(invitation);
         assertThat(restored.replaceAccessControl(new AccessControl()).system().invitations())
                 .containsExactly(invitation);

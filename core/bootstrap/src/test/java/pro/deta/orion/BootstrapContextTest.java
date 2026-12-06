@@ -72,7 +72,7 @@ import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 import pro.deta.orion.bootstrap.config.SshHostKeyReferenceConfig;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
@@ -248,7 +248,7 @@ class BootstrapContextTest {
                     List.of(new User("later-user", null, null, null, List.of(), List.of(), List.of())),
                     List.of(), List.of()));
             ByteArrayOutputStream output = new ByteArrayOutputStream();
-            OrionXml.write(updated, output);
+            OrionDocumentCodec.write(updated, output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess access =
                     repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
@@ -865,7 +865,7 @@ class BootstrapContextTest {
                                 testRuntime.unstartedEvents());
                 storage.save(
                         new VcRevision.Absent(),
-                        OrionXml.read(new ByteArrayInputStream(xml())),
+                        OrionDocumentCodec.read(new ByteArrayInputStream(xml())),
                         new ChangeMetadata(UserEmail.EMPTY, "initial ACL"));
                 OrionDocumentRevision first = storage.load();
                 firstRevision = first.revision();
@@ -1181,7 +1181,7 @@ class BootstrapContextTest {
         AccessControl changedAcl = new AccessControl(List.of(new User(
                 "concurrent-user", "", "", "", List.of(), List.of(), List.of())), List.of(), List.of());
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(changedAcl), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(changedAcl), output);
         byte[] changedXml = output.toByteArray();
         storage.afterLoad = () -> {
             if ("configuration".equals(changedFile)) {
@@ -1197,7 +1197,7 @@ class BootstrapContextTest {
                         .valueOrFailure("Cannot read configuration document")
                         .system().proxies()).hasSize(1);
                 assertThat(storage.saves).isEqualTo(1);
-                assertThat(OrionXml.read(new ByteArrayInputStream(storage.content))
+                assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
                         .system().proxies()).hasSize(1);
             } else {
                 assertThat(adopted).isEmpty();
@@ -1273,7 +1273,7 @@ class BootstrapContextTest {
                 assertThat(adoptApproved(context, storage, approved)).isEmpty();
                 assertThat(storage.saves).isEqualTo(1);
                 if (mode == AdoptionStorage.Mode.CONCURRENT_EDIT) {
-                    assertThat(OrionXml.read(new ByteArrayInputStream(storage.content))
+                    assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
                             .system().accessControl().users()).extracting(User::id).contains("concurrent-user");
                 }
                 storage.mode = AdoptionStorage.Mode.NORMAL;
@@ -1297,7 +1297,7 @@ class BootstrapContextTest {
                 };
                 assertThatThrownBy(() -> adoptApproved(context, storage, approved))
                         .isInstanceOf(IllegalStateException.class).hasMessageContaining(message);
-                assertThat(OrionXml.read(new ByteArrayInputStream(storage.content))
+                assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
                         .system().proxies()).isEmpty();
                 int expectedSaves = switch (mode) {
                     case UNVERSIONED, INVALID_CONFIGURATION -> 0;
@@ -1316,7 +1316,7 @@ class BootstrapContextTest {
 
     private static byte[] xml() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(new AccessControl()), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), output);
         return output.toByteArray();
     }
 
@@ -1362,7 +1362,7 @@ class BootstrapContextTest {
                                                 List.of(),
                                                 List.of(), List.of()),
                                         List.of())
-                                : OrionXml.read(new ByteArrayInputStream(content));
+                                : OrionDocumentCodec.read(new ByteArrayInputStream(content));
             } catch (IOException failure) {
                 return new OrionDocumentRevision(
                         new Result.Failure<>(Result.FailureCode.GENERAL, "invalid XML", failure),
@@ -1398,8 +1398,8 @@ class BootstrapContextTest {
             }
             if (mode == Mode.CONCURRENT_EDIT) {
                 try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                    OrionDocument current = OrionXml.read(new ByteArrayInputStream(content));
-                    OrionXml.write(current.replaceAccessControl(new AccessControl(
+                    OrionDocument current = OrionDocumentCodec.read(new ByteArrayInputStream(content));
+                    OrionDocumentCodec.write(current.replaceAccessControl(new AccessControl(
                             List.of(new User("concurrent-user", null, null, null, List.of(), List.of(), List.of())),
                             List.of(), List.of())), output);
                     content = output.toByteArray();
@@ -1411,7 +1411,7 @@ class BootstrapContextTest {
                 throw new OrionConfigurationConcurrentUpdateException("concurrent edit", null);
             }
             try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                OrionXml.write(document, output);
+                OrionDocumentCodec.write(document, output);
                 content = output.toByteArray();
             } catch (IOException failure) {
                 throw new IllegalStateException(failure);
@@ -1543,7 +1543,7 @@ class BootstrapContextTest {
                     "later-user", null, null, "later@example.test", List.of(), List.of(), List.of())),
                     List.of(), List.of());
             ByteArrayOutputStream output = new ByteArrayOutputStream();
-            OrionXml.write(OrionDocument.withAccessControl(acl), output);
+            OrionDocumentCodec.write(OrionDocument.withAccessControl(acl), output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess fileAccess =
                     repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
@@ -1580,7 +1580,7 @@ class BootstrapContextTest {
                 new AccessControl(), Optional.empty(), List.of(), List.of(unrelated), List.of(),
                 List.of(), List.of()), List.of());
         ByteArrayOutputStream firstXml = new ByteArrayOutputStream();
-        OrionXml.write(first, firstXml);
+        OrionDocumentCodec.write(first, firstXml);
         Upstream upstream = upstream("deferred-bootstrap", Map.of(
                 "orion.xml", firstXml.toByteArray(), "material.p12", materialBytes(configuration)));
         String location = "git+" + upstream.bare().toUri();
@@ -1630,7 +1630,7 @@ class BootstrapContextTest {
                 OrionDocument valid = new OrionDocument(new OrionDocument.SystemConfiguration(
                         acl, Optional.empty(), List.of(), List.of(unrelated), List.of(),
                         List.of(), List.of()), List.of());
-                OrionXml.write(valid, output);
+                OrionDocumentCodec.write(valid, output);
                 FileTestSupport.initialize(source, "refs/heads/main");
                 try (GitFileAccess fileAccess =
                         source.files().open(source.index().resolve(source.ref("refs/heads/main")))) {
@@ -1711,7 +1711,7 @@ class BootstrapContextTest {
                 List.of(), List.of(),
                 List.of(), List.of()), List.of());
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(invalid, output);
+        OrionDocumentCodec.write(invalid, output);
         seedExternalConfiguration(directory, output.toByteArray());
         configuration.getBootstrap().getConfiguration().setLocation(directory.toString());
         seedMaterial(configuration);

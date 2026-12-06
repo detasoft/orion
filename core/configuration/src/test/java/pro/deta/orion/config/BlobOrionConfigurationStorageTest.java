@@ -15,6 +15,7 @@ import pro.deta.orion.keymaterial.KeyMaterialRepository;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.schema.acl.AccessControl;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -153,7 +154,7 @@ class BlobOrionConfigurationStorageTest {
 
     private static byte[] validXml() throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        new OrionDocumentCodec().write(OrionDocument.withAccessControl(new AccessControl()), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), output);
         return output.toByteArray();
     }
 

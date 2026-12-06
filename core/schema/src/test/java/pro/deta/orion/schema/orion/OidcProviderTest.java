@@ -31,8 +31,8 @@ class OidcProviderTest {
                 List.of(), List.of(), List.of(systemProvider), List.of()),
                 List.of(organization("acme", List.of(organizationProvider))));
         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-        OrionXml.write(document, xml);
-        OrionDocument restored = OrionXml.read(new ByteArrayInputStream(xml.toByteArray()));
+        OrionDocumentCodec.write(document, xml);
+        OrionDocument restored = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
         assertThat(restored.system().oidcProviders()).containsExactly(systemProvider);
         assertThat(restored.organizations().getFirst().oidcProviders()).containsExactly(organizationProvider);
         assertThat(restored.replaceAccessControl(new AccessControl()).system().oidcProviders())

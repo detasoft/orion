@@ -43,7 +43,7 @@ import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.ConfigurationScope;
 import pro.deta.orion.schema.orion.PrincipalAddress;
 import pro.deta.orion.util.Result;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.util.VcRevision;
@@ -397,7 +397,7 @@ class OrionRuntimeModuleTest {
 
     private byte[] aclBytes(String userId) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(accessControlWithUser(userId)), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControlWithUser(userId)), output);
         return output.toByteArray();
     }
 

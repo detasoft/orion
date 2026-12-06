@@ -31,7 +31,7 @@ import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OidcProvider;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.schema.orion.v2.RepositoryAddress;
 import pro.deta.orion.schema.orion.v2.TeamId;
@@ -125,9 +125,9 @@ class ConfigurationSecretsTest {
         assertThat(input).containsOnly('\0');
         assertThat(cipherInput.get()).containsOnly((byte) 0);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(current.get(), output);
+        OrionDocumentCodec.write(current.get(), output);
         assertThat(output.toString(StandardCharsets.UTF_8)).doesNotContain("tøken");
-        current.set(OrionXml.read(new ByteArrayInputStream(output.toByteArray())));
+        current.set(OrionDocumentCodec.read(new ByteArrayInputStream(output.toByteArray())));
 
         try (OrionKeyMaterial reopened = OrionKeyMaterial.open(new KeyMaterialRepository(
                 material,

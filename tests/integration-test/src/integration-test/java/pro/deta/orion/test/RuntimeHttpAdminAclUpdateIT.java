@@ -20,7 +20,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -134,7 +134,7 @@ class RuntimeHttpAdminAclUpdateIT {
                     orion.component().configurationEditor(), 600);
             RuntimeHttpTestSupport.HttpResponse initial = RuntimeHttpTestSupport.request(
                     "GET", orion.httpUrl("/api/admin/acl"), TestBearerTokens.bearer(rootToken));
-            AccessControl acl = OrionXml.read(new ByteArrayInputStream(
+            AccessControl acl = OrionDocumentCodec.read(new ByteArrayInputStream(
                     initial.body().getBytes(StandardCharsets.UTF_8))).system().accessControl();
             User root = acl.users().getFirst();
             User operator = new User("operator", root.first(), root.last(),
@@ -190,7 +190,7 @@ class RuntimeHttpAdminAclUpdateIT {
             String bearer = TestBearerTokens.bearer(token);
             RuntimeHttpTestSupport.HttpResponse initial = RuntimeHttpTestSupport.request(
                     "GET", orion.httpUrl("/api/admin/acl"), bearer);
-            OrionDocument base = OrionXml.read(new ByteArrayInputStream(
+            OrionDocument base = OrionDocumentCodec.read(new ByteArrayInputStream(
                     initial.body().getBytes(StandardCharsets.UTF_8)));
             OrionDocument.Organization acme = new OrionDocument.Organization(new OrganizationId("acme"), "Acme",
                     List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
@@ -209,7 +209,7 @@ class RuntimeHttpAdminAclUpdateIT {
             assertThat(saved.body()).doesNotContain("private-oidc-value");
             byte[] persisted = readFileFromAclRepository(orion);
             assertThat(new String(persisted, StandardCharsets.UTF_8)).doesNotContain("private-oidc-value");
-            OrionDocument stored = OrionXml.read(new ByteArrayInputStream(persisted));
+            OrionDocument stored = OrionDocumentCodec.read(new ByteArrayInputStream(persisted));
             assertThat(stored.organizations().getFirst().secrets()).hasSize(1);
             assertThat(stored.organizations().getFirst().secrets().getFirst().envelope()).isNotBlank();
             ConfigurationSecrets secrets = new ConfigurationSecrets(() -> stored,
@@ -346,7 +346,7 @@ class RuntimeHttpAdminAclUpdateIT {
     }
 
     private static byte[] withPasswordUser(String originalXml, String userId) throws IOException {
-        AccessControl acl = OrionXml.read(
+        AccessControl acl = OrionDocumentCodec.read(
                 new ByteArrayInputStream(originalXml.getBytes(StandardCharsets.UTF_8)))
                         .system().accessControl();
         List<User> users = new ArrayList<>(acl.users());
@@ -362,20 +362,20 @@ class RuntimeHttpAdminAclUpdateIT {
 
     private static byte[] serialize(AccessControl accessControl) throws IOException {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+            OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
             return output.toByteArray();
         }
     }
 
     private static byte[] serializeDocument(OrionDocument document) throws IOException {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            OrionXml.write(document, output);
+            OrionDocumentCodec.write(document, output);
             return output.toByteArray();
         }
     }
 
     private static List<String> userIds(byte[] content) throws IOException {
-        AccessControl accessControl = OrionXml.read(new ByteArrayInputStream(content)).system().accessControl();
+        AccessControl accessControl = OrionDocumentCodec.read(new ByteArrayInputStream(content)).system().accessControl();
         List<String> userIds = new ArrayList<>();
         for (User user : accessControl.users()) {
             userIds.add(user.id());

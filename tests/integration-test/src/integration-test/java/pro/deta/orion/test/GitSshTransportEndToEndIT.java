@@ -53,7 +53,7 @@ import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -1542,7 +1542,7 @@ class GitSshTransportEndToEndIT {
 
     private static String serializeAccessControl(AccessControl accessControl) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
         return output.toString(StandardCharsets.UTF_8);
     }
 
@@ -1564,7 +1564,7 @@ class GitSshTransportEndToEndIT {
          * provider so the test writes the same on-disk format that production startup reads.
          */
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
         {
             NativeGitRepository modifiedRepository =
                     NativeGitRepositoryProvider.file(

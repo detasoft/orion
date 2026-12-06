@@ -36,7 +36,7 @@ import pro.deta.orion.schema.orion.v2.RoleId;
 import pro.deta.orion.schema.orion.v2.ScopedGrant;
 import pro.deta.orion.schema.orion.v2.ScopedRole;
 import pro.deta.orion.schema.orion.v2.TeamId;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -74,7 +74,7 @@ class RuntimeHttpGitRouteIT {
                     orion.component().configurationEditor(), 600);
             RuntimeHttpTestSupport.HttpResponse initial = RuntimeHttpTestSupport.request(
                     "GET", orion.httpUrl("/api/admin/acl"), TestBearerTokens.bearer(rootToken));
-            OrionDocument base = OrionXml.read(new ByteArrayInputStream(
+            OrionDocument base = OrionDocumentCodec.read(new ByteArrayInputStream(
                     initial.body().getBytes(StandardCharsets.UTF_8)));
             OrionDocument document = new OrionDocument(base.system(), List.of(
                     gitOrganization("acme"), gitOrganization("other")));
@@ -186,7 +186,7 @@ class RuntimeHttpGitRouteIT {
 
     private static byte[] serializeDocument(OrionDocument document) throws Exception {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            OrionXml.write(document, output);
+            OrionDocumentCodec.write(document, output);
             return output.toByteArray();
         }
     }
@@ -517,7 +517,7 @@ class RuntimeHttpGitRouteIT {
 
     private static byte[] serialize(AccessControl accessControl) throws Exception {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+            OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
             return output.toByteArray();
         }
     }

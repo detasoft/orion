@@ -36,7 +36,7 @@ import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.PrincipalAddress;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
@@ -203,7 +203,7 @@ class BootstrapConnectionDecisionTest {
             Path worktree = directory.resolve("worktree");
             try (Git git = Git.init().setDirectory(worktree.toFile()).setInitialBranch("main").call()) {
                 ByteArrayOutputStream xml = new ByteArrayOutputStream();
-                OrionXml.write(withBinding(previous), xml);
+                OrionDocumentCodec.write(withBinding(previous), xml);
                 Files.write(worktree.resolve("orion.xml"), xml.toByteArray());
                 git.add().addFilepattern(".").call();
                 git.commit().setMessage("configuration before relocation")

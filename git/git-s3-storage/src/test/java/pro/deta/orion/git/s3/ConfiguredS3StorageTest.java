@@ -19,7 +19,7 @@ import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.util.OrionUtils;
 
 import java.io.ByteArrayInputStream;
@@ -86,8 +86,8 @@ class ConfiguredS3StorageTest {
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
             NativeGitRepository created = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
-            OrionXml.write(fixture.current.get(), xml);
-            OrionDocument persisted = OrionXml.read(new ByteArrayInputStream(xml.toByteArray()));
+            OrionDocumentCodec.write(fixture.current.get(), xml);
+            OrionDocument persisted = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
             ConfiguredNativeGitRepositoryFactory factory = new ConfiguredNativeGitRepositoryFactory(
                     NativeGitRepositoryBackend.inMemory(testRuntime.events()), new S3Transport(),
                     testRuntime.events());
@@ -219,9 +219,9 @@ class ConfiguredS3StorageTest {
             fixture.connection(false, "archive", server.endpoint(), "eu-west-1", "organization-id", "changed-key", null);
             fixture.current.set(fixture.current.get().replaceAccessControl(new AccessControl()));
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
-            OrionXml.write(fixture.current.get(), xml);
+            OrionDocumentCodec.write(fixture.current.get(), xml);
             assertThat(xml.toString(java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("system-key", "changed-key");
-            fixture.current.set(OrionXml.read(new ByteArrayInputStream(xml.toByteArray())));
+            fixture.current.set(OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray())));
             fixture.local.create("acme/dev/system").valueOrFailure("local data");
             fixture.local.create("local-repo").valueOrFailure("unbound data");
             assertThat(fixture.provider.exists("acme%2Fdev%2Fsystem")).isFalse();

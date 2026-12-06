@@ -42,7 +42,7 @@ import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionAcmeConfiguration;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.util.Optional;
@@ -102,7 +102,7 @@ class GitBlobStorageTest {
     @org.junit.jupiter.api.Timeout(10)
     void concurrentConfigurationEditsActivateOnlyTheWinningAcl() throws Exception {
         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(new AccessControl()), xml);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), xml);
         Fixture fixture = fixture(Map.of("orion.xml", xml.toByteArray()));
         try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(
                 new GitBlobStorage(new GitFileEvents(new GitFile(fixture.provider(), REPOSITORY, REF, "orion.xml"))),
@@ -242,7 +242,7 @@ class GitBlobStorageTest {
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                 Optional.of(https), List.of(), List.of(), List.of(), List.of(), List.of()), List.of());
         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-        OrionXml.write(document, xml);
+        OrionDocumentCodec.write(document, xml);
         Fixture fixture = fixture(Map.of("orion.xml", xml.toByteArray()));
         try (NativeGitRepositoryProvider provider = fixture.provider();
              KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());

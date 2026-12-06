@@ -43,7 +43,7 @@ import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import pro.deta.orion.acl.AccessControlAccess;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -196,7 +196,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                                         repository(first).index().resolve(repository(first).ref(CONFIGURATION_REF)),
                                         file -> file.readBytes(ACL_PATH));
                 firstVersion = repository(first).refs().get(CONFIGURATION_REF);
-                AccessControl acl = OrionXml.read(
+                AccessControl acl = OrionDocumentCodec.read(
                         new ByteArrayInputStream(content))
                                 .system().accessControl();
                 assertThat(acl.users()).extracting(User::id).contains("root");
@@ -325,7 +325,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                     "recovery-root@example.test", credentials, root.roles(), grants);
             List<User> users = new ArrayList<>(acl.users());
             users.set(users.indexOf(root), updatedRoot);
-            OrionDocument replacement = OrionXml.read(
+            OrionDocument replacement = OrionDocumentCodec.read(
                     new ByteArrayInputStream(accessControlBytes(
                             new AccessControl(users, acl.roles(), acl.grants()))));
             first.configurationEditor().edit(first.configurationEditor().current().revision(),
@@ -380,7 +380,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                                     repository(reset).index().resolve(repository(reset).ref(CONFIGURATION_REF)),
                                     file -> file.readBytes(ACL_PATH));
             assertThat(repository(reset).refs().get(CONFIGURATION_REF)).isNotNull().isNotEqualTo(versionBeforeReset);
-            AccessControl acl = OrionXml.read(
+            AccessControl acl = OrionDocumentCodec.read(
                     new ByteArrayInputStream(content))
                             .system().accessControl();
             User root = acl.users().stream()
@@ -475,7 +475,7 @@ class InternalConfigurationRepositoryLifecycleIT {
         OrionApplicationLifecycle firstLifecycle = first.orionApplicationLifecycle();
         try {
             assertThat(firstLifecycle.runApplication()).isEqualTo(RUNNING);
-            OrionDocument replacement = OrionXml.read(new ByteArrayInputStream(missingRootAclBytes()));
+            OrionDocument replacement = OrionDocumentCodec.read(new ByteArrayInputStream(missingRootAclBytes()));
             first.configurationEditor().edit(first.configurationEditor().current().revision(),
                     new ChangeMetadata(UserEmail.EMPTY, "Prepare configuration"))
                 .update(ignored -> replacement).apply();
@@ -610,7 +610,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                                     .read(
                                             repository.index().resolve(repository.ref(CONFIGURATION_REF)),
                                             file -> file.readBytes(secondaryPath)));
-            AccessControl primary = OrionXml.read(
+            AccessControl primary = OrionDocumentCodec.read(
                     new ByteArrayInputStream(snapshot.get(ACL_PATH)))
                             .system().accessControl();
             assertThat(primary.users()).extracting(User::id)
@@ -1133,7 +1133,7 @@ class InternalConfigurationRepositoryLifecycleIT {
 
     private static byte[] accessControlBytes(AccessControl accessControl) throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
         return output.toByteArray();
     }
 

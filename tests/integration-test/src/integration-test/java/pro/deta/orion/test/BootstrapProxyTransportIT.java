@@ -20,7 +20,7 @@ import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.util.ConfigurationContext;
 
 import java.io.ByteArrayInputStream;
@@ -91,7 +91,7 @@ class BootstrapProxyTransportIT {
             try (var probeMaterial = TestServerIdentityMaterial.openMaterial(
                     configuration, environment,
                             testRuntime.pkcs12Store(environment.get(PASSWORD_ENV).toCharArray()))) {
-                var probeConfiguration = new AtomicReference<>(OrionXml.read(
+                var probeConfiguration = new AtomicReference<>(OrionDocumentCodec.read(
                         new ByteArrayInputStream(originalConfiguration)));
                 var probeSecrets = new ConfigurationSecrets(probeConfiguration::get, probeMaterial);
                 probeConfiguration.set(upstreamProvider.adoptProvisional(probeConfiguration.get(), probeSecrets));
@@ -132,7 +132,7 @@ class BootstrapProxyTransportIT {
                         assertThat(provider.isPublicRepositoryName(cache)).isFalse();
 
                         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-                        OrionXml.write(current.get(), xml);
+                        OrionDocumentCodec.write(current.get(), xml);
                         byte[] updatedConfiguration = bytes(xml.toString(StandardCharsets.UTF_8) + "\n");
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess fileAccess =

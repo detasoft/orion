@@ -35,7 +35,7 @@ import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -67,9 +67,9 @@ class NativeSshCredentialPersistenceTest {
                 List.of(), List.of(), List.of());
         AccessControl primary = new AccessControl(List.of(alice), List.of(), List.of());
         ByteArrayOutputStream users = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(primary), users);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(primary), users);
         ByteArrayOutputStream roles = new ByteArrayOutputStream();
-        OrionXml.write(OrionDocument.withAccessControl(new AccessControl()), roles);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), roles);
         byte[] unchanged = roles.toByteArray();
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess access = repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {

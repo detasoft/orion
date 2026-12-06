@@ -32,7 +32,7 @@ import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.transport.http.OrionAccessControlSchemaRoute;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import pro.deta.orion.config.OrionDocumentRevision;
 import java.io.ByteArrayInputStream;
@@ -173,14 +173,14 @@ class OrionStartupIT {
             assertThat(orion.accessControlService().userExists("saved-remote-user")).isTrue();
         }
 
-        OrionDocument savedDocument = OrionXml.read(
+        OrionDocument savedDocument = OrionDocumentCodec.read(
                 new ByteArrayInputStream(readFileFromRepository(remoteAclRepository, ACL_FILE)));
         assertThat(hasUser(savedDocument.system().accessControl(), "remote-user")).isFalse();
         assertThat(hasUser(savedDocument.system().accessControl(), "saved-remote-user")).isTrue();
         assertThat(savedDocument.system().proxies()).isEqualTo(loadedDocument.system().proxies());
 
         try (StartedOrion orion = startServerWithConfig(configuration)) {
-            OrionDocument restartedDocument = OrionXml.read(new ByteArrayInputStream(
+            OrionDocument restartedDocument = OrionDocumentCodec.read(new ByteArrayInputStream(
                     TestRuntimeBootstrap.configurationXml(orion.component().configurationEditor())));
 
             assertThat(orion.accessControlService().userExists("remote-user")).isFalse();
@@ -354,7 +354,7 @@ class OrionStartupIT {
     private static void assertInitialConfigurationCreated(NativeGitRepositoryProvider provider) throws IOException {
         assertThat(provider.exists("orion")).isTrue();
         byte[] content = readFileFromAclRepository(provider);
-        AccessControl accessControl = OrionXml.read(new ByteArrayInputStream(content)).system().accessControl();
+        AccessControl accessControl = OrionDocumentCodec.read(new ByteArrayInputStream(content)).system().accessControl();
         assertThat(hasUser(accessControl, "root")).isTrue();
         assertThat(hasRole(accessControl, "ROOT")).isTrue();
         assertThat(hasGrant(accessControl, "ALL_REPOSITORY")).isTrue();
@@ -441,13 +441,13 @@ class OrionStartupIT {
 
     private static byte[] serialize(AccessControl accessControl) throws IOException {
         try (var output = new java.io.ByteArrayOutputStream()) {
-            OrionXml.write(OrionDocument.withAccessControl(accessControl), output);
+            OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
             return output.toByteArray();
         }
     }
 
     private static AccessControl deserialize(byte[] content) throws IOException {
-        return OrionXml.read(new ByteArrayInputStream(content)).system().accessControl();
+        return OrionDocumentCodec.read(new ByteArrayInputStream(content)).system().accessControl();
     }
 
     private static AccessControl accessControlWithUsers(String... userIds) {

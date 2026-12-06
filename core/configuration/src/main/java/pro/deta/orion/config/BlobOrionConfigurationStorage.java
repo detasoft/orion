@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.event.OrionEvents;
 import pro.deta.orion.internal.ChangeMetadata;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.storage.BlobStorage.BlobStorageOperations;
@@ -24,7 +25,6 @@ import java.util.Objects;
 /** Decodes versioned XML from a blob and publishes only valid configuration changes. */
 @Slf4j
 public final class BlobOrionConfigurationStorage implements OrionVersionedConfigurationStorage, AutoCloseable {
-    private final OrionDocumentCodec codec = new OrionDocumentCodec();
     private final BlobStorage source;
     private final OrionEvents events;
 
@@ -55,7 +55,7 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
             try {
                 byte[] bytes = operation.readContent();
                 try {
-                    result = Result.of(codec.read(new ByteArrayInputStream(bytes)));
+                    result = Result.of(OrionDocumentCodec.read(new ByteArrayInputStream(bytes)));
                 } catch (IOException | RuntimeException failure) {
                     result = new Result.Failure<>(Result.FailureCode.INVALID_CONTENT,
                             failure.getMessage(), failure);
@@ -98,7 +98,7 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
 
     private byte[] serialize(OrionDocument document) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            codec.write(document, output);
+            OrionDocumentCodec.write(document, output);
             return output.toByteArray();
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot serialize configuration", failure);

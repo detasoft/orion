@@ -19,7 +19,7 @@ import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import pro.deta.orion.test.integration.TestConfiguration;
 import java.io.ByteArrayInputStream;
@@ -48,7 +48,7 @@ class OrionAdminAccessControlRouteTest {
                 List.of(), List.of(), List.of());
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         AccessControl acl = new AccessControl(List.of(user), List.of(), List.of());
-        OrionXml.write(OrionDocument.withAccessControl(acl), output);
+        OrionDocumentCodec.write(OrionDocument.withAccessControl(acl), output);
         byte[] content = output.toByteArray();
         TestConfiguration configuration = new TestConfiguration(testRuntime);
         configuration.publish(OrionDocument.withAccessControl(acl), Optional.of("revision-1"));
@@ -89,7 +89,7 @@ class OrionAdminAccessControlRouteTest {
                     .startsWith("application/xml");
             assertThat(exported.headers().firstValue("ETag")).contains("\"revision-1\"");
             assertThat(exported.body()).isEqualTo(content);
-            assertThat(OrionXml.read(new ByteArrayInputStream(exported.body()))
+            assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(exported.body()))
                     .system().accessControl().users().getFirst().id()).isEqualTo(userId);
 
             HttpRequest upload = request.header("If-Match", exported.headers().firstValue("ETag").orElseThrow())

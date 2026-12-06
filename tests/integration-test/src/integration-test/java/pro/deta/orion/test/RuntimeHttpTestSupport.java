@@ -7,7 +7,7 @@ import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayInputStream;
@@ -73,7 +73,7 @@ final class RuntimeHttpTestSupport {
     }
 
     static void updateConfiguration(StartedOrion orion, byte[] content, String etag) throws IOException {
-        OrionDocument document = OrionXml.read(new ByteArrayInputStream(content));
+        OrionDocument document = OrionDocumentCodec.read(new ByteArrayInputStream(content));
         TestRuntimeBootstrap.updateConfiguration(orion.component(),
                 new VcRevision.Stored(etag.replace("\"", "")),
                 new pro.deta.orion.internal.ChangeMetadata(UserEmail.EMPTY, "Update test configuration"),

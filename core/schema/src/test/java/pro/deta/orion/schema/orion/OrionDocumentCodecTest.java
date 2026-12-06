@@ -33,7 +33,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class OrionXmlTest {
+class OrionDocumentCodecTest {
     private final OrionXmlSchema xmlSchema = new OrionXmlSchema();
 
     @Test
@@ -224,7 +224,7 @@ class OrionXmlTest {
                 .containsExactly("ROOT");
         assertThat(document.system().accessControl().grants()).extracting(Grant::id)
                 .containsExactly("ALL_REPOSITORY");
-        assertThat(OrionXml.currentSchemaVersion()).isEqualTo(OrionXmlSchemaVersion.V2);
+        assertThat(OrionDocumentCodec.currentSchemaVersion()).isEqualTo(OrionXmlSchemaVersion.V2);
     }
 
     @Test
@@ -760,12 +760,12 @@ class OrionXmlTest {
     }
 
     private static OrionDocument read(String xml) throws IOException {
-        return OrionXml.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        return OrionDocumentCodec.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String write(OrionDocument document) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(document, output);
+        OrionDocumentCodec.write(document, output);
         return output.toString(StandardCharsets.UTF_8);
     }
 
@@ -911,7 +911,7 @@ class OrionXmlTest {
     }
 
     private static String testResource(String resourceName) throws Exception {
-        try (InputStream input = OrionXmlTest.class.getClassLoader().getResourceAsStream(resourceName)) {
+        try (InputStream input = OrionDocumentCodecTest.class.getClassLoader().getResourceAsStream(resourceName)) {
             assertThat(input).as("test resource %s", resourceName).isNotNull();
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }

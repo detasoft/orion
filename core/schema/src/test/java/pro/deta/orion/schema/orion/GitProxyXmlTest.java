@@ -216,12 +216,12 @@ class GitProxyXmlTest {
     }
 
     private static OrionDocument read(String xml) throws IOException {
-        return OrionXml.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        return OrionDocumentCodec.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String write(OrionDocument document) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(document, output);
+        OrionDocumentCodec.write(document, output);
         return output.toString(StandardCharsets.UTF_8);
     }
 }

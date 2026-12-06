@@ -22,7 +22,7 @@ class ConnectionXmlTest {
         assertThat(connection.region()).isEqualTo("us-east-1");
         assertThat(connection.secretKey()).contains("key");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionXml.write(document.replaceAccessControl(new AccessControl()), output);
+        OrionDocumentCodec.write(document.replaceAccessControl(new AccessControl()), output);
         assertThat(read(output.toString(StandardCharsets.UTF_8))).isEqualTo(document);
         assertThat(document.organizations().getFirst().teams().getFirst().repositories().getFirst().storage())
                 .isPresent();
@@ -59,7 +59,7 @@ class ConnectionXmlTest {
     }
 
     private static OrionDocument read(String xml) throws Exception {
-        return OrionXml.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        return OrionDocumentCodec.read(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String xml(String scope, String name) {

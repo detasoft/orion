@@ -29,7 +29,7 @@ import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.test.integration.s3.MinioS3TestServer;
 
 import java.io.ByteArrayInputStream;
@@ -108,7 +108,7 @@ class S3BootstrapProxyColdStartIT {
                             DefaultAccessControl.create("proxy-cold-start-password-hash"));
                     ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, seeded);
                     ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    OrionXml.write(secrets.createSystem(document, SECRET_ID, SECRET_VALUE.toCharArray()), output);
+                    OrionDocumentCodec.write(secrets.createSystem(document, SECRET_ID, SECRET_VALUE.toCharArray()), output);
                     xml = output.toByteArray();
                 }
                 material = materialStore.readBytes(new VcRevision.Latest());
@@ -151,7 +151,7 @@ class S3BootstrapProxyColdStartIT {
                         loadedConfiguration =
                                 TestRuntimeBootstrap.configurationXml(
                                         component.configurationEditor());
-                        OrionDocument loaded = OrionXml.read(new ByteArrayInputStream(loadedConfiguration));
+                        OrionDocument loaded = OrionDocumentCodec.read(new ByteArrayInputStream(loadedConfiguration));
                         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                                 bootstrap.keyMaterial());
                         assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());

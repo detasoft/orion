@@ -30,7 +30,7 @@ import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.test.integration.s3.MinioS3TestServer;
 import pro.deta.orion.config.OrionDocumentRevision;
 
@@ -92,7 +92,7 @@ class S3BootstrapRestartIT {
                 ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document,
                         material);
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
-                OrionXml.write(secrets.createSystem(document, SECRET_ID, SECRET_VALUE.toCharArray()), output);
+                OrionDocumentCodec.write(secrets.createSystem(document, SECRET_ID, SECRET_VALUE.toCharArray()), output);
                 xml = output.toByteArray();
             }
             byte[] material = materialStore.readBytes(new VcRevision.Latest());
@@ -142,7 +142,7 @@ class S3BootstrapRestartIT {
                     assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
                     lifecycle.waitForStarting();
                     OrionDocument loaded =
-                            OrionXml.read(
+                            OrionDocumentCodec.read(
                                     new ByteArrayInputStream(
                                             TestRuntimeBootstrap.configurationXml(
                                                     component.configurationEditor())));
@@ -264,7 +264,7 @@ class S3BootstrapRestartIT {
                             TestRuntimeBootstrap.configurationXml(
                                     component.configurationEditor());
                     assertThat(loadedConfiguration).isEqualTo(savedConfiguration);
-                    OrionDocument loaded = OrionXml.read(new ByteArrayInputStream(loadedConfiguration));
+                    OrionDocument loaded = OrionDocumentCodec.read(new ByteArrayInputStream(loadedConfiguration));
                     ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                             bootstrap.keyMaterial());
                     assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());

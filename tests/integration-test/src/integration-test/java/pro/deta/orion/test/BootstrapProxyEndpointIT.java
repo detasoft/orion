@@ -43,7 +43,7 @@ import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -97,7 +97,7 @@ class BootstrapProxyEndpointIT {
             var environment = configureSources(tempDir, target, upstream, transport);
             var repository = upstream.repositoryProvider().create("bootstrap-inputs")
                     .valueOrFailure("bootstrap upstream");
-            var document = OrionXml.read(new ByteArrayInputStream(
+            var document = OrionDocumentCodec.read(new ByteArrayInputStream(
                     TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor())));
             AccessControl currentAcl = document.system().accessControl();
             User currentRoot = currentAcl.users().getFirst();
@@ -116,7 +116,7 @@ class BootstrapProxyEndpointIT {
             List<User> users = new ArrayList<>(currentAcl.users());
             users.set(0, updatedRoot);
             var xml = new ByteArrayOutputStream();
-            OrionXml.write(document.replaceAccessControl(
+            OrionDocumentCodec.write(document.replaceAccessControl(
                     new AccessControl(users, currentAcl.roles(), currentAcl.grants())), xml);
             FileTestSupport.initialize(repository, REF);
             try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref(REF)))) {

@@ -19,7 +19,7 @@ import pro.deta.orion.bootstrap.config.location.BootstrapConfigurationReader;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
 import java.io.ByteArrayInputStream;
 import java.net.InetSocketAddress;
@@ -126,9 +126,9 @@ class RemoteBootstrapConfigurationIT {
                 try {
                     assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
                     lifecycle.waitForStarting();
-                    var loaded = OrionXml.read(new ByteArrayInputStream(
+                    var loaded = OrionDocumentCodec.read(new ByteArrayInputStream(
                             TestRuntimeBootstrap.configurationXml(component.configurationEditor())));
-                    var seeded = OrionXml.read(new ByteArrayInputStream(xml));
+                    var seeded = OrionDocumentCodec.read(new ByteArrayInputStream(xml));
                     var seededAcl = seeded.system().accessControl();
                     var loadedAcl = loaded.system().accessControl();
                     assertThat(loadedAcl.grants()).isEqualTo(seededAcl.grants());
@@ -269,7 +269,7 @@ class RemoteBootstrapConfigurationIT {
                         byte[] xml =
                                 TestRuntimeBootstrap.configurationXml(
                                         component.configurationEditor());
-                        var document = OrionXml.read(new ByteArrayInputStream(xml));
+                        var document = OrionDocumentCodec.read(new ByteArrayInputStream(xml));
                         assertThat(document.system().proxies()).extracting(binding -> binding.alias().value())
                                 .containsExactly("material");
                         assertThat(document.system().proxies())

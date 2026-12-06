@@ -23,7 +23,7 @@ final class TestRuntimeBootstrap {
 
     static byte[] configurationXml(pro.deta.orion.config.OrionConfigurationEditor editor) throws java.io.IOException {
         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-        pro.deta.orion.schema.orion.OrionXml.write(editor.current().result()
+        pro.deta.orion.schema.orion.OrionDocumentCodec.write(editor.current().result()
                 .valueOrFailure("Cannot read configuration document"), output);
         return output.toByteArray();
     }

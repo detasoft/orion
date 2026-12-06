@@ -6,10 +6,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-public final class OrionXml {
+public final class OrionDocumentCodec {
     private static final OrionXmlV2Translator TRANSLATOR = new OrionXmlV2Translator();
 
-    private OrionXml() {
+    private OrionDocumentCodec() {
     }
 
     public static OrionDocument read(InputStream input) throws IOException {

@@ -25,7 +25,7 @@ import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.schema.acl.AccessControl;
-import pro.deta.orion.schema.orion.OrionXml;
+import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 
@@ -667,7 +667,7 @@ class NativeGitOrionConfigurationStorageTest {
 
     private static byte[] bytes(String value) {
         try (java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
-            OrionXml.write(document(value), output);
+            OrionDocumentCodec.write(document(value), output);
             return output.toByteArray();
         } catch (java.io.IOException failure) {
             throw new AssertionError(failure);

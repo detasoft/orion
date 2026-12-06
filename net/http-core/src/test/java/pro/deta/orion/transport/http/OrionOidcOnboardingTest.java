@@ -1453,7 +1453,7 @@ class OrionOidcOnboardingTest {
                         "oidc", "secret".toCharArray());
             }
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
-            OrionXml.write(document, xml);
+            OrionDocumentCodec.write(document, xml);
             storage.snapshot = new OrionDocumentRevision(Result.of(document), new VcRevision.Stored("0"));
             editor = new OrionConfigurationEditor(storage,
                 material,
