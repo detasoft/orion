@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { createOrionClient } from '../lib/orion-api.js'
+import { vModalFocus } from '../lib/modal-focus.js'
 
 const props = defineProps({ invitation: { type: String, default: '' }, ticket: { type: String, default: '' },
   organization: { type: String, default: '' }, scope: { type: String, default: '' } })
@@ -76,7 +77,7 @@ onMounted(() => {
 
 <template>
   <div class="modal-layer">
-    <section class="modal sign-in" aria-label="OIDC sign-in">
+    <section v-modal-focus class="modal sign-in" aria-label="OIDC sign-in" @keydown.esc="emit('close')">
       <button class="close-button" aria-label="Close sign-in" @click="emit('close')">×</button>
       <h2>{{ profile?.setup ? 'Set up your profile' : 'Sign in with OIDC' }}</h2>
       <form v-if="profile" @submit.prevent="complete">

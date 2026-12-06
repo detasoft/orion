@@ -12,6 +12,7 @@ import {
   saveAppearance,
 } from './lib/appearance-store.js'
 import { startServerLogs } from './lib/server-logs.js'
+import { vModalFocus } from './lib/modal-focus.js'
 
 const RemoteAliases = defineAsyncComponent(() => import('./components/RemoteAliases.vue'))
 const KeyMaterial = defineAsyncComponent(() => import('./components/KeyMaterial.vue'))
@@ -903,6 +904,7 @@ onUnmounted(() => {
 
     <div v-if="createOpen" class="modal-layer" @mousedown.self="!(submitting && repositoryStorage) && (createOpen = false)">
       <form
+        v-modal-focus
         class="modal"
         role="dialog"
         aria-modal="true"
@@ -940,6 +942,7 @@ onUnmounted(() => {
 
     <div v-if="settingsDialog" class="modal-layer" @mousedown.self="closeSettings">
       <form
+        v-modal-focus
         class="modal"
         role="dialog"
         aria-modal="true"
