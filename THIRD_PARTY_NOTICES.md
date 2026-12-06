@@ -3,10 +3,6 @@
 Orion source code is licensed as described in `LICENSE`. Third-party
 dependencies remain under their own licenses.
 
-Runtime and test dependencies are declared in Maven POM files and npm metadata.
-A release build should publish a dependency license report or SBOM generated
-from those manifests for the exact released version.
-
 ## Vue.js 3.5.42
 
 The Orion Admin UI bundles Vue.js, available from https://github.com/vuejs/core,
@@ -52,15 +48,6 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
-
-If a future release vendors third-party source, generated code, binaries, or
-other redistributable materials, record the component name, version, source,
-license, and required notices in this file before release.
-
-Commercial licensing and legal questions can be sent to:
-
-- info@deta-it.com
-- info@detasoft.net
 
 ## @xterm/xterm 6.0.0
 

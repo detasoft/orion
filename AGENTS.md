@@ -36,21 +36,10 @@
 
 ## Commits and verification
 
-- Minimize time in the index in every workflow. Finish required verification
-  and automatic review before staging the result for user feedback or commit.
-  Do not stage this result while its checks are still running. After approval, commit immediately;
-  if approval is already covered, stage and commit without an extra waiting step.
-  If feedback requires corrections, unstage only this result, make the corrections,
-  verify and review again, then restage. Preserve unrelated index entries throughout.
-  This does not reserve the shared index: other sessions may stage and commit
-  their own changes in parallel. Never include or unstage their entries.
-- Follow the canonical
-  [pre-commit verification table](docs/definitions.md#pre-commit-verification).
-  Every required check must pass before the corresponding commit.
-- An explicit `commit`, `сделай коммит`, or equivalent instruction means the
-  user review for the covered result is complete. Commit it immediately after
-  required verification and automatic review; do not request the same approval
-  again.
+- Follow the [commit authorization](docs/definitions.md#commit-authorization),
+  [staging boundary](docs/definitions.md#staging-boundary), and
+  [pre-commit verification](docs/definitions.md#pre-commit-verification) rules
+  for every checkpoint.
 - Commit messages are one line without a body. Preserve the subject formats
   required by the selected workflow.
 - If the worktree contains unrelated changes, stage only the files and hunks
@@ -77,10 +66,6 @@
   for required direct Maven runs, use Maven's `-l /tmp/<session-specific-name>.log`.
   Otherwise limit tool output and inspect test reports instead of adding redirection.
 - Run all tests outside the sandbox because they may need loopback sockets.
-- Use `make test` for the full Maven/JVM pre-commit check.
-- Use `make session-host-test` for the Rust `session-host` pre-commit check.
-- Use `make test` when both Maven/JVM and `session-host` must be checked and
-  for routine Change-workflow verification after integration.
 - For focused Maven tests, always use
   `make test MODULE=<module> TEST='<test-locator>'`. The target supplies the
   dev profile, reactor dependencies, parallelism, and Surefire configuration.

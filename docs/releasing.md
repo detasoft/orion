@@ -68,16 +68,24 @@ sudo service orion start
 
 ## Publishing
 
-Two local Make goals publish a version without running tests:
+1. Prepare a row for the exact version in the [release manifest](../RELEASES.md).
+   Keep it marked unreleased until first public distribution. At publication,
+   record the UTC calendar date and its fourth anniversary as the change date,
+   consistent with the [project license](../LICENSE).
+2. Review the materials shipped in the archive, including third-party source,
+   generated code and binaries. Update the [third-party notices](../THIRD_PARTY_NOTICES.md)
+   with each component's name, version, source, license text and required notices.
+   Check the application JAR includes the Orion license, both canonical license
+   texts, notices, trademark policy, release manifest and release notes.
+3. Run the release checks and prepare the dependency license report or SBOM
+   for the exact build. Attach it to the release.
+
+The publication goals skip tests. Run the appropriate goal for the destination:
 
 ```sh
 make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_KEY"
 make publish-central VERSION=0.1.0
 ```
-
-Before public distribution, update the version and dates in `RELEASES.md` and
-the corresponding BSL parameters in `LICENSE`. Run the applicable release
-checks separately; publishing does not establish that those checks passed.
 
 For GitHub, authenticate with `gh auth login`, check out a clean, committed
 version, and push its `v<VERSION>` tag to `detasoft/orion` first. `RELEASE_NOTES`
@@ -130,12 +138,13 @@ not published by either goal.
 ## Release Verification
 
 For a stable GitHub release, download the archive, checksum and detached
-signature for the same platform. From the download directory, verify both
-files and check the signing fingerprint against the expected release key:
+signature for the same platform. Check the SHA-256 using the
+[archive installation instructions](quick-start.md#1-install-the-archive).
+From the download directory, verify the signature and check the fingerprint
+against the expected release key:
 
 ```sh
 asset=orion-0.1.0-darwin-arm64.tar.gz
-shasum -a 256 -c "$asset.sha256"
 gpg --verify "$asset.asc" "$asset"
 ```
 

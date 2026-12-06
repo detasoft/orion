@@ -1,12 +1,12 @@
 # Contributing
 
 Orion accepts contributions that can be included in the project under the
-license model described in `LICENSE`.
+[project license](LICENSE).
 
 ## Contributor License Agreement
 
 Before submitting code, documentation, tests, examples, or other copyrightable
-material, you must agree to the Orion Contributor License Agreement in `CLA.md`.
+material, you must agree to the Orion Contributor License [Agreement](CLA.md).
 
 For individual contributions, add this statement to the pull request:
 
@@ -28,15 +28,7 @@ info@detasoft.net.
   compatible and disclosed in the pull request.
 - Preserve existing copyright, license, and notice headers.
 - Do not use Orion, DETA, or DETA PRO branding for forks or derivative services
-  in ways that imply endorsement. See `TRADEMARKS.md`.
+  in ways that imply endorsement. See the [trademark policy](TRADEMARKS.md).
 
-## License of Contributions
-
-Accepted contributions are included in Orion under the project license in
-`LICENSE`. Contributors keep copyright in their contributions, but grant
-DETA PRO B.V. the rights described in `CLA.md`.
-
-The CLA is required so DETA PRO B.V. can keep the ability to change Orion's
-licensing model, offer commercial licenses, dual-license the project, or
-relicense accepted contributions as part of Orion without asking each
-contributor for additional permission later.
+For ownership and relicensing terms, see [Copyright](CLA.md#copyright) and
+[Copyright License Grant](CLA.md#copyright-license-grant) in the CLA.

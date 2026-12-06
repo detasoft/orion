@@ -40,7 +40,10 @@ and the UI port as `VITE_PORT`; npm does not launch or configure Orion.
 
 ## Prerequisites
 
-- JDK 21 or newer compatible with the project, Maven, Git, OpenSSH, and Make.
+- JDK 21 or newer compatible with the project, Git, OpenSSH, and Make.
+- Checkout builds use `./mvnw`, which downloads the pinned Maven Daemon (mvnd)
+  on first use. Publishing to [Maven Central](docs/releasing.md#publishing)
+  requires a separate Maven 3 installation (3.9.2 or newer).
 - Node.js and npm on `PATH`. The Maven frontend build pins Node.js `22.22.2`;
   use the same version for local UI development.
 - Rust toolchain `1.97.0` for the native session host. `make rust-install`

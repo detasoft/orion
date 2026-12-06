@@ -19,12 +19,4 @@ access over HTTP(S) or the native Git protocol, agent/session orchestration,
 shared workspaces, enterprise SSO, high availability, production SLAs,
 multiplatform certification, live rollback and in-place upgrades or downgrades.
 
-## Distribution and verification
-
-The platform archive contains the launcher, application JAR and Java runtime.
-The JAR includes the Orion license, notices and release manifest under
-`META-INF/`. The release asset name includes the version, operating system
-and architecture. With the archive and its companion checksum in the same
-directory, run `shasum -a 256 -c <archive>.sha256`.
-
 Publication is pending final security and dependency review of the distribution.
