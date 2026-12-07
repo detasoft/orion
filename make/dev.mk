@@ -97,3 +97,27 @@ stop: ## Stop verified dev processes; optionally set SERVICE=server, agent or vi
 		if [ "$$(state "$$pid")" = "$$started" ]; then \
 			printf '%s: PID %s did not stop\n' "$$service" "$$pid" >&2; exit 1; \
 		fi; printf '%s: stopped (PID %s)\n' "$$service" "$$pid")
+	@# The old launcher owns its child process group and removes its PID file on shutdown.
+	@state() { LC_ALL=C ps -p "$$1" -o lstart= -o stat= | awk 'NF>1 && $$NF !~ /^Z/ { NF--; $$1=$$1; print }'; }; \
+	tab="$$(printf '\t')"; launcher="$(CURDIR)/make/dev-process.cjs"; \
+	for service in $(or $(dev_status_service),server agent vite); do \
+		file="$${ORION_DEV_RUN_DIR:-target/dev-processes}/$$service.pid"; \
+		[ -r "$$file" ] || continue; \
+		entry="$$(jq -r '.owner | select((.pid | tostring | test("^[1-9][0-9]*$$")) and (.started | type == "string")) \
+			| [.pid, .started] | @tsv' "$$file")" || exit 1; \
+		pid="$${entry%%"$$tab"*}"; started="$${entry#*"$$tab"}"; \
+		[ -n "$$started" ] && [ "$$(state "$$pid")" = "$$started" ] || continue; \
+		command="$$(ps -ww -p "$$pid" -o command=)" || continue; \
+		executable="$${command%% *}"; \
+		[ "$${executable##*/}" = node ] || continue; \
+		case "$${command#* }" in "$$launcher run $$service -- "*) ;; *) continue ;; esac; \
+		[ "$$(state "$$pid")" = "$$started" ] || continue; \
+		kill -TERM "$$pid" || exit 1; \
+		for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do \
+			[ "$$(state "$$pid")" = "$$started" ] || break; sleep 1; \
+		done; \
+		if [ "$$(state "$$pid")" = "$$started" ]; then \
+			printf '%s: launcher PID %s did not stop\n' "$$service" "$$pid" >&2; exit 1; \
+		fi; \
+		printf '%s: stopped (launcher PID %s)\n' "$$service" "$$pid"; \
+	done
