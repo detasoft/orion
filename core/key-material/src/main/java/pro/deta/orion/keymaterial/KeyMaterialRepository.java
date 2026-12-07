@@ -90,8 +90,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private void accept(VcResourceModified event) {
-        VcRevision announced = event.revision();
+    private void accept(VcResourceModified ignored) {
         synchronized (this) {
             if (writing) {
                 sourceChangePending = true;
@@ -99,8 +98,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             }
         }
         try {
-            if (announced instanceof VcRevision.Stored stored) reload(stored.value());
-            else reload(new VcRevision.Latest());
+            reload(new VcRevision.Latest());
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                     "Cannot reload key material; retaining the last valid state", failure);

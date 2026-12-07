@@ -3,6 +3,7 @@ package pro.deta.orion.keymaterial;
 import pro.deta.orion.keymaterial.KeyMaterialTestRuntime.TestBlobStorage;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcResourceModified;
 
 import pro.deta.orion.util.VcRevision;
 
@@ -22,6 +23,28 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 class KeyMaterialRepositoryTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final KeyMaterialTestRuntime runtime = new KeyMaterialTestRuntime();
+
+    @Test
+    void delayedNotificationLoadsTheLatestMaterialRevision() throws Exception {
+        InMemoryBlobStorage source = new TestBlobStorage(new KeyMaterialTestRuntime().events);
+        runtime.events.onStart();
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+                KeyMaterialRepository repository = new KeyMaterialRepository(
+                        source, new KeyMaterialCodec(options), runtime.events)) {
+            VcRevision initial = new VcRevision.Stored(repository.revision());
+            byte[] content = read(source);
+            try {
+                VcRevision.Stored older = new VcRevision.Stored(write(source, null, content));
+                String latest = write(source, null, content);
+
+                runtime.events.publishAndWait(new VcResourceModified(source, initial, older));
+
+                assertThat(repository.revision()).isEqualTo(latest);
+            } finally {
+                Arrays.fill(content, (byte) 0);
+            }
+        }
+    }
 
     @Test
     void firstCommitPersistsMaterialAndRejectsAnotherCreator() throws Exception {

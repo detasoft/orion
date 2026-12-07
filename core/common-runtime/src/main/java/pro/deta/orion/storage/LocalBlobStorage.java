@@ -47,8 +47,12 @@ public class LocalBlobStorage extends BlobStorage {
                 if (!revision().equals(actual)) throw new VcModificationException(revision(), actual);
                 VcRevision.Stored revision = new VcRevision.Stored(BlobRevisions.sha256(content));
                 LocalBlobStorageSupport.write(path, content);
-                publishChange(revision(), revision);
                 return revision;
+            }
+
+            @Override
+            protected void afterCommit(VcRevision.Stored committed) {
+                publishChange(revision(), committed);
             }
 
             @Override

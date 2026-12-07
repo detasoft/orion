@@ -4,6 +4,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.event.OrionEvents;
 import pro.deta.orion.event.type.OrionEvent;
@@ -20,6 +22,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -216,6 +222,45 @@ class BlobStorageTest {
                 assertThat(changes).hasSize(1);
             } finally {
                 subscription.unsubscribe(VcResourceModified.class, store);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void allowsReadingAndWritingDuringPublication(boolean local) throws Exception {
+        try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+            AtomicInteger publications = new AtomicInteger();
+            OrionEventManager publisher = new OrionEventManager() {
+                @Override
+                public void publish(OrionEvent event) {
+                    if (event instanceof VcResourceModified change
+                            && change.source() instanceof BlobStorage store && publications.incrementAndGet() == 1) {
+                        try {
+                            worker.submit(() -> {
+                                try (BlobStorageOperations next = store.open(new VcRevision.Latest())) {
+                                    assertThat(next.readContent()).isEqualTo(bytes("saved"));
+                                    next.write(bytes("next"));
+                                    return next.commit(VcChangeDescription.EMPTY);
+                                }
+                            }).get(2, TimeUnit.SECONDS);
+                        } catch (Exception failure) {
+                            throw new AssertionError("Blob read or commit failed during change publication", failure);
+                        }
+                    }
+                }
+            };
+            BlobStorage store = local ? new LocalBlobStorage(seed("initial"), publisher)
+                    : new InMemoryBlobStorage(bytes("initial"), false, publisher);
+            try (BlobStorageOperations winner = store.open(new VcRevision.Latest());
+                    BlobStorageOperations stale = store.open(new VcRevision.Latest())) {
+                winner.write(bytes("saved"));
+                winner.commit(VcChangeDescription.EMPTY);
+                stale.write(bytes("conflicting"));
+                assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                        .isInstanceOf(VcModificationException.class);
+                assertThat(publications.get()).isEqualTo(2);
+                assertThat(store.readBytes(new VcRevision.Latest())).isEqualTo(bytes("next"));
             }
         }
     }

@@ -69,8 +69,12 @@ public class InMemoryBlobStorage extends BlobStorage {
                 if (!revision().equals(actual)) throw new VcModificationException(revision(), actual);
                 VcRevision.Stored revision = new VcRevision.Stored(Long.toString((long) versions.size() + 1));
                 versions.put(revision, content);
-                publishChange(revision(), revision);
                 return revision;
+            }
+
+            @Override
+            protected void afterCommit(VcRevision.Stored committed) {
+                publishChange(revision(), committed);
             }
 
             @Override

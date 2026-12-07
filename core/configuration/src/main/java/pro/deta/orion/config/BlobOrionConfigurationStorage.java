@@ -105,17 +105,16 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
         }
     }
 
-    private void onChanged(VcResourceModified event) {
-        if (!(event.revision() instanceof VcRevision.Stored revision)) return;
-        OrionDocumentRevision snapshot = load(revision);
+    private void onChanged(VcResourceModified ignored) {
+        OrionDocumentRevision snapshot = load();
         switch (snapshot.result()) {
-            case Result.Success<OrionDocument> ignored -> events.publish(new ConfigurationChanged(this, snapshot));
+            case Result.Success<OrionDocument> success -> events.publish(new ConfigurationChanged(this, snapshot));
             case Result.Failure<OrionDocument> failure -> {
                 if (failure.code() == Result.FailureCode.NOT_FOUND) {
-                    log.warn("Configuration file is missing at {}; skipping notification", revision.value());
+                    log.warn("Configuration file is missing; retaining the active configuration");
                 } else {
                     log.warn("Cannot read configuration at {}; skipping notification",
-                            revision.value(), failure.throwable());
+                            snapshot.revision(), failure.throwable());
                 }
             }
         }

@@ -22,6 +22,7 @@ import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayOutputStream;
@@ -120,6 +121,29 @@ class BlobOrionConfigurationStorageTest {
                 assertThat(editor.status().storedRevision()).contains(repaired.value());
                 assertThat(editor.status().activeRevision()).contains(repaired.value());
                 assertThat(editor.status().validation()).isEqualTo("valid");
+            }
+        }
+    }
+
+    @Test
+    void delayedNotificationDoesNotReactivateAnOldRevision() throws IOException {
+        try (OrionTestRuntime runtime = new OrionTestRuntime()) {
+            InMemoryBlobStorage source = new InMemoryBlobStorage(validXml(), false, runtime.events());
+            try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
+                OrionConfigurationEditor editor =
+                        new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                runtime.own(editor::onStop);
+                editor.onStart();
+                VcRevision initial = editor.current().revision();
+                VcRevision.Stored older = write(source, validXml());
+                VcRevision.Stored latest = write(source, validXml());
+                runtime.awaitEvents();
+                assertThat(editor.current().revision()).isEqualTo(latest);
+
+                runtime.events().publishAndWait(new VcResourceModified(source, initial, older));
+                runtime.awaitEvents();
+
+                assertThat(editor.current().revision()).isEqualTo(latest);
             }
         }
     }

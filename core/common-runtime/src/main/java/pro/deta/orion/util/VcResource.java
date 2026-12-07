@@ -70,15 +70,21 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
             if (resourceLock.getReadHoldCount() > 0 && !resourceLock.isWriteLockedByCurrentThread()) {
                 throw new IllegalStateException("Cannot commit while opening an operation");
             }
+            VcRevision.Stored committed;
             resourceLock.writeLock().lock();
             try {
-                return Objects.requireNonNull(commitChanges(description), "committed revision");
+                committed = Objects.requireNonNull(commitChanges(description), "committed revision");
             } finally {
                 resourceLock.writeLock().unlock();
             }
+            afterCommit(committed);
+            return committed;
         }
 
         protected abstract VcRevision.Stored commitChanges(VcChangeDescription description);
+
+        /** Runs after releasing the write lock. Concurrent commits may publish out of order. */
+        protected void afterCommit(VcRevision.Stored committed) {}
 
         @Override
         public abstract void close();
