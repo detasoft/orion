@@ -1,0 +1,31 @@
+dependencies {
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    api "org.antlr:antlr4-runtime:${libs.versions.antlr4.get()}"
+}
+
+configurations {
+    antlrTool {
+        canBeConsumed = false
+    }
+}
+dependencies {
+    antlrTool 'org.antlr:antlr4:4.13.2'
+}
+def grammar = layout.projectDirectory.file(
+        'src/main/resources/pro/deta/orion/resource/reference/ResourceReference.g4')
+def generated = layout.buildDirectory.dir('generated/sources/antlr')
+def generateParser = tasks.register('generateParser', JavaExec) {
+    group = 'build'
+    description = 'Generates the resource reference parser from the checked-in ANTLR grammar.'
+    classpath = configurations.antlrTool
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'org.antlr.v4.Tool'
+    inputs.file(grammar).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(generated)
+    doFirst {
+        args '-visitor', '-no-listener', '-Xexact-output-dir', '-o',
+                generated.get().dir('pro/deta/orion/resource/reference/generated').asFile,
+                grammar.asFile
+    }
+}
+sourceSets.main.java.srcDir(generateParser.map { generated.get() })

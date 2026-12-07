@@ -1,0 +1,16 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation project(':common')
+    testImplementation "org.eclipse.jetty:jetty-alpn-java-server:${libs.versions.jetty.get()}"
+    testImplementation project(':agentd')
+    api project(':common-runtime')
+    api project(':agent-provisioning')
+    api 'org.apache.commons:commons-compress:1.27.1'
+    constraints {
+        api 'org.apache.commons:commons-lang3:3.22.0'
+    }
+    api "com.github.luben:zstd-jni:${libs.versions.zstd.get()}"
+    api "org.eclipse.jetty.http2:jetty-http2-server:${libs.versions.jetty.get()}"
+    testImplementation "org.eclipse.jetty:jetty-server:${libs.versions.jetty.get()}"
+    testImplementation project(':session-host')
+}

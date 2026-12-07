@@ -1,0 +1,4 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api "io.netty:netty-buffer:${libs.versions.netty.get()}"
+}

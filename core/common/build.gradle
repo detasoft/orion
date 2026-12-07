@@ -1,0 +1,9 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api project(':schema')
+    api project(':key-material')
+    api project(':common-runtime')
+    api project(':bootstrap-configuration')
+    api 'commons-io:commons-io:2.15.1'
+    api "org.apache.sshd:sshd-common:${libs.versions.sshd.get()}"
+}

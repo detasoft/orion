@@ -1,0 +1,9 @@
+dependencies {
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+}
+
+tasks.named('processTestResources') {
+    from(layout.projectDirectory) {
+        include 'protocol/fixtures/**'
+    }
+}

@@ -1,0 +1,19 @@
+plugins {
+    id 'java-platform'
+}
+
+dependencies {
+    constraints {
+        api "io.netty:netty-buffer:${libs.versions.netty.get()}"
+        [
+            'trace-runtime', 'session-host', 'agent-protocol', 'agent-session-server', 'agent-provisioning',
+            'agentd', 'schema', 'reference', 'antlr-parser', 'resolvers', 'acl', 'configuration',
+            'bootstrap-configuration', 'authorization', 'command', 'bootstrap', 'common', 'common-runtime',
+            'git-parser', 'git-native-storage', 'git-s3-storage', 'git-runtime', 'git-client', 'git-sync',
+            'bc', 'key-material', 'git-engine-test-support', 'git-engine-orion-adapters',
+            'git-engine-interoperability-matrix',
+            'integration-test-support', 'frontend-ui', 'net-core', 'git-transport', 'integration-test',
+            'test-support', 'test-duration-recorder', 'cloudflare-api', 'http-core', 'transport'
+        ].each { api project(":$it") }
+    }
+}

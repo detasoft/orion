@@ -1,0 +1,10 @@
+dependencies {
+    api project(':trace-agent')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+tasks.named('test') {
+    doFirst {
+        systemProperty 'orion.javac.plugin.testClasspath', sourceSets.main.runtimeClasspath.asPath
+    }
+}

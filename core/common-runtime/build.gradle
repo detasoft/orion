@@ -1,0 +1,5 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api 'com.lmax:disruptor:4.0.0'
+    api 'ch.qos.logback:logback-classic:1.6.8'
+}

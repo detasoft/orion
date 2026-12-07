@@ -1,0 +1,8 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api 'com.squareup.okhttp3:okhttp:4.9.3'
+    api project(':common')
+    api "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:${libs.versions.jackson.get()}"
+    testImplementation project(':test-support')
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.3'
+}

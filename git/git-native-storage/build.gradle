@@ -1,0 +1,10 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation project(':test-support')
+    api project(':git-parser')
+    api project(':common')
+    api "com.fasterxml.jackson.core:jackson-databind:${libs.versions.jackson.get()}"
+    api "io.netty:netty-buffer:${libs.versions.netty.get()}"
+    testImplementation "org.eclipse.jgit:org.eclipse.jgit:${libs.versions.jgit.get()}"
+}

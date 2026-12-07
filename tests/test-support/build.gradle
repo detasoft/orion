@@ -1,0 +1,4 @@
+dependencies {
+    api project(':common')
+    testImplementation project(':test-duration-recorder')
+}

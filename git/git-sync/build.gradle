@@ -1,0 +1,7 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    api project(':git-client')
+    api project(':git-native-storage')
+    testImplementation project(':git-engine-test-support')
+}

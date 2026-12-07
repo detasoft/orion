@@ -1,0 +1,25 @@
+dependencies {
+    api project(':bootstrap')
+    api project(':cloudflare-api')
+    api project(':git-engine-test-support')
+    api project(':integration-test-support')
+    testImplementation project(':git-compat-tool')
+}
+
+sourceSets.test.java.setSrcDirs(['src/integration-test/java'])
+sourceSets.test.resources.setSrcDirs(['src/integration-test/resources'])
+
+evaluationDependsOn(':git-compat-tool')
+def gitToolJar = project(':git-compat-tool').tasks.named('shadowJar')
+
+tasks.named('integrationTest') {
+    dependsOn gitToolJar
+    inputs.file(gitToolJar.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+    workingDir = layout.buildDirectory
+    doFirst {
+        workingDir.mkdirs()
+        systemProperty 'cloudflare.it.enabled',
+                providers.gradleProperty('cloudflare.it.enabled').getOrElse('false')
+        systemProperty 'git.compat.tool.jar', gitToolJar.get().archiveFile.get().asFile
+    }
+}

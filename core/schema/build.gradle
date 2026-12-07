@@ -1,0 +1,19 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api project(':common-runtime')
+    api 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.5'
+    runtimeOnly "org.glassfish.jaxb:jaxb-runtime:${libs.versions.jaxb.get()}"
+}
+
+def schema = layout.buildDirectory.file('generated/schema/orion-v2.xsd')
+tasks.register('generateXmlSchema', JavaExec) {
+    group = 'build'
+    description = 'Exports the Orion v2 XML schema.'
+    classpath = sourceSets.main.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'pro.deta.orion.schema.orion.OrionXmlSchema'
+    outputs.file(schema)
+    doFirst {
+        args schema.get().asFile
+    }
+}

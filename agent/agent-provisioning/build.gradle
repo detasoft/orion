@@ -1,0 +1,8 @@
+dependencies {
+    api project(':common')
+    api project(':agent-protocol')
+    api "org.apache.sshd:sshd-core:${libs.versions.sshd.get()}"
+    testImplementation project(':session-host')
+    testImplementation project(':agentd')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+}

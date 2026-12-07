@@ -1,0 +1,9 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation project(':integration-test-support')
+    api project(':acl')
+    api project(':git-s3-storage')
+    api project(':agent-session-server')
+    api project(':command')
+    testImplementation 'ch.qos.logback:logback-classic:1.6.8'
+}

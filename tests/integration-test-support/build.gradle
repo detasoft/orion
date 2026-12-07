@@ -1,0 +1,18 @@
+dependencies {
+    api project(':git-native-storage')
+    api project(':acl')
+    api project(':test-support')
+    api "org.eclipse.jgit:org.eclipse.jgit.http.server:${libs.versions.jgit.get()}"
+    api("org.eclipse.jgit:org.eclipse.jgit.ssh.apache:${libs.versions.jgit.get()}") {
+        exclude group: 'net.i2p.crypto', module: 'eddsa'
+    }
+    api "org.apache.sshd:sshd-core:${libs.versions.sshd.get()}"
+    constraints {
+        api "org.apache.sshd:sshd-osgi:${libs.versions.sshd.get()}"
+    }
+    api "org.eclipse.jetty.ee10:jetty-ee10-servlet:${libs.versions.jetty.get()}"
+    api("software.amazon.awssdk:s3:${libs.versions.awsSdk.get()}") {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+    api "org.testcontainers:testcontainers:${libs.versions.testcontainers.get()}"
+}

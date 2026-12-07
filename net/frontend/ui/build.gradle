@@ -6,6 +6,10 @@ plugins {
     id 'com.github.node-gradle.node'
 }
 
+dependencies {
+    testImplementation project(':test-duration-recorder')
+}
+
 def scratch = layout.buildDirectory.dir('workspace')
 def work = scratch.map { it.dir('net/frontend/ui') }
 def dist = work.map { it.dir('target/dist') }

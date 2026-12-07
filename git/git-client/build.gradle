@@ -1,0 +1,10 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    api project(':bc')
+    compileOnly project(':common-runtime')
+    testImplementation project(':common-runtime')
+    api project(':git-parser')
+    api "org.apache.sshd:sshd-core:${libs.versions.sshd.get()}"
+    testImplementation project(':git-engine-test-support')
+}

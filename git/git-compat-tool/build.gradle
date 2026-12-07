@@ -1,0 +1,17 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation project(':test-support')
+    api project(':git-native-storage')
+    api "org.eclipse.jgit:org.eclipse.jgit:${libs.versions.jgit.get()}"
+}
+
+tasks.named('shadowJar') {
+    manifest {
+        attributes 'Main-Class': 'pro.deta.orion.git.compat.GitCompatibilityTool'
+    }
+}

@@ -5,7 +5,9 @@ plugins {
     id 'com.gradleup.shadow' version '9.6.1' apply false
 }
 
-def repository = layout.projectDirectory.dir('..')
+layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
+
+def repository = layout.projectDirectory
 def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
 def weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent()
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
@@ -20,7 +22,6 @@ def legalNotices = [
 ]
 
 project(':bom') {
-    apply plugin: 'java-platform'
     group = 'pro.deta.orion'
     version = providers.gradleProperty('revision').getOrElse('0.1.0')
 }
@@ -139,13 +140,41 @@ configure(subprojects.findAll { it.name != 'bom' }) {
     }
 }
 
-apply from: 'dependencies.gradle'
-apply from: 'jvm.gradle'
-apply from: 'archives.gradle'
+[
+    'trace-agent', 'agentd', 'agent-provisioning', 'agent-session-server', 'bootstrap', 'http-core',
+    'git-s3-storage', 'git-engine-test-support', 'git-engine-orion-adapters',
+    'git-engine-interoperability-matrix', 'integration-test'
+].each { name ->
+    project(":$name") {
+        tasks.register('integrationTest', Test) {
+            group = 'verification'
+            description = 'Runs integration tests, including any required developer-provisioned services.'
+            testClassesDirs = sourceSets.test.output.classesDirs
+            classpath = sourceSets.test.runtimeClasspath
+            include '**/IT*.class', '**/*IT.class', '**/*ITCase.class'
+            exclude '**/*$*.class'
+            shouldRunAfter tasks.named('test')
+        }
+    }
+}
+
+subprojects {
+    pluginManager.withPlugin('com.gradleup.shadow') {
+        tasks.named('shadowJar') {
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            filesMatching('META-INF/services/**') { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
+            mergeServiceFiles()
+            exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA'
+            if (project.name != 'trace-agent') {
+                exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+            }
+        }
+    }
+}
 
 tasks.named('assemble') {
-    dependsOn subprojects.collect { it.tasks.named('assemble') }
+    dependsOn subprojects.collect { "${it.path}:assemble" }
 }
 tasks.named('check') {
-    dependsOn subprojects.collect { it.tasks.named('check') }
+    dependsOn subprojects.collect { "${it.path}:check" }
 }

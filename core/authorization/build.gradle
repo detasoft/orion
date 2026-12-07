@@ -1,0 +1,5 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api project(':common')
+    api 'org.slf4j:slf4j-api:2.0.19'
+}

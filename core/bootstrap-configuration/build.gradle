@@ -1,0 +1,9 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api project(':common-runtime')
+    api "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:${libs.versions.jackson.get()}"
+    api 'com.moandjiezana.toml:toml4j:0.7.2'
+    api("software.amazon.awssdk:s3:${libs.versions.awsSdk.get()}") {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+}

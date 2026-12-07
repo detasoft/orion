@@ -1,0 +1,5 @@
+dependencies {
+    api project(':http-core')
+    api project(':git-engine-test-support')
+    testImplementation project(':test-duration-recorder')
+}

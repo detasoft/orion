@@ -1,0 +1,13 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation project(':integration-test-support')
+    api 'com.nimbusds:oauth2-oidc-sdk:11.38.2'
+    api project(':acl')
+    api project(':git-runtime')
+    api project(':git-transport')
+    api "org.eclipse.jetty.ee10:jetty-ee10-servlet:${libs.versions.jetty.get()}"
+    api "org.eclipse.jetty:jetty-alpn-java-server:${libs.versions.jetty.get()}"
+    api "org.shredzone.acme4j:acme4j-client:${libs.versions.acme4j.get()}"
+    testImplementation "org.eclipse.jetty.http2:jetty-http2-client:${libs.versions.jetty.get()}"
+    testImplementation "org.eclipse.jetty:jetty-alpn-java-client:${libs.versions.jetty.get()}"
+}

@@ -5,13 +5,14 @@ the checked-in Gradle 9.8.2 wrapper. The supported native hosts are macOS and
 Linux on ARM64 and x86-64. Invoke the wrapper from the repository root.
 
 ```sh
-./gradle/gradlew -p gradle projects
-./gradle/gradlew -p gradle build
-./gradle/gradlew -p gradle :agent-protocol:test --tests '*SessionEventCodecTest'
-./gradle/gradlew -p gradle :session-host:cargoTest :frontend-ui:npmTest
-./gradle/gradlew -p gradle :schema:generateXmlSchema :pmd-rules:analyze -PpmdModule=:schema
+./gradlew projects
+./gradlew build
+./gradlew :agent-protocol:test --tests '*SessionEventCodecTest'
+./gradlew :session-host:cargoTest :frontend-ui:npmTest
+./gradlew :schema:generateXmlSchema :pmd-rules:analyze -PpmdModule=:schema
 ```
 
+Each module keeps its `build.gradle` beside its `pom.xml`.
 Gradle writes to `gradle/build/<module>/`. The frontend runs the existing npm
 scripts with Node 22.22.2 and the checked-in lockfile in a private workspace.
 The Cargo tasks build the original crate with its locked dependencies and
@@ -25,7 +26,7 @@ shaded archives under their respective `libs/` directories. The server also
 provides a shell-executable JAR and a SHA-256 file.
 
 ```sh
-./gradle/gradlew -p gradle :bootstrap:executableJar :agentd:shadowJar
+./gradlew :bootstrap:executableJar :agentd:shadowJar
 gradle/build/bootstrap/libs/bootstrap-0.1.0-executable.jar --help
 ```
 
@@ -34,7 +35,7 @@ Install Eclipse Temurin 21, or pass its home to Gradle via
 distribution with the bundled runtime and redistribution notices.
 
 ```sh
-./gradle/gradlew -p gradle :bootstrap:distributionArchive :bootstrap:distributionTest
+./gradlew :bootstrap:distributionArchive :bootstrap:distributionTest
 ```
 
 Run JVM integration suites with `integrationTest` or with a module-qualified
@@ -51,7 +52,7 @@ repository root are accepted. Gradle writes test journals under each module's
 `-Dorion.trace.directory=/path/to/journal-directory` when they run.
 
 ```sh
-./gradle/gradlew -p gradle :agent-protocol:test -PtraceRules=/path/to/rules.txt
+./gradlew :agent-protocol:test -PtraceRules=/path/to/rules.txt
 mvn clean verify -f build-tools/javac-trace-plugin/reactor.pom.xml -Dmaven.build.cache.enabled=false
 ```
 

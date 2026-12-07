@@ -1,0 +1,56 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+configurations {
+    optionalRuntime {
+        canBeConsumed = false
+        canBeResolved = false
+    }
+    runtimeClasspath.extendsFrom(optionalRuntime)
+    testRuntimeClasspath.extendsFrom(optionalRuntime)
+}
+
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api "com.fasterxml.jackson.core:jackson-core:${libs.versions.jackson.get()}"
+    api project(':agent-protocol')
+    api(project(':common-runtime')) {
+        exclude group: 'com.lmax', module: 'disruptor'
+        exclude group: 'ch.qos.logback', module: 'logback-classic'
+    }
+    optionalRuntime project(':session-host')
+    api "com.github.luben:zstd-jni:${libs.versions.zstd.get()}"
+    testImplementation project(':common')
+    api "org.eclipse.jetty.http2:jetty-http2-client:${libs.versions.jetty.get()}"
+    api "org.eclipse.jetty:jetty-alpn-java-client:${libs.versions.jetty.get()}"
+    testImplementation "org.eclipse.jetty.http2:jetty-http2-server:${libs.versions.jetty.get()}"
+    testImplementation "org.eclipse.jetty:jetty-alpn-java-server:${libs.versions.jetty.get()}"
+}
+
+def protocol = project(':agent-protocol')
+def nativeHost = project(':session-host')
+def commonRuntime = project(':common-runtime')
+tasks.named('shadowJar') {
+    manifest {
+        attributes 'Main-Class': 'pro.deta.orion.agentd.AgentdMain', 'Enable-Native-Access': 'ALL-UNNAMED'
+    }
+    dependencies {
+        include(dependency('com.fasterxml.jackson.core:jackson-core:.*'))
+        include(dependency('com.github.luben:zstd-jni:.*'))
+        include(dependency('org.eclipse.jetty:jetty-(alpn-client|alpn-java-client|http|io|util):.*'))
+        include(dependency('org.eclipse.jetty.http2:jetty-http2-(client|common|hpack):.*'))
+        include(dependency('org.slf4j:slf4j-api:.*'))
+        include(dependency("${protocol.group}:agent-protocol:.*"))
+        if (providers.gradleProperty('traceWeave').isPresent()
+                || providers.gradleProperty('traceRules').isPresent()) {
+            include(dependency('pro.deta.orion:trace-runtime:.*'))
+        }
+    }
+    from(commonRuntime.sourceSets.main.output) {
+        include 'pro/deta/orion/util/DevProcessRecord.class'
+    }
+    from(nativeHost.sourceSets.main.output) {
+        include 'META-INF/orion/native/session-host/**'
+    }
+}

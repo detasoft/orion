@@ -47,11 +47,5 @@ rootProject.name = 'orion'
     'javac-trace-plugin': 'build-tools/javac-trace-plugin',
 ].each { name, directory ->
     include(name)
-    project(":$name").projectDir = file("../$directory")
-}
-
-['frontend-ui': 'frontend.gradle', 'session-host': 'native.gradle'].each { name, script ->
-    def descriptor = project(":$name")
-    def buildScript = rootDir.toPath().resolve(script)
-    descriptor.buildFileName = descriptor.projectDir.toPath().relativize(buildScript).toString()
+    project(":$name").projectDir = file(directory)
 }

@@ -1,0 +1,6 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    api project(':common-runtime')
+    api project(':bc')
+    api 'com.google.code.gson:gson:2.15.0'
+}

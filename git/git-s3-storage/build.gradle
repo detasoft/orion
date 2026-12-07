@@ -1,0 +1,10 @@
+dependencies {
+    testImplementation project(':test-duration-recorder')
+    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    api project(':git-native-storage')
+    api("software.amazon.awssdk:s3:${libs.versions.awsSdk.get()}") {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+    api "software.amazon.awssdk:apache-client:${libs.versions.awsSdk.get()}"
+    testImplementation project(':integration-test-support')
+}

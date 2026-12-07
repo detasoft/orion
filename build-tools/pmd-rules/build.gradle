@@ -1,0 +1,27 @@
+dependencies {
+    api 'net.sourceforge.pmd:pmd-java:7.30.0'
+    testImplementation 'org.slf4j:slf4j-simple:1.7.36'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+}
+
+configurations {
+    pmdTool {
+        canBeConsumed = false
+    }
+}
+dependencies {
+    pmdTool 'net.sourceforge.pmd:pmd-cli:7.30.0'
+}
+tasks.register('analyze', JavaExec) {
+    group = 'verification'
+    description = 'Reports unused declarations using the existing Orion PMD rules.'
+    classpath = sourceSets.main.runtimeClasspath + configurations.pmdTool
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+    def selectedModule = providers.gradleProperty('pmdModule')
+    def targetModules = selectedModule.isPresent() ? [rootProject.project(selectedModule.get())]
+            : rootProject.subprojects.findAll { it.name != 'pmd-rules' }
+    def sources = targetModules.collect { it.file('src/main/java') }.findAll { it.isDirectory() }
+    args 'check', '--rulesets', 'orion-pmd.xml', '--no-fail-on-violation', '--no-cache'
+    sources.each { args '--dir', it }
+}

@@ -1,0 +1,29 @@
+plugins {
+    id 'com.gradleup.shadow'
+}
+
+dependencies {
+    api project(':trace-runtime')
+    api 'net.bytebuddy:byte-buddy:1.17.7'
+}
+
+def agentJar = tasks.named('shadowJar') {
+    archiveClassifier = 'agent'
+    dependencies {
+        include(dependency('net.bytebuddy:byte-buddy:.*'))
+        include(dependency('pro.deta.orion:trace-runtime:.*'))
+    }
+    relocate 'net.bytebuddy', 'pro.deta.orion.trace.internal.bytebuddy'
+    manifest {
+        attributes 'Premain-Class': 'pro.deta.orion.trace.TraceAgent',
+                'Can-Retransform-Classes': 'true',
+                'Multi-Release': 'true'
+    }
+}
+tasks.named('integrationTest') {
+    dependsOn agentJar
+    inputs.file(agentJar.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+    doFirst {
+        systemProperty 'orion.fixture.agent', agentJar.get().archiveFile.get().asFile
+    }
+}
