@@ -2,3 +2,9 @@ dependencies {
     api 'org.junit.platform:junit-platform-launcher'
     api 'ch.qos.logback:logback-classic:1.6.8'
 }
+
+tasks.register('analyticsReport', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'pro.deta.orion.test.duration.TestAnalyticsReport'
+    workingDir = rootProject.projectDir
+}

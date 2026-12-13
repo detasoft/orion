@@ -84,15 +84,15 @@ caused by the current result must be fixed within its own checkpoint instead.
 | Changed content | Required pre-commit verification |
 | --- | --- |
 | Documentation only | No automated check required; inspect the diff. |
-| Maven/JVM source or build input | `make test` from the repository root. |
+| Gradle/JVM source or build input | `make test` from the repository root. |
 | Rust source or build input under `session-host/` | `make session-host-test`. |
-| Both Maven/JVM and `session-host/` source or build inputs | `make test`. |
+| Both Gradle/JVM and `session-host/` source or build inputs | `make test`. |
 | `Makefile` or `*.mk` | Run each affected real goal. |
 | Any other file | The executor chooses a useful proportionate check, or reports that none applies. |
 
 Documentation includes `*.md`, task descriptions, and review reports.
-Maven/JVM input includes Java, tests, `pom.xml`, module resources, schemas,
-ANTLR, and Maven-managed frontend files. For any affected Make goal that is
+Gradle/JVM input includes Java, tests, `build.gradle`, module resources, schemas,
+ANTLR, and Gradle-managed frontend files. For any affected Make goal that is
 destructive, interactive, dependent on unavailable external state, or otherwise
 unsafe to run, use `make -n <goal>` and report the limitation.
 
@@ -102,18 +102,17 @@ must run outside the sandbox because they may need loopback sockets. Do not
 repeat an identical passed check after commit unless the committed or integrated
 environment itself is what the check must validate.
 
-Use `make test MODULE=<module> TEST='<test-locator>'` for focused Maven tests
+Use `make test MODULE=<module> TEST='<test-locator>'` for focused JVM tests
 during development. Focused tests do not replace the table's full pre-commit
-check. Use `make test` for the full quiet Maven/JVM suite and for routine
-verification after Change integration. Both forms enable Maven's `-q`; prefer
-them over direct `mvn test` invocations.
+check. Use `make test` for the full quiet Gradle/JVM suite and for routine
+verification after Change integration. Both forms use the checked-in Gradle Wrapper.
 
 The test-duration listener saves JVM thread dumps for failed tests and, every
 30 seconds, for tests still running past that threshold. Dumps include active test
 IDs, elapsed times, and child processes. They are written to `test-diagnostics/`
 beside the duration JSONL output (by default `.test-durations/runs/test-diagnostics/`);
 the test output prints their paths. For a faster diagnostic run, pass
-`MAVEN='mvn -Dorion.testDiagnostics.thresholdMillis=2000'` to the focused Make
+`GRADLE='./gradlew -Dorion.testDiagnostics.thresholdMillis=2000'` to the focused Make
 command. Use `make test-jfr` when a recording of preceding activity is needed.
 
 `make test` and `make test-all` limit the whole invocation to 20 minutes

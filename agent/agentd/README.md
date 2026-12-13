@@ -33,7 +33,7 @@ stop startup. Stopping AgentD leaves its native sessions running; another invoca
 reuses their state and registers a fresh AgentD instance.
 
 For HTTPS, enable Orion's listener and use a certificate trusted by the AgentD JVM.
-For a private CA, configure the Maven JVM truststore.
+For a private CA, configure the JDK truststore.
 
 The server administrative SSH command is:
 
@@ -114,20 +114,16 @@ and append also verifies the current durable label/instance registration.
 
 ## Local server acceptance
 
-From the repository root on macOS or Linux, with the repository JDK, Maven,
+From the repository root on macOS or Linux, with the repository JDK,
 Rust toolchain, and frontend Node dependencies available:
 
 ```sh
-make test MODULE=core/bootstrap TEST='AgentSessionAcceptanceIT,AgentReplicationAcceptanceIT'
-mvn verify -Pdev -T 4 -pl core/bootstrap -am \
-  -Dit.test='JettyHTTPServerIT,AgentSessionAcceptanceIT,AgentReplicationAcceptanceIT,JettyHttp2LivePeerIT' \
-  -Dfailsafe.failIfNoSpecifiedTests=false
-cd net/frontend/ui
-./target/node/node/node ./node_modules/vitest/vitest.mjs run src/lib/session-terminal.test.js
+./gradlew :bootstrap:integrationTest \
+  --tests '*AgentSessionAcceptanceIT' --tests '*AgentReplicationAcceptanceIT'
+./gradlew :frontend-ui:npmTest
 ```
 
-The Maven reactor builds the native host for the active profile and installs
-the frontend Node runtime. Tests install the host from the Maven artifact.
+Gradle builds the native host and stages the frontend Node runtime and fixtures.
 Acceptance launches real `AgentdMain` processes with isolated state, a test
 truststore, and server-issued permits over standard input. It starts
 native sessions through the existing server command API, verifies journal
@@ -136,7 +132,7 @@ actual HTTPS history and live event responses. Recovery recreates server
 services over the same durable directories and replaces AgentD while keeping
 native sessions intact. Native tests fail if the local host binary is missing;
 they are supported only on macOS and Linux. Test reports are in
-`core/bootstrap/target/{surefire,failsafe}-reports`; process logs and terminal
+`gradle/build/bootstrap/reports/tests/integrationTest/`; process logs and terminal
 results are retained under `core/bootstrap/target/acceptance`.
 
 The fixture grants its explicit test administrator token access to client routes;

@@ -4,25 +4,25 @@ Run build and publication commands from the repository root.
 
 ## Distribution
 
-Build runnable bootstrap artifacts with the `dev` profile:
+Build the runnable bootstrap artifacts with Gradle:
 
 ```sh
-./mvnw package -Pdev -pl core/bootstrap -am
+./gradlew :bootstrap:executableJar
 ```
 
 The build attaches two single-file jars:
 
-- `core/bootstrap/target/bootstrap-0.1.0-all.jar` - a regular shaded
+- `gradle/build/bootstrap/bootstrap-0.1.0-all.jar` - a regular shaded
   `java -jar` artifact.
-- `core/bootstrap/target/bootstrap-0.1.0-executable.jar` - the same
+- `gradle/build/bootstrap/bootstrap-0.1.0-executable.jar` - the same
   application with Orion's POSIX/LSB launcher prepended for direct execution
   and init.d service installation.
 
 The executable jar also gets a convenience checksum:
 
-- `core/bootstrap/target/bootstrap-0.1.0-executable.jar.sha256`
+- `gradle/build/bootstrap/bootstrap-0.1.0-executable.jar.sha256`
 
-Build the self-contained `jlink` distribution with the optional `dist` profile:
+Build the self-contained `jlink` distribution with Eclipse Temurin 21:
 
 ```sh
 make dist
@@ -30,21 +30,21 @@ make dist
 
 The distribution build writes an unpacked image and an archive:
 
-- `core/bootstrap/target/orion-dist/` - an unpacked Orion installation with
+- `gradle/build/bootstrap/orion-dist/` - an unpacked Orion installation with
   `bin/orion`, `lib/orion.jar`, and a bundled Java runtime under `runtime/`.
-- `core/bootstrap/target/orion-dist.tar.gz` - the same installation packaged as
+- `gradle/build/bootstrap/orion-dist.tar.gz` - the same installation packaged as
   a tar archive.
 
 Run the regular artifact directly:
 
 ```sh
-java -jar core/bootstrap/target/bootstrap-0.1.0-all.jar
+java -jar gradle/build/bootstrap/bootstrap-0.1.0-all.jar
 ```
 
 The executable JAR accepts `run`, `start`, `status`, `stop`, and `restart`, for example:
 
 ```sh
-core/bootstrap/target/bootstrap-0.1.0-executable.jar run
+gradle/build/bootstrap/bootstrap-0.1.0-executable.jar run
 ```
 
 For a Linux service-style installation, copy the executable artifact to the
@@ -52,7 +52,7 @@ target host and register it under `/etc/init.d`:
 
 ```sh
 sudo install -d /opt/orion
-sudo install -m 755 core/bootstrap/target/bootstrap-0.1.0-executable.jar \
+sudo install -m 755 gradle/build/bootstrap/bootstrap-0.1.0-executable.jar \
   /opt/orion/orion.jar
 sudo ln -s /opt/orion/orion.jar /etc/init.d/orion
 sudo service orion start
@@ -72,11 +72,10 @@ sudo service orion start
 3. Run the release checks and prepare the dependency license report or SBOM
    for the exact build. Attach it to the release.
 
-The publication goals skip tests. Run the appropriate goal for the destination:
+The publication goal builds the release artifacts. Run the tests separately before publishing:
 
 ```sh
 make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_KEY"
-make publish-central VERSION=0.1.0
 ```
 
 For GitHub, authenticate with `gh auth login`, check out a clean, committed
@@ -91,41 +90,9 @@ The uploaded archive is named `orion-<VERSION>-<os>-<arch>.tar.gz`. It contains
 the existing host-specific `jlink` distribution, including its embedded legal
 notices. A SHA-256 checksum and CycloneDX JSON SBOM accompany it. This is a
 build for the current host, not a cross-platform build. The SBOM describes
-Maven dependencies; it does not inventory npm packages or Rust crates.
+the JVM runtime dependency graph. It excludes npm packages and Rust crates.
 Stable versions also require `GPG_KEY=<fingerprint>` and upload a detached
 archive signature. The selected signing key must be available to GPG.
-
-For Central, register the `pro.deta` namespace, enable snapshots for it, and
-generate a Central Portal user token. Export its two values as
-`SONATYPE_USERNAME` and `SONATYPE_PASSWORD`, and configure Maven's
-`~/.m2/settings.xml` with this server entry:
-
-```xml
-<server>
-  <id>central</id>
-  <username>${env.SONATYPE_USERNAME}</username>
-  <password>${env.SONATYPE_PASSWORD}</password>
-</server>
-```
-
-`publish-central` builds bootstrap and its reactor dependencies, including
-the parent BOM, with sources and Javadoc artifacts. The bootstrap SBOM is
-attached as a Maven artifact. This goal uses an installed Maven 3 through
-`CENTRAL_MAVEN` (default: `mvn`, version 3.9.2 or newer), because the Sonatype plugin currently does
-not support Maven 4. Override it with `CENTRAL_MAVEN=/path/to/maven-3/bin/mvn`
-when `mvn` selects another installation. Ordinary builds and GitHub publishing
-continue to use `MAVEN` (default: `./mvnw`). Snapshot versions go to
-`https://central.sonatype.com/repository/maven-snapshots/` without GPG signing.
-Stable versions are signed with Maven GPG Plugin and published automatically
-through Central Portal after validation; the command waits for publication.
-This goal bypasses the Maven build cache so POM preparation, signing and
-publishing execute on every invocation. It does not delete the cache or affect
-ordinary builds and server startup.
-Use `GPG_KEY=<fingerprint>` to select a signing key.
-Token values and signing passphrases must stay outside the repository.
-
-The standalone Rust Maven Plugin has its own publishing configuration and is
-not published by either goal.
 
 ## Release Verification
 

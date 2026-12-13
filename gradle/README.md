@@ -12,7 +12,7 @@ Linux on ARM64 and x86-64. Invoke the wrapper from the repository root.
 ./gradlew :schema:generateXmlSchema :pmd-rules:analyze -PpmdModule=:schema
 ```
 
-Each module keeps its `build.gradle` beside its `pom.xml`.
+Each module has its own `build.gradle`.
 Gradle writes to `gradle/build/<module>/`. The frontend runs the existing npm
 scripts with Node 22.22.2 and the checked-in lockfile in a private workspace.
 The Cargo tasks build the original crate with its locked dependencies and
@@ -39,8 +39,8 @@ distribution with the bundled runtime and redistribution notices.
 ```
 
 Run JVM integration suites with `integrationTest` or with a module-qualified
-task such as `:trace-agent:integrationTest`. The Maven/Make commands remain
-the entry points for release publishing and start-up of external test services.
+task such as `:trace-agent:integrationTest`. Use `make integration-test` to
+start external test services and `make publish-github` for release publishing.
 
 ## Compile-time traces
 
@@ -53,10 +53,9 @@ repository root are accepted. Gradle writes test journals under each module's
 
 ```sh
 ./gradlew :agent-protocol:test -PtraceRules=/path/to/rules.txt
-mvn clean verify -f build-tools/javac-trace-plugin/reactor.pom.xml -Dmaven.build.cache.enabled=false
+./gradlew :javac-trace-plugin:build
 ```
 
-The standalone Maven reactor packages the Javac plugin and its dependencies.
 To invoke the plugin directly, put its JAR and dependencies on the Javac
 processor path alongside any annotation processors and pass `-parameters`
 and a single compiler argument in this form:

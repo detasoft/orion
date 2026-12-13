@@ -23,10 +23,10 @@ The grammar source is:
 antlr-parser/src/main/resources/pro/deta/orion/resource/reference/ResourceReference.g4
 ```
 
-Maven generates ANTLR classes under:
+Gradle generates ANTLR classes under:
 
 ```text
-antlr-parser/target/generated-sources/resource-reference
+gradle/build/antlr-parser/generated/sources/antlr
 ```
 
 Generated classes are internal to `ResourceReferenceParser` and are not part of

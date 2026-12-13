@@ -40,6 +40,9 @@ layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
 def repository = layout.projectDirectory
 def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
 def weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent()
+def traceDirectory = providers.systemProperty('orion.trace.directory')
+def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZone('UTC'))
+def analytics = providers.gradleProperty('orionTestAnalyticsDir').map { file(it) }
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
 def standaloneTools = ['trace-runtime', 'trace-agent', 'pmd-rules', 'javac-trace-plugin']
 def fixtureModules = [
@@ -139,7 +142,7 @@ configure(subprojects.findAll { it.name != 'bom' }) {
     }
     if (!(name in standaloneTools)) {
         configurations.matching { it.name.endsWith('Classpath') }.configureEach {
-            // Match Maven's managed version when Jetty requests a newer SLF4J API.
+            // Use one SLF4J API version when Jetty requests a newer release.
             resolutionStrategy.force('org.slf4j:slf4j-api:2.0.19')
         }
         tasks.named('processResources') {
@@ -155,13 +158,28 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         jvmArgs '--enable-native-access=ALL-UNNAMED'
         systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
         systemProperty 'orion.testDurations.enabled', 'true'
-        systemProperty 'orion.test.debug', 'false'
+        systemProperty 'orion.test.debug', providers.systemProperty('orion.test.debug').getOrElse('false')
+        systemProperty 'orion.testDurations.runId', testRunId
         systemProperty 'orion.testDurations.output',
-                layout.buildDirectory.file("test-durations/$name/runs.jsonl").get().asFile
-        systemProperty 'orion.test.log.level', 'DEBUG'
-        systemProperty 'orion.test.log.categories', 'pro.deta.orion'
+                analytics.map { new File(it, 'test-durations.jsonl') }
+                        .getOrElse(repository.file(".test-durations/runs/${testRunId}.jsonl").asFile)
+        ['orion.test.log.level': 'DEBUG', 'orion.test.log.categories': 'pro.deta.orion'].each { key, fallback ->
+            systemProperty key, providers.systemProperty(key).getOrElse(fallback)
+        }
+        def threshold = providers.systemProperty('orion.testDiagnostics.thresholdMillis').orNull
+        if (threshold != null) {
+            systemProperty 'orion.testDiagnostics.thresholdMillis', threshold
+        }
         if (weave) {
-            systemProperty 'orion.trace.directory', layout.buildDirectory.dir("traces/$name").get().asFile
+            systemProperty 'orion.trace.directory', traceDirectory.map { file(it) }
+                    .getOrElse(layout.buildDirectory.dir("traces/$name").get().asFile)
+        }
+        if (analytics.isPresent()) {
+            File recordings = new File(analytics.get(), 'jfr')
+            File recording = new File(recordings, "${project.name}-${name}.jfr")
+            doFirst { recordings.mkdirs() }
+            jvmArgs "-XX:StartFlightRecording=filename=${recording}," +
+                    'settings=profile,allocation-profiling=maximum,disk=true,dumponexit=true,maxsize=512m'
         }
     }
     tasks.named('test') {

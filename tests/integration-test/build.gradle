@@ -11,9 +11,28 @@ sourceSets.test.resources.setSrcDirs(['src/integration-test/resources'])
 
 evaluationDependsOn(':git-compat-tool')
 def gitToolJar = project(':git-compat-tool').tasks.named('shadowJar')
+def externalServices = providers.gradleProperty('externalServices').isPresent()
+def fixture = rootProject.layout.projectDirectory.dir('tests/external-services')
+
+if (externalServices) {
+    tasks.register('startExternalServices', Exec) {
+        workingDir fixture
+        commandLine fixture.file('fixture').asFile, 'up'
+    }
+    tasks.register('installBrowserTestDependencies', Exec) {
+        workingDir file('playwright')
+        commandLine 'npm', 'ci'
+    }
+}
 
 tasks.named('integrationTest') {
     dependsOn gitToolJar
+    if (externalServices) {
+        dependsOn 'startExternalServices', 'installBrowserTestDependencies'
+        systemProperty 'jdk.net.hosts.file', fixture.file('hosts').asFile
+        systemProperty 'external.services.playwright.enabled', 'true'
+        systemProperty 'external.services.fixture.root', fixture.asFile
+    }
     inputs.file(gitToolJar.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
     workingDir = layout.buildDirectory
     doFirst {

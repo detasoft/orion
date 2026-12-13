@@ -52,28 +52,13 @@ Production process-tree guarantees apply only to Linux.
 
 ## Build
 
-The exact Rust toolchain is pinned in `rust-toolchain.toml`. Maven invokes the
-installed `cargo` executable, and Rustup selects the pinned toolchain from that
-file. The `rust-version` in `Cargo.toml` is an independent compatibility floor,
-not an exact build pin.
+Rustup selects the toolchain pinned in `rust-toolchain.toml`. From the repository
+root, use `make session-host` to build the release binary, `make session-host-test`
+to run the Rust tests, and `make dist` to package Orion.
 
-From the repository root, use `make session-host` to build the release binary,
-`make session-host-test` to run the Rust tests, and `make dist` to package Orion.
-
-The Maven build stores Cargo output in `agent/session-host/target/cargo` and
-embeds the selected binary under `META-INF/orion/native/session-host/<target>`
-in the session-host and bootstrap JARs. The `dist` profile uses Cargo's release profile.
-
-Apache Maven Build Cache treats every checked-in file below `session-host` as
-an input and skips unchanged Cargo work. An invocation containing `clean`
-always runs the Rust tests again. Cargo compiler incrementality is independent
-and can be disabled with `-Drust.incremental=false`.
-
-The independently released `pro.deta.maven:rust-maven-plugin` is resolved from
-GitHub Packages. Maven settings must provide GitHub Packages credentials under
-server id `github`. For local plugin development, install its snapshot from
-`build-tools/rust-maven-plugin` and select it with
-`-Drust-maven-plugin.version=0.1.0-SNAPSHOT`.
+Gradle builds the locked crate under `gradle/build/session-host/cargo` and embeds
+the release binary under `META-INF/orion/native/session-host/<target>` in
+the session-host and bootstrap JARs.
 
 Regenerate checked-in protocol fixtures after an intentional protocol
 change:

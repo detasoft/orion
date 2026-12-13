@@ -5,8 +5,8 @@ blocking issue rather than an optional improvement.
 
 ## Verification Ownership
 
-Do not run Maven verification solely for a code review. The agent implementing
-the change owns Maven verification; reviewers may rely on its recorded results
+Do not run build verification solely for a code review. The agent implementing
+the change owns build verification; reviewers may rely on its recorded results
 and perform read-only inspection. A reviewer may still call out missing,
 inadequate, or failed verification.
 

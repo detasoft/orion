@@ -1,6 +1,6 @@
 # Orion Admin UI
 
-The Maven artifact contains static frontend resources, with no Java API to
+The frontend JAR contains static frontend resources, with no Java API to
 document. Its `sources` artifact contains the UI sources and build configuration;
 its `javadoc` artifact contains this guide.
 
@@ -189,25 +189,13 @@ node --test tests/integration-test/playwright/ui-runtime-state.test.mjs
 This check uses synthetic API responses and verifies multiline indentation and
 long values on mobile; it does not authenticate against a real Orion backend.
 
-The UI is also part of the Maven reactor. Maven installs its own pinned Node.js
-toolchain, builds the UI, and packages the production assets in the `frontend-ui`
-JAR. Frontend tests are temporarily excluded from Maven verification; run
-`npm test` explicitly:
+Gradle installs the pinned Node.js toolchain in its own workspace, runs the
+frontend build, and packages the static assets in the `frontend-ui` JAR. To
+verify the UI independently from the repository root:
 
 ```sh
-mvn verify -Pdev -T 4 -pl :frontend-ui -am
+./gradlew :frontend-ui:npmTest
 ```
-
-The Maven frontend build uses Maven's JDK to run `FrontendBuild.java`. It holds an
-OS lock on `.npm-build.lock` across `npm install` and `npm run build`, so concurrent
-Maven builds in the same worktree wait instead of modifying `node_modules`
-simultaneously. Installation reuses `node_modules` and updates dependencies as needed
-without deleting the whole directory first. `--no-save` prevents the build from
-rewriting `package.json` or `package-lock.json`.
-Different worktrees build independently. The output directory
-remains shared. The ignored lock file stays outside `target` and must not be deleted
-while builds are running. Direct npm commands bypass this lock; do not run them, or Maven
-`clean`, concurrently with a Maven build in the same worktree.
 
 When Orion is running, the packaged console is available at `/` and `/ui`.
 SSH and native Git clone buttons copy transport URLs. For HTTP(S), securely set

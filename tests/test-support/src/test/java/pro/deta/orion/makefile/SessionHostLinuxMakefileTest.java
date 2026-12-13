@@ -211,7 +211,7 @@ class SessionHostLinuxMakefileTest {
         Path current = Path.of("").toAbsolutePath();
         while (current != null) {
             if (Files.isRegularFile(current.resolve("make/session-host-linux-test.sh"))
-                    && Files.isRegularFile(current.resolve("pom.xml"))) {
+                    && Files.isRegularFile(current.resolve("settings.gradle"))) {
                 return current;
             }
             current = current.getParent();

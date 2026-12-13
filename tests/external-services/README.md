@@ -112,16 +112,14 @@ verify its hostname and CA chain. The ordinary `check` verifies that the ACME
 directory is available; it does not request a certificate for Orion. The
 automated integration round configures and starts its own Orion.
 
-Browser integration tests run in Maven's `integration-test` phase in the
-`external-services` profile. From the repository root, run:
+Browser integration tests run in the Gradle integration suite with external services enabled. From the repository root, run:
 
 ```sh
 make integration-test
 ```
 
-This prints the noVNC browser URL immediately and runs Maven. The
-`pre-integration-test` phase starts the fixture if needed and installs Playwright
-dependencies. A running fixture is reused. Its `.state` data and host
+The command prints the noVNC browser URL, starts the fixture if needed, installs
+Playwright dependencies, and runs the integration suite. A running fixture is reused. Its `.state` data and host
 keys persist. The fixture remains running afterward; stop it with
 `tests/external-services/fixture down`.
 
@@ -191,7 +189,7 @@ after logout. The OAuth2 application is deleted afterward.
 Against a manually started server, this scenario requires HTTPS at
 `https://orion.test:9443` (or the HTTPS origin supplied in `URL`) and fixture CA
 trust in the JVM. Its test repositories, system user, provider, and binding remain
-in that server's configuration; the complete Maven round discards its isolated
+in that server's configuration; the complete Gradle round discards its isolated
 server data.
 
 The organization OIDC scenario uses the isolated round's `oidc-acme` and
@@ -202,7 +200,7 @@ The member sees only their organization's repository; direct Git requests to
 the other organization and invitation administration return 403. A second
 sign-in without an invitation reuses the same identity without profile setup.
 The JVM test reads persisted configuration and checks that only one member
-exists and the invitation was consumed. During the isolated Maven round, the
+exists and the invitation was consumed. During the isolated Gradle round, the
 same browser context also stays open across two Orion component restarts using
 the same data directory and key material. After the first restart, the member
 reloads the UI, renews the session, and reads their own repository with the new
@@ -265,7 +263,7 @@ make browser-acme-test URL=http://localhost:8000 OBSERVE=1
 The current ACME scenario tests certificate issuance through the UI after ACME
 is configured, as described above; it does not yet configure ACME through a UI
 form. It expects the fixture's `orion.test` domain and an identity without an
-issued certificate. The complete Maven integration round prepares that state
+issued certificate. The complete Gradle integration round prepares that state
 and invokes both browser goals. `OBSERVE=1` also applies to that round.
 
 ## Lifetime and reset boundaries

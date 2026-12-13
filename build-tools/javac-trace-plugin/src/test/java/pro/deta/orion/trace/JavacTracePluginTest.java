@@ -50,7 +50,7 @@ class JavacTracePluginTest {
         Path classes = Files.createDirectories(temporary.resolve("fresh classes").resolve(name));
         Path journal = temporary.resolve(name);
         String pluginClasspath = System.getProperty("orion.javac.plugin.testClasspath",
-                System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")));
+                System.getProperty("java.class.path"));
         String plugin = "-Xplugin:OrionTrace " + classes.toUri() + " " + rules.toUri()
                 + " " + dependencies.toUri();
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-parameters",

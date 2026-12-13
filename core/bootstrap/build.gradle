@@ -3,8 +3,15 @@ import java.security.MessageDigest
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
+    id 'org.cyclonedx.bom' version '3.6.1'
     id 'com.gradleup.shadow'
     id 'orion.dev-server'
+}
+
+tasks.named('cyclonedxDirectBom') {
+    includeConfigs = ['runtimeClasspath']
+    xmlOutput.unsetConvention()
+    jsonOutput.set(layout.buildDirectory.file('bom.json'))
 }
 
 def noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']

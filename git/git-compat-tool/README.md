@@ -1,10 +1,10 @@
 # Git compatibility exporter
 
-Build the module with `mvn package -Pdev -pl git/git-compat-tool -am`. The runnable
-artifact is `git/git-compat-tool/target/git-compat-tool-0.1.0-all.jar`.
+Build the module with `./gradlew :git-compat-tool:shadowJar`. The runnable
+artifact is `gradle/build/git-compat-tool/libs/git-compat-tool-0.1.0-all.jar`.
 
 ```sh
-java -jar git/git-compat-tool/target/git-compat-tool-0.1.0-all.jar \
+java -jar gradle/build/git-compat-tool/libs/git-compat-tool-0.1.0-all.jar \
   export --store /srv/orion/git --repository project --output /tmp/project.git
 ```
 

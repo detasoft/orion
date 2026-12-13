@@ -1,16 +1,16 @@
 # Orion tracing
 
-The root Orion POM declares `pro.deta.orion:trace-runtime` as a compile dependency.
+Orion modules use `trace-runtime` as a compile dependency.
 Its annotation, context propagation and journal writer require only the JDK.
 The separate `pro.deta.orion:trace-agent` artifact owns bytecode transformation.
 
 Package the agent for load-time instrumentation:
 
 ```sh
-./mvnw package -pl :trace-agent -am
+./gradlew :trace-agent:shadowJar
 ```
 
-After building the agent, enable it on the standard Make test goals:
+Enable compile-time weaving for the standard Make test goals:
 
 ```sh
 make test TRACE=1
@@ -18,13 +18,9 @@ make test TRACE=/tmp/orion-traces MODULE=core/common TEST=DecisionRequiredExcept
 make test-all TRACE=1 MODULE=build-tools/trace-agent TEST=TraceAgentIT
 ```
 
-`TRACE=1` writes to `target/test-traces/spans.tsv` at the repository root.
-A directory supplied as `TRACE` selects the destination for all forked test JVMs.
-Relative paths are resolved from the directory where Make runs.
-
-For direct Maven invocations use `-Ptrace`, optionally with `-Dorion.trace.directory=/tmp/orion-traces`.
-Rebuild the agent after changing it or cleaning its target directory. Override `orion.trace.agent`
-to use an already-built agent JAR from another location.
+`TRACE=1` writes the journal under `target/test-traces/`.
+A directory supplied as `TRACE` selects the destination for test JVMs. Relative
+paths are resolved from the directory where Make runs.
 
 The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
 children. An instrumented `@TraceOperation` method is a child of the current span or, for a
@@ -37,7 +33,7 @@ for example `@TraceOperation void fetch(@TraceOperation String ref, String oid, 
 The equivalent method annotation is `@TraceOperation({"ref", "depth"})`. Both forms record the selected
 parameters once in declaration order. Use `@TraceOperation("*")` on a method to record every argument.
 A bare method annotation with no marked parameters records only the span.
-Compile classes that select inputs with `javac -parameters` (Maven property `maven.compiler.parameters=true`).
+Compile classes that select inputs with `javac -parameters`.
 Use `Spans.attribute("cache.hit", "true")` inside the operation to add a field to its E record.
 Strings, primitive values and their boxed types are recorded by value. A `Traceable` supplies its value via `traceValue()`.
 Collections list their elements in iteration order using the same formatting rules, for example
@@ -51,17 +47,14 @@ A null value is rendered as `null`.
 
 ## Build-time weaving
 
-From the repository root, build the distribution or an individual component. Maven builds the transformer
-in the same reactor as a dependency of the Byte Buddy plugin:
+From the repository root, enable the Javac plugin during compilation:
 
 ```sh
-./mvnw package -Pdist,trace-weave -pl core/bootstrap -am
-./mvnw package -Ptrace-weave -pl :agent-protocol -am
+./gradlew :bootstrap:distributionArchive -PtraceWeave
+./gradlew :agent-protocol:build -PtraceWeave
 ```
 
-The profile weaves production classes at `process-classes` and test classes at `process-test-classes`.
-Its artifacts live in each participating module's `target/trace-weave/`. A class marker prevents
-duplicate instrumentation. Run the woven application normally, with its regular dependencies including
+Run the woven application normally, with its regular dependencies including
 `trace-runtime`. The first traced method opens the journal. Set
 `-Dorion.trace.directory=/absolute/output/path` to choose its directory.
 The alternative load-time mode uses `-javaagent:/path/to/trace-agent-VERSION-agent.jar=/absolute/output/path`.
@@ -86,18 +79,18 @@ module or never loaded by the application have no effect.
 For an ordinary distribution, launch with the packaged agent and an absolute rules path:
 
 ```sh
-./mvnw package -pl :trace-agent -am
+./gradlew :trace-agent:shadowJar
 rules="$PWD/build-tools/trace-agent/git.trace"
-agent="$PWD/build-tools/trace-agent/target/trace-agent-0.1.0-agent.jar"
+agent="$PWD/gradle/build/trace-agent/libs/trace-agent-0.1.0-agent.jar"
 JAVA_OPTS="-Dorion.trace.rules=$rules -javaagent:$agent=/tmp/orion-traces" ./orion/bin/orion run
 ```
 
-For build-time weaving, pass the same file to Maven. Use a clean build when changing rules so every
+For build-time weaving, pass the same file to Gradle. Use a clean build when changing rules so every
 class is instrumented from its original bytecode:
 
 ```sh
-./mvnw clean package -Pdist,trace-weave -pl core/bootstrap -am \
-  -Dorion.trace.rules="$PWD/build-tools/trace-agent/git.trace"
+./gradlew :bootstrap:distributionArchive -PtraceWeave \
+  -PtraceRules="$PWD/build-tools/trace-agent/git.trace"
 ```
 
 The load-time agent reads the file at startup. After editing it, call

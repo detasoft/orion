@@ -27,35 +27,22 @@ reports a bind conflict with the service name, address, and port.
 ## Prerequisites
 
 - JDK 21 or newer compatible with the project, Git, OpenSSH, and Make.
-- Checkout builds use `./mvnw`, which downloads the pinned Maven Daemon (mvnd)
-  on first use. Publishing to [Maven Central](docs/releasing.md#publishing)
-  requires a separate Maven 3 installation (3.9.2 or newer).
-- Node.js and npm on `PATH`. The Maven frontend build pins Node.js `22.22.2`;
-  use the same version for local UI development.
+- Use the checked-in Gradle Wrapper (`./gradlew`) for checkout builds.
+- Node.js and npm on `PATH` for direct Vite and browser commands. Gradle installs
+  Node.js 22.22.2 for frontend build and test tasks.
 - Rust toolchain `1.97.0` for the native session host. `make rust-install`
   installs the pinned toolchain, installing rustup first if necessary.
 - A desktop browser. Automatic opening uses `open` on macOS and `xdg-open` on
   Linux; `BROWSER=none` disables opening during `make run-dev`.
 
 Python remains a tool for optional maintenance scripts; it is
-not required to start the server, agent, Vite, or Maven tests. Docker is needed
+not required to start the server, agent, Vite, or Gradle unit tests. Docker is needed
 for the external integration-test fixture, not for the basic local environment.
-
-Maven ignores repositories declared by dependencies. Downloads use Maven Central and
-repositories explicitly configured by the project or Maven settings, so dependency POMs
-cannot add download hosts such as Shibboleth. This policy is set in `.mvn/maven.config`.
 
 Install frontend dependencies once and after the lockfile changes:
 
 ```sh
 npm --prefix net/frontend/ui ci
-```
-
-If a clean Maven installation cannot resolve the repository's Rust Maven plugin,
-install its tagged version locally:
-
-```sh
-make rust-maven-plugin-install
 ```
 
 ## First start
@@ -164,7 +151,7 @@ service-manager PID file. AgentD's `agentd.lock` protects its state directory.
 | `orion_root/agentd-local/` | Default connected AgentD state and its process lock |
 | `orion_root/logs/` | Default scoped server logs |
 | `${XDG_STATE_HOME:-$HOME/.local/state}/orion/dev/` | Development PID files and service logs |
-| Module `target/` directories | Maven and native build outputs |
+| `gradle/build/<module>/` | Gradle build outputs |
 | `net/frontend/ui/node_modules/` | UI development dependencies |
 
 Keep runtime data and secrets out of Git. See the [administration guide](docs/administration.md#configuration) for
@@ -175,26 +162,16 @@ server configuration and [frontend guide](net/frontend/ui/README.md) for UI deta
 ```sh
 make test
 make test MODULE=tests/test-support TEST=SessionHostLinuxMakefileTest
-make test MODULE=core/bootstrap TEST='AppTest#*' LOG=/tmp/orion-focused.log
+make test MODULE=core/bootstrap TEST='AppTest#*'
 make session-host-test
 npm --prefix net/frontend/ui test
 ```
 
-`MODULE` and `TEST` must be supplied together. `LOG` is optional for full and
-focused Maven tests. Make uses `package -Pdev -T 4 -q`, includes reactor
-dependencies for focused tests, and uses ordinary system temporary storage.
-
-Java test stdout and stderr go to a separate file for each test class in its module:
-`target/surefire-reports/<test-class>-output.txt` for unit tests and
-`target/failsafe-reports/<test-class>-output.txt` for integration tests.
-This also applies to direct Maven invocations without `-Pdev`. Test summaries and
-failure reports remain in the Maven console; `LOG` separately captures Maven's build output.
-
-Build caching can reuse successful results. To bypass it:
-
-```sh
-make test MAVEN='./mvnw -Dmaven.build.cache.enabled=false'
-```
+`MODULE` and `TEST` must be supplied together for focused tests. Use a module
+directory or a Gradle project path. For example, `:bootstrap` and
+`core/bootstrap` both address the bootstrap project. Test reports are under
+`gradle/build/<module>/reports/tests/`. To force a fresh run, pass
+`GRADLE='./gradlew --console=plain --rerun-tasks'` to Make.
 
 For integration services and browser tests, follow
 [tests/README.md](tests/README.md) and the
@@ -204,19 +181,19 @@ opens the fixture's noVNC view and tests an already running Orion instance.
 
 ### Build and test diagnostics
 
-Use `./mvnw --version` to inspect the toolchain and `./mvnw --stop` to stop its daemons.
+Use `./gradlew --version` to inspect the toolchain and `./gradlew --stop` to stop its daemons.
 
 Unit tests use normal log levels by default. Enable project DEBUG logging for a
 local test run with:
 
 ```sh
-./mvnw package -Pdev -Dorion.test.debug=true
+./gradlew test -Dorion.test.debug=true
 ```
 
 Tune the test log level and categories when needed:
 
 ```sh
-./mvnw package -Pdev \
+./gradlew test \
   -Dorion.test.debug=true \
   -Dorion.test.log.level=TRACE \
   -Dorion.test.log.categories=pro.deta.orion.git,org.eclipse.jgit=WARN
