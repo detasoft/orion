@@ -126,7 +126,7 @@ class BlobOrionConfigurationStorageTest {
     }
 
     @Test
-    void delayedNotificationDoesNotReactivateAnOldRevision() throws IOException {
+    void activatesTheRevisionFromADelayedNotification() throws IOException {
         try (OrionTestRuntime runtime = new OrionTestRuntime()) {
             InMemoryBlobStorage source = new InMemoryBlobStorage(validXml(), false, runtime.events());
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
@@ -143,7 +143,7 @@ class BlobOrionConfigurationStorageTest {
                 runtime.events().publishAndWait(new VcResourceModified(source, initial, older));
                 runtime.awaitEvents();
 
-                assertThat(editor.current().revision()).isEqualTo(latest);
+                assertThat(editor.current().revision()).isEqualTo(older);
             }
         }
     }
