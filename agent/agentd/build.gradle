@@ -15,10 +15,6 @@ dependencies {
     testImplementation project(':test-duration-recorder')
     api "com.fasterxml.jackson.core:jackson-core:${libs.versions.jackson.get()}"
     api project(':agent-protocol')
-    api(project(':common-runtime')) {
-        exclude group: 'com.lmax', module: 'disruptor'
-        exclude group: 'ch.qos.logback', module: 'logback-classic'
-    }
     optionalRuntime project(':session-host')
     api "com.github.luben:zstd-jni:${libs.versions.zstd.get()}"
     testImplementation project(':common')
@@ -30,7 +26,6 @@ dependencies {
 
 def protocol = project(':agent-protocol')
 def nativeHost = project(':session-host')
-def commonRuntime = project(':common-runtime')
 tasks.named('shadowJar') {
     manifest {
         attributes 'Main-Class': 'pro.deta.orion.agentd.AgentdMain', 'Enable-Native-Access': 'ALL-UNNAMED'
@@ -46,9 +41,6 @@ tasks.named('shadowJar') {
                 || providers.gradleProperty('traceRules').isPresent()) {
             include(dependency('pro.deta.orion:trace-runtime:.*'))
         }
-    }
-    from(commonRuntime.sourceSets.main.output) {
-        include 'pro/deta/orion/util/DevProcessRecord.class'
     }
     from(nativeHost.sourceSets.main.output) {
         include 'META-INF/orion/native/session-host/**'

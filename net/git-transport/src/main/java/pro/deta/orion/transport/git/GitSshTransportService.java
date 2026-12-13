@@ -82,7 +82,7 @@ public class GitSshTransportService implements ServiceLifecycleStateMachineAdapt
 
             // Create the SSH server
             sshd.setPort(addr.getPort());
-            sshd.setHost(addr.getHostName());
+            sshd.setHost(addr.getHostString());
 
             sshd.setKeyPairProvider(sshHostKeys);
 

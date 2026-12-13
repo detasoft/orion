@@ -1,6 +1,7 @@
 package pro.deta.orion;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -13,6 +14,36 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppOptionsTest {
+    @Test
+    void forwardsExplicitListenerOptionsToTheBackgroundServer() {
+        String[] arguments = {"start", "--config", "config.yml", "--bind-address", "127.0.0.1",
+                "--http-port", "8080", "--ssh-port", "2222", "--git-port", "9419"};
+
+        assertEquals(java.util.List.of(arguments).subList(1, arguments.length),
+                AppOptions.parse(arguments).applicationArguments());
+        assertThrows(IllegalArgumentException.class,
+                () -> AppOptions.parse(new String[]{"run", "--http-port", "65536"}));
+    }
+
+    @Test
+    void appliesOnlyTheProvidedListenerOverrides() {
+        BootstrapConfiguration.AppTransport transport = new BootstrapConfiguration().getTransport();
+        transport.getHttp().setAddress("localhost");
+        transport.getHttp().setPort(8123);
+        transport.getSsh().setPort(2222);
+        transport.getGit().setPort(9420);
+
+        AppOptions.parse(new String[]{"run", "--bind-address", "127.0.0.1", "--http-port", "8080"})
+                .applyListenerOptions(transport);
+
+        assertEquals("127.0.0.1", transport.getHttp().getAddress());
+        assertEquals("127.0.0.1", transport.getSsh().getAddress());
+        assertEquals("127.0.0.1", transport.getGit().getAddress());
+        assertEquals(8080, transport.getHttp().getPort());
+        assertEquals(2222, transport.getSsh().getPort());
+        assertEquals(9420, transport.getGit().getPort());
+    }
+
     @Test
     void parsesConfigOptionWithSeparateValue() {
         AppOptions options = AppOptions.parse(new String[]{"--config", "/etc/orion/orion.yml"});

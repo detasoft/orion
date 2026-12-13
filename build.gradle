@@ -1,8 +1,38 @@
 plugins {
     id 'base'
+    id 'orion.dev-tools'
     id 'asia.hombre.neorust' version '0.6.2' apply false
     id 'com.github.node-gradle.node' version '7.1.0' apply false
     id 'com.gradleup.shadow' version '9.6.1' apply false
+}
+
+def devSetting = { String key, String fallback -> providers.environmentVariable(key).getOrElse(fallback) }
+orionDev { server, agent, vite ->
+    server.host = devSetting('ORION_BIND_ADDRESS', '127.0.0.1')
+    server.ports = [http: devPort('ORION_HTTP_PORT', '8000'), ssh: devPort('ORION_SSH_PORT', '8022'),
+                    git: devPort('ORION_GIT_PORT', '9419')]
+    server.command = { List jvmOptions, List runOptions ->
+        devJavaCommand(':bootstrap', 'pro.deta.orion.App', jvmOptions, ['run'] + runOptions +
+                ['--bind-address', server.host, '--http-port', server.ports.http,
+                 '--ssh-port', server.ports.ssh, '--git-port', server.ports.git])
+    }
+
+    def serverUrl = new URI('http', null, devConnectHost(server.host), server.ports.http, null, null, null).toString()
+    agent.requires = ['server']
+    agent.command = { List runOptions ->
+        devJavaCommand(':agentd', 'pro.deta.orion.agentd.LocalAgentMain', [], runOptions +
+                ['--allow-unsecure', '--server', serverUrl, '--ssh-port', server.ports.ssh])
+    }
+
+    vite.host = devSetting('VITE_HOST', '127.0.0.1')
+    vite.ports = [http: devPort('VITE_PORT', '4173')]
+    vite.workingDir = project(':frontend-ui').projectDir
+    vite.command = { ['node', 'node_modules/vite/bin/vite.js', '--host', vite.host,
+                       '--port', vite.ports.http, '--strictPort', '--open'] }
+    vite.environment = [VITE_BACKEND_URL: serverUrl, ORION_SSH_HOST: devConnectHost(server.host),
+                        ORION_SSH_PORT: server.ports.ssh,
+                        BROWSER: providers.environmentVariable('BROWSER').filter { !it.isEmpty() }
+                                .getOrElse(file('make/open-dev-ui.js').absolutePath)]
 }
 
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')

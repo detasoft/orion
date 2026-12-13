@@ -11,7 +11,6 @@ import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.lifecycle.state.StateMachineDefinition;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.util.ConfigurationContext;
-import pro.deta.orion.util.DevProcessRecord;
 
 import java.io.IOException;
 import java.io.PrintStream;
@@ -80,6 +79,7 @@ public class App {
                 : new BootstrapConfigurationReader(options.configurationLocation());
         try {
             BootstrapConfiguration configuration = reader.readConfiguration();
+            options.applyListenerOptions(configuration.getTransport());
             OrionApplicationLifecycle.BOOTSTRAP.getLogInitializer().configureScopedLogs(
                     new ConfigurationContext(configuration).getLogDir());
             OrionEventManager events = new OrionEventManager();
@@ -97,8 +97,7 @@ public class App {
                         .s3Transport(bootstrap.s3Transport())
                         .eventManager(events)
                         .build();
-                return run(orionComponent.orionApplicationLifecycle(), true,
-                        () -> recordDevelopmentServer(orionComponent, configuration));
+                return run(orionComponent.orionApplicationLifecycle(), true);
             }
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             log.error("Cannot bootstrap Orion runtime", failure);
@@ -131,23 +130,6 @@ public class App {
     }
 
     static int run(OrionApplicationLifecycle lifecycle, boolean installShutdownHook) {
-        return run(lifecycle, installShutdownHook, () -> () -> {});
-    }
-
-    private static Runnable recordDevelopmentServer(OrionComponent component, BootstrapConfiguration configuration) {
-        if (System.getenv("ORION_DEV_PROCESS_LOG") == null) return () -> {};
-        int[] ports = {component.httpTransport().boundHttpPort(), component.httpTransport().boundHttpsPort(),
-                component.sshTransport().boundPort(), component.nativeGitTransport().boundPort()};
-        List<String> listeners = new ArrayList<>();
-        for (int port : ports) {
-            if (port > 0) listeners.add(Integer.toString(port));
-        }
-        return DevProcessRecord.started("server", new ConfigurationContext(configuration).getBaseDir(),
-                listeners.isEmpty() ? "-" : String.join(",", listeners));
-    }
-
-    private static int run(OrionApplicationLifecycle lifecycle, boolean installShutdownHook,
-                           Supplier<Runnable> recordStartup) {
         StateMachineDefinition.State state = lifecycle.runApplication();
         if (!RUNNING.equals(state)) {
             log.error("Orion startup failed with state {}", state);
@@ -162,13 +144,8 @@ public class App {
         }
 
         try {
-            Runnable recordStop = recordStartup.get();
-            try {
-                lifecycle.waitForShutdown();
-                return 0;
-            } finally {
-                recordStop.run();
-            }
+            lifecycle.waitForShutdown();
+            return 0;
         } finally {
             removeShutdownHook(shutdownHook);
         }

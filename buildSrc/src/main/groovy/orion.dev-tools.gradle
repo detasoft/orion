@@ -1,0 +1,247 @@
+import org.apache.tools.ant.types.Commandline
+
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+def state = file(providers.environmentVariable('ORION_DEV_DIR')
+        .getOrElse("${System.getProperty('user.home')}/.local/state/orion/dev"))
+def setting = { String key, String fallback -> providers.environmentVariable(key).getOrElse(fallback) }
+def port = { String key, String fallback ->
+    String value = setting(key, fallback)
+    if (!value.isInteger() || !(value.toInteger() in 1..65535)) {
+        throw new GradleException("${key} must be a port number between 1 and 65535")
+    }
+    value.toInteger()
+}
+def connectHost = { String host ->
+    switch (host) {
+        case '0.0.0.0': return '127.0.0.1'
+        case '::': return '::1'
+        default: return host
+    }
+}
+def services = [
+        server: [task: ':bootstrap:runServer'],
+        agent: [task: ':agentd:runAgent', ports: [:]],
+        vite: [task: ':frontend-ui:runVite']
+]
+ext.orionDev = { Closure configureServices -> configureServices(services.server, services.agent, services.vite) }
+ext.devPort = port
+ext.devConnectHost = connectHost
+ext.devJavaCommand = { String module, String mainClass, List jvmOptions, List arguments ->
+    Project application = project(module)
+    def launcher = application.javaToolchains.launcherFor(application.java.toolchain).get()
+    [launcher.executablePath.asFile.absolutePath, '--enable-native-access=ALL-UNNAMED'] +
+            jvmOptions + ['-cp', application.sourceSets.main.runtimeClasspath.asPath, mainClass] + arguments
+}
+def defaultServices = ['server', 'vite']
+def selectedService = providers.environmentVariable('SERVICE').getOrElse('')
+
+def pidFile = { String service -> new File(state, "${service}.pid") }
+def readPid = { File file ->
+    def value = file.isFile() ? file.text.trim() : ''
+    value.isLong() && value.toLong() > 0 ? value.toLong() : null
+}
+def liveProcess = { Long pid ->
+    pid == null ? null : ProcessHandle.of(pid).filter { it.isAlive() }.orElse(null)
+}
+def selectedServices = {
+    if (selectedService && !services.containsKey(selectedService)) {
+        throw new GradleException("Unknown service: ${selectedService}")
+    }
+    selectedService ? [selectedService] : services.keySet().toList()
+}
+
+def listening = { String host, int portNumber ->
+    for (InetAddress address : InetAddress.getAllByName(connectHost(host))) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(address, portNumber), 200)
+            return true
+        } catch (IOException ignored) {
+            // Try the next address when the host resolves to both IPv4 and IPv6.
+        }
+    }
+    false
+}
+def portsReady = { Map service -> service.ports.values().every { listening(service.host, it) } }
+def viteAnnouncedPort = { File stdout, Long start, Integer portNumber ->
+    new RandomAccessFile(stdout, 'r').withCloseable { log ->
+        // Vite prints its local URL after listening. Read only output from this launch.
+        log.seek(start)
+        String line
+        while ((line = log.readLine()) != null) {
+            def url = line.replaceAll(/\x1b\[[0-9;]*m/, '') =~ /Local:\s+(https?:\/\/\S+)/
+            if (url.find() && URI.create(url.group(1)).port == portNumber) {
+                return true
+            }
+        }
+        false
+    }
+}
+
+def privateLog = { String name ->
+    File log = new File(state, name)
+    def path = log.toPath()
+    def permissions = PosixFilePermissions.fromString('rw-------')
+    try {
+        Files.createFile(path, PosixFilePermissions.asFileAttribute(permissions))
+    } catch (FileAlreadyExistsException ignored) {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new GradleException("Expected a regular log file: ${log}")
+        }
+        Files.setPosixFilePermissions(path, permissions)
+    }
+    log
+}
+
+ext.startDevProcess = { String service, List commandOptions ->
+    File file = pidFile(service)
+    if (liveProcess(readPid(file)) != null) {
+        println "${service} is already running. See: ${state}"
+        return
+    }
+
+    Map spec = services[service]
+    spec.ports.each { name, number ->
+        try (ServerSocket socket = new ServerSocket()) {
+            socket.reuseAddress = true
+            socket.bind(new InetSocketAddress(InetAddress.getByName(spec.host), number))
+        } catch (IOException failure) {
+            throw new GradleException("${service}: cannot bind ${name} at ${spec.host}:${number}", failure)
+        }
+    }
+
+    Files.createDirectories(state.toPath())
+    Files.deleteIfExists(file.toPath())
+    File stdout = privateLog("${service}.log")
+    File stderr = privateLog("${service}.err.log")
+    long outputStart = stdout.length()
+    List<String> command = spec.command.call(*commandOptions).collect { it.toString() }
+    ProcessBuilder builder = new ProcessBuilder(command).directory(spec.workingDir ?: rootProject.projectDir)
+    spec.environment?.each { key, value -> builder.environment().put(key, value.toString()) }
+    Process process = builder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdout))
+            .redirectError(ProcessBuilder.Redirect.appendTo(stderr)).start()
+    process.outputStream.close()
+    long started = System.nanoTime()
+    def ready = {
+        if (spec.ports.isEmpty()) {
+            return System.nanoTime() - started >= TimeUnit.SECONDS.toNanos(2)
+        }
+        portsReady(spec) && (service != 'vite' || viteAnnouncedPort(stdout, outputStart, spec.ports.http))
+    }
+    long deadline = started + TimeUnit.SECONDS.toNanos(60)
+    while (!ready()) {
+        if (process.waitFor(100, TimeUnit.MILLISECONDS)) {
+            throw new GradleException("${service} exited with code ${process.exitValue()}. See: ${stderr}")
+        }
+        if (System.nanoTime() >= deadline) {
+            process.destroy()
+            throw new GradleException("${service} did not become ready within 60 seconds. See: ${stderr}")
+        }
+    }
+    if (!process.isAlive()) {
+        throw new GradleException("${service} exited with code ${process.exitValue()}. See: ${stderr}")
+    }
+    try {
+        file.text = "${process.pid()}\n"
+    } catch (IOException failure) {
+        process.destroy()
+        throw failure
+    }
+    println "${service}: PID ${process.pid()}. Logs: ${stdout}, ${stderr}"
+}
+
+tasks.register('devHelp') {
+    group = 'application'
+    description = 'Lists development processes and commands.'
+    doLast {
+        println "runDev defaults: ${defaultServices.join(', ')}"
+        println "Select processes with SERVICES: ${services.keySet().join(', ')}"
+        services.each { service, spec -> println "  ${service.padRight(8)} ${spec.task}" }
+        println 'devStatus and devStop accept SERVICE=server|agent|vite.'
+        println "PID files and logs: ${state}"
+    }
+}
+
+tasks.register('devStatus') {
+    doLast {
+        printf '%-8s %-8s %-12s %s%n', 'SERVICE', 'PID', 'STATUS', 'LISTEN ADDRESS / PORTS'
+        selectedServices().each { service ->
+            Long pid = readPid(pidFile(service))
+            Map spec = services[service]
+            String status = pid == null ? 'stopped' : 'stale'
+            if (liveProcess(pid) != null) {
+                status = portsReady(spec) ? 'running' : 'not ready'
+            }
+            String endpoints = spec.ports ? "${spec.host} ${spec.ports.values().join(',')}" : '-'
+            printf '%-8s %-8s %-12s %s%n', service, pid ?: '-', status, endpoints
+        }
+    }
+}
+
+tasks.register('devStop') {
+    doLast {
+        selectedServices().each { service ->
+            File file = pidFile(service)
+            ProcessHandle process = liveProcess(readPid(file))
+            if (process != null) {
+                process.destroy()
+                try {
+                    process.onExit().get(10, TimeUnit.SECONDS)
+                } catch (TimeoutException failure) {
+                    throw new GradleException("${service}: PID ${process.pid()} did not stop", failure)
+                }
+                println "${service}: stopped (PID ${process.pid()})"
+            }
+            Files.deleteIfExists(file.toPath())
+        }
+    }
+}
+
+project(':frontend-ui') {
+    tasks.register('runVite') {
+        mustRunAfter ':frontend-ui:jar'
+        doLast {
+            File vite = file('node_modules/vite/bin/vite.js')
+            if (!vite.isFile()) {
+                throw new GradleException('Install Vite first with npm --prefix net/frontend/ui ci')
+            }
+            rootProject.ext.startDevProcess('vite', [])
+        }
+    }
+}
+
+project(':agentd') {
+    tasks.register('runAgent') {
+        def runtime = sourceSets.main.runtimeClasspath
+        dependsOn runtime
+        dependsOn { services.agent.requires.collect { services[it].task } }
+        doLast {
+            List<String> arguments = Commandline.translateCommandline(
+                    providers.environmentVariable('ORION_AGENT_ARGS').getOrElse('')).toList()
+            rootProject.ext.startDevProcess('agent', [arguments])
+        }
+    }
+    pluginManager.withPlugin('com.gradleup.shadow') {
+        tasks.register('prepareSession', Sync) {
+            from(tasks.named('shadowJar', Jar).flatMap { it.archiveFile })
+            into layout.buildDirectory.dir('local-session')
+            rename { 'agentd.jar' }
+        }
+    }
+}
+
+tasks.register('runDev') {
+    String selection = providers.environmentVariable('SERVICES').getOrElse('').trim()
+    def requested = selection ? selection.split(/\s+/).toList() : defaultServices
+    dependsOn requested.collect { service ->
+        if (!services.containsKey(service)) {
+            throw new GradleException("Unknown service: ${service}. Choose from: ${services.keySet().join(', ')}")
+        }
+        services[service].task
+    }
+}

@@ -7,20 +7,22 @@ Run the commands below from the repository root on macOS or Linux.
 | Process | Start | Purpose |
 | --- | --- | --- |
 | Orion server | `make run-server` | Backend, packaged UI, HTTP on `8000`, SSH on `8022` by default |
-| AgentD | `make run-agent` | Local agent connected to Orion; requires a running server and enrolled admin key |
-| Vite | `npm --prefix net/frontend/ui run dev` | UI development on `4173`, with hot updates and `/api` proxied to `8000` |
-| Server + Vite | `make run-dev` | Start both in one terminal |
+| AgentD | `make run-agent` | Starts Orion if needed and connects using an enrolled admin key |
+| Vite | `make run-vite` | UI development on `4173`, with hot updates and `/api` proxied to `8000` |
+| Server + Vite | `make run-dev` | Start both with one command |
 
-Run these commands in the foreground. Ctrl-C stops the processes started by
-the command. Allow up to ten seconds for shutdown.
-
-Server startup builds the unpacked distribution with the Maven cache and skips
-tests. Avoid concurrent builds that write to the same module's `target` directory.
-For UI development, open the Vite `Local` URL printed by `make run-dev`.
+The Make goals start the development services in the background. Use
+`make stop` to shut them down. Gradle builds the development runtime before
+launching it and skips tests.
+For UI development, open the Vite `Local` URL from `vite.log`.
 Set `VITE_PORT` to request a different Vite port, for example `make run-dev VITE_PORT=5173`.
-`ORION_HTTP_HOST` and `ORION_HTTP_PORT` set the proxy destination and must match the listener
-in Orion's `transport.http` configuration. Make passes this address as `VITE_BACKEND_URL`
-and the UI port as `VITE_PORT`; npm does not launch or configure Orion.
+`ORION_BIND_ADDRESS` and `VITE_HOST` default to `127.0.0.1` for the Gradle dev stack.
+`ORION_HTTP_PORT`, `ORION_SSH_PORT`, and `ORION_GIT_PORT` set the Orion listeners
+and override values loaded with `--config`. Gradle uses those same settings for
+the Vite proxy and AgentD connection. `VITE_PORT` sets the UI listener.
+The `orionDev` block in `build.gradle` defines the launch commands and ports.
+Gradle checks the listening addresses before launching Orion or Vite and
+reports a bind conflict with the service name, address, and port.
 
 ## Prerequisites
 
@@ -70,10 +72,10 @@ new installation, not to replace missing keys in an existing installation. Keep
 the password for subsequent starts and follow the
 [key-material backup guide](docs/key-material-backup-and-restore.md).
 
-Server launches append stdout and stderr to `core/bootstrap/target/logs/server.log`.
-The terminal shows the log path and the generated `---ROOT PASSWORD: ...` line immediately.
-The log includes that password and is created with owner-only permissions.
-Use `tail -f core/bootstrap/target/logs/server.log` to follow startup and runtime diagnostics.
+Gradle prints the paths to the owner-only `server.log` and `server.err.log` files.
+The generated `---ROOT PASSWORD: ...` line goes to `server.log`.
+Use `tail -f ~/.local/state/orion/dev/server{,.err}.log` to follow both streams
+with the default state directory.
 
 `--root-pass-file <path>` keeps the password out of that shared log. The server writes the
 generated password to the given owner-only file and prints `---ROOT PASSWORD FILE: <path>`
@@ -100,9 +102,13 @@ switching to `make run-dev`.
 ```sh
 export ORION_KEY_MATERIAL_PASSWORD='your-existing-store-password'
 make run-dev
+# After enrolling the admin key, start all three services in one command:
+make run-dev SERVICES="server vite agent"
 ```
 
 To connect an agent, follow the [AgentD checkout guide](agent/agentd/README.md#run-from-the-checkout).
+Use `SERVICES` with `make run-dev` to choose any combination of `server`,
+`vite`, and `agent`. By default it starts `server` and `vite`.
 
 Vite opens a browser with an authenticated development session under `make run-dev`.
 The opener waits up to two minutes for Orion and obtains a token through the
@@ -110,13 +116,13 @@ enrolled SSH key. For an already running Vite instance:
 
 ```sh
 make open-ui
-# If Vite selected another port:
-make open-ui URL=http://localhost:4174
+# If you started Vite with VITE_PORT=5173:
+make open-ui URL=http://localhost:5173
 ```
 
 Starting Vite directly with npm does not request automatic Orion login; use
-`make open-ui` when needed. Vite can choose another port when `4173` is occupied;
-use the URL printed at startup.
+`make open-ui` when needed. The Make goals request the configured Vite port
+with `--strictPort`.
 
 `ORION_ARGS` supplies server arguments, for example:
 
@@ -135,17 +141,20 @@ make status
 make status SERVICE=server
 make stop SERVICE=agent
 make stop
+make restart SERVICE=vite
+make dev-help
 ```
 
 `SERVICE` accepts `server`, `agent`, or `vite`. Omit it to inspect or stop all
-three. Each service appends start and stop records to
-`target/dev-processes/processes.tsv`. Status and stop verify the PID and its
-start time against the running process. Set `ORION_DEV_PROCESS_LOG` consistently
-across start, status, and stop to use a different file.
+three. `make restart` without `SERVICE` restarts the server and Vite.
+Gradle writes one PID file and redirects output into two append-only log files per service in
+`${XDG_STATE_HOME:-$HOME/.local/state}/orion/dev`. Set `ORION_DEV_DIR` consistently
+across start, status, and stop to run an independent stack with different ports.
+`status` checks the saved PID and the configured listening address and ports. To follow the Vite log
+with the default path, run `tail -f ~/.local/state/orion/dev/vite{,.err}.log`.
 
 The packaged distribution's `start/stop/status` commands have their own existing
 service-manager PID file. AgentD's `agentd.lock` protects its state directory.
-Neither is replaced by the checkout's development-process records.
 
 ## Files and configuration
 
@@ -154,8 +163,7 @@ Neither is replaced by the checkout's development-process records.
 | `orion_root/` | Default local server state, including protected key material |
 | `orion_root/agentd-local/` | Default connected AgentD state and its process lock |
 | `orion_root/logs/` | Default scoped server logs |
-| `core/bootstrap/target/logs/server.log` | Development server stdout and stderr across launches |
-| `target/dev-processes/` | Local process journal |
+| `${XDG_STATE_HOME:-$HOME/.local/state}/orion/dev/` | Development PID files and service logs |
 | Module `target/` directories | Maven and native build outputs |
 | `net/frontend/ui/node_modules/` | UI development dependencies |
 

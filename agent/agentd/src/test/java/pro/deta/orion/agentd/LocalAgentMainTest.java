@@ -11,6 +11,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalAgentMainTest {
     @Test
+    void requestsTheLaunchPermitFromTheConfiguredServerHostAndSshPort() {
+        var options = LocalAgentMain.options(new String[]{
+                "--allow-unsecure", "--server", "http://127.0.0.2:8080", "--ssh-port", "2222"});
+
+        assertThat(options.sshCommand()).containsSequence("-p", "2222", "-l", "root", "127.0.0.2");
+    }
+
+    @Test
     void defaultsUseTheLocalServerAndExistingSshAuthentication() {
         var options = LocalAgentMain.options(new String[0]);
         assertThat(options.server().toString()).isEqualTo("https://localhost:8443");

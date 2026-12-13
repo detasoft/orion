@@ -1,10 +1,12 @@
 package pro.deta.orion;
 
 import pro.deta.orion.acl.RootPasswordReset;
+import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,6 +19,7 @@ record AppOptions(
         boolean resetRootPassword,
         boolean createIfMissing,
         Path rootPasswordFile,
+        Map<String, String> listenerOptions,
         List<String> applicationArguments,
         Path verificationArtifact,
         Path releasePublicKey,
@@ -57,7 +60,7 @@ record AppOptions(
                 return parseServiceCommand(Command.STATUS, args, 1);
             }
             if ("help".equals(args[0])) {
-                return commandOptions(Command.RUN, null, true, false, false, null);
+                return commandOptions(Command.RUN, null, true, false, false, null, Map.of());
             }
         }
 
@@ -82,6 +85,10 @@ record AppOptions(
                   --create-if-missing      Create key material on first start only when explicitly requested.
                   --root-pass-file <path>  Write the generated root password to an owner-only file
                                            instead of printing it.
+                  --bind-address <host>    Override the bind address of the HTTP, SSH, and Git listeners.
+                  --http-port <port>       Override the HTTP listening port.
+                  --ssh-port <port>        Override the SSH listening port.
+                  --git-port <port>        Override the Git listening port.
                   -h, --help               Show this help.
 
                 Use "orion verify --help" for signature verification options.
@@ -121,6 +128,7 @@ record AppOptions(
         boolean resetRootPassword = false;
         boolean createIfMissing = false;
         Path rootPasswordFile = null;
+        Map<String, String> listenerOptions = new LinkedHashMap<>();
         for (int i = startIndex; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
@@ -136,6 +144,11 @@ record AppOptions(
                         throw new IllegalArgumentException("Key material creation is already requested");
                     }
                     createIfMissing = true;
+                }
+                case "--bind-address" -> listenerOptions.put(arg, requireValue(args, ++i, arg));
+                case "--http-port", "--ssh-port", "--git-port" -> {
+                    int port = parsePort(requireValue(args, ++i, arg), arg);
+                    listenerOptions.put(arg, Integer.toString(port));
                 }
                 case "--root-pass-file" -> {
                     if (rootPasswordFile != null) {
@@ -168,7 +181,7 @@ record AppOptions(
                 helpRequested,
                 resetRootPassword,
                 createIfMissing,
-                rootPasswordFile);
+                rootPasswordFile, listenerOptions);
     }
 
     private static AppOptions parseServiceCommand(Command command, String[] args, int startIndex) {
@@ -182,7 +195,7 @@ record AppOptions(
             }
         }
 
-        return commandOptions(command, null, helpRequested, false, false, null);
+        return commandOptions(command, null, helpRequested, false, false, null, Map.of());
     }
 
     private static AppOptions parseVerify(String[] args, int startIndex, Map<String, String> environment) {
@@ -217,6 +230,7 @@ record AppOptions(
                 false,
                 false,
                 null,
+                Map.of(),
                 List.of(),
                 artifact,
                 publicKey,
@@ -242,7 +256,8 @@ record AppOptions(
             boolean helpRequested,
             boolean resetRootPassword,
             boolean createIfMissing,
-            Path rootPasswordFile) {
+            Path rootPasswordFile,
+            Map<String, String> listenerOptions) {
         return new AppOptions(
                 command,
                 configurationLocation,
@@ -250,8 +265,9 @@ record AppOptions(
                 resetRootPassword,
                 createIfMissing,
                 rootPasswordFile,
+                Map.copyOf(listenerOptions),
                 applicationArguments(command, configurationLocation, resetRootPassword, createIfMissing,
-                        rootPasswordFile),
+                        rootPasswordFile, listenerOptions),
                 null,
                 null,
                 null,
@@ -267,7 +283,8 @@ record AppOptions(
             String configurationLocation,
             boolean resetRootPassword,
             boolean createIfMissing,
-            Path rootPasswordFile) {
+            Path rootPasswordFile,
+            Map<String, String> listenerOptions) {
         List<String> arguments = new ArrayList<>();
         if (configurationLocation != null) {
             arguments.add("--config");
@@ -283,7 +300,42 @@ record AppOptions(
             arguments.add("--root-pass-file");
             arguments.add(rootPasswordFile.toString());
         }
+        listenerOptions.forEach((name, value) -> {
+            arguments.add(name);
+            arguments.add(value);
+        });
         return List.copyOf(arguments);
+    }
+
+    void applyListenerOptions(BootstrapConfiguration.AppTransport transport) {
+        String address = listenerOptions.get("--bind-address");
+        if (address != null) {
+            transport.setDefaultAddress(address);
+            transport.getHttp().setAddress(address);
+            transport.getSsh().setAddress(address);
+            transport.getGit().setAddress(address);
+        }
+        if (listenerOptions.containsKey("--http-port")) {
+            transport.getHttp().setPort(Integer.parseInt(listenerOptions.get("--http-port")));
+        }
+        if (listenerOptions.containsKey("--ssh-port")) {
+            transport.getSsh().setPort(Integer.parseInt(listenerOptions.get("--ssh-port")));
+        }
+        if (listenerOptions.containsKey("--git-port")) {
+            transport.getGit().setPort(Integer.parseInt(listenerOptions.get("--git-port")));
+        }
+    }
+
+    private static int parsePort(String value, String option) {
+        try {
+            int port = Integer.parseInt(value);
+            if (port >= 1 && port <= 65535) {
+                return port;
+            }
+        } catch (NumberFormatException ignored) {
+            // Use the same CLI error for invalid numbers and out-of-range values.
+        }
+        throw new IllegalArgumentException(option + " must be a port number between 1 and 65535");
     }
 
     private static String setConfigurationLocation(String currentValue, String nextValue) {

@@ -1,0 +1,44 @@
+import org.apache.tools.ant.types.Commandline
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+
+def traceRules = providers.gradleProperty('serverTraceRules').orElse(providers.environmentVariable('SERVER_TRACE')
+        .filter { it == '1' }.map { 'target/server-traces/git.trace' }).map { rootProject.file(it) }.orNull
+def defaultTraceRules = rootProject.file('build-tools/trace-agent/git.trace')
+def serverArgs = providers.environmentVariable('ORION_SERVER_ARGS')
+        .map { Commandline.translateCommandline(it).toList() }.getOrElse([])
+def initialize = providers.environmentVariable('ORION_SERVER_INIT').getOrElse('0') == '1'
+def javaOptions = providers.environmentVariable('ORION_SERVER_JAVA_OPTS')
+        .map { Commandline.translateCommandline(it).toList() }.getOrElse([])
+def suppliedAgent = javaOptions.any { it.startsWith('-javaagent:') && it.contains('/trace-agent-') }
+def traceAgent = traceRules != null && !suppliedAgent
+        ? evaluationDependsOn(':trace-agent').tasks.named('shadowJar', Jar) : null
+
+tasks.register('runServer') {
+    group = 'application'
+    description = 'Starts the development server from its runtime classpath.'
+    def runtime = sourceSets.main.runtimeClasspath
+    dependsOn runtime
+    if (traceAgent != null) {
+        dependsOn traceAgent
+    }
+    doLast {
+        List<String> options = []
+        if (traceRules != null) {
+            Files.createDirectories(traceRules.parentFile.toPath())
+            try {
+                Files.copy(defaultTraceRules.toPath(), traceRules.toPath())
+            } catch (FileAlreadyExistsException ignored) {
+                // Keep rules edited or uploaded by the developer.
+            }
+            options.add("-Dorion.trace.rules=${traceRules}".toString())
+            if (traceAgent != null) {
+                options.add("-javaagent:${traceAgent.get().archiveFile.get().asFile}=${traceRules.parentFile}"
+                        .toString())
+            }
+        }
+        options.addAll(javaOptions)
+        List<String> runOptions = initialize ? ['--create-if-missing'] + serverArgs : serverArgs
+        rootProject.ext.startDevProcess('server', [options, runOptions])
+    }
+}

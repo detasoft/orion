@@ -4,6 +4,7 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     id 'com.gradleup.shadow'
+    id 'orion.dev-server'
 }
 
 def noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']

@@ -32,21 +32,6 @@
             <artifactId>agent-protocol</artifactId>
         </dependency>
         <dependency>
-            <groupId>pro.deta.orion.core</groupId>
-            <artifactId>common-runtime</artifactId>
-            <version>${revision}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>com.lmax</groupId>
-                    <artifactId>disruptor</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>ch.qos.logback</groupId>
-                    <artifactId>logback-classic</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-        <dependency>
             <groupId>pro.deta.orion</groupId>
             <artifactId>session-host</artifactId>
             <scope>runtime</scope>
@@ -146,16 +131,9 @@
                                     <include>org.slf4j:slf4j-api</include>
                                     <include>pro.deta.orion:agent-protocol</include>
                                     <include>pro.deta.orion:session-host</include>
-                                    <include>pro.deta.orion.core:common-runtime</include>
                                 </includes>
                             </artifactSet>
                             <filters>
-                                <filter>
-                                    <artifact>pro.deta.orion.core:common-runtime</artifact>
-                                    <includes>
-                                        <include>pro/deta/orion/util/DevProcessRecord.class</include>
-                                    </includes>
-                                </filter>
                                 <filter>
                                     <artifact>pro.deta.orion:session-host</artifact>
                                     <includes>
