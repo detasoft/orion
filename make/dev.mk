@@ -6,7 +6,7 @@ export ORION_DEV_DIR ORION_HTTP_PORT ORION_SSH_PORT
 .PHONY: init-server run-server run-agent run-dev run-vite prepare-session run-session dev-help status stop restart
 
 dev_gradle = MAKEFLAGS= MFLAGS= \
-	ORION_SERVER_JAVA_OPTS="$${JAVA_OPTS}" JAVA_OPTS= ./gradlew --no-daemon --console=plain
+	ORION_SERVER_JAVA_OPTS="$${JAVA_OPTS}" JAVA_OPTS= ./gradlew --console=plain
 
 run-server: ## Build and start Orion with Git span tracing
 init-server: ## Initialize key material and run the Orion server for the first time
@@ -22,7 +22,7 @@ run-agent: ## Start the local agent
 
 run-dev: export SERVICES ?=
 run-dev: ## Start Orion and Vite, or select processes with SERVICES="server vite agent"
-	$(dev_gradle) --parallel --continue runDev
+	$(dev_gradle) --continue runDev
 
 run-vite: ## Start the local Vite server
 	$(dev_gradle) :frontend-ui:runVite
