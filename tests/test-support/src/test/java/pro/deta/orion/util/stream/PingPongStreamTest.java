@@ -1,6 +1,5 @@
 package pro.deta.orion.util.stream;
 
-import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.util.Pair;
 
@@ -11,7 +10,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static pro.deta.orion.util.stream.IOTestStreamUtils.testPipeScenario;
 import static pro.deta.orion.util.stream.IOTestStreamUtils.wrapIntoBufferedReader;
 
-@Slf4j
 public class PingPongStreamTest {
 
     // simple server responding as `"Hello " + input` messages.
