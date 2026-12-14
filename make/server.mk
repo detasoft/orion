@@ -27,7 +27,7 @@ ISSUE_TOKEN_COMMAND = ssh $(ORION_SSH_OPTIONS) -o BatchMode=yes \
 
 .PHONY: open-ui enroll-admin-key issue-token issue-token-raw trace-upload trace-reload
 .PHONY: browser-test browser-acme-test prepare-browser-test
-.PHONY: ssh-state ssh-status list-repos clone-repository clone-repo clone-http-repo
+.PHONY: ssh-state list-repos clone-repository clone-http-repo
 .PHONY: admin-acl admin-acl-with-token
 .PHONY: check-git-all check-jetty-git check-ssh-git check-ssh-git-clone check-ssh-git-push-create
 
@@ -99,8 +99,6 @@ issue-token-raw: ## Print a temporary admin token
 ssh-state: ## Query Orion state over SSH
 	ssh $(ORION_SSH_OPTIONS) -p $(ORION_SSH_PORT) -l $(ORION_SSH_USER) $(ORION_SSH_HOST) state
 
-ssh-status: ssh-state ## Alias for ssh-state
-
 # List native repositories through the Orion SSH admin command:
 #   make list-repos
 list-repos: ## List repositories over SSH
@@ -111,8 +109,6 @@ list-repos: ## List repositories over SSH
 #   make clone-repository ORION_GIT_USER=e2e ORION_REPOSITORY=project.git ORION_CLONE_DIR=target/project
 clone-repository: ## Clone ORION_REPOSITORY over SSH
 	GIT_SSH_COMMAND='ssh $(ORION_SSH_OPTIONS)' git clone $(ORION_GIT_URL) $(ORION_CLONE_DIR)
-
-clone-repo: clone-repository ## Alias for clone-repository
 
 # Clone a repository over Orion HTTP with an ephemeral bearer token:
 #   make clone-http-repo project
