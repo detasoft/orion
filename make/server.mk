@@ -60,14 +60,12 @@ prepare-browser-test:
 			printf '%s\n' 'Open noVNC manually: http://localhost:6080/vnc.html?autoconnect=1'; \
 	fi
 
-## Test a running Orion; set URL, optionally OBSERVE=1 and TEST=<name-pattern>
-browser-test: prepare-browser-test
+browser-test: prepare-browser-test ## Test a running Orion; set URL, optionally OBSERVE=1 and TEST=<name-pattern>
 	@printf '%s\n' 'Server under test: $(URL)' 'Browser (noVNC): http://localhost:6080/vnc.html?autoconnect=1'
 	cd tests/integration-test/playwright && ORION_HTTP_URL='$(URL)' ORION_BROWSER_OBSERVE='$(OBSERVE)' \
 		$(NPM) test -- --grep '$(TEST)'
 
-## Test ACME issuance on a configured Orion; set URL, optionally OBSERVE=1
-browser-acme-test: prepare-browser-test
+browser-acme-test: prepare-browser-test ## Test ACME issuance on a configured Orion; set URL, optionally OBSERVE=1
 	@printf '%s\n' 'Server under test: $(URL)' 'Browser (noVNC): http://localhost:6080/vnc.html?autoconnect=1'
 	cd tests/integration-test/playwright && ORION_HTTP_URL='$(URL)' ORION_BROWSER_OBSERVE='$(OBSERVE)' \
 		$(NPM) run test:acme -- --grep '$(TEST)'
@@ -136,8 +134,7 @@ admin-acl-with-token: ## Issue a token and query the admin ACL
 	@ORION_TOKEN="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
 	curl -v http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
 
-## Run all Git transport checks
-check-git-all: check-ssh-git-push-create check-jetty-git check-ssh-git check-ssh-git-clone
+check-git-all: check-ssh-git-push-create check-jetty-git check-ssh-git check-ssh-git-clone ## Run all Git transport checks
 
 # Check the Jetty HTTP Git smart discovery endpoint exposed by make run-server.
 #   make check-jetty-git

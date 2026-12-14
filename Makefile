@@ -21,25 +21,12 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 help: ## Show available goals and their descriptions
 	@awk '\
 		BEGIN { print "Available goals:" } \
-		/^## / { pending = substr($$0, 4); next } \
-		/^[[:alnum:]_.-]+:[^=]/ { \
+		/^[[:alnum:]_.-]+:.*## / { \
 			target = $$1; \
 			sub(/:$$/, "", target); \
-			desc = ""; \
-			if ($$0 ~ /## /) { \
-				desc = $$0; \
-				sub(/^[^#]*## /, "", desc); \
-			} else if (pending != "") { \
-				desc = pending; \
-			} \
-			if (desc != "") { \
-				printf "  %-30s %s\n", target, desc; \
-			} \
-			pending = ""; \
-			next; \
-		} \
-		{ pending = "" } \
-		' $(MAKEFILE_LIST)
+			sub(/^[^#]*## /, ""); \
+			printf "  %-30s %s\n", target, $$0 \
+		}' $(MAKEFILE_LIST)
 
 docker-exec: ## Run CMD in orion-external-services; e.g. make docker-exec CMD='ps -ef'
 	docker exec orion-external-services $(CMD)
