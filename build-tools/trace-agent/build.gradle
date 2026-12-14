@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     api project(':trace-runtime')
-    api 'net.bytebuddy:byte-buddy:1.17.7'
+    api 'net.bytebuddy:byte-buddy'
 }
 
 def agentJar = tasks.named('shadowJar') {

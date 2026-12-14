@@ -1,6 +1,6 @@
 dependencies {
-    api 'net.sourceforge.pmd:pmd-java:7.30.0'
-    testImplementation 'org.slf4j:slf4j-simple:1.7.36'
+    api 'net.sourceforge.pmd:pmd-java'
+    testImplementation 'org.slf4j:slf4j-simple'
     testImplementation 'org.junit.jupiter:junit-jupiter'
 }
 
@@ -10,7 +10,8 @@ configurations {
     }
 }
 dependencies {
-    pmdTool 'net.sourceforge.pmd:pmd-cli:7.30.0'
+    pmdTool platform(project(':bom'))
+    pmdTool 'net.sourceforge.pmd:pmd-cli'
 }
 tasks.register('analyze', JavaExec) {
     group = 'verification'

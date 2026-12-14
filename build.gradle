@@ -3,6 +3,7 @@ plugins {
     id 'orion.dev-tools'
     id 'asia.hombre.neorust' version '0.6.2' apply false
     id 'com.github.node-gradle.node' version '7.1.0' apply false
+    id 'org.cyclonedx.bom' version '3.6.1' apply false
     id 'com.gradleup.shadow' version '9.6.1' apply false
 }
 
@@ -82,30 +83,31 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
     }
 
-    def lombok = 'org.projectlombok:lombok:1.18.44'
-    def daggerVersion = '2.59.2'
-    def daggerCompiler = "com.google.dagger:dagger-compiler:$daggerVersion"
-    def junit = name == 'pmd-rules' ? '5.11.4' : '5.11.0'
+    def lombok = 'org.projectlombok:lombok'
+    def daggerCompiler = 'com.google.dagger:dagger-compiler'
     dependencies {
-        testImplementation platform("org.junit:junit-bom:$junit")
+        api platform(project(':bom'))
+        testImplementation platform('org.junit:junit-bom')
         testImplementation 'org.junit.jupiter:junit-jupiter-params'
         testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
         if (name in fixtureModules) {
-            api platform("org.junit:junit-bom:$junit")
+            api platform('org.junit:junit-bom')
             api 'org.junit.jupiter:junit-jupiter-api'
             testImplementation 'org.junit.jupiter:junit-jupiter'
-            api 'org.assertj:assertj-core:3.26.3'
+            api 'org.assertj:assertj-core'
         }
         if (!(name in standaloneTools)) {
             api project(':trace-runtime')
-            api "com.google.dagger:dagger:$daggerVersion"
+            api 'com.google.dagger:dagger'
             if (name == 'schema') {
                 api lombok
             } else {
                 compileOnly lombok
                 testCompileOnly lombok
             }
+            annotationProcessor platform(project(':bom'))
+            testAnnotationProcessor platform(project(':bom'))
             annotationProcessor lombok
             annotationProcessor daggerCompiler
             testAnnotationProcessor lombok
@@ -141,10 +143,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
     }
     if (!(name in standaloneTools)) {
-        configurations.matching { it.name.endsWith('Classpath') }.configureEach {
-            // Use one SLF4J API version when Jetty requests a newer release.
-            resolutionStrategy.force('org.slf4j:slf4j-api:2.0.19')
-        }
         tasks.named('processResources') {
             from(repository) {
                 include legalNotices

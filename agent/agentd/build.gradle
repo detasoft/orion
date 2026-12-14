@@ -13,15 +13,15 @@ configurations {
 
 dependencies {
     testImplementation project(':test-duration-recorder')
-    api "com.fasterxml.jackson.core:jackson-core:${libs.versions.jackson.get()}"
+    api 'com.fasterxml.jackson.core:jackson-core'
     api project(':agent-protocol')
     optionalRuntime project(':session-host')
-    api "com.github.luben:zstd-jni:${libs.versions.zstd.get()}"
+    api 'com.github.luben:zstd-jni'
     testImplementation project(':common')
-    api "org.eclipse.jetty.http2:jetty-http2-client:${libs.versions.jetty.get()}"
-    api "org.eclipse.jetty:jetty-alpn-java-client:${libs.versions.jetty.get()}"
-    testImplementation "org.eclipse.jetty.http2:jetty-http2-server:${libs.versions.jetty.get()}"
-    testImplementation "org.eclipse.jetty:jetty-alpn-java-server:${libs.versions.jetty.get()}"
+    api 'org.eclipse.jetty.http2:jetty-http2-client'
+    api 'org.eclipse.jetty:jetty-alpn-java-client'
+    testImplementation 'org.eclipse.jetty.http2:jetty-http2-server'
+    testImplementation 'org.eclipse.jetty:jetty-alpn-java-server'
 }
 
 def protocol = project(':agent-protocol')

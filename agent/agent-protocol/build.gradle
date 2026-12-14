@@ -1,5 +1,5 @@
 dependencies {
-    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation 'org.assertj:assertj-core'
 }
 
 tasks.named('processTestResources') {

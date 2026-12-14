@@ -5,5 +5,5 @@ dependencies {
     api project(':git-s3-storage')
     api project(':agent-session-server')
     api project(':command')
-    testImplementation 'ch.qos.logback:logback-classic:1.6.8'
+    testImplementation 'ch.qos.logback:logback-classic'
 }

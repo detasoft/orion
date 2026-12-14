@@ -3,7 +3,7 @@ import java.security.MessageDigest
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
-    id 'org.cyclonedx.bom' version '3.6.1'
+    id 'org.cyclonedx.bom'
     id 'com.gradleup.shadow'
     id 'orion.dev-server'
 }
@@ -27,7 +27,7 @@ dependencies {
     api project(':git-s3-storage')
     api project(':key-material')
     api project(':git-runtime')
-    testImplementation "org.eclipse.jgit:org.eclipse.jgit:${libs.versions.jgit.get()}"
+    testImplementation 'org.eclipse.jgit:org.eclipse.jgit'
     testImplementation project(':agentd')
 }
 
@@ -148,7 +148,6 @@ def linkRuntime = tasks.register('linkTemurin', Exec) {
     }
 }
 
-def h2Version = libs.versions.h2.get()
 def h2Source = "https://github.com/h2database/h2database/tree/version-$h2Version"
 def h2LicenseUrl = "https://raw.githubusercontent.com/h2database/h2database/version-$h2Version/LICENSE.txt"
 def h2Sha256 = '827b84bb8f84dbd60d1a8955cefab142d65cc17d267e32996db400138a1e0fcf'

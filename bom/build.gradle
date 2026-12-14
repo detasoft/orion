@@ -2,18 +2,67 @@ plugins {
     id 'java-platform'
 }
 
+def dagger = '2.59.2'
+def jackson = '2.21.9'
+def jetty = '12.0.42'
+def jgit = '7.0.0.202409031743-r'
+def sshd = '2.18.0'
+def awsSdk = '2.59.16'
+def antlr = '4.13.2'
+def pmd = '7.30.0'
+def okhttp = '4.9.3'
+def slf4j = '2.0.20'
+
 dependencies {
     constraints {
-        api "io.netty:netty-buffer:${libs.versions.netty.get()}"
-        [
-            'trace-runtime', 'session-host', 'agent-protocol', 'agent-session-server', 'agent-provisioning',
-            'agentd', 'schema', 'reference', 'antlr-parser', 'resolvers', 'acl', 'configuration',
-            'bootstrap-configuration', 'authorization', 'command', 'bootstrap', 'common', 'common-runtime',
-            'git-parser', 'git-native-storage', 'git-s3-storage', 'git-runtime', 'git-client', 'git-sync',
-            'bc', 'key-material', 'git-engine-test-support', 'git-engine-orion-adapters',
-            'git-engine-interoperability-matrix',
-            'integration-test-support', 'frontend-ui', 'net-core', 'git-transport', 'integration-test',
-            'test-support', 'test-duration-recorder', 'cloudflare-api', 'http-core', 'transport'
-        ].each { api project(":$it") }
+        api 'ch.qos.logback:logback-classic:1.6.8'
+        api "com.fasterxml.jackson.core:jackson-core:$jackson"
+        api "com.fasterxml.jackson.core:jackson-databind:$jackson"
+        api "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:$jackson"
+        api "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jackson"
+        api 'com.github.luben:zstd-jni:1.5.7-11'
+        api 'com.google.code.gson:gson:2.15.0'
+        api "com.google.dagger:dagger:$dagger"
+        api "com.google.dagger:dagger-compiler:$dagger"
+        api "com.h2database:h2-mvstore:$h2Version"
+        api 'com.lmax:disruptor:4.0.0'
+        api 'com.moandjiezana.toml:toml4j:0.7.2'
+        api 'com.nimbusds:oauth2-oidc-sdk:11.38.2'
+        api "com.squareup.okhttp3:mockwebserver:$okhttp"
+        api "com.squareup.okhttp3:okhttp:$okhttp"
+        api 'commons-io:commons-io:2.15.1'
+        api 'io.netty:netty-buffer:4.2.21.Final'
+        api 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.5'
+        api 'net.bytebuddy:byte-buddy:1.17.7'
+        api "net.sourceforge.pmd:pmd-cli:$pmd"
+        api "net.sourceforge.pmd:pmd-java:$pmd"
+        api "org.antlr:antlr4:$antlr"
+        api "org.antlr:antlr4-runtime:$antlr"
+        api 'org.apache.commons:commons-compress:1.27.1'
+        api 'org.apache.commons:commons-lang3:3.22.0'
+        api "org.apache.sshd:sshd-common:$sshd"
+        api "org.apache.sshd:sshd-core:$sshd"
+        api "org.apache.sshd:sshd-osgi:$sshd"
+        api 'org.assertj:assertj-core:3.26.3'
+        api 'org.bouncycastle:bcpkix-jdk18on:1.87'
+        api "org.eclipse.jetty.ee10:jetty-ee10-servlet:$jetty"
+        api "org.eclipse.jetty.http2:jetty-http2-client:$jetty"
+        api "org.eclipse.jetty.http2:jetty-http2-server:$jetty"
+        api "org.eclipse.jetty:jetty-alpn-java-client:$jetty"
+        api "org.eclipse.jetty:jetty-alpn-java-server:$jetty"
+        api "org.eclipse.jetty:jetty-server:$jetty"
+        api "org.eclipse.jgit:org.eclipse.jgit:$jgit"
+        api "org.eclipse.jgit:org.eclipse.jgit.http.server:$jgit"
+        api "org.eclipse.jgit:org.eclipse.jgit.ssh.apache:$jgit"
+        api 'org.glassfish.jaxb:jaxb-runtime:4.0.8'
+        api 'org.junit:junit-bom:5.11.4'
+        api 'org.projectlombok:lombok:1.18.44'
+        api 'org.shredzone.acme4j:acme4j-client:3.5.0'
+        api "org.slf4j:slf4j-api:$slf4j"
+        api "org.slf4j:slf4j-simple:$slf4j"
+        api 'org.testcontainers:testcontainers:1.20.4'
+        api 'org.yaml:snakeyaml:2.5'
+        api "software.amazon.awssdk:apache-client:$awsSdk"
+        api "software.amazon.awssdk:s3:$awsSdk"
     }
 }

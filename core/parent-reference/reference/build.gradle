@@ -1,6 +1,6 @@
 dependencies {
-    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation 'org.assertj:assertj-core'
     api project(':antlr-parser')
-    api 'org.yaml:snakeyaml:2.5'
-    api 'com.moandjiezana.toml:toml4j:0.7.2'
+    api 'org.yaml:snakeyaml'
+    api 'com.moandjiezana.toml:toml4j'
 }

@@ -1,6 +1,6 @@
 dependencies {
     api 'org.junit.platform:junit-platform-launcher'
-    api 'ch.qos.logback:logback-classic:1.6.8'
+    api 'ch.qos.logback:logback-classic'
 }
 
 tasks.register('analyticsReport', JavaExec) {

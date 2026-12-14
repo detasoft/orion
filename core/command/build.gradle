@@ -2,5 +2,5 @@ dependencies {
     testImplementation project(':test-duration-recorder')
     api project(':common')
     api project(':authorization')
-    api "com.fasterxml.jackson.core:jackson-core:${libs.versions.jackson.get()}"
+    api 'com.fasterxml.jackson.core:jackson-core'
 }

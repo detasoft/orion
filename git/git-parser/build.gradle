@@ -1,8 +1,8 @@
 dependencies {
     testImplementation project(':test-duration-recorder')
-    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation 'org.assertj:assertj-core'
     api project(':common-runtime')
-    api "com.h2database:h2-mvstore:${libs.versions.h2.get()}"
+    api 'com.h2database:h2-mvstore'
     api project(':schema')
     api project(':net-core')
 }

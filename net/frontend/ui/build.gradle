@@ -33,7 +33,7 @@ def stageFrontend = tasks.register('stageFrontend', Sync) {
 }
 
 node {
-    version = '22.22.2'
+    version = providers.gradleProperty('nodeVersion')
     download = true
     nodeProjectDir = work
     workDir = layout.buildDirectory.dir('node')

@@ -1,4 +1,4 @@
 dependencies {
-    testImplementation "org.assertj:assertj-core:${libs.versions.assertj.get()}"
+    testImplementation 'org.assertj:assertj-core'
     api project(':reference')
 }

@@ -19,6 +19,18 @@ The Cargo tasks build the original crate with its locked dependencies and
 place the release executable in `META-INF/orion/native/session-host/<target>/`.
 JVM projects expose compile dependencies using `api`.
 
+## Dependency versions
+
+Declare external libraries by group and artifact in each module, for example
+`testImplementation 'org.assertj:assertj-core'`. Set the version once in
+`bom/build.gradle`. A constraint selects a version only when a dependency is present.
+
+The root build imports `:bom` for Java modules and their annotation processors.
+For a separate tool configuration, import the platform in that configuration
+as well, for example `antlrTool platform(project(':bom'))`.
+Keep plugin versions in the root build. Use `gradle.properties` for the Node
+toolchain and the H2 version shared by the platform and distribution notices.
+
 ## Packaging
 
 The server, AgentD, Git compatibility tool, and load-time trace agent produce
