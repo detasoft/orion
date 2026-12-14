@@ -42,7 +42,6 @@ dependencies {
         api 'org.apache.commons:commons-lang3:3.22.0'
         api "org.apache.sshd:sshd-common:$sshd"
         api "org.apache.sshd:sshd-core:$sshd"
-        api "org.apache.sshd:sshd-osgi:$sshd"
         api 'org.assertj:assertj-core:3.26.3'
         api 'org.bouncycastle:bcpkix-jdk18on:1.87'
         api "org.eclipse.jetty.ee10:jetty-ee10-servlet:$jetty"

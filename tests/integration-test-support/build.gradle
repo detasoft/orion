@@ -5,6 +5,8 @@ dependencies {
     api 'org.eclipse.jgit:org.eclipse.jgit.http.server'
     api('org.eclipse.jgit:org.eclipse.jgit.ssh.apache') {
         exclude group: 'net.i2p.crypto', module: 'eddsa'
+        // The OSGi bundle duplicates sshd-core and sshd-common on the JVM classpath.
+        exclude group: 'org.apache.sshd', module: 'sshd-osgi'
     }
     api 'org.apache.sshd:sshd-core'
     api 'org.eclipse.jetty.ee10:jetty-ee10-servlet'
