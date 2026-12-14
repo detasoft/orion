@@ -169,9 +169,7 @@ check-jetty-git: ## Check HTTP Git discovery
 # Check Git upload-pack over Orion SSH exposed by make run-server.
 #   make check-ssh-git
 check-ssh-git: ## Check Git upload-pack over SSH
-	@token="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
-	printf 'ORION_TOKEN=%s\n' "$$token"; \
-	printf 'Checking SSH Git upload-pack: %s\n' "$(ORION_CHECK_GIT_URL)"; \
+	@printf 'Checking SSH Git upload-pack: %s\n' "$(ORION_CHECK_GIT_URL)"; \
 	response="$$(GIT_TRACE_PACKET=1 GIT_SSH_COMMAND='ssh $(ORION_SSH_OPTIONS)' \
 		git -c protocol.version=2 ls-remote "$(ORION_CHECK_GIT_URL)" 2>&1)" || { \
 			printf '%s\n' "$$response"; \
