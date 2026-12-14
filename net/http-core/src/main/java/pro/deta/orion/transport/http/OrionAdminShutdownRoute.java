@@ -23,7 +23,7 @@ public class OrionAdminShutdownRoute extends BaseAdminRoute {
     public void handle(OrionHttpExchange exchange) throws IOException {
         exchange.sendAfterFlush(
                 doPost(exchange.request()),
-                () -> eventManager.publish(new ApplicationShutdownRequestedEvent(SOURCE)));
+                () -> eventManager.publish(SOURCE, new ApplicationShutdownRequestedEvent(SOURCE)));
     }
 
     @Override

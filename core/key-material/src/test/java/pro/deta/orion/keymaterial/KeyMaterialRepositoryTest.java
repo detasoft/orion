@@ -37,7 +37,7 @@ class KeyMaterialRepositoryTest {
                 VcRevision.Stored older = new VcRevision.Stored(write(source, null, content));
                 String latest = write(source, null, content);
 
-                runtime.events.publishAndWait(new VcResourceModified(source, initial, older));
+                runtime.events.publishAndWait(source, new VcResourceModified(source, initial, older));
 
                 assertThat(repository.revision()).isEqualTo(latest);
             } finally {

@@ -77,7 +77,7 @@ class OrionKeyMaterialApiTest {
                 @Override
                 public boolean isRunning() { return true; }
                 @Override
-                public void publish(OrionEvent event) {
+                public void publish(Object key, OrionEvent event) {
                     assertReadable(executor, materialRef.get());
                 }
             })) {
@@ -102,7 +102,7 @@ class OrionKeyMaterialApiTest {
                 @Override
                 public boolean isRunning() { return true; }
                     @Override
-                    public void publish(OrionEvent event) {
+                    public void publish(Object key, OrionEvent event) {
                         assertReadable(executor, readerRef.get());
                     }
                 });
@@ -146,7 +146,7 @@ class OrionKeyMaterialApiTest {
             }
             assertThat(material.revision()).isEqualTo("2");
             assertThat(material.contains(SIGNING)).isTrue();
-            events.publishAndWait(new OrionEvent() {});
+            events.awaitIdle();
             assertThat(changes).hasValue(1);
         } finally {
             events.onStop();
@@ -190,7 +190,7 @@ class OrionKeyMaterialApiTest {
                 modification.generateKey(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            events.publishAndWait(new OrionEvent() {});
+            events.awaitIdle();
             assertThat(changes).containsExactly(Set.of(OTHER.alias()));
             events.onStop();
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
@@ -395,7 +395,7 @@ class OrionKeyMaterialApiTest {
             discarded.generateKey(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
             discarded.close();
             material.open(new VcRevision.Stored(material.revision())).commit(VcChangeDescription.EMPTY);
-            events.publishAndWait(new OrionEvent() {});
+            events.awaitIdle();
             assertThat(changes).isEmpty();
             X509Certificate root = TestCertificateChain.root("Root").certificate();
 
@@ -405,7 +405,7 @@ class OrionKeyMaterialApiTest {
                 modification.commit(VcChangeDescription.EMPTY);
             }
 
-            events.publishAndWait(new OrionEvent() {});
+            events.awaitIdle();
             assertThat(changes).extracting(KeyMaterialChanged::resources)
                     .containsExactly(Set.of(SIGNING.alias(), ROOT.alias()));
         } finally {
@@ -678,7 +678,7 @@ class OrionKeyMaterialApiTest {
             protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
                     VcChangeDescription description) throws IOException {
                 VcRevision.Stored saved = super.commitSnapshot(operation, description);
-                runtime.events.publishAndWait(new VcResourceModified(this, operation.revision(), saved));
+                runtime.events.publishAndWait(this, new VcResourceModified(this, operation.revision(), saved));
                 if (responseLost) throw new IOException("Write response lost");
                 return saved;
             }
@@ -695,7 +695,7 @@ class OrionKeyMaterialApiTest {
                 modification.commit(VcChangeDescription.EMPTY);
                 assertThat(material.revision()).isEqualTo("2");
             }
-            events.publishAndWait(new OrionEvent() {});
+            events.awaitIdle();
             assertThat(notifications).hasValue(responseLost ? 0 : 1);
         } finally {
             events.onStop();
@@ -895,7 +895,7 @@ class OrionKeyMaterialApiTest {
                 assertThat(reader.contains(ROOT)).isTrue();
                 assertThat(reader.revision()).isEqualTo("4");
                 reader.reload(deleted);
-                events.publishAndWait(new OrionEvent() {});
+                events.awaitIdle();
                 assertThat(changes).extracting(KeyMaterialChanged::resources)
                         .containsExactly(Set.of("signing", "wrapping", "root"), Set.of("other"), Set.of("other"));
                 assertThatThrownBy(() -> reader.reload(added)).isInstanceOf(GeneralSecurityException.class);

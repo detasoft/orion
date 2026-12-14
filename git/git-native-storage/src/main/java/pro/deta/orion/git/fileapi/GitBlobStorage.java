@@ -5,6 +5,7 @@ import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.VcModificationException;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
@@ -41,7 +42,8 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     private void accept(GitFileChanged event) {
         VcRevision oldRevision = event.oldRevision()
                 .<VcRevision>map(id -> new VcRevision.Stored(id.toHex())).orElseGet(VcRevision.Absent::new);
-        publishChange(oldRevision, new VcRevision.Stored(event.revision().toHex()));
+        VcRevision.Stored revision = new VcRevision.Stored(event.revision().toHex());
+        if (!oldRevision.equals(revision)) event.publish(new VcResourceModified(this, oldRevision, revision));
     }
 
     @Override

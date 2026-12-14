@@ -552,7 +552,8 @@ class OrionAdminProxyMutationTest {
                     new OrionDocumentRevision(
                             Result.of(f.storage.snapshot.result()
                                     .valueOrFailure("Cannot read configuration document")), new VcRevision.Stored("external"));
-            testRuntime.events().publishAndWait(new ConfigurationChanged(f.storage, f.storage.snapshot));
+            testRuntime.events().publishAndWait(f.storage,
+                    new ConfigurationChanged(f.storage, f.storage.snapshot));
             assertThat(f.post(old).status).isEqualTo(409);
             Reply listing = f.request("GET", Map.of(), true);
             assertThat(listing.json.get("revision").asText()).isEqualTo("external");
@@ -930,7 +931,7 @@ class OrionAdminProxyMutationTest {
                     .equals(document)) return stored;
             VcRevision.Stored saved = new VcRevision.Stored(Integer.toString(++saves));
             snapshot = new OrionDocumentRevision(Result.of(document), saved);
-            testRuntime.events().publish(new ConfigurationChanged(this, snapshot));
+            testRuntime.events().publish(this, new ConfigurationChanged(this, snapshot));
             return saved;
         }
     }

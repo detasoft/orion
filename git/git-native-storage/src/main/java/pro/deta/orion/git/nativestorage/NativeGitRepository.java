@@ -183,6 +183,8 @@ public class NativeGitRepository implements AutoCloseable {
         return publishRefs(List.of(RefUpdate.fromWire(refName, expectedOldId, newId)), true).getFirst();
     }
 
+    private record BranchKey(NativeGitRepository repository, RefId ref) {}
+
     public NativeGitRepository eventSource() {
         return this;
     }
@@ -295,7 +297,8 @@ public class NativeGitRepository implements AutoCloseable {
                 continue;
             }
             if (events.isRunning()) {
-                events.publish(new RepositoryRefChanged(this, result.update()));
+                events.publish(new BranchKey(this, result.update().ref()),
+                        new RepositoryRefChanged(this, result.update()));
             }
         }
         return results;

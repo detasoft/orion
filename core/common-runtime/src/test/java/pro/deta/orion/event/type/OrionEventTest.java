@@ -26,11 +26,7 @@ class OrionEventTest {
 
         assertThat(event.toString())
                 .startsWith("ApplicationShutdownRequestedEvent{")
-                .contains("createdAt=", "processed=false", "source='test-request'");
-
-        event.setProcessed();
-
-        assertThat(event.toString()).contains("processed=true");
+                .contains("createdAt=", "source='test-request'");
     }
 
     @Test

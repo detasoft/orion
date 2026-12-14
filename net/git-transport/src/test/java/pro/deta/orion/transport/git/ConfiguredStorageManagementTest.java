@@ -357,7 +357,7 @@ class ConfiguredStorageManagementTest {
                 throw new AssertionError(failure);
             }
         });
-        testRuntime.events().publish(new ConfigurationChanged(gateSource, editor.current()));
+        testRuntime.events().publish(storage, new ConfigurationChanged(gateSource, editor.current()));
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             storage.saved = new CountDownLatch(1);
@@ -683,7 +683,7 @@ class ConfiguredStorageManagementTest {
         }
 
         private void publish() {
-            testRuntime.events().publishAndWait(new ConfigurationChanged(this, snapshot));
+            testRuntime.events().publishAndWait(this, new ConfigurationChanged(this, snapshot));
         }
 
         @Override
@@ -711,7 +711,7 @@ class ConfiguredStorageManagementTest {
                     .equals(document)) return stored;
             VcRevision.Stored saved = new VcRevision.Stored("v" + ++saves);
             snapshot = new OrionDocumentRevision(Result.of(document), saved);
-            testRuntime.events().publish(new ConfigurationChanged(this, snapshot));
+            testRuntime.events().publish(this, new ConfigurationChanged(this, snapshot));
             if (this.saved != null) this.saved.countDown();
             return saved;
         }

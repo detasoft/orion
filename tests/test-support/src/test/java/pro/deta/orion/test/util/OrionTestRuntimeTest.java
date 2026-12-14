@@ -29,7 +29,7 @@ class OrionTestRuntimeTest {
         OrionEventManager manager = events.events();
         manager.forTarget(new Object()).subscribe(Message.class, null, ignored -> operations.add("event"));
         events.own(() -> operations.add("close"));
-        manager.publish(new Message());
+        manager.publish(Message.class, new Message());
 
         events.close();
 
@@ -78,11 +78,11 @@ class OrionTestRuntimeTest {
                 Thread.currentThread().interrupt();
             }
         });
-        manager.publish(new Message());
+        manager.publish(Message.class, new Message());
 
         try {
             assertThatThrownBy(runtime::close).isInstanceOf(IllegalStateException.class)
-                    .hasMessageStartingWith("Timed out waiting for event:")
+                    .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class)
                     .hasSuppressedException(resourceFailure);
 
             assertThat(operations).containsExactly("second", "first");
@@ -113,7 +113,7 @@ class OrionTestRuntimeTest {
             assertThat(firstExecutor.isShutdown()).isTrue();
             assertThat(secondEvents.isRunning()).isTrue();
             assertThat(secondExecutor.submit(() -> "running").get(5, TimeUnit.SECONDS)).isEqualTo("running");
-            secondEvents.publishAndWait(new Message());
+            secondEvents.publishAndWait(Message.class, new Message());
         }
     }
 
@@ -167,7 +167,7 @@ class OrionTestRuntimeTest {
                 operations.add("close");
                 completed.put(name, resources);
             });
-            events.publish(new Message());
+            events.publish(Message.class, new Message());
         }
     }
 

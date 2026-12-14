@@ -208,7 +208,7 @@ class NativeGitRepositoryTest {
     void reportsDirectAndPackRefUpdatesAfterPublication() throws Exception {
         try (NativeGitRepository repository = repository()) {
             ObjectId blob = repository.writeObject(GitObjectType.BLOB, "first".getBytes(StandardCharsets.UTF_8));
-            List<RefUpdate> updates = new ArrayList<>();
+            List<RefUpdate> updates = new java.util.concurrent.CopyOnWriteArrayList<>();
             testRuntime.events().forTarget(new Object()).subscribe(RepositoryRefChanged.class, null, event -> {
                 if (event.repository() == repository) updates.add(event.update());
             });
@@ -222,7 +222,7 @@ class NativeGitRepositoryTest {
                     GitNativeRepositoryAccessHook.ALLOW_ALL);
             testRuntime.awaitEvents();
             assertThat(updates).extracting(update -> update.ref().value())
-                    .containsExactly("refs/heads/main", "refs/heads/configuration");
+                    .containsExactlyInAnyOrder("refs/heads/main", "refs/heads/configuration");
         }
     }
 

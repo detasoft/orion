@@ -14,8 +14,8 @@ public final class OrionEvents {
         this.target = Objects.requireNonNull(target, "target");
     }
 
-    public void publish(OrionEvent event) {
-        manager.publish(event);
+    public void publish(Object key, OrionEvent event) {
+        manager.publish(key, event);
     }
 
     public <T extends OrionEvent> void subscribe(Class<T> type, Object source, Consumer<? super T> handler) {

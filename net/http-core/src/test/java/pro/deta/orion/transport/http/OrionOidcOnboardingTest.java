@@ -113,7 +113,8 @@ class OrionOidcOnboardingTest {
                 assertThatThrownBy(() -> saving.get(200, TimeUnit.MILLISECONDS))
                         .isInstanceOf(TimeoutException.class);
             } finally {
-                testRuntime.events().publish(new ConfigurationChanged(f.storage, f.storage.snapshot));
+                testRuntime.events().publish(f.storage,
+                        new ConfigurationChanged(f.storage, f.storage.snapshot));
             }
             assertThat(saving.get(5, TimeUnit.SECONDS).status).isEqualTo(200);
             Reply invitations = f.request("GET", "/api/admin/invitations", Map.of(), Map.of(), null, f.admin);
@@ -135,7 +136,8 @@ class OrionOidcOnboardingTest {
                 assertThatThrownBy(() -> saving.get(200, TimeUnit.MILLISECONDS))
                         .isInstanceOf(TimeoutException.class);
             } finally {
-                testRuntime.events().publish(new ConfigurationChanged(f.storage, f.storage.snapshot));
+                testRuntime.events().publish(f.storage,
+                        new ConfigurationChanged(f.storage, f.storage.snapshot));
             }
             Reply response = saving.get(5, TimeUnit.SECONDS);
             assertThat(response.status).isEqualTo(201);
@@ -1778,7 +1780,7 @@ class OrionOidcOnboardingTest {
                     ? new VcRevision.Stored(Integer.toString(++saves)) : saved;
             snapshot = new OrionDocumentRevision(Result.of(document), published);
             if (deferPublication) savedWithoutPublication.countDown();
-            else testRuntime.events().publish(new ConfigurationChanged(this, snapshot));
+            else testRuntime.events().publish(this, new ConfigurationChanged(this, snapshot));
             return saved;
         }
     }

@@ -109,7 +109,7 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
         if (!(event.revision() instanceof VcRevision.Stored revision)) return;
         OrionDocumentRevision snapshot = load(revision);
         switch (snapshot.result()) {
-            case Result.Success<OrionDocument> success -> events.publish(new ConfigurationChanged(this, snapshot));
+            case Result.Success<OrionDocument> success -> event.publish(new ConfigurationChanged(this, snapshot));
             case Result.Failure<OrionDocument> failure -> {
                 if (failure.code() == Result.FailureCode.NOT_FOUND) {
                     log.warn("Configuration file is missing; retaining the active configuration");

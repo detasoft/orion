@@ -75,10 +75,12 @@ class JettyHTTPServerStateMachineTest {
                     () -> server, () -> cleanup, events.events(), scheduler);
             assertThat(machine.start().failed()).isFalse();
             try {
-                events.events().publishAndWait(new KeyMaterialChanged(Set.of("acme-account")));
+                events.events().publishAndWait(KeyMaterialChanged.class,
+                        new KeyMaterialChanged(Set.of("acme-account")));
                 assertThat(scheduler.tasks).isEmpty();
                 assertThat(attempts).hasValue(0);
-                events.events().publishAndWait(new KeyMaterialChanged(Set.of("https")));
+                events.events().publishAndWait(KeyMaterialChanged.class,
+                        new KeyMaterialChanged(Set.of("https")));
                 assertThat(scheduler.tasks).hasSize(1);
                 assertThat(scheduler.tasks.getFirst().delay()).isZero();
                 scheduler.tasks.getFirst().command().run();
@@ -86,7 +88,8 @@ class JettyHTTPServerStateMachineTest {
                 Scheduled retry = scheduler.tasks.getLast();
                 assertThat(retry.delay()).isEqualTo(60);
                 assertThat(retry.unit()).isEqualTo(TimeUnit.SECONDS);
-                events.events().publishAndWait(new KeyMaterialChanged(Set.of("acme-account")));
+                events.events().publishAndWait(KeyMaterialChanged.class,
+                        new KeyMaterialChanged(Set.of("acme-account")));
                 assertThat(scheduler.tasks).hasSize(2);
                 assertThat(retry.future().isCancelled()).isFalse();
                 retry.command().run();
@@ -95,7 +98,7 @@ class JettyHTTPServerStateMachineTest {
                 assertThat(machine.stop().failed()).isFalse();
             }
             assertThat(scheduler.tasks.getLast().future().isCancelled()).isTrue();
-            events.events().publishAndWait(new KeyMaterialChanged(Set.of("https")));
+            events.events().publishAndWait(KeyMaterialChanged.class, new KeyMaterialChanged(Set.of("https")));
             assertThat(scheduler.tasks).hasSize(2);
             assertThat(scheduler.submit(() -> "still running").get(5, TimeUnit.SECONDS))
                     .isEqualTo("still running");

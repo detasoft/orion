@@ -5,7 +5,6 @@ import java.util.List;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.internal.OrionThreadFactory;
 
@@ -59,7 +58,7 @@ public final class OrionTestRuntime implements AfterEachCallback, AutoCloseable 
     }
 
     public void awaitEvents() {
-        if (manager != null && manager.isRunning()) manager.publishAndWait(new Barrier());
+        if (manager != null && manager.isRunning()) manager.awaitIdle();
     }
 
     @Override
@@ -97,6 +96,4 @@ public final class OrionTestRuntime implements AfterEachCallback, AutoCloseable 
         }
         if (failures != null) throw failures;
     }
-
-    private static final class Barrier extends OrionEvent {}
 }

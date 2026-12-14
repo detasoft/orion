@@ -92,7 +92,7 @@ class BlobStorageTest {
                 assertThat(store.readBytes(saved)).isEqualTo(bytes("first"));
                 assertThatThrownBy(() -> store.open(new VcRevision.Absent()))
                         .isInstanceOf(VcModificationException.class);
-                events.publishAndWait(new Barrier());
+                events.awaitIdle();
                 assertThat(changes).hasSize(1);
                 assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
                 assertThat(changes.getFirst().revision()).isEqualTo(saved);
@@ -203,11 +203,11 @@ class BlobStorageTest {
             try {
                 try (BlobStorageOperations operation = store.open(new VcRevision.Latest())) {
                     assertThat(operation.commit(VcChangeDescription.EMPTY)).isEqualTo(operation.revision());
-                    events.publishAndWait(new Barrier());
+                    events.awaitIdle();
                     assertThat(changes).isEmpty();
                     operation.write(bytes("saved"));
                     VcRevision.Stored saved = operation.commit(VcChangeDescription.EMPTY);
-                    events.publishAndWait(new Barrier());
+                    events.awaitIdle();
                     assertThat(changes).hasSize(1);
                     assertThat(changes.getFirst().source()).isSameAs(store);
                     assertThat(changes.getFirst().oldRevision()).isEqualTo(operation.revision());
@@ -218,7 +218,7 @@ class BlobStorageTest {
                     operation.write(bytes("after unsubscribe"));
                     operation.commit(VcChangeDescription.EMPTY);
                 }
-                events.publishAndWait(new Barrier());
+                events.awaitIdle();
                 assertThat(changes).hasSize(1);
             } finally {
                 subscription.unsubscribe(VcResourceModified.class, store);
@@ -233,7 +233,7 @@ class BlobStorageTest {
             AtomicInteger publications = new AtomicInteger();
             OrionEventManager publisher = new OrionEventManager() {
                 @Override
-                public void publish(OrionEvent event) {
+                public void publish(Object key, OrionEvent event) {
                     if (event instanceof VcResourceModified change
                             && change.source() instanceof BlobStorage store && publications.incrementAndGet() == 1) {
                         try {
@@ -344,5 +344,4 @@ class BlobStorageTest {
         return value.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static final class Barrier extends OrionEvent {}
 }

@@ -17,8 +17,8 @@ import java.security.GeneralSecurityException;
 final class KeyMaterialTestRuntime implements AfterEachCallback {
     final OrionEventManager events = new OrionEventManager() {
         @Override
-        public void publish(pro.deta.orion.event.type.OrionEvent event) {
-            if (isRunning()) super.publish(event);
+        public void publish(Object key, pro.deta.orion.event.type.OrionEvent event) {
+            if (isRunning()) super.publish(key, event);
         }
     };
 

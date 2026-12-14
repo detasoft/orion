@@ -1,0 +1,28 @@
+# Dispatch event cascades by key
+
+## Request
+Replace the single Disruptor with a striped EventDispatcher. External publishers choose a shared
+ordering key independent of event type and subscription source. Handlers publish children through
+the current event without passing a key or receiving a separate context.
+
+## Acceptance
+- Finish all parent handlers before children and drain the cascade before the next root on its stripe.
+- Deliver every accepted revision in publication order for a branch, even after a handler fails.
+- Allow other stripes to progress independently. Preserve subscriptions across keys.
+- Wait for entire cascades and drain accepted work on shutdown. Remove per-event processed flags.
+- Verify ordering, isolation, failure recovery, shutdown and exact Git configuration revisions.
+
+## Attempt result
+
+2026-12-14T20:11:35+01:00 — Implemented striped dispatch in core/common-runtime and migrated
+Git, configuration, key material, lifecycle and test publishers. The cascade regression failed
+when the worker processed only the root and passed again after restoration.
+The first full run exposed a timeout message assertion in OrionTestRuntimeTest. Checking the
+timeout cause passed in isolation and the subsequent `make test` passed. Awaiting staged review.
+
+## Execution result
+
+2026-12-14T20:14:37+01:00 — Review approved. Replaced Disruptor in core/common-runtime and
+migrated publishers and consumers in core, git, net and tests to keyed roots and FIFO cascades.
+`make test MODULE=git/git-runtime TEST='NativeGitOrionConfigurationStorageTest'` passed all 19 tests.
+`make test` passed with 3,776 JVM tests passed, 6 skipped and 0 failed.

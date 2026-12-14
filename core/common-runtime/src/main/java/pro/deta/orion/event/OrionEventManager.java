@@ -1,49 +1,32 @@
 package pro.deta.orion.event;
 
-import com.lmax.disruptor.TimeoutException;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
-import pro.deta.orion.event.disruptor.OrionDisruptor;
+import pro.deta.orion.event.type.EventDispatcher;
 import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
 
-import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
- * Application-wide asynchronous event bus for Orion events.
- *
- * <p>An event is a concrete {@link OrionEvent} subclass that describes something that already happened or must be
- * reacted to elsewhere in the application. Application shutdown requests use this boundary. Events should carry
- * the data their handlers need, because handlers run later and outside the original request flow.</p>
- *
- * <p>The manager owns a single root Disruptor and starts/stops it with the application lifecycle. Event dispatch is
- * based on matching the concrete event class and source. Handlers for the same route run in
- * registration order.</p>
- *
- * <p>Handlers run on the Disruptor daemon thread, so they should be quick and should not rely on request-thread
- * ThreadLocals. If a handler needs request context, the publisher must copy the required data into the event object.</p>
- *
- * <p>External publishers write directly to the ring buffer and wait when it is full. Events published
- * by a handler enter a dispatcher-local queue, drained before the next ring-buffer event.</p>
+ * Routes events by concrete type and source in registration order. Equal publication keys serialize
+ * entire cascades across event types. Handlers on different stripes may run concurrently.
  */
 @Singleton
 @Slf4j
 public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.ServiceLifecycle {
-    public static final int RING_BUFFER_SIZE = 32_768;
-    private final OrionDisruptor rootDisruptor = new OrionDisruptor(RING_BUFFER_SIZE);
+    private final EventDispatcher dispatcher = new EventDispatcher(512, this::dispatch);
     private final ConcurrentHashMap<Route, Map<Object, Consumer<OrionEvent>>> registrations
             = new ConcurrentHashMap<>();
-    private final ArrayDeque<OrionEvent> pendingEvents = new ArrayDeque<>();
-    private volatile Thread dispatchThread;
 
     @Inject
     public OrionEventManager() {}
@@ -54,31 +37,12 @@ public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.Se
 
     @Override
     public void onStart() {
-        rootDisruptor.handleEventsWith((holder, sequence, endOfBatch) -> {
-            dispatchThread = Thread.currentThread();
-            try {
-                pendingEvents.addLast(holder.getOrionEvent());
-                while (!pendingEvents.isEmpty()) {
-                    OrionEvent event = pendingEvents.removeFirst();
-                    try {
-                        dispatch(event);
-                    } finally {
-                        event.setProcessed();
-                    }
-                }
-            } finally {
-                holder.setOrionEvent(null);
-            }
-        });
-        rootDisruptor.start();
+        dispatcher.start();
     }
 
+    @Override
     public void onStop() {
-        try {
-            rootDisruptor.stop();
-        } catch (TimeoutException e) {
-            log.error("Error while stopping Disruptor: ",e);
-        }
+        dispatcher.stop();
     }
 
     @Override
@@ -88,34 +52,35 @@ public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.Se
 
     @Override
     public boolean isRunning() {
-        return rootDisruptor.isStarted();
+        return dispatcher.isRunning();
     }
 
-    public void publish(Supplier<OrionEvent> eventPublisher) {
-        publish(Objects.requireNonNull(eventPublisher, "eventPublisher").get());
+    public void publish(Object key, OrionEvent event) {
+        dispatcher.publish(key, event);
     }
 
-    public void publish(OrionEvent event) {
-        Objects.requireNonNull(event, "event");
-        if (Thread.currentThread() == dispatchThread) {
-            pendingEvents.addLast(event);
-        } else {
-            rootDisruptor.publish(event);
-        }
+    public void publishAndWait(Object key, OrionEvent event) {
+        await(dispatcher.submit(key, event));
     }
 
-    // Use only in rare cases.
-    public void publishAndWait(OrionEvent event) {
-        if (Thread.currentThread() == dispatchThread) {
-            throw new IllegalStateException("Cannot wait for an event on the dispatcher thread");
-        }
-        publish(event);
-        long started = System.nanoTime();
-        while (!event.isProcessed()) {
-            if (System.nanoTime() - started >= TimeUnit.SECONDS.toNanos(5)) {
-                throw new IllegalStateException("Timed out waiting for event: " + event);
-            }
-            LockSupport.parkNanos(100_000);
+    public void awaitIdle() {
+        await(barrier());
+    }
+
+    protected CompletableFuture<Void> barrier() {
+        return dispatcher.barrier();
+    }
+
+    private static void await(CompletableFuture<Void> completion) {
+        try {
+            completion.get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted waiting for events", failure);
+        } catch (TimeoutException failure) {
+            throw new IllegalStateException("Timed out waiting for event cascades", failure);
+        } catch (ExecutionException failure) {
+            throw new IllegalStateException("Event dispatch did not complete", failure);
         }
     }
 

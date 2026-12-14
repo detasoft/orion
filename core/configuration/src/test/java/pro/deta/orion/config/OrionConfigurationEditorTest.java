@@ -24,7 +24,7 @@ class OrionConfigurationEditorTest {
             assertThat(fixture.editor.current()).isSameAs(fixture.storage.snapshot);
             OrionDocumentRevision updated = snapshot("updated");
             fixture.storage.snapshot = updated;
-            fixture.events.publishAndWait(new ConfigurationChanged(fixture.storage, updated));
+            fixture.events.publishAndWait(fixture.storage, new ConfigurationChanged(fixture.storage, updated));
             assertThat(fixture.editor.current()).isSameAs(updated);
             assertThat(fixture.editor.status().activeRevision()).contains("updated");
         }
@@ -36,7 +36,7 @@ class OrionConfigurationEditorTest {
             OrionDocumentRevision updated = snapshot("during-startup");
             fixture.storage.afterLoad = () -> {
                 fixture.storage.snapshot = updated;
-                fixture.events.publish(new ConfigurationChanged(fixture.storage, updated));
+                fixture.events.publish(fixture.storage, new ConfigurationChanged(fixture.storage, updated));
             };
             fixture.editor.onStart();
             fixture.runtime.awaitEvents();
@@ -50,10 +50,11 @@ class OrionConfigurationEditorTest {
             fixture.editor.onStart();
             OrionDocumentRevision initial = fixture.editor.current();
             MemoryStorage other = new MemoryStorage(fixture.events);
-            fixture.events.publishAndWait(new ConfigurationChanged(other, snapshot("other")));
+            fixture.events.publishAndWait(other, new ConfigurationChanged(other, snapshot("other")));
             assertThat(fixture.editor.current()).isSameAs(initial);
             fixture.editor.onStop();
-            fixture.events.publishAndWait(new ConfigurationChanged(fixture.storage, snapshot("after-stop")));
+            fixture.events.publishAndWait(fixture.storage,
+                    new ConfigurationChanged(fixture.storage, snapshot("after-stop")));
             assertThat(fixture.editor.current()).isSameAs(initial);
             assertThat(fixture.editor.isRunning()).isFalse();
         }
@@ -72,7 +73,8 @@ class OrionConfigurationEditorTest {
                     system.proxies(), system.connections(), system.oidcProviders(), system.invitations()),
                     document.organizations());
             fixture.storage.snapshot = new OrionDocumentRevision(Result.of(invalid), new VcRevision.Stored("bad"));
-            fixture.events.publishAndWait(new ConfigurationChanged(fixture.storage, fixture.storage.snapshot));
+            fixture.events.publishAndWait(fixture.storage,
+                    new ConfigurationChanged(fixture.storage, fixture.storage.snapshot));
             assertThat(fixture.editor.current()).isSameAs(initial);
             assertThat(fixture.editor.status().storedRevision()).contains("bad");
             assertThat(fixture.editor.status().validation()).isEqualTo("invalid");
@@ -105,7 +107,8 @@ class OrionConfigurationEditorTest {
             fixture.storage.unavailable = true;
             assertThatThrownBy(fixture.editor::onStart).isInstanceOf(IllegalStateException.class);
             assertThat(fixture.editor.isRunning()).isFalse();
-            fixture.events.publishAndWait(new ConfigurationChanged(fixture.storage, snapshot("ignored")));
+            fixture.events.publishAndWait(fixture.storage,
+                    new ConfigurationChanged(fixture.storage, snapshot("ignored")));
             assertThat(fixture.editor.isInitialized()).isFalse();
             fixture.storage.unavailable = false;
             fixture.editor.onStart();
@@ -188,7 +191,7 @@ class OrionConfigurationEditorTest {
             this.expected = expected;
             VcRevision.Stored saved = new VcRevision.Stored("saved");
             snapshot = new OrionDocumentRevision(Result.of(document), saved);
-            events.publish(new ConfigurationChanged(this, snapshot));
+            events.publish(this, new ConfigurationChanged(this, snapshot));
             return saved;
         }
     }

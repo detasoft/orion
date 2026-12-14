@@ -5,7 +5,6 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.event.type.ApplicationShutdownRequestedEvent;
-import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.lifecycle.state.ActionId;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachineDefinition;
@@ -85,7 +84,7 @@ public class OrionApplicationLifecycle {
 
     public void waitForStarting() {
         waitForState(RUNNING);
-        orionProvider.getEventManager().publishAndWait(new OrionEvent() {});
+        orionProvider.getEventManager().awaitIdle();
     }
 
     public void waitForShutdown() {

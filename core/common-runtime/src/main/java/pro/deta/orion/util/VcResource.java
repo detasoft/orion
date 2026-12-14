@@ -50,7 +50,7 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
         Objects.requireNonNull(oldRevision, "oldRevision");
         Objects.requireNonNull(revision, "revision");
         if (!oldRevision.equals(revision)) {
-            events.publish(new VcResourceModified(this, oldRevision, revision));
+            events.publish(this, new VcResourceModified(this, oldRevision, revision));
         }
     }
 

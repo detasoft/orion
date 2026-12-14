@@ -305,7 +305,7 @@ class GitBlobStorageTest {
         try (java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager() {
                 @Override
-                public void publish(pro.deta.orion.event.type.OrionEvent event) {
+                public void publish(Object key, pro.deta.orion.event.type.OrionEvent event) {
                     if (event instanceof pro.deta.orion.git.nativestorage.RepositoryRefChanged change
                             && activeStore.get() != null) {
                         try {
@@ -320,7 +320,7 @@ class GitBlobStorageTest {
                             throw new AssertionError("Store read is blocked by ref event publication", failure);
                         }
                     }
-                    super.publish(event);
+                    super.publish(key, event);
                 }
             };
             events.onStart();

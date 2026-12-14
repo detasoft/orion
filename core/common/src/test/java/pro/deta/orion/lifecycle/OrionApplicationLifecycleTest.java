@@ -93,20 +93,21 @@ class OrionApplicationLifecycleTest {
         CountDownLatch barrierQueued = new CountDownLatch(1);
         CountDownLatch enteredLater = new CountDownLatch(1);
         CountDownLatch releaseLater = new CountDownLatch(1);
+        CountDownLatch handledNested = new CountDownLatch(1);
         OrionEventManager events = new OrionEventManager() {
             @Override
-            public void publish(OrionEvent event) {
-                super.publish(event);
-                if (event != earlier && event != nested && event != later) {
-                    super.publish(later);
-                    barrierQueued.countDown();
-                }
+            protected java.util.concurrent.CompletableFuture<Void> barrier() {
+                java.util.concurrent.CompletableFuture<Void> barrier = super.barrier();
+                publish(1, later);
+                barrierQueued.countDown();
+                return barrier;
             }
         };
+        events.forTarget(this).subscribe(nested.getClass(), null, event -> handledNested.countDown());
         events.forTarget(new Object()).subscribe(earlier.getClass(), null, event -> {
             enteredEarlier.countDown();
             await(releaseEarlier);
-            events.publish(nested);
+            event.publish(nested);
         });
         events.forTarget(new Object()).subscribe(later.getClass(), null, event -> {
             enteredLater.countDown();
@@ -116,7 +117,7 @@ class OrionApplicationLifecycleTest {
             context.lifecycle().runApplication();
             try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
                 try {
-                    events.publish(earlier);
+                    events.publish(1, earlier);
                     assertThat(enteredEarlier.await(1, TimeUnit.SECONDS)).isTrue();
                     Future<?> waiter = executor.submit(() -> context.lifecycle().waitForStarting());
                     assertThat(barrierQueued.await(1, TimeUnit.SECONDS)).isTrue();
@@ -124,8 +125,7 @@ class OrionApplicationLifecycleTest {
                     releaseEarlier.countDown();
                     assertThat(enteredLater.await(1, TimeUnit.SECONDS)).isTrue();
                     waiter.get(1, TimeUnit.SECONDS);
-                    assertThat(nested.isProcessed()).isTrue();
-                    assertThat(later.isProcessed()).isFalse();
+                    assertThat(handledNested.getCount()).isZero();
                 } finally {
                     releaseEarlier.countDown();
                     releaseLater.countDown();

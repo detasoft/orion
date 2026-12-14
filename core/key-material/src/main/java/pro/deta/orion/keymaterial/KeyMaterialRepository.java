@@ -73,7 +73,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             for (String physical : physicalAliases()) entryVersion(physical);
             this.events.subscribe(VcResourceModified.class, source, this::accept);
             try {
-                reload(new VcRevision.Latest());
+                reload(new VcRevision.Latest(), null);
             } catch (IOException | GeneralSecurityException | RuntimeException failure) {
                 System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                         "Cannot reload key material; retaining the last valid state", failure);
@@ -90,7 +90,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private void accept(VcResourceModified ignored) {
+    private void accept(VcResourceModified event) {
         synchronized (this) {
             if (writing) {
                 sourceChangePending = true;
@@ -98,7 +98,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             }
         }
         try {
-            reload(new VcRevision.Latest());
+            reload(new VcRevision.Latest(), event);
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                     "Cannot reload key material; retaining the last valid state", failure);
@@ -297,7 +297,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         try {
             Set<String> resources = new HashSet<>();
             VcRevision.Stored committed = applyState(operation, snapshot, changedAliases, description, resources);
-            if (!resources.isEmpty()) publishChanged(resources);
+            if (!resources.isEmpty()) publishChanged(resources, null);
             return committed;
         } finally {
             processPendingSourceChange();
@@ -314,7 +314,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             sourceChangePending = false;
         }
         try {
-            reload(new VcRevision.Latest());
+            reload(new VcRevision.Latest(), null);
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                     "Cannot refresh material source after save; retaining the committed state", failure);
@@ -402,17 +402,18 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             Objects.requireNonNull(requestedRevision, "revision");
             if (Objects.equals(sourceRevision, new VcRevision.Stored(requestedRevision))) return;
         }
-        reload(new VcRevision.Stored(requestedRevision));
+        reload(new VcRevision.Stored(requestedRevision), null);
     }
 
-    private void reload(VcRevision.ReadTarget revision) throws IOException, GeneralSecurityException {
+    private void reload(VcRevision.ReadTarget revision, VcResourceModified parent)
+            throws IOException, GeneralSecurityException {
         Set<String> resources;
         try (BlobStorageOperations operation = source.open(revision)) {
             resources = reloadState(operation);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
-        if (!resources.isEmpty()) publishChanged(resources);
+        if (!resources.isEmpty()) publishChanged(resources, parent);
     }
 
     private synchronized Set<String> reloadState(BlobStorageOperations content)
@@ -519,9 +520,11 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private void publishChanged(Set<String> resources) {
+    private void publishChanged(Set<String> resources, VcResourceModified parent) {
         try {
-            if (eventManager.isRunning()) events.publish(new KeyMaterialChanged(Set.copyOf(resources)));
+            KeyMaterialChanged change = new KeyMaterialChanged(Set.copyOf(resources));
+            if (parent != null) parent.publish(change);
+            else if (eventManager.isRunning()) events.publish(source, change);
         } catch (RuntimeException failure) {
             System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                     "Could not publish key material change event", failure);

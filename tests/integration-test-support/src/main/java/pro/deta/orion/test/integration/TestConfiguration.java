@@ -113,7 +113,7 @@ public final class TestConfiguration implements AutoCloseable {
         VcRevision selected = revision.<VcRevision>map(VcRevision.Stored::new)
                 .orElseGet(() -> new VcRevision.Stored("published-" + ++storage.revision));
         storage.snapshot = new OrionDocumentRevision(Result.of(document), selected);
-        events.events().publishAndWait(new ConfigurationChanged(storage, storage.snapshot));
+        events.events().publishAndWait(storage, new ConfigurationChanged(storage, storage.snapshot));
     }
 
     @Override
@@ -153,7 +153,7 @@ public final class TestConfiguration implements AutoCloseable {
                     .equals(document)) return stored;
             VcRevision.Stored saved = new VcRevision.Stored("saved-" + ++revision);
             snapshot = new OrionDocumentRevision(Result.of(document), saved);
-            events.events().publish(new ConfigurationChanged(this, snapshot));
+            events.events().publish(this, new ConfigurationChanged(this, snapshot));
             return saved;
         }
     }

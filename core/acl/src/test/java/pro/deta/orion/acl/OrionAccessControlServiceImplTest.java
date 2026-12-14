@@ -1971,7 +1971,7 @@ class OrionAccessControlServiceImplTest {
             if (concurrentReplacement != null) {
                 snapshot = concurrentReplacement;
                 concurrentReplacement = null;
-                events.publish(new ConfigurationChanged(this, snapshot));
+                events.publish(this, new ConfigurationChanged(this, snapshot));
                 throw new OrionConfigurationConcurrentUpdateException("simulated winning revision", null);
             }
             if (concurrentOnSave || snapshot != null && !snapshot.revision().equals(expectedRevision)) {
@@ -1979,13 +1979,13 @@ class OrionAccessControlServiceImplTest {
             }
             VcRevision.Stored revision = new VcRevision.Stored("saved-" + ++saveCount);
             snapshot = new OrionDocumentRevision(Result.of(document), revision);
-            events.publish(new ConfigurationChanged(this, snapshot));
+            events.publish(this, new ConfigurationChanged(this, snapshot));
             if (afterSave != null) afterSave.run();
             return revision;
         }
 
         private void publish(String reason) {
-            events.publishAndWait(new ConfigurationChanged(this, snapshot));
+            events.publishAndWait(this, new ConfigurationChanged(this, snapshot));
         }
 
         private void awaitEvents() {

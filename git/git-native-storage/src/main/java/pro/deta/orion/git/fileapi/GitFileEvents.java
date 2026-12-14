@@ -48,7 +48,7 @@ public final class GitFileEvents implements AutoCloseable {
             CommitId previous = event.update().expectedOld().isEmpty()
                     ? null : new CommitId(event.update().expectedOld().orElseThrow().toHex());
             if (!Objects.equals(file.objectId(previous), file.objectId(revision))) {
-                events().publish(new GitFileChanged(id, Optional.ofNullable(previous), revision));
+                event.publish(new GitFileChanged(id, Optional.ofNullable(previous), revision));
             }
         } catch (GitOperationException | RuntimeException failure) {
             warn("Cannot inspect file change at " + revision, failure);
