@@ -128,11 +128,11 @@ clone-http-repo: ## Clone a named repository over HTTP
 
 admin-acl: ## Query the admin ACL with ORION_TOKEN
 	@test -n "$$ORION_TOKEN" || (echo 'ORION_TOKEN is required. Run: eval "$$(make -s issue-token)"' >&2; exit 1)
-	curl -v http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
+	curl -sS http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
 
 admin-acl-with-token: ## Issue a token and query the admin ACL
 	@ORION_TOKEN="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
-	curl -v http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
+	curl -sS http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
 
 check-git-all: check-ssh-git-push-create check-jetty-git check-ssh-git check-ssh-git-clone ## Run all Git transport checks
 
@@ -140,7 +140,6 @@ check-git-all: check-ssh-git-push-create check-jetty-git check-ssh-git check-ssh
 #   make check-jetty-git
 check-jetty-git: ## Check HTTP Git discovery
 	@token="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
-	printf 'ORION_TOKEN=%s\n' "$$token"; \
 	printf 'Checking Jetty HTTP Git discovery: %s/info/refs?service=git-upload-pack\n' "$(ORION_CHECK_HTTP_GIT_URL)"; \
 	response="$$(curl -fsSi \
 		-H "Authorization: Bearer $$token" \
