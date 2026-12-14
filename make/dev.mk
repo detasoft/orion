@@ -1,11 +1,7 @@
 ORION_DEV_DIR ?= $(or $(XDG_STATE_HOME),$(HOME)/.local/state)/orion/dev
 ORION_ARGS ?=
 AGENT_ARGS ?=
-VITE_PORT ?= 4173
-VITE_HOST ?= 127.0.0.1
-ORION_BIND_ADDRESS ?= 127.0.0.1
-ORION_GIT_PORT ?= 9419
-export ORION_DEV_DIR ORION_BIND_ADDRESS ORION_HTTP_PORT ORION_SSH_PORT ORION_GIT_PORT VITE_HOST VITE_PORT
+export ORION_DEV_DIR ORION_HTTP_PORT ORION_SSH_PORT
 
 .PHONY: init-server run-server run-agent run-dev run-vite prepare-session run-session dev-help status stop restart
 
