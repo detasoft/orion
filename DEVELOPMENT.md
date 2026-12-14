@@ -161,7 +161,6 @@ server configuration and [frontend guide](net/frontend/ui/README.md) for UI deta
 
 ```sh
 make test
-make test MODULE=tests/test-support TEST=SessionHostLinuxMakefileTest
 make test MODULE=core/bootstrap TEST='AppTest#*'
 make session-host-test
 npm --prefix net/frontend/ui test

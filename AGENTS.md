@@ -58,6 +58,8 @@
   a more specific instruction requires the exact command.
 - Use `make test` for the full quiet Gradle suite, including pre-commit verification.
   Use `make test MODULE=<module> TEST='<test-locator>'` for focused JVM tests.
+- Do not invoke Make from JVM unit tests to verify build infrastructure.
+  Run affected Make goals directly when changing Makefiles or their scripts.
 - Run all tests outside the sandbox because they may need loopback sockets.
 - Keep test output in the command output and inspect Gradle reports under
   `gradle/build/<module>/reports/tests/`. Do not capture build logs with shell
