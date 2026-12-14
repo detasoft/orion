@@ -1,4 +1,5 @@
 dependencies {
+    annotationProcessor 'com.google.dagger:dagger-compiler'
     testImplementation project(':test-duration-recorder')
     testImplementation 'org.assertj:assertj-core'
     api project(':git-native-storage')

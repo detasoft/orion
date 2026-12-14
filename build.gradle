@@ -84,7 +84,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
     }
 
     def lombok = 'org.projectlombok:lombok'
-    def daggerCompiler = 'com.google.dagger:dagger-compiler'
     dependencies {
         api platform(project(':bom'))
         testImplementation platform('org.junit:junit-bom')
@@ -107,7 +106,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
             }
             annotationProcessor platform(project(':bom'))
             annotationProcessor lombok
-            annotationProcessor daggerCompiler
         }
         if (weave && !(name in standaloneTools)) {
             annotationProcessor project(':javac-trace-plugin')
