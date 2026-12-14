@@ -154,27 +154,8 @@ session-host-test: rust-install ## Run session-host Rust tests
 
 COMMAND ?= $(SHELL)
 
-SESSION_HOST_LINUX_HOST ?= root@gw.ntechs.ru
-SESSION_HOST_LINUX_PORT ?= 30022
-SESSION_HOST_LINUX_REMOTE_ROOT ?= /root/orion-session-host-linux
-SESSION_HOST_LINUX_CC ?= /usr/bin/cc
-SESSION_HOST_LINUX_AR ?= /usr/bin/ar
-SESSION_HOST_LINUX_TOOLCHAIN_BIN ?= /root/.cargo/bin
-SESSION_HOST_LINUX_CFLAGS ?=
-SESSION_HOST_LINUX_SSH ?= ssh
-SESSION_HOST_LINUX_SCP ?= scp
-
 session-host-linux-test: ## Run session-host tests on the configured Linux host
-	@SESSION_HOST_LINUX_HOST="$(SESSION_HOST_LINUX_HOST)" \
-		SESSION_HOST_LINUX_PORT="$(SESSION_HOST_LINUX_PORT)" \
-		SESSION_HOST_LINUX_REMOTE_ROOT="$(SESSION_HOST_LINUX_REMOTE_ROOT)" \
-		SESSION_HOST_LINUX_CC="$(SESSION_HOST_LINUX_CC)" \
-		SESSION_HOST_LINUX_AR="$(SESSION_HOST_LINUX_AR)" \
-		SESSION_HOST_LINUX_TOOLCHAIN_BIN="$(SESSION_HOST_LINUX_TOOLCHAIN_BIN)" \
-		SESSION_HOST_LINUX_CFLAGS="$(SESSION_HOST_LINUX_CFLAGS)" \
-		SESSION_HOST_LINUX_SSH="$(SESSION_HOST_LINUX_SSH)" \
-		SESSION_HOST_LINUX_SCP="$(SESSION_HOST_LINUX_SCP)" \
-		sh make/session-host-linux-test.sh
+	@sh make/session-host-linux-test.sh
 
 test-jfr: ## Run tests with JFR analytics
 	@status=0; \

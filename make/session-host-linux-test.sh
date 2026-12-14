@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-linux_host=${SESSION_HOST_LINUX_HOST:?SESSION_HOST_LINUX_HOST is required}
-linux_port=${SESSION_HOST_LINUX_PORT:?SESSION_HOST_LINUX_PORT is required}
-remote_root=${SESSION_HOST_LINUX_REMOTE_ROOT:?SESSION_HOST_LINUX_REMOTE_ROOT is required}
-linux_cc=${SESSION_HOST_LINUX_CC:?SESSION_HOST_LINUX_CC is required}
-linux_ar=${SESSION_HOST_LINUX_AR:?SESSION_HOST_LINUX_AR is required}
+linux_host=${SESSION_HOST_LINUX_HOST-root@gw.ntechs.ru}
+linux_port=${SESSION_HOST_LINUX_PORT-30022}
+remote_root=${SESSION_HOST_LINUX_REMOTE_ROOT-/root/orion-session-host-linux}
+linux_cc=${SESSION_HOST_LINUX_CC-/usr/bin/cc}
+linux_ar=${SESSION_HOST_LINUX_AR-/usr/bin/ar}
 linux_cflags=${SESSION_HOST_LINUX_CFLAGS-}
-linux_toolchain=${SESSION_HOST_LINUX_TOOLCHAIN_BIN:?SESSION_HOST_LINUX_TOOLCHAIN_BIN is required}
+linux_toolchain=${SESSION_HOST_LINUX_TOOLCHAIN_BIN-/root/.cargo/bin}
 ssh_command=${SESSION_HOST_LINUX_SSH:-ssh}
 scp_command=${SESSION_HOST_LINUX_SCP:-scp}
 

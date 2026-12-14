@@ -60,6 +60,20 @@ class SessionHostLinuxMakefileTest {
     }
 
     @Test
+    void driverUsesDefaultsForOmittedSettings() throws Exception {
+        RemoteTools tools = remoteTools(0);
+
+        MakeResult result = runDriver(tools, "/tmp/custom-root");
+
+        assertThat(result.exitCode()).as("driver output:%n%s", result.output()).isZero();
+        assertThat(Files.readString(tools.trace())).contains(
+                "-T -p 30022 ", "root@example.test:/tmp/custom-root/uploads/",
+                "CC=/usr/bin/cc AR=/usr/bin/ar", "/root/.cargo/bin/cargo test --locked",
+                "CFLAGS_x86_64_unknown_linux_gnu=--target=x86_64-linux-gnu"
+        );
+    }
+
+    @Test
     void propagatesRemoteBuildFailure() throws Exception {
         RemoteTools tools = remoteTools(23);
 
@@ -82,8 +96,8 @@ class SessionHostLinuxMakefileTest {
     }
 
     @Test
-    void rejectsTraversalComponentsBeforeInvokingRemoteTools() throws Exception {
-        List<String> unsafeRoots = List.of("/tmp/../escape", "/tmp/./escape");
+    void rejectsUnsafeRootsBeforeInvokingRemoteTools() throws Exception {
+        List<String> unsafeRoots = List.of("/tmp/../escape", "/tmp/./escape", "");
         for (int index = 0; index < unsafeRoots.size(); index++) {
             RemoteTools tools = remoteTools("unsafe-" + index, 0, 0);
 
@@ -129,11 +143,11 @@ class SessionHostLinuxMakefileTest {
         builder.environment().put("SESSION_HOST_LINUX_SSH", tools.ssh().toString());
         builder.environment().put("SESSION_HOST_LINUX_SCP", tools.scp().toString());
         builder.environment().put("SESSION_HOST_LINUX_HOST", "root@example.test");
-        builder.environment().put("SESSION_HOST_LINUX_PORT", "30022");
+        builder.environment().remove("SESSION_HOST_LINUX_PORT");
         builder.environment().put("SESSION_HOST_LINUX_REMOTE_ROOT", remoteRoot);
-        builder.environment().put("SESSION_HOST_LINUX_CC", "/opt/zig-cc");
-        builder.environment().put("SESSION_HOST_LINUX_AR", "/opt/zig-ar");
-        builder.environment().put("SESSION_HOST_LINUX_TOOLCHAIN_BIN", "/opt/rust/bin");
+        builder.environment().remove("SESSION_HOST_LINUX_CC");
+        builder.environment().remove("SESSION_HOST_LINUX_AR");
+        builder.environment().remove("SESSION_HOST_LINUX_TOOLCHAIN_BIN");
         builder.environment().put("SESSION_HOST_LINUX_CFLAGS", "--target=x86_64-linux-gnu");
         builder.environment().put("ORION_REMOTE_TRACE", tools.trace().toString());
         builder.environment().put("ORION_ARCHIVE_LIST", tools.archiveList().toString());
