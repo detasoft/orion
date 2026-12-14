@@ -111,7 +111,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
             annotationProcessor lombok
             annotationProcessor daggerCompiler
             testAnnotationProcessor lombok
-            testAnnotationProcessor daggerCompiler
         }
         if (weave && !(name in standaloneTools)) {
             annotationProcessor project(':javac-trace-plugin')
