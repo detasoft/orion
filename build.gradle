@@ -83,9 +83,12 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
     }
 
-    def lombok = 'org.projectlombok:lombok'
     dependencies {
         api platform(project(':bom'))
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor platform(project(':bom'))
+        annotationProcessor 'org.projectlombok:lombok'
+
         testImplementation platform('org.junit:junit-bom')
         testImplementation 'org.junit.jupiter:junit-jupiter-params'
         testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
@@ -98,13 +101,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
         if (!(name in standaloneTools)) {
             api project(':trace-runtime')
-            if (name == 'schema') {
-                api lombok
-            } else {
-                compileOnly lombok
-            }
-            annotationProcessor platform(project(':bom'))
-            annotationProcessor lombok
         }
         if (weave && !(name in standaloneTools)) {
             annotationProcessor project(':javac-trace-plugin')

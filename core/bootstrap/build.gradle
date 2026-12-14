@@ -44,7 +44,7 @@ tasks.withType(Test).configureEach {
 }
 
 def libraries = configurations.runtimeClasspath.incoming.artifactView {
-    componentFilter { it instanceof ModuleComponentIdentifier && it.group != 'org.projectlombok' }
+    componentFilter { it instanceof ModuleComponentIdentifier }
 }.artifacts
 def javaNotices = layout.buildDirectory.dir('notices/java')
 def collectJavaNotices = tasks.register('collectJavaNotices') {
@@ -85,7 +85,6 @@ def serverJar = tasks.named('shadowJar') {
         exclude(dependency('org.junit.platform:.*:.*'))
         exclude(dependency('org.opentest4j:opentest4j:.*'))
         exclude(dependency('org.apiguardian:apiguardian-api:.*'))
-        exclude(dependency('org.projectlombok:lombok:.*'))
     }
     dependsOn collectJavaNotices, vendorCargo
     from(javaNotices) {
