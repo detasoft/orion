@@ -1,5 +1,4 @@
 dependencies {
-    annotationProcessor 'com.google.dagger:dagger-compiler'
     testImplementation project(':test-duration-recorder')
     api project(':common')
     testImplementation project(':test-support')
