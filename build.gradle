@@ -98,7 +98,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
         if (!(name in standaloneTools)) {
             api project(':trace-runtime')
-            api 'com.google.dagger:dagger'
             if (name == 'schema') {
                 api lombok
             } else {

@@ -17,6 +17,8 @@ tasks.named('cyclonedxDirectBom') {
 def noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']
 
 dependencies {
+    api 'jakarta.inject:jakarta.inject-api'
+    implementation 'com.google.dagger:dagger'
     annotationProcessor 'com.google.dagger:dagger-compiler'
     testImplementation project(':test-duration-recorder')
     api project(':reference')

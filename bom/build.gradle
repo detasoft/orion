@@ -32,6 +32,7 @@ dependencies {
         api "com.squareup.okhttp3:okhttp:$okhttp"
         api 'commons-io:commons-io:2.15.1'
         api 'io.netty:netty-buffer:4.2.21.Final'
+        api 'jakarta.inject:jakarta.inject-api:2.0.1'
         api 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.5'
         api 'net.bytebuddy:byte-buddy:1.17.7'
         api "net.sourceforge.pmd:pmd-cli:$pmd"
