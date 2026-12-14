@@ -15,7 +15,7 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 
 .PHONY: publish-github pmd
 .PHONY: help dist clean compile-only compile-all test test-all integration-test test-jfr test-jfr-report xml-schema \
-	skill-check skills-check docker-exec build-processes \
+	skill-check skills-check docker-exec \
 	cargo-init rust-install session-host session-host-test session-host-linux-test
 
 help: ## Show available goals and their descriptions
@@ -30,10 +30,6 @@ help: ## Show available goals and their descriptions
 
 docker-exec: ## Run CMD in orion-external-services; e.g. make docker-exec CMD='ps -ef'
 	docker exec orion-external-services $(CMD)
-
-build-processes: ## Show running Gradle builds and Make test processes
-	@ps -axo pid,ppid,etime,state,command | \
-		rg '^[[:space:]]*PID|[o]rg[.]gradle[.]launcher|[m]ake test'
 
 dist: ## Package the bootstrap distribution
 	$(GRADLE) :bootstrap:distributionArchive
