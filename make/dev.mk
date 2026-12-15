@@ -25,7 +25,7 @@ run-dev: ## Start Orion and Vite, or select processes with SERVICES="server vite
 	$(dev_gradle) --continue runDev
 
 run-vite: ## Start the local Vite server
-	$(dev_gradle) :frontend-ui:runVite
+	$(dev_gradle) :ui:runVite
 
 prepare-session:
 	$(dev_gradle) :agentd:prepareSession

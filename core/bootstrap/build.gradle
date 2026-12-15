@@ -24,7 +24,7 @@ dependencies {
     testImplementation project(':integration-test-support')
     api project(':session-host')
     api project(':transport')
-    runtimeOnly project(':frontend-ui')
+    runtimeOnly project(':ui')
     api project(':git-transport')
     api project(':git-s3-storage')
     api project(':key-material')
@@ -35,8 +35,8 @@ dependencies {
 
 tasks.named('integrationTest') {
     exclude '**/DistributionArchiveIT.class'
-    def frontend = project(':frontend-ui').node
-    dependsOn ':frontend-ui:npmInstall'
+    def frontend = project(':ui').node
+    dependsOn ':ui:npmInstall'
     systemProperty 'orion.node.executable', frontend.resolvedNodeDir.file('bin/node').get().asFile
     systemProperty 'orion.session.terminal', frontend.nodeProjectDir.file('src/lib/session-terminal.js').get().asFile
     systemProperty 'orion.acceptance.directory', layout.buildDirectory.dir('acceptance').get().asFile

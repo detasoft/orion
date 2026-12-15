@@ -1,9 +1,9 @@
 rootProject.name = 'orion'
 
 ext.modulesIn = { String folder ->
-    return { String directory, String name = directory ->
-        include(name)
-        project(":$name").projectDir = file("$folder/$directory")
+    return { String directory ->
+        include(directory)
+        project(":$directory").projectDir = file("$folder/$directory")
     }
 }
 

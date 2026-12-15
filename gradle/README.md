@@ -8,7 +8,7 @@ Linux on ARM64 and x86-64. Invoke the wrapper from the repository root.
 ./gradlew projects
 ./gradlew build
 ./gradlew :agent-protocol:test --tests '*SessionEventCodecTest'
-./gradlew :session-host:cargoTest :frontend-ui:npmTest
+./gradlew :session-host:cargoTest :ui:npmTest
 ./gradlew :schema:generateXmlSchema :pmd-rules:analyze -PpmdModule=:schema
 ```
 

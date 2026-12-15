@@ -27,7 +27,7 @@ def connectHost = { String host ->
 def services = [
         server: [task: ':bootstrap:runServer'],
         agent: [task: ':agentd:runAgent', ports: [:]],
-        vite: [task: ':frontend-ui:runVite']
+        vite: [task: ':ui:runVite']
 ]
 ext.orionDev = { Closure configureServices -> configureServices(services.server, services.agent, services.vite) }
 ext.devPort = port
@@ -201,9 +201,9 @@ tasks.register('devStop') {
     }
 }
 
-project(':frontend-ui') {
+project(':ui') {
     tasks.register('runVite') {
-        mustRunAfter ':frontend-ui:jar'
+        mustRunAfter ':ui:jar'
         doLast {
             File vite = file('node_modules/vite/bin/vite.js')
             if (!vite.isFile()) {

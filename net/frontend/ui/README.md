@@ -190,11 +190,11 @@ This check uses synthetic API responses and verifies multiline indentation and
 long values on mobile; it does not authenticate against a real Orion backend.
 
 Gradle installs the pinned Node.js toolchain in its own workspace, runs the
-frontend build, and packages the static assets in the `frontend-ui` JAR. To
+frontend build, and packages the static assets in the `ui` JAR. To
 verify the UI independently from the repository root:
 
 ```sh
-./gradlew :frontend-ui:npmTest
+./gradlew :ui:npmTest
 ```
 
 When Orion is running, the packaged console is available at `/` and `/ui`.

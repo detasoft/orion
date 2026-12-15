@@ -29,7 +29,7 @@ orionDev { server, agent, vite ->
 
     vite.host = devSetting('VITE_HOST', '127.0.0.1')
     vite.ports = [http: devPort('VITE_PORT', '4173')]
-    vite.workingDir = project(':frontend-ui').projectDir
+    vite.workingDir = project(':ui').projectDir
     vite.command = { ['node', 'node_modules/vite/bin/vite.js', '--host', vite.host,
                        '--port', vite.ports.http, '--strictPort', '--open'] }
     vite.environment = [VITE_BACKEND_URL: serverUrl, ORION_SSH_HOST: devConnectHost(server.host),

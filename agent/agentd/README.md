@@ -120,7 +120,7 @@ Rust toolchain, and frontend Node dependencies available:
 ```sh
 ./gradlew :bootstrap:integrationTest \
   --tests '*AgentSessionAcceptanceIT' --tests '*AgentReplicationAcceptanceIT'
-./gradlew :frontend-ui:npmTest
+./gradlew :ui:npmTest
 ```
 
 Gradle builds the native host and passes the Node executable and prepared
