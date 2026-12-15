@@ -1,37 +1,37 @@
+import orion.dev.DevProcess
+
 def state = file(providers.environmentVariable('ORION_DEV_DIR')
         .getOrElse("${System.getProperty('user.home')}/.local/state/orion/dev"))
-Map<String, TaskProvider<RunDevProcess>> services = [:]
-ext.devProcess = { String service, String module, Action<RunDevProcess> configure ->
-    def task = project(module).tasks.register("run${service.capitalize()}", RunDevProcess) {
+Map<String, TaskProvider<DevProcess>> services = [:]
+ext.devProcess = { String service, String module, Class<? extends DevProcess> type, Closure configure ->
+    def task = project(module).tasks.register("run${service.capitalize()}", type) {
         group = 'application'
         serviceName = service
         stateDirectory = state
-        workingDirectory = rootProject.projectDir
-        configure.execute(it)
     }
+    task.configure(configure)
     services[service] = task
     task
 }
-ext.devPort = { String key, String fallback ->
-    providers.environmentVariable(key).orElse(fallback).map { value ->
-        if (!value.isInteger() || !(value.toInteger() in 1..65535)) {
-            throw new GradleException("${key} must be a port number between 1 and 65535")
+def groups = [:]
+ext.devGroup = { String name, TaskProvider... members ->
+    String taskName = "run${name.capitalize()}"
+    groups[taskName] = members
+    tasks.register(taskName) {
+        group = 'application'
+        String selection = providers.environmentVariable('SERVICES').getOrElse('').trim()
+        if (name == 'dev' && selection) {
+            dependsOn selection.split(/\s+/).collect { service ->
+                if (!services.containsKey(service)) {
+                    throw new GradleException("Unknown service: ${service}. Choose from: ${services.keySet().join(', ')}")
+                }
+                services[service]
+            }
+        } else {
+            dependsOn members
         }
-        value.toInteger()
     }
 }
-ext.devJavaCommand = { RunDevProcess task, String mainClass, Provider<List<String>> options,
-                       Provider<List> arguments ->
-    Project application = task.project
-    def runtime = application.sourceSets.main.runtimeClasspath
-    task.dependsOn runtime
-    def launcher = application.javaToolchains.launcherFor(application.java.toolchain)
-    task.commandLine.set(providers.provider {
-        [launcher.get().executablePath.asFile.absolutePath, '--enable-native-access=ALL-UNNAMED'] +
-                options.get() + ['-cp', runtime.asPath, mainClass] + arguments.get().collect { it.toString() }
-    })
-}
-def defaultServices = ['server', 'vite']
 def selectedService = providers.environmentVariable('SERVICE').getOrElse('')
 
 def selectedServices = {
@@ -45,10 +45,12 @@ tasks.register('devHelp') {
     group = 'application'
     description = 'Lists development processes and commands.'
     doLast {
-        println "runDev defaults: ${defaultServices.join(', ')}"
+        groups.each { name, members ->
+            println "${name}: ${members.collect { it.get().serviceName.get() }.join(', ')}"
+        }
         println "Select processes with SERVICES: ${services.keySet().join(', ')}"
         services.each { service, spec -> println "  ${service.padRight(8)} ${spec.get().path}" }
-        println 'devStatus and devStop accept SERVICE=server|agent|vite.'
+        println "devStatus and devStop accept SERVICE=${services.keySet().join('|')}."
         println "PID files and logs: ${state}"
     }
 }
@@ -57,14 +59,13 @@ tasks.register('devStatus') {
     doLast {
         printf '%-8s %-8s %-12s %s%n', 'SERVICE', 'PID', 'STATUS', 'LISTEN ADDRESS / PORTS'
         selectedServices().each { service ->
-            RunDevProcess spec = services[service].get()
+            DevProcess spec = services[service].get()
             Long pid = spec.readPid()
             String status = pid == null ? 'stopped' : 'stale'
-            if (RunDevProcess.liveProcess(pid) != null) {
-                status = spec.portsReady() ? 'running' : 'not ready'
+            if (DevProcess.liveProcess(pid) != null) {
+                status = spec.ready() ? 'running' : 'not ready'
             }
-            String endpoints = spec.ports.get() ? "${spec.host.get()} ${spec.ports.get().values().join(',')}" : '-'
-            printf '%-8s %-8s %-12s %s%n', service, pid ?: '-', status, endpoints
+            printf '%-8s %-8s %-12s %s%n', service, pid ?: '-', status, spec.endpoints()
         }
     }
 }
@@ -84,16 +85,5 @@ project(':agentd') {
             into layout.buildDirectory.dir('local-session')
             rename { 'agentd.jar' }
         }
-    }
-}
-
-tasks.register('runDev') {
-    String selection = providers.environmentVariable('SERVICES').getOrElse('').trim()
-    def requested = selection ? selection.split(/\s+/).toList() : defaultServices
-    dependsOn requested.collect { service ->
-        if (!services.containsKey(service)) {
-            throw new GradleException("Unknown service: ${service}. Choose from: ${services.keySet().join(', ')}")
-        }
-        services[service]
     }
 }
