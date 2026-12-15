@@ -12,15 +12,15 @@ Build the runnable bootstrap artifacts with Gradle:
 
 The build attaches two single-file jars:
 
-- `gradle/build/bootstrap/bootstrap-0.1.0-all.jar` - a regular shaded
+- `gradle/build/bootstrap/libs/bootstrap-0.1.0-all.jar` - a regular shaded
   `java -jar` artifact.
-- `gradle/build/bootstrap/bootstrap-0.1.0-executable.jar` - the same
+- `gradle/build/bootstrap/libs/bootstrap-0.1.0-executable.jar` - the same
   application with Orion's POSIX/LSB launcher prepended for direct execution
   and init.d service installation.
 
 The executable jar also gets a convenience checksum:
 
-- `gradle/build/bootstrap/bootstrap-0.1.0-executable.jar.sha256`
+- `gradle/build/bootstrap/libs/bootstrap-0.1.0-executable.jar.sha256`
 
 Build the self-contained `jlink` distribution with Eclipse Temurin 21:
 
@@ -38,13 +38,13 @@ The distribution build writes an unpacked image and an archive:
 Run the regular artifact directly:
 
 ```sh
-java -jar gradle/build/bootstrap/bootstrap-0.1.0-all.jar
+java -jar gradle/build/bootstrap/libs/bootstrap-0.1.0-all.jar
 ```
 
 The executable JAR accepts `run`, `start`, `status`, `stop`, and `restart`, for example:
 
 ```sh
-gradle/build/bootstrap/bootstrap-0.1.0-executable.jar run
+gradle/build/bootstrap/libs/bootstrap-0.1.0-executable.jar run
 ```
 
 For a Linux service-style installation, copy the executable artifact to the
@@ -52,7 +52,7 @@ target host and register it under `/etc/init.d`:
 
 ```sh
 sudo install -d /opt/orion
-sudo install -m 755 gradle/build/bootstrap/bootstrap-0.1.0-executable.jar \
+sudo install -m 755 gradle/build/bootstrap/libs/bootstrap-0.1.0-executable.jar \
   /opt/orion/orion.jar
 sudo ln -s /opt/orion/orion.jar /etc/init.d/orion
 sudo service orion start
