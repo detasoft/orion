@@ -15,6 +15,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppOptionsTest {
     @Test
+    void forwardsBaseDirectoryWithSpacesToTheBackgroundServer() {
+        for (String command : java.util.List.of("start", "restart")) {
+            AppOptions options = AppOptions.parse(new String[]{command, "--base-dir", "local data/orion"});
+            assertEquals(java.util.List.of("--base-dir", "local data/orion"), options.applicationArguments());
+        }
+        assertThrows(IllegalArgumentException.class, () -> AppOptions.parse(new String[]{"run", "--base-dir"}));
+    }
+
+    @Test
+    void appliesBaseDirectoryAfterLoadingConfiguration() {
+        BootstrapConfiguration configuration = new BootstrapConfiguration();
+        configuration.getBootstrap().setBaseDir("configured");
+        AppOptions.parse(new String[]{"run", "--base-dir", "local data"}).applyOverrides(configuration);
+        assertEquals("local data", configuration.getBootstrap().getBaseDir());
+    }
+
+    @Test
     void forwardsExplicitListenerOptionsToTheBackgroundServer() {
         String[] arguments = {"start", "--config", "config.yml", "--bind-address", "127.0.0.1",
                 "--http-port", "8080", "--ssh-port", "2222", "--git-port", "9419"};
@@ -27,14 +44,18 @@ class AppOptionsTest {
 
     @Test
     void appliesOnlyTheProvidedListenerOverrides() {
-        BootstrapConfiguration.AppTransport transport = new BootstrapConfiguration().getTransport();
+        BootstrapConfiguration configuration = new BootstrapConfiguration();
+        configuration.getBootstrap().setBaseDir("configured");
+        BootstrapConfiguration.AppTransport transport = configuration.getTransport();
         transport.getHttp().setAddress("localhost");
         transport.getHttp().setPort(8123);
         transport.getSsh().setPort(2222);
         transport.getGit().setPort(9420);
 
         AppOptions.parse(new String[]{"run", "--bind-address", "127.0.0.1", "--http-port", "8080"})
-                .applyListenerOptions(transport);
+                .applyOverrides(configuration);
+
+        assertEquals("configured", configuration.getBootstrap().getBaseDir());
 
         assertEquals("127.0.0.1", transport.getHttp().getAddress());
         assertEquals("127.0.0.1", transport.getSsh().getAddress());

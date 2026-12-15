@@ -16,6 +16,7 @@ public final class OrionProcess extends JavaProcess {
     private final Property<String> host = project.getObjects().property(String.class);
     private boolean init;
     private File config;
+    private File baseDir;
     private Path traceRules;
     private Path defaults;
     private Port http;
@@ -50,6 +51,10 @@ public final class OrionProcess extends JavaProcess {
 
     public void setConfig(File config) {
         this.config = config;
+    }
+
+    public void setBaseDir(File baseDir) {
+        this.baseDir = baseDir;
     }
 
     public void trace(String defaultRules) {
@@ -112,6 +117,9 @@ public final class OrionProcess extends JavaProcess {
         }
         if (config != null) {
             args.addAll(List.of("--config", config.getAbsolutePath()));
+        }
+        if (baseDir != null) {
+            args.addAll(List.of("--base-dir", baseDir.getAbsolutePath()));
         }
         args.addAll(List.of("--bind-address", host.get(), "--http-port", Integer.toString(http.number()),
                 "--ssh-port", Integer.toString(ssh.number()), "--git-port", Integer.toString(git.number())));

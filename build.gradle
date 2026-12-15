@@ -10,6 +10,7 @@ plugins {
 }
 
 def server = orion {
+    baseDir = providers.gradleProperty('orionRoot').map { file(it) }.orNull
     bindAddress = '127.0.0.1'
     httpPort = 8000
     sshPort = 8022

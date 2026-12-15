@@ -19,7 +19,7 @@ record AppOptions(
         boolean resetRootPassword,
         boolean createIfMissing,
         Path rootPasswordFile,
-        Map<String, String> listenerOptions,
+        Map<String, String> overrides,
         List<String> applicationArguments,
         Path verificationArtifact,
         Path releasePublicKey,
@@ -85,6 +85,7 @@ record AppOptions(
                   --create-if-missing      Create key material on first start only when explicitly requested.
                   --root-pass-file <path>  Write the generated root password to an owner-only file
                                            instead of printing it.
+                  --base-dir <path>        Override the bootstrap data directory.
                   --bind-address <host>    Override the bind address of the HTTP, SSH, and Git listeners.
                   --http-port <port>       Override the HTTP listening port.
                   --ssh-port <port>        Override the SSH listening port.
@@ -128,7 +129,7 @@ record AppOptions(
         boolean resetRootPassword = false;
         boolean createIfMissing = false;
         Path rootPasswordFile = null;
-        Map<String, String> listenerOptions = new LinkedHashMap<>();
+        Map<String, String> overrides = new LinkedHashMap<>();
         for (int i = startIndex; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
@@ -145,10 +146,10 @@ record AppOptions(
                     }
                     createIfMissing = true;
                 }
-                case "--bind-address" -> listenerOptions.put(arg, requireValue(args, ++i, arg));
+                case "--base-dir", "--bind-address" -> overrides.put(arg, requireValue(args, ++i, arg));
                 case "--http-port", "--ssh-port", "--git-port" -> {
                     int port = parsePort(requireValue(args, ++i, arg), arg);
-                    listenerOptions.put(arg, Integer.toString(port));
+                    overrides.put(arg, Integer.toString(port));
                 }
                 case "--root-pass-file" -> {
                     if (rootPasswordFile != null) {
@@ -181,7 +182,7 @@ record AppOptions(
                 helpRequested,
                 resetRootPassword,
                 createIfMissing,
-                rootPasswordFile, listenerOptions);
+                rootPasswordFile, overrides);
     }
 
     private static AppOptions parseServiceCommand(Command command, String[] args, int startIndex) {
@@ -257,7 +258,7 @@ record AppOptions(
             boolean resetRootPassword,
             boolean createIfMissing,
             Path rootPasswordFile,
-            Map<String, String> listenerOptions) {
+            Map<String, String> overrides) {
         return new AppOptions(
                 command,
                 configurationLocation,
@@ -265,9 +266,9 @@ record AppOptions(
                 resetRootPassword,
                 createIfMissing,
                 rootPasswordFile,
-                Map.copyOf(listenerOptions),
+                Map.copyOf(overrides),
                 applicationArguments(command, configurationLocation, resetRootPassword, createIfMissing,
-                        rootPasswordFile, listenerOptions),
+                        rootPasswordFile, overrides),
                 null,
                 null,
                 null,
@@ -284,7 +285,7 @@ record AppOptions(
             boolean resetRootPassword,
             boolean createIfMissing,
             Path rootPasswordFile,
-            Map<String, String> listenerOptions) {
+            Map<String, String> overrides) {
         List<String> arguments = new ArrayList<>();
         if (configurationLocation != null) {
             arguments.add("--config");
@@ -300,29 +301,33 @@ record AppOptions(
             arguments.add("--root-pass-file");
             arguments.add(rootPasswordFile.toString());
         }
-        listenerOptions.forEach((name, value) -> {
+        overrides.forEach((name, value) -> {
             arguments.add(name);
             arguments.add(value);
         });
         return List.copyOf(arguments);
     }
 
-    void applyListenerOptions(BootstrapConfiguration.AppTransport transport) {
-        String address = listenerOptions.get("--bind-address");
+    void applyOverrides(BootstrapConfiguration configuration) {
+        if (overrides.containsKey("--base-dir")) {
+            configuration.getBootstrap().setBaseDir(overrides.get("--base-dir"));
+        }
+        BootstrapConfiguration.AppTransport transport = configuration.getTransport();
+        String address = overrides.get("--bind-address");
         if (address != null) {
             transport.setDefaultAddress(address);
             transport.getHttp().setAddress(address);
             transport.getSsh().setAddress(address);
             transport.getGit().setAddress(address);
         }
-        if (listenerOptions.containsKey("--http-port")) {
-            transport.getHttp().setPort(Integer.parseInt(listenerOptions.get("--http-port")));
+        if (overrides.containsKey("--http-port")) {
+            transport.getHttp().setPort(Integer.parseInt(overrides.get("--http-port")));
         }
-        if (listenerOptions.containsKey("--ssh-port")) {
-            transport.getSsh().setPort(Integer.parseInt(listenerOptions.get("--ssh-port")));
+        if (overrides.containsKey("--ssh-port")) {
+            transport.getSsh().setPort(Integer.parseInt(overrides.get("--ssh-port")));
         }
-        if (listenerOptions.containsKey("--git-port")) {
-            transport.getGit().setPort(Integer.parseInt(listenerOptions.get("--git-port")));
+        if (overrides.containsKey("--git-port")) {
+            transport.getGit().setPort(Integer.parseInt(overrides.get("--git-port")));
         }
     }
 

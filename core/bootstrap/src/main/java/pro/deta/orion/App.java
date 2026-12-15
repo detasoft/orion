@@ -79,7 +79,7 @@ public class App {
                 : new BootstrapConfigurationReader(options.configurationLocation());
         try {
             BootstrapConfiguration configuration = reader.readConfiguration();
-            options.applyListenerOptions(configuration.getTransport());
+            options.applyOverrides(configuration);
             OrionApplicationLifecycle.BOOTSTRAP.getLogInitializer().configureScopedLogs(
                     new ConfigurationContext(configuration).getLogDir());
             OrionEventManager events = new OrionEventManager();

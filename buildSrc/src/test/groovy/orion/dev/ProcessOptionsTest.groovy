@@ -38,6 +38,19 @@ class ProcessOptionsTest {
     }
 
     @Test
+    void passesBaseDirectoryAsOneArgument() {
+        def directory = root.file('local data/orion')
+        def server = root.orion {
+            baseDir = directory
+            bindAddress = 'localhost'
+            httpPort = 8000
+            sshPort = 8022
+            gitPort = 9419
+        }
+        assert server.arguments().take(3) == ['run', '--base-dir', directory.absolutePath]
+    }
+
+    @Test
     void viteUsesItsOwnProperties() {
         def vite = root.vite {
             host = 'localhost'
