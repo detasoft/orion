@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  */
 @Singleton
 public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.ServiceLifecycle {
-    private final EventDispatcher dispatcher = new EventDispatcher(512, this::dispatch);
+    private final EventDispatcher dispatcher = new EventDispatcher(this::dispatch);
     private final ConcurrentHashMap<Class<? extends OrionEvent>, EventListeners<OrionEvent>> registrations =
             new ConcurrentHashMap<>();
 

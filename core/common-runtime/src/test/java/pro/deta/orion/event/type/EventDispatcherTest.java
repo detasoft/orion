@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class EventDispatcherTest {
     @Test
     void rejectsEventsPublishedBeforeStart() {
-        EventDispatcher dispatcher = new EventDispatcher(16, event -> {});
+        EventDispatcher dispatcher = new EventDispatcher(event -> {});
 
         assertThatThrownBy(() -> dispatcher.publish(1, new ApplicationShutdownRequestedEvent("test")))
                 .isInstanceOf(IllegalStateException.class)
@@ -27,7 +27,7 @@ class EventDispatcherTest {
     @Test
     void publishesEventsAfterStart() throws Exception {
         CountDownLatch handled = new CountDownLatch(1);
-        EventDispatcher dispatcher = new EventDispatcher(16, event -> handled.countDown());
+        EventDispatcher dispatcher = new EventDispatcher(event -> handled.countDown());
 
         dispatcher.start();
         try {
@@ -42,7 +42,7 @@ class EventDispatcherTest {
     @Test
     void drainsConcurrentPublishersAndRejectsEventsAfterStop() throws Exception {
         List<String> handled = new CopyOnWriteArrayList<>();
-        EventDispatcher dispatcher = new EventDispatcher(2, message ->
+        EventDispatcher dispatcher = new EventDispatcher(message ->
                 handled.add(((ApplicationShutdownRequestedEvent) message).getSource()));
         dispatcher.start();
         try {
@@ -67,11 +67,11 @@ class EventDispatcherTest {
     }
 
     @Test
-    void waitsForQueueCapacityAndDrainsAcceptedEventsOnStop() throws Exception {
+    void queuesEventsWhileHandlerIsBlockedAndDrainsThemOnStop() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        List<String> handled = new CopyOnWriteArrayList<>();
-        EventDispatcher dispatcher = new EventDispatcher(2, message -> {
+        List<String> handled = new ArrayList<>();
+        EventDispatcher dispatcher = new EventDispatcher(message -> {
             ApplicationShutdownRequestedEvent event = (ApplicationShutdownRequestedEvent) message;
             if (event.getSource().equals("0")) {
                 entered.countDown();
@@ -85,29 +85,23 @@ class EventDispatcherTest {
         });
 
         dispatcher.start();
-        try {
-            try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-                try {
-                    dispatcher.publish(1, new ApplicationShutdownRequestedEvent("0"));
-                    assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-                    Future<?> publication = executor.submit(() -> {
-                        for (int number = 1; number <= 8; number++) {
-                            dispatcher.publish(1, new ApplicationShutdownRequestedEvent(Integer.toString(number)));
-                        }
-                    });
-
-                    assertThatThrownBy(() -> publication.get(200, TimeUnit.MILLISECONDS))
-                            .isInstanceOf(java.util.concurrent.TimeoutException.class);
-                    release.countDown();
-                    publication.get(5, TimeUnit.SECONDS);
-                } finally {
-                    release.countDown();
-                }
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            try {
+                dispatcher.publish(1, new ApplicationShutdownRequestedEvent("0"));
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                executor.submit(() -> {
+                    for (int number = 1; number <= 1024; number++) {
+                        dispatcher.publish(1, new ApplicationShutdownRequestedEvent(Integer.toString(number)));
+                    }
+                }).get(5, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
             }
         } finally {
             dispatcher.stop();
         }
 
-        assertThat(handled).containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(handled).hasSize(1025);
+        for (int i = 0; i < handled.size(); i++) assertThat(handled.get(i)).isEqualTo(Integer.toString(i));
     }
 }
