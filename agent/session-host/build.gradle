@@ -20,6 +20,8 @@ def configureCargo = { task ->
     task.targetDirectory = targetDir
     task.workingDir = projectDir.absolutePath
     task.locked = true
+    task.logging.captureStandardOutput(LogLevel.INFO)
+    task.quiet = true
     task.doNotTrackState('Cargo owns the incremental state of the existing crate.')
 }
 def cargoBuild = tasks.register('cargoBuild', CargoBuild) {
