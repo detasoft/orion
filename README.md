@@ -1,12 +1,7 @@
 # Orion
 
-Orion is a self-hosted Git server written in Java. It controls access to
-repositories and branches through SSH identities, roles, and grants.
+Orion is a self-hosted Git server with repository and branch access control.
 
-## Get started
-
-- [Install Orion from an archive](docs/quick-start.md)
-- [Run Orion from source](DEVELOPMENT.md)
-- [Administer a server](docs/administration.md)
-
-[Business Source License 1.1](LICENSE)
+- [Quick Start](docs/quick-start.md)
+- [Administration](docs/administration.md)
+- [License](LICENSE)
