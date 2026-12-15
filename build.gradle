@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 plugins {
     id 'base'
     id 'orion.dev-tools'
@@ -39,6 +41,21 @@ orionDev { server, agent, vite ->
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
 
 def repository = layout.projectDirectory
+def localEnv = new Properties()
+def envFile = file('.env')
+if (envFile.isFile()) {
+    envFile.withReader('UTF-8') { localEnv.load(it) }
+}
+def testTmpPath = localEnv.getProperty('ORION_TEST_TMPDIR')?.trim()
+def testTmpRoot = testTmpPath ? file(testTmpPath) : null
+def testTmpDir
+def cleanTestTmp
+if (testTmpRoot?.isDirectory() && testTmpRoot.canWrite()) {
+    // Keep Unix socket paths short on macOS.
+    testTmpDir = new File(testTmpRoot, "orion-${UUID.randomUUID().toString().take(13)}")
+    cleanTestTmp = tasks.register('cleanTestTmp', Delete) { delete testTmpDir }
+}
+
 def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
 def weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent()
 def traceDirectory = providers.systemProperty('orion.trace.directory')
@@ -142,6 +159,11 @@ configure(subprojects.findAll { it.name != 'bom' }) {
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        if (testTmpDir) {
+            doFirst { Files.createDirectories(testTmpDir.toPath()) }
+            systemProperty 'java.io.tmpdir', testTmpDir.absolutePath
+            finalizedBy cleanTestTmp
+        }
         jvmArgs '--enable-native-access=ALL-UNNAMED'
         systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
         systemProperty 'orion.testDurations.enabled', 'true'

@@ -4,6 +4,7 @@ build
 /orion_root/
 # Ignore Gradle project-specific cache directory
 .gradle
+/.env
 /orion
 .orion-cache/
 /.orion-build-cache/

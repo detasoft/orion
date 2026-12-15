@@ -121,7 +121,7 @@ class LandlockPolicyCompilerTest {
     void skipsSymlinkEntriesAndSortsPathsByRawUtfEight() throws IOException {
         Path root = Files.createDirectory(temporaryDirectory.toRealPath().resolve("root"));
         Path zed = Files.createDirectory(root.resolve("z"));
-        Path accented = Files.createDirectory(root.resolve("é"));
+        Path nonAscii = Files.createDirectory(root.resolve("ø"));
         Path denied = Files.createDirectory(root.resolve("denied"));
         Files.createSymbolicLink(root.resolve("link"), zed);
 
@@ -133,6 +133,6 @@ class LandlockPolicyCompilerTest {
 
         assertThat(compiled.rules()).containsExactly(
                 new CompiledPolicy.Rule(zed, LandlockRight.READ_FILE.mask()),
-                new CompiledPolicy.Rule(accented, LandlockRight.READ_FILE.mask()));
+                new CompiledPolicy.Rule(nonAscii, LandlockRight.READ_FILE.mask()));
     }
 }
