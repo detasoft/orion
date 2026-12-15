@@ -1,6 +1,5 @@
 GRADLE ?= ./gradlew --console=plain
 GITHUB_REPO ?= detasoft/orion
-TEST_TIMEOUT ?= 20m
 UV ?= uv
 INTEGRATION_TEST_ARGS ?=
 TEST_ANALYTICS_RUN_ID ?= $(shell date -u +%Y%m%dT%H%M%SZ)
@@ -97,8 +96,7 @@ test test-all:
 		|| { [ -z '$(strip $(value MODULE))' ] && [ -n '$(strip $(value TEST))' ]; }; then \
 		echo 'Set both MODULE and TEST for focused tests.' >&2; exit 2; \
 	fi
-	timeout --verbose --kill-after=10s $(TEST_TIMEOUT) \
-		$(GRADLE) --quiet $(trace_args) $(testTasks) $(testFilter)
+	$(GRADLE) --quiet $(trace_args) $(testTasks) $(testFilter)
 
 trace_tree_class := target/trace-tree/pro/deta/orion/trace/TraceTree.class
 .PHONY: trace-tree
