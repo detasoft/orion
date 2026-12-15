@@ -20,6 +20,20 @@ tasks.register('publishGithub') {
     description = 'Publishes the host distribution to GitHub. Requires -Prevision and RELEASE_NOTES.'
     def archive = tasks.named('distributionArchive', Tar).flatMap { it.archiveFile }
     def bom = tasks.named('cyclonedxDirectBom').flatMap { it.jsonOutput }
+    def output = { String... args ->
+        providers.exec { commandLine args }.standardOutput.asText.get().trim()
+    }
+    String tag = "v$revision"
+    def checkGit = {
+        String head = output('git', 'rev-parse', 'HEAD')
+        if (output('git', 'rev-parse', "refs/tags/${tag}^{commit}") != head) {
+            throw new GradleException('Check out the release tag before publishing.')
+        }
+        if (output('git', 'status', '--porcelain')) {
+            throw new GradleException('Commit or stash working-tree changes before publishing.')
+        }
+        head
+    }
     dependsOn {
         if (!(revision ==~ /[0-9][A-Za-z0-9._-]*/)) {
             throw new GradleException('Set VERSION (Gradle -Prevision), e.g. 1.0-SNAPSHOT.')
@@ -30,21 +44,12 @@ tasks.register('publishGithub') {
         if (!snapshot && !key) {
             throw new GradleException('Set GPG_KEY for a stable release.')
         }
+        checkGit()
         [archive, bom]
     }
 
     doLast {
-        def output = { String... args ->
-            providers.exec { commandLine args }.standardOutput.asText.get().trim()
-        }
-        String tag = "v$revision"
-        String head = output('git', 'rev-parse', 'HEAD')
-        if (output('git', 'rev-parse', "refs/tags/${tag}^{commit}") != head) {
-            throw new GradleException('Check out the release tag before publishing.')
-        }
-        if (output('git', 'status', '--porcelain')) {
-            throw new GradleException('Commit or stash working-tree changes before publishing.')
-        }
+        String head = checkGit()
         commands.exec { commandLine 'gh', 'auth', 'status', '--hostname', 'github.com' }
         if (output('gh', 'api', "repos/$repo/commits/$tag", '--jq', '.sha') != head) {
             throw new GradleException('Push the release tag to GitHub before publishing.')
