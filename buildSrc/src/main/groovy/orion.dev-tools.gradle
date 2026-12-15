@@ -1,20 +1,9 @@
 import orion.dev.DevProcess
 
-def state = file(providers.environmentVariable('ORION_DEV_DIR')
-        .getOrElse("${System.getProperty('user.home')}/.local/state/orion/dev"))
-Map<String, TaskProvider<DevProcess>> services = [:]
-ext.devProcess = { String service, String module, Class<? extends DevProcess> type, Closure configure ->
-    def task = project(module).tasks.register("run${service.capitalize()}", type) {
-        group = 'application'
-        serviceName = service
-        stateDirectory = state
-    }
-    task.configure(configure)
-    services[service] = task
-    task
-}
+Map<String, DevProcess> services = [:]
 def groups = [:]
-ext.devGroup = { String name, TaskProvider... members ->
+ext.devGroup = { String name, DevProcess... members ->
+    members.each { services[it.serviceName] = it }
     String taskName = "run${name.capitalize()}"
     groups[taskName] = members
     tasks.register(taskName) {
@@ -25,10 +14,10 @@ ext.devGroup = { String name, TaskProvider... members ->
                 if (!services.containsKey(service)) {
                     throw new GradleException("Unknown service: ${service}. Choose from: ${services.keySet().join(', ')}")
                 }
-                services[service]
+                services[service].run
             }
         } else {
-            dependsOn members
+            dependsOn members*.run
         }
     }
 }
@@ -46,12 +35,12 @@ tasks.register('devHelp') {
     description = 'Lists development processes and commands.'
     doLast {
         groups.each { name, members ->
-            println "${name}: ${members.collect { it.get().serviceName.get() }.join(', ')}"
+            println "${name}: ${members*.serviceName.join(', ')}"
         }
         println "Select processes with SERVICES: ${services.keySet().join(', ')}"
-        services.each { service, spec -> println "  ${service.padRight(8)} ${spec.get().path}" }
+        services.each { service, spec -> println "  ${service.padRight(8)} ${spec.run.get().path}" }
         println "devStatus and devStop accept SERVICE=${services.keySet().join('|')}."
-        println "PID files and logs: ${state}"
+        println "PID files and logs: ${services.server.stateDirectory}"
     }
 }
 
@@ -59,7 +48,7 @@ tasks.register('devStatus') {
     doLast {
         printf '%-8s %-8s %-12s %s%n', 'SERVICE', 'PID', 'STATUS', 'LISTEN ADDRESS / PORTS'
         selectedServices().each { service ->
-            DevProcess spec = services[service].get()
+            DevProcess spec = services[service]
             Long pid = spec.readPid()
             String status = pid == null ? 'stopped' : 'stale'
             if (DevProcess.liveProcess(pid) != null) {
@@ -73,7 +62,7 @@ tasks.register('devStatus') {
 tasks.register('devStop') {
     doLast {
         selectedServices().each { service ->
-            services[service].get().stopProcess()
+            services[service].stopProcess()
         }
     }
 }

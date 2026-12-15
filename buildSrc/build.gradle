@@ -1,3 +1,16 @@
 plugins {
     id 'groovy-gradle-plugin'
 }
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.test {
+    environment.keySet().removeAll(['ORION_SERVER_ARGS', 'ORION_AGENT_ARGS', 'ORION_HTTP_PORT',
+                                    'ORION_SSH_PORT', 'ORION_GIT_PORT', 'VITE_PORT'])
+}

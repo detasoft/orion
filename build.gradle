@@ -1,6 +1,9 @@
 import orion.dev.AgentProcess
+import orion.dev.AgentProcess.AgentOption
 import orion.dev.OrionProcess
+import orion.dev.OrionProcess.OrionOption
 import orion.dev.ViteProcess
+import orion.dev.ViteProcess.ViteOption
 import java.nio.file.Files
 
 plugins {
@@ -12,29 +15,27 @@ plugins {
     id 'com.gradleup.shadow' version '9.6.1' apply false
 }
 
-def orion = devProcess('server', ':bootstrap', OrionProcess) {
-    host = providers.environmentVariable('ORION_BIND_ADDRESS').orElse('127.0.0.1')
-    http 8000, 'ORION_HTTP_PORT'
-    ssh 8022, 'ORION_SSH_PORT'
-    git 9419, 'ORION_GIT_PORT'
-    argsFromEnv 'ORION_SERVER_ARGS'
-    trace 'build-tools/trace-agent/git.trace'
-}
+def server = new OrionProcess(project)
+def bindAddress = providers.environmentVariable('ORION_BIND_ADDRESS').getOrElse('127.0.0.1')
+server.arg(OrionOption.BIND_ADDRESS.value(bindAddress))
+server.arg(OrionOption.HTTP_PORT.value(8000))
+server.arg(OrionOption.SSH_PORT.value(8022))
+server.arg(OrionOption.GIT_PORT.value(9419))
+server.arg(OrionOption.CREATE_IF_MISSING.value(providers.environmentVariable('ORION_SERVER_INIT').orNull == '1'))
+server.trace('build-tools/trace-agent/git.trace')
 
-def agent = devProcess('agent', ':agentd', AgentProcess) {
-    server orion.get()
-    argsFromEnv 'ORION_AGENT_ARGS'
-}
+def agent = new AgentProcess(project)
+agent.arg(AgentOption.SERVER.value(server))
+agent.arg(AgentOption.ALLOW_UNSECURE.value(true))
 
-def vite = devProcess('vite', ':ui', ViteProcess) {
-    host = providers.environmentVariable('VITE_HOST').orElse('127.0.0.1')
-    http 4173, 'VITE_PORT'
-    backend orion.get()
-    open = true
-}
+def vite = new ViteProcess(project)
+vite.arg(ViteOption.HOST.value(providers.environmentVariable('VITE_HOST').getOrElse('127.0.0.1')))
+vite.arg(ViteOption.PORT.value(4173))
+vite.arg(ViteOption.OPEN.value(true))
+vite.backend(server)
 
-devGroup 'dev', orion, vite
-devGroup 'all', orion, vite, agent
+devGroup 'dev', server, vite
+devGroup 'all', server, vite, agent
 
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
 

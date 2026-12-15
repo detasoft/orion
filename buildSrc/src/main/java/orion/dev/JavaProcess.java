@@ -1,51 +1,50 @@
 package orion.dev;
 
 import org.apache.tools.ant.types.Commandline;
+import org.gradle.api.Project;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.ListProperty;
-import org.gradle.api.provider.Provider;
-import org.gradle.api.tasks.Internal;
 import org.gradle.jvm.toolchain.JavaLauncher;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-public abstract class JavaProcess extends DevProcess {
-    private final File workingDirectory = getProject().getRootDir();
-    private final FileCollection runtime;
-    private final Provider<JavaLauncher> launcher;
+abstract class JavaProcess extends DevProcess {
+    protected final ListProperty<String> jvmArgs;
     private final String mainClass;
 
-    @Internal public abstract ListProperty<String> getJvmArgs();
-    @Internal public abstract ListProperty<String> getArguments();
-
-    protected JavaProcess(String mainClass) {
+    JavaProcess(Project root, String module, String service, String mainClass) {
+        super(root, module, service);
         this.mainClass = mainClass;
-        JavaPluginExtension java = getProject().getExtensions().getByType(JavaPluginExtension.class);
-        runtime = java.getSourceSets().getByName("main").getRuntimeClasspath();
-        dependsOn(runtime);
-        launcher = getProject().getExtensions().getByType(JavaToolchainService.class).launcherFor(java.getToolchain());
+        jvmArgs = project.getObjects().listProperty(String.class);
+        run.configure(task -> task.dependsOn(runtime()));
     }
 
-    public void argsFromEnv(String variable) {
-        getArguments().addAll(getProject().getProviders().environmentVariable(variable).orElse("")
-                .map(value -> List.of(Commandline.translateCommandline(value))));
+    private FileCollection runtime() {
+        return project.getExtensions().getByType(JavaPluginExtension.class)
+                .getSourceSets().getByName("main").getRuntimeClasspath();
     }
 
-    protected abstract void addArguments(List<String> command);
+    protected List<String> arguments() {
+        String variable = "ORION_" + serviceName.toUpperCase(java.util.Locale.ROOT) + "_ARGS";
+        String raw = project.getProviders().environmentVariable(variable).getOrElse("");
+        return new ArrayList<>(List.of(Commandline.translateCommandline(raw)));
+    }
 
     @Override
     protected ProcessBuilder command() throws IOException {
+        JavaPluginExtension java = project.getExtensions().getByType(JavaPluginExtension.class);
+        JavaLauncher launcher = project.getExtensions().getByType(JavaToolchainService.class)
+                .launcherFor(java.getToolchain()).get();
         List<String> command = new ArrayList<>();
-        command.add(launcher.get().getExecutablePath().getAsFile().getAbsolutePath());
+        command.add(launcher.getExecutablePath().getAsFile().getAbsolutePath());
         command.add("--enable-native-access=ALL-UNNAMED");
-        command.addAll(getJvmArgs().get());
-        command.addAll(List.of("-cp", runtime.getAsPath(), mainClass));
-        addArguments(command);
-        return new ProcessBuilder(command).directory(workingDirectory);
+        command.addAll(jvmArgs.get());
+        command.addAll(List.of("-cp", runtime().getAsPath(), mainClass));
+        command.addAll(arguments());
+        return new ProcessBuilder(command).directory(project.getRootDir());
     }
 }

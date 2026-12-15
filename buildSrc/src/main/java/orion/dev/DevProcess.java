@@ -2,10 +2,11 @@ package orion.dev;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
-import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.Project;
 import org.gradle.api.provider.Property;
-import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.api.tasks.TaskProvider;
+import org.gradle.work.DisableCachingByDefault;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -18,12 +19,36 @@ import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-public abstract class DevProcess extends DefaultTask {
-    @Internal public abstract Property<String> getServiceName();
-    @Internal public abstract DirectoryProperty getStateDirectory();
+public abstract class DevProcess {
+    protected final Project project;
+    public final String serviceName;
+    public final Path stateDirectory;
+    public final TaskProvider<Run> run;
+
+    @DisableCachingByDefault(because = "Starts a local development process")
+    public abstract static class Run extends DefaultTask {
+        private DevProcess process;
+
+        @TaskAction
+        public void start() throws IOException, InterruptedException {
+            process.startProcess();
+        }
+    }
+
+    DevProcess(Project root, String module, String service) {
+        project = root.project(module);
+        serviceName = service;
+        stateDirectory = root.file(root.getProviders().environmentVariable("ORION_DEV_DIR")
+                .getOrElse(System.getProperty("user.home") + "/.local/state/orion/dev")).toPath();
+        String name = "run" + Character.toUpperCase(service.charAt(0)) + service.substring(1);
+        run = project.getTasks().register(name, Run.class, task -> {
+            task.setGroup("application");
+            task.process = this;
+        });
+    }
 
     protected Port port(Property<String> host, int number, String variable) {
-        return new Port(host, getProject().getProviders().environmentVariable(variable).orElse(Integer.toString(number)),
+        return new Port(host, project.getProviders().environmentVariable(variable).orElse(Integer.toString(number)),
                 variable);
     }
 
@@ -55,7 +80,7 @@ public abstract class DevProcess extends DefaultTask {
     }
 
     private Path file(String suffix) {
-        return getStateDirectory().file(getServiceName().get() + suffix).get().getAsFile().toPath();
+        return stateDirectory.resolve(serviceName + suffix);
     }
 
     public Long readPid() throws IOException {
@@ -82,9 +107,9 @@ public abstract class DevProcess extends DefaultTask {
             try {
                 process.onExit().get(10, TimeUnit.SECONDS);
             } catch (TimeoutException failure) {
-                throw new GradleException(getServiceName().get() + ": PID " + process.pid() + " did not stop", failure);
+                throw new GradleException(serviceName + ": PID " + process.pid() + " did not stop", failure);
             }
-            getLogger().quiet("{}: stopped (PID {})", getServiceName().get(), process.pid());
+            project.getLogger().quiet("{}: stopped (PID {})", serviceName, process.pid());
         }
         Files.deleteIfExists(file(".pid"));
     }
@@ -103,11 +128,10 @@ public abstract class DevProcess extends DefaultTask {
         return path;
     }
 
-    @TaskAction
-    public void startProcess() throws IOException, InterruptedException {
-        String service = getServiceName().get();
+    private void startProcess() throws IOException, InterruptedException {
+        String service = serviceName;
         if (liveProcess(readPid()) != null) {
-            getLogger().quiet("{} is already running. See: {}", service, file(".pid").getParent());
+            project.getLogger().quiet("{} is already running. See: {}", service, file(".pid").getParent());
             return;
         }
         for (Port port : listeners()) {
@@ -133,7 +157,7 @@ public abstract class DevProcess extends DefaultTask {
                     }
                     Files.writeString(pid, process.pid() + "\n");
                     recorded = true;
-                    getLogger().quiet("{}: PID {}. Logs: {}, {}", service, process.pid(), stdout, stderr);
+                    project.getLogger().quiet("{}: PID {}. Logs: {}, {}", service, process.pid(), stdout, stderr);
                     return;
                 }
                 if (elapsed >= TimeUnit.SECONDS.toNanos(60)) {
