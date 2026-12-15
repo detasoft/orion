@@ -76,6 +76,8 @@ project(':bom') {
 configure(subprojects.findAll { it.name != 'bom' }) {
     apply plugin: 'java-library'
 
+    def standalone = name in standaloneTools
+    def instrument = weave && !standalone
     def directory = projectDir.toPath()
     def relative = repository.asFile.toPath().relativize(directory).toString()
             .replace(File.separatorChar, '/' as char)
@@ -104,14 +106,14 @@ configure(subprojects.findAll { it.name != 'bom' }) {
 
         testImplementation 'org.junit.jupiter:junit-jupiter'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-        if (!(name in standaloneTools)) {
+        if (!standalone) {
             api project(':trace-runtime')
             testImplementation 'org.assertj:assertj-core'
             if (name != 'test-duration-recorder') {
                 testRuntimeOnly project(':test-duration-recorder')
             }
         }
-        if (weave && !(name in standaloneTools)) {
+        if (instrument) {
             annotationProcessor project(':javac-trace-plugin')
             testAnnotationProcessor project(':javac-trace-plugin')
         }
@@ -120,7 +122,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
     tasks.withType(JavaCompile).configureEach { compile ->
         options.release = 21
         options.encoding = 'UTF-8'
-        def instrument = weave && !(project.name in standaloneTools)
         if (instrument || project.name in retainedParameters) {
             options.compilerArgs.add('-parameters')
         }
@@ -140,7 +141,7 @@ configure(subprojects.findAll { it.name != 'bom' }) {
             }
         }
     }
-    if (!(name in standaloneTools)) {
+    if (!standalone) {
         tasks.named('processResources') {
             from(repository) {
                 include legalNotices
