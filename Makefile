@@ -1,5 +1,4 @@
 GRADLE ?= ./gradlew --console=plain
-GITHUB_REPO ?= detasoft/orion
 UV ?= uv
 INTEGRATION_TEST_ARGS ?=
 TEST_ANALYTICS_RUN_ID ?= $(shell date -u +%Y%m%dT%H%M%SZ)
@@ -34,41 +33,7 @@ dist: ## Package the bootstrap distribution
 	$(GRADLE) :bootstrap:distributionArchive
 
 publish-github: ## Publish a host-platform archive; set VERSION and RELEASE_NOTES, and GPG_KEY for stable releases
-	@set -eu; \
-		printf '%s\n' '$(VERSION)' | grep -Eq '^[0-9][A-Za-z0-9._-]*$$' \
-			|| { echo 'Set VERSION, e.g. VERSION=1.0-SNAPSHOT.' >&2; exit 2; }; \
-		test -f '$(RELEASE_NOTES)' \
-			|| { echo 'Set RELEASE_NOTES to the approved release notes file.' >&2; exit 2; }; \
-		prerelease=; \
-		case '$(VERSION)' in *-SNAPSHOT) prerelease=--prerelease ;; \
-			*) test -n '$(GPG_KEY)' || { echo 'Set GPG_KEY for a stable release.' >&2; exit 2; } ;; esac; \
-		tag='v$(VERSION)'; \
-		test "$$(git rev-parse "$$tag^{commit}")" = "$$(git rev-parse HEAD)" \
-			|| { echo 'Check out the release tag before publishing.' >&2; exit 2; }; \
-		test -z "$$(git status --porcelain)" \
-			|| { echo 'Commit or stash working-tree changes before publishing.' >&2; exit 2; }; \
-		gh auth status --hostname github.com; \
-		test "$$(gh api 'repos/$(GITHUB_REPO)/commits/'"$$tag" --jq .sha)" = "$$(git rev-parse HEAD)" \
-			|| { echo 'Push the release tag to GitHub before publishing.' >&2; exit 2; }; \
-		$(GRADLE) :bootstrap:distributionArchive :bootstrap:cyclonedxDirectBom -Prevision='$(VERSION)'; \
-		platform=$$(uname -s | tr '[:upper:]' '[:lower:]'); \
-		asset="orion-$(VERSION)-$$platform-$$(uname -m).tar.gz"; \
-		mkdir -p gradle/build/bootstrap/release; \
-		cp gradle/build/bootstrap/orion-dist.tar.gz "gradle/build/bootstrap/release/$$asset"; \
-		cp gradle/build/bootstrap/bom.json "gradle/build/bootstrap/release/$$asset.cyclonedx.json"; \
-		cd gradle/build/bootstrap/release; \
-		shasum -a 256 "$$asset" > "$$asset.sha256"; \
-		set -- "$$asset" "$$asset.sha256" "$$asset.cyclonedx.json"; \
-		if [ -z "$$prerelease" ]; then \
-			gpg --armor --detach-sign --local-user '$(GPG_KEY)' --output "$$asset.asc" "$$asset"; \
-			set -- "$$@" "$$asset.asc"; \
-		fi; \
-		if gh release view "$$tag" --repo '$(GITHUB_REPO)' >/dev/null 2>&1; then \
-			gh release upload "$$tag" "$$@" --repo '$(GITHUB_REPO)'; \
-		else \
-			gh release create "$$tag" "$$@" --repo '$(GITHUB_REPO)' --verify-tag \
-				--title 'Orion $(VERSION)' --notes-file '$(abspath $(RELEASE_NOTES))' $$prerelease; \
-		fi
+	$(GRADLE) :bootstrap:publishGithub "-Prevision=$$VERSION"
 
 clean: ## Clean Gradle outputs
 	$(GRADLE) clean

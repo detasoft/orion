@@ -78,6 +78,11 @@ The publication goal builds the release artifacts. Run the tests separately befo
 make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_KEY"
 ```
 
+Publication requires an explicit `VERSION` on every invocation. When running
+`./gradlew :bootstrap:publishGithub` directly, pass `-Prevision=0.1.0` with the
+release version and supply `RELEASE_NOTES`, `GPG_KEY` and any `GITHUB_REPO` override
+as environment variables. The normal build's default version does not apply.
+
 For GitHub, authenticate with `gh auth login`, check out a clean, committed
 version, and push its `v<VERSION>` tag to `detasoft/orion` first. `RELEASE_NOTES`
 must name a file containing the approved public release text. The goal creates

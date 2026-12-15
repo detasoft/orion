@@ -1,0 +1,88 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.DigestInputStream
+import java.security.MessageDigest
+
+interface ReleaseCommands {
+    @javax.inject.Inject
+    ExecOperations getExecOperations()
+}
+
+def commands = objects.newInstance(ReleaseCommands).execOperations
+def revision = gradle.startParameter.projectProperties['revision']
+def notes = providers.environmentVariable('RELEASE_NOTES').map { rootProject.file(it) }
+def key = providers.environmentVariable('GPG_KEY').orNull
+def repo = providers.environmentVariable('GITHUB_REPO').getOrElse('detasoft/orion')
+def snapshot = revision?.endsWith('-SNAPSHOT')
+
+tasks.register('publishGithub') {
+    group = 'publishing'
+    description = 'Publishes the host distribution to GitHub. Requires -Prevision and RELEASE_NOTES.'
+    def archive = tasks.named('distributionArchive', Tar).flatMap { it.archiveFile }
+    def bom = tasks.named('cyclonedxDirectBom').flatMap { it.jsonOutput }
+    dependsOn {
+        if (!(revision ==~ /[0-9][A-Za-z0-9._-]*/)) {
+            throw new GradleException('Set VERSION (Gradle -Prevision), e.g. 1.0-SNAPSHOT.')
+        }
+        if (!notes.orNull?.isFile()) {
+            throw new GradleException('Set RELEASE_NOTES to the approved release notes file.')
+        }
+        if (!snapshot && !key) {
+            throw new GradleException('Set GPG_KEY for a stable release.')
+        }
+        [archive, bom]
+    }
+
+    doLast {
+        def output = { String... args ->
+            providers.exec { commandLine args }.standardOutput.asText.get().trim()
+        }
+        String tag = "v$revision"
+        String head = output('git', 'rev-parse', 'HEAD')
+        if (output('git', 'rev-parse', "refs/tags/${tag}^{commit}") != head) {
+            throw new GradleException('Check out the release tag before publishing.')
+        }
+        if (output('git', 'status', '--porcelain')) {
+            throw new GradleException('Commit or stash working-tree changes before publishing.')
+        }
+        commands.exec { commandLine 'gh', 'auth', 'status', '--hostname', 'github.com' }
+        if (output('gh', 'api', "repos/$repo/commits/$tag", '--jq', '.sha') != head) {
+            throw new GradleException('Push the release tag to GitHub before publishing.')
+        }
+
+        String platform = output('uname', '-s').toLowerCase(Locale.ROOT)
+        String asset = "orion-$revision-$platform-${output('uname', '-m')}.tar.gz"
+        File directory = layout.buildDirectory.dir('release').get().asFile
+        Files.createDirectories(directory.toPath())
+        File bundle = new File(directory, asset)
+        MessageDigest sha = MessageDigest.getInstance('SHA-256')
+        archive.get().asFile.withInputStream { input ->
+            Files.copy(new DigestInputStream(input, sha), bundle.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+        File sbom = new File(directory, "${asset}.cyclonedx.json")
+        Files.copy(bom.get().asFile.toPath(), sbom.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        File checksum = new File(directory, "${asset}.sha256")
+        checksum.text = "${HexFormat.of().formatHex(sha.digest())}  $asset\n"
+        List files = [bundle, checksum, sbom]
+        if (!snapshot) {
+            File signature = new File(directory, "${asset}.asc")
+            commands.exec {
+                commandLine 'gpg', '--armor', '--detach-sign', '--local-user', key, '--output', signature, bundle
+            }
+            files.add(signature)
+        }
+        def view = commands.exec {
+            commandLine 'gh', 'release', 'view', tag, '--repo', repo
+            standardOutput = OutputStream.nullOutputStream()
+            ignoreExitValue = true
+        }
+        List args = ['gh', 'release', view.exitValue == 0 ? 'upload' : 'create', tag, '--repo', repo]
+        if (view.exitValue != 0) {
+            args.addAll(['--verify-tag', '--title', "Orion $revision", '--notes-file', notes.get()])
+            if (snapshot) {
+                args.add('--prerelease')
+            }
+        }
+        commands.exec { commandLine args + files }
+    }
+}
