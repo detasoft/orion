@@ -1,24 +1,24 @@
 package pro.deta.orion.git.fileapi;
 
+import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
+import pro.deta.orion.util.Subscription;
 
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import pro.deta.orion.event.OrionEventManager;
 
 /** Owns a Git file and its dispatcher handler, reporting revisions whose file content changed. */
 public final class GitFileEvents implements AutoCloseable {
     private final UUID id = UUID.randomUUID();
     private final GitFile file;
-    private final OrionEventManager eventManager;
+    private final Subscription subscription;
 
     public GitFileEvents(GitFile file) {
         this.file = Objects.requireNonNull(file, "file");
-        eventManager = file.events();
-        eventManager.forTarget(this).subscribe(RepositoryRefChanged.class, null, this::accept);
+        subscription = file.events().subscribe(RepositoryRefChanged.class, this::accept);
     }
 
     public GitFile file() {
@@ -26,11 +26,7 @@ public final class GitFileEvents implements AutoCloseable {
     }
 
     public OrionEventManager events() {
-        return eventManager;
-    }
-
-    public UUID source() {
-        return id;
+        return file.events();
     }
 
     public boolean matches(GitFileChanged event) {
@@ -39,16 +35,15 @@ public final class GitFileEvents implements AutoCloseable {
 
     private void accept(RepositoryRefChanged event) {
         if (!file.matches(event)) return;
-        if (event.update().newId().isEmpty()) {
+        if (event.type() == RepositoryRefChanged.Type.DELETED) {
             warn("Ref was deleted; skipping file notification", null);
             return;
         }
-        CommitId revision = new CommitId(event.update().newId().orElseThrow().toHex());
+        CommitId revision = event.commit();
         try {
-            CommitId previous = event.update().expectedOld().isEmpty()
-                    ? null : new CommitId(event.update().expectedOld().orElseThrow().toHex());
-            if (!Objects.equals(file.objectId(previous), file.objectId(revision))) {
-                event.publish(new GitFileChanged(id, Optional.ofNullable(previous), revision));
+            Optional<CommitId> previous = event.previousCommit();
+            if (!Objects.equals(file.objectId(previous.orElse(null)), file.objectId(revision))) {
+                event.publish(new GitFileChanged(id, previous, revision));
             }
         } catch (GitOperationException | RuntimeException failure) {
             warn("Cannot inspect file change at " + revision, failure);
@@ -61,6 +56,6 @@ public final class GitFileEvents implements AutoCloseable {
 
     @Override
     public void close() {
-        eventManager.forTarget(this).unsubscribe(RepositoryRefChanged.class, null);
+        subscription.close();
     }
 }

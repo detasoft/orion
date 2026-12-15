@@ -1,5 +1,6 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -375,8 +376,8 @@ class NativeGitOrionConfigurationStorageTest {
         CountDownLatch processingFirstUpdate = new CountDownLatch(1);
         CountDownLatch resumeProcessing = new CountDownLatch(1);
         AtomicBoolean gateFailed = new AtomicBoolean();
-        testRuntime.events().forTarget(new Object()).subscribe(RepositoryRefChanged.class, null, event -> {
-            if (!event.update().ref().value().equals("refs/heads/configuration")) return;
+        testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
+            if (!event.ref().value().equals("refs/heads/configuration")) return;
             processingFirstUpdate.countDown();
             try {
                 if (!resumeProcessing.await(10, TimeUnit.SECONDS)) gateFailed.set(true);
@@ -388,8 +389,7 @@ class NativeGitOrionConfigurationStorageTest {
         {
             OrionVersionedConfigurationStorage storage = preparedStorage(provider);
             List<OrionDocumentRevision> changes = new ArrayList<>();
-            pro.deta.orion.event.OrionEvents subscriptions = testRuntime.events().forTarget(new Object());
-            subscriptions.subscribe(ConfigurationChanged.class, null, event -> {
+            Subscription subscription = testRuntime.events().subscribe(ConfigurationChanged.class, event -> {
                 if (event.storage() == storage) changes.add(event.snapshot());
             });
             try {
@@ -416,7 +416,7 @@ class NativeGitOrionConfigurationStorageTest {
                         new ChangeMetadata(UserEmail.EMPTY, "second"));
                 resumeProcessing.countDown();
                 testRuntime.awaitEvents();
-                subscriptions.unsubscribe(ConfigurationChanged.class, null);
+                subscription.close();
                 storage.save(second, document("third"), new ChangeMetadata(UserEmail.EMPTY, "third"));
                 testRuntime.awaitEvents();
 
@@ -426,7 +426,7 @@ class NativeGitOrionConfigurationStorageTest {
                         .containsExactly(document("first"), document("second"));
             } finally {
                 resumeProcessing.countDown();
-                subscriptions.unsubscribe(ConfigurationChanged.class, null);
+                subscription.close();
             }
         }
     }

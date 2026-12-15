@@ -3,6 +3,8 @@ package pro.deta.orion.git.fileapi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.git.nativestorage.GitOperationException;
+import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
+import pro.deta.orion.git.nativestorage.RepositoryRefChanged.Type;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -26,6 +28,57 @@ class GitFileBindingTest {
 
     private static final String REF = "refs/heads/main";
     private static final VcChangeDescription METADATA = new VcChangeDescription(VcChangeAuthor.EMPTY, "update");
+
+    @Test
+    void reportsBranchCreationUpdateAndDeletionWithExactCommits() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        runtime.own(provider);
+        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        GitFile file = new GitFile(provider, "repository", REF, "material");
+        List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
+        runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
+
+        CommitId first = seed(repository, REF);
+        CommitId second = file.write(first, bytes("second"), METADATA);
+        GitOperationException.requireSuccess(
+                List.of(repository.updateRef(REF, second.toHex(), "0".repeat(40))));
+        runtime.awaitEvents();
+
+        assertThat(changes).extracting(RepositoryRefChanged::type)
+                .containsExactly(Type.CREATED, Type.UPDATED, Type.DELETED);
+        assertThat(changes).allSatisfy(change -> {
+            assertThat(change.repositoryId()).isEqualTo(repository.repositoryId());
+            assertThat(change.ref().value()).isEqualTo(REF);
+        });
+        assertThat(changes.getFirst().previousCommit()).isEmpty();
+        assertThat(changes.getFirst().commit()).isEqualTo(first);
+        assertThat(changes.get(1).previousCommit()).contains(first);
+        assertThat(changes.get(1).commit()).isEqualTo(second);
+        assertThat(changes.getLast().previousCommit()).contains(second);
+        assertThatThrownBy(changes.getLast()::commit).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void isolatesSameNamedRepositoriesOnOneEventManager() throws Exception {
+        NativeGitRepositoryProvider left = NativeGitRepositoryProvider.inMemory(runtime.events());
+        NativeGitRepositoryProvider right = NativeGitRepositoryProvider.inMemory(runtime.events());
+        runtime.own(left);
+        runtime.own(right);
+        NativeGitRepository local = left.create("same").valueOrFailure("create local");
+        NativeGitRepository other = right.create("same").valueOrFailure("create other");
+        GitFile file = new GitFile(left, "same", REF, "material");
+        List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
+        runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
+
+        seed(other, REF);
+        seed(local, REF);
+        runtime.awaitEvents();
+
+        assertThat(changes).hasSize(2);
+        assertThat(changes).filteredOn(file::matches).extracting(RepositoryRefChanged::repositoryId)
+                .containsExactly(local.repositoryId());
+        assertThat(left.retained(local.repositoryId().name())).isSameAs(local);
+    }
 
     @Test
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
@@ -71,8 +124,9 @@ class GitFileBindingTest {
         List<CommitId> changes = new CopyOnWriteArrayList<>();
         GitFileEvents events = new GitFileEvents(file);
         runtime.own(events);
-        runtime.events().forTarget(this).subscribe(GitFileChanged.class, events.source(),
-                event -> changes.add(event.revision()));
+        runtime.own(runtime.events().subscribe(GitFileChanged.class, event -> {
+            if (events.matches(event)) changes.add(event.revision());
+        }));
         try {
             try (GitFileAccess access = repository.files().open(repository.index().resolve(repository.ref(REF)))) {
                 access.write("other", bytes("unrelated"));

@@ -37,7 +37,11 @@ class KeyMaterialRepositoryTest {
                 VcRevision.Stored older = new VcRevision.Stored(write(source, null, content));
                 String latest = write(source, null, content);
 
-                runtime.events.publishAndWait(source, new VcResourceModified(source, initial, older));
+                java.util.UUID other = java.util.UUID.randomUUID();
+                runtime.events.publishAndWait(other, new VcResourceModified(other, initial, older));
+                assertThat(new VcRevision.Stored(repository.revision())).isEqualTo(initial);
+
+                runtime.events.publishAndWait(source.id(), new VcResourceModified(source.id(), initial, older));
 
                 assertThat(repository.revision()).isEqualTo(latest);
             } finally {

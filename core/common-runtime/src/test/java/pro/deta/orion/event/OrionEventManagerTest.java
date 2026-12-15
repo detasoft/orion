@@ -1,6 +1,7 @@
 package pro.deta.orion.event;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.event.type.ApplicationShutdownRequestedEvent;
 import pro.deta.orion.event.type.OrionEvent;
 
@@ -15,24 +16,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OrionEventManagerTest {
     @Test
-    void dispatchesEachTargetOnceInRegistrationOrder() {
+    void dispatchesIndependentSubscriptionsInRegistrationOrder() {
         OrionEventManager events = new OrionEventManager();
         List<Integer> received = new CopyOnWriteArrayList<>();
-        for (int target : List.of(3, 1, 2)) {
-            events.forTarget(target).subscribe(ApplicationShutdownRequestedEvent.class, null,
-                    event -> received.add(target));
-        }
-        OrionEvents first = events.forTarget(3);
-        first.subscribe(ApplicationShutdownRequestedEvent.class, null, event -> received.add(99));
+        java.util.function.Consumer<ApplicationShutdownRequestedEvent> listener = event -> received.add(3);
+        Subscription first = events.subscribe(ApplicationShutdownRequestedEvent.class, listener);
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> received.add(1));
+        events.subscribe(ApplicationShutdownRequestedEvent.class, listener);
         events.onStart();
         try {
             events.publishAndWait(1, new ApplicationShutdownRequestedEvent("first"));
-            assertThat(received).containsExactly(3, 1, 2);
+            assertThat(received).containsExactly(3, 1, 3);
             received.clear();
-            first.unsubscribe(ApplicationShutdownRequestedEvent.class, null);
-            first.subscribe(ApplicationShutdownRequestedEvent.class, null, event -> received.add(3));
+            first.close();
+            first.close();
             events.publishAndWait(1, new ApplicationShutdownRequestedEvent("second"));
-            assertThat(received).containsExactly(1, 2, 3);
+            assertThat(received).containsExactly(1, 3);
         } finally {
             events.onStop();
         }
@@ -46,13 +45,13 @@ class OrionEventManagerTest {
         List<String> received = new CopyOnWriteArrayList<>();
         List<Thread> handlerThreads = new CopyOnWriteArrayList<>();
         CountDownLatch handled = new CountDownLatch(2);
-        events.forTarget(new Object()).subscribe(ApplicationShutdownRequestedEvent.class, null, event -> {
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
             throw new IllegalStateException("failed subscriber");
         });
-        events.forTarget(new Object()).subscribe(ApplicationShutdownRequestedEvent.class, null, event -> {
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
             if (event.getSource().equals("parent")) event.publish(nested);
         });
-        events.forTarget(new Object()).subscribe(ApplicationShutdownRequestedEvent.class, null, event -> {
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
             received.add(event.getSource());
             handlerThreads.add(Thread.currentThread());
             handled.countDown();
@@ -79,7 +78,7 @@ class OrionEventManagerTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ApplicationShutdownRequestedEvent child = new ApplicationShutdownRequestedEvent("child");
-        events.forTarget(this).subscribe(ApplicationShutdownRequestedEvent.class, null, event -> {
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
             received.add(event.getSource());
             if (event == child) {
                 entered.countDown();
@@ -94,8 +93,8 @@ class OrionEventManagerTest {
             if (event.getSource().equals("A")) event.publish(child);
         });
         OrionEvent otherType = new OrionEvent() {};
-        events.forTarget(this).subscribe(otherType.getClass(), null, event -> received.add("B"));
-        events.forTarget(new Object()).subscribe(ApplicationShutdownRequestedEvent.class, null, event -> {
+        events.subscribe(otherType.getClass(), event -> received.add("B"));
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
             if (event.getSource().equals("A")) received.add("last subscriber");
         });
         events.onStart();
@@ -118,16 +117,16 @@ class OrionEventManagerTest {
     void closedSubscriptionDoesNotReceiveLaterEvents() {
         OrionEventManager events = new OrionEventManager();
         AtomicInteger received = new AtomicInteger();
-        OrionEvents subscription = events.forTarget(new Object());
-        subscription.subscribe(ApplicationShutdownRequestedEvent.class, null, event -> received.incrementAndGet());
+        Subscription subscription = events.subscribe(ApplicationShutdownRequestedEvent.class,
+                event -> received.incrementAndGet());
 
         events.onStart();
         try {
             events.publishAndWait(1, new ApplicationShutdownRequestedEvent("before close"));
-            subscription.unsubscribe(ApplicationShutdownRequestedEvent.class, null);
+            subscription.close();
             events.publishAndWait(1, new ApplicationShutdownRequestedEvent("after close"));
         } finally {
-            subscription.unsubscribe(ApplicationShutdownRequestedEvent.class, null);
+            subscription.close();
             events.onStop();
         }
 

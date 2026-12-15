@@ -136,7 +136,7 @@ class OrionKeyMaterialApiTest {
             }
         };
         OrionEventManager events = runtime.events;
-        events.forTarget(this).subscribe(KeyMaterialChanged.class, null, event -> changes.incrementAndGet());
+        events.subscribe(KeyMaterialChanged.class, event -> changes.incrementAndGet());
         events.onStart();
         try (OrionKeyMaterial material = open(store, events)) {
             materialRef.set(material);
@@ -178,7 +178,7 @@ class OrionKeyMaterialApiTest {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         OrionEventManager events = runtime.events;
         List<Set<String>> changes = new java.util.concurrent.CopyOnWriteArrayList<>();
-        events.forTarget(this).subscribe(KeyMaterialChanged.class, null, event -> changes.add(event.resources()));
+        events.subscribe(KeyMaterialChanged.class, event -> changes.add(event.resources()));
         try (OrionKeyMaterial material = open(store, events)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
                 modification.generateKey(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
@@ -388,7 +388,7 @@ class OrionKeyMaterialApiTest {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         List<KeyMaterialChanged> changes = new ArrayList<>();
         OrionEventManager events = runtime.events;
-        events.forTarget(this).subscribe(KeyMaterialChanged.class, null, changes::add);
+        events.subscribe(KeyMaterialChanged.class, changes::add);
         events.onStart();
         try (OrionKeyMaterial material = open(store, events)) {
             KeyMaterialOperation discarded = material.open(new VcRevision.Stored(material.revision()));
@@ -669,7 +669,7 @@ class OrionKeyMaterialApiTest {
     void handlesSourceEventsDuringSuccessfulAndFailedWrites(boolean responseLost) throws Exception {
         OrionEventManager events = runtime.events;
         AtomicInteger notifications = new AtomicInteger();
-        events.forTarget(this).subscribe(KeyMaterialChanged.class, null, event -> notifications.incrementAndGet());
+        events.subscribe(KeyMaterialChanged.class, event -> notifications.incrementAndGet());
         events.onStart();
         InMemoryBlobStorage source = new TestBlobStorage(runtime.events) {
 
@@ -678,7 +678,7 @@ class OrionKeyMaterialApiTest {
             protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
                     VcChangeDescription description) throws IOException {
                 VcRevision.Stored saved = super.commitSnapshot(operation, description);
-                runtime.events.publishAndWait(this, new VcResourceModified(this, operation.revision(), saved));
+                runtime.events.publishAndWait(id(), new VcResourceModified(id(), operation.revision(), saved));
                 if (responseLost) throw new IOException("Write response lost");
                 return saved;
             }
@@ -859,7 +859,7 @@ class OrionKeyMaterialApiTest {
         X509Certificate root = TestCertificateChain.root("Reload root").certificate();
         List<KeyMaterialChanged> changes = new ArrayList<>();
         OrionEventManager events = new OrionEventManager();
-        events.forTarget(this).subscribe(KeyMaterialChanged.class, null, changes::add);
+        events.subscribe(KeyMaterialChanged.class, changes::add);
         events.onStart();
         try (OrionKeyMaterial reader = open(store, events);
              OrionKeyMaterial writer = open(store)) {

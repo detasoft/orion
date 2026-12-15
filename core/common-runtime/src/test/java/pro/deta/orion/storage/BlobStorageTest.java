@@ -7,7 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.event.OrionEvents;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.storage.BlobStorage.BlobStorageOperations;
 import pro.deta.orion.util.VcChangeDescription;
@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -77,8 +78,9 @@ class BlobStorageTest {
         for (BlobStorage store : List.of(new InMemoryBlobStorage(events),
                 new LocalBlobStorage(tempDir.resolve("first.p12"), events))) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
-            OrionEvents subscription = events.forTarget(new Object());
-            subscription.subscribe(VcResourceModified.class, store, changes::add);
+            Subscription subscription = events.subscribe(VcResourceModified.class, event -> {
+                if (store.id().equals(event.resourceId())) changes.add(event);
+            });
             try (BlobStorageOperations first = store.open(new VcRevision.Absent());
                     BlobStorageOperations stale = store.open(new VcRevision.Latest())) {
                 first.write(bytes("first"));
@@ -97,7 +99,7 @@ class BlobStorageTest {
                 assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
                 assertThat(changes.getFirst().revision()).isEqualTo(saved);
             } finally {
-                subscription.unsubscribe(VcResourceModified.class, store);
+                subscription.close();
             }
         }
     }
@@ -198,8 +200,9 @@ class BlobStorageTest {
         for (BlobStorage store : List.of(new InMemoryBlobStorage(bytes("initial"), false, events),
                 new LocalBlobStorage(seed("initial"), events))) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
-            OrionEvents subscription = events.forTarget(new Object());
-            subscription.subscribe(VcResourceModified.class, store, changes::add);
+            Subscription subscription = events.subscribe(VcResourceModified.class, event -> {
+                if (store.id().equals(event.resourceId())) changes.add(event);
+            });
             try {
                 try (BlobStorageOperations operation = store.open(new VcRevision.Latest())) {
                     assertThat(operation.commit(VcChangeDescription.EMPTY)).isEqualTo(operation.revision());
@@ -209,11 +212,11 @@ class BlobStorageTest {
                     VcRevision.Stored saved = operation.commit(VcChangeDescription.EMPTY);
                     events.awaitIdle();
                     assertThat(changes).hasSize(1);
-                    assertThat(changes.getFirst().source()).isSameAs(store);
+                    assertThat(changes.getFirst().resourceId()).isEqualTo(store.id());
                     assertThat(changes.getFirst().oldRevision()).isEqualTo(operation.revision());
                     assertThat(changes.getFirst().revision()).isEqualTo(saved);
                 }
-                subscription.unsubscribe(VcResourceModified.class, store);
+                subscription.close();
                 try (BlobStorageOperations operation = store.open(new VcRevision.Latest())) {
                     operation.write(bytes("after unsubscribe"));
                     operation.commit(VcChangeDescription.EMPTY);
@@ -221,7 +224,7 @@ class BlobStorageTest {
                 events.awaitIdle();
                 assertThat(changes).hasSize(1);
             } finally {
-                subscription.unsubscribe(VcResourceModified.class, store);
+                subscription.close();
             }
         }
     }
@@ -231,11 +234,12 @@ class BlobStorageTest {
     void allowsReadingAndWritingDuringPublication(boolean local) throws Exception {
         try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
             AtomicInteger publications = new AtomicInteger();
+            AtomicReference<BlobStorage> active = new AtomicReference<>();
             OrionEventManager publisher = new OrionEventManager() {
                 @Override
                 public void publish(Object key, OrionEvent event) {
-                    if (event instanceof VcResourceModified change
-                            && change.source() instanceof BlobStorage store && publications.incrementAndGet() == 1) {
+                    if (event instanceof VcResourceModified && publications.incrementAndGet() == 1) {
+                        BlobStorage store = active.get();
                         try {
                             worker.submit(() -> {
                                 try (BlobStorageOperations next = store.open(new VcRevision.Latest())) {
@@ -252,6 +256,7 @@ class BlobStorageTest {
             };
             BlobStorage store = local ? new LocalBlobStorage(seed("initial"), publisher)
                     : new InMemoryBlobStorage(bytes("initial"), false, publisher);
+            active.set(store);
             try (BlobStorageOperations winner = store.open(new VcRevision.Latest());
                     BlobStorageOperations stale = store.open(new VcRevision.Latest())) {
                 winner.write(bytes("saved"));

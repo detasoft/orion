@@ -1,9 +1,9 @@
 package pro.deta.orion.util;
 
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.event.OrionEvents;
 
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -12,10 +12,15 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  */
 public abstract class VcResource<O extends VcResource.VcOperation> {
     private final ReentrantReadWriteLock resourceLock = new ReentrantReadWriteLock();
-    protected final OrionEvents events;
+    private final UUID id = UUID.randomUUID();
+    protected final OrionEventManager events;
 
     protected VcResource(OrionEventManager eventManager) {
-        events = eventManager.forTarget(this);
+        events = Objects.requireNonNull(eventManager, "eventManager");
+    }
+
+    public final UUID id() {
+        return id;
     }
 
     public final O open(VcRevision.ReadTarget revision) {
@@ -50,7 +55,7 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
         Objects.requireNonNull(oldRevision, "oldRevision");
         Objects.requireNonNull(revision, "revision");
         if (!oldRevision.equals(revision)) {
-            events.publish(this, new VcResourceModified(this, oldRevision, revision));
+            events.publish(id, new VcResourceModified(id, oldRevision, revision));
         }
     }
 

@@ -140,8 +140,12 @@ class BlobOrionConfigurationStorageTest {
                 runtime.awaitEvents();
                 assertThat(editor.current().revision()).isEqualTo(latest);
 
-                runtime.events().publishAndWait(source, new VcResourceModified(source, initial, older));
-                runtime.awaitEvents();
+                java.util.UUID other = java.util.UUID.randomUUID();
+                runtime.events().publishAndWait(other, new VcResourceModified(other, initial, older));
+                assertThat(editor.current().revision()).isEqualTo(latest);
+
+                runtime.events().publishAndWait(source.id(),
+                        new VcResourceModified(source.id(), initial, older));
 
                 assertThat(editor.current().revision()).isEqualTo(older);
             }

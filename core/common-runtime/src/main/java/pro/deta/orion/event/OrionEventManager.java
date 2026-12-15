@@ -2,13 +2,12 @@ package pro.deta.orion.event;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
+import pro.deta.orion.util.EventListeners;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.event.type.EventDispatcher;
 import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,22 +17,17 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
- * Routes events by concrete type and source in registration order. Equal publication keys serialize
+ * Routes events by concrete type in registration order. Equal publication keys serialize
  * entire cascades across event types. Handlers on different stripes may run concurrently.
  */
 @Singleton
-@Slf4j
 public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.ServiceLifecycle {
     private final EventDispatcher dispatcher = new EventDispatcher(512, this::dispatch);
-    private final ConcurrentHashMap<Route, Map<Object, Consumer<OrionEvent>>> registrations
-            = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Class<? extends OrionEvent>, EventListeners<OrionEvent>> registrations =
+            new ConcurrentHashMap<>();
 
     @Inject
     public OrionEventManager() {}
-
-    public OrionEvents forTarget(Object target) {
-        return new OrionEvents(this, Objects.requireNonNull(target, "target"));
-    }
 
     @Override
     public void onStart() {
@@ -84,52 +78,14 @@ public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.Se
         }
     }
 
-    <T extends OrionEvent> void subscribe(
-            Class<T> type, Object source, Object target, Consumer<? super T> handler) {
-        Objects.requireNonNull(target, "target");
+    public <T extends OrionEvent> Subscription subscribe(Class<T> type, Consumer<? super T> handler) {
         Objects.requireNonNull(handler, "handler");
-        registrations.compute(new Route(type, source), (route, targets) -> {
-            Map<Object, Consumer<OrionEvent>> updated = targets == null
-                    ? new LinkedHashMap<>() : new LinkedHashMap<>(targets);
-            updated.putIfAbsent(target, event -> handler.accept(type.cast(event)));
-            return updated;
-        });
-    }
-
-    void unsubscribe(Object source, Object target) {
-        for (Route route : registrations.keySet()) {
-            if (Objects.equals(route.source(), source)) removeTarget(route, target);
-        }
-    }
-
-    void unsubscribe(Class<? extends OrionEvent> type, Object source, Object target) {
-        removeTarget(new Route(type, source), target);
-    }
-
-    private void removeTarget(Route route, Object target) {
-        registrations.computeIfPresent(route, (key, targets) -> {
-            Map<Object, Consumer<OrionEvent>> updated = new LinkedHashMap<>(targets);
-            updated.remove(target);
-            return updated.isEmpty() ? null : updated;
-        });
+        return registrations.computeIfAbsent(type, ignored -> new EventListeners<>())
+                .subscribe(event -> handler.accept(type.cast(event)));
     }
 
     private void dispatch(OrionEvent event) {
-        Map<Object, Consumer<OrionEvent>> targets = registrations.get(
-                new Route(event.getClass(), event.source()));
-        if (targets == null) return;
-        for (Consumer<OrionEvent> target : targets.values()) {
-            try {
-                target.accept(event);
-            } catch (RuntimeException failure) {
-                log.warn("Event handler failed for {}", event, failure);
-            }
-        }
-    }
-
-    private record Route(Class<? extends OrionEvent> type, Object source) {
-        private Route {
-            Objects.requireNonNull(type, "type");
-        }
+        EventListeners<OrionEvent> listeners = registrations.get(event.getClass());
+        if (listeners != null) listeners.publish(event);
     }
 }

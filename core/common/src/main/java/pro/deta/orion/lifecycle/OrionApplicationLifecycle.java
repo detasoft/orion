@@ -69,9 +69,8 @@ public class OrionApplicationLifecycle {
     }
 
     private void registerLifecycleEventHandlers() {
-        orionProvider.getEventManager().forTarget(this).subscribe(
-                ApplicationShutdownRequestedEvent.class, null,
-                this::handleShutdownRequested);
+        orionProvider.getEventManager().subscribe(
+                ApplicationShutdownRequestedEvent.class, this::handleShutdownRequested);
     }
 
     private void handleShutdownRequested(ApplicationShutdownRequestedEvent event) {

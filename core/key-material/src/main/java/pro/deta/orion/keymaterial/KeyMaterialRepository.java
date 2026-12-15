@@ -9,6 +9,7 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcModificationException;
 import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.util.VcResource;
 
 import java.io.IOException;
@@ -46,7 +47,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private boolean writing;
     private final BlobStorage source;
     private final KeyMaterialCodec codec;
-    private final OrionEventManager eventManager;
+    private Subscription subscription;
     private KeyStore keyStore;
     private VcRevision sourceRevision;
     private boolean sourceChangePending;
@@ -57,8 +58,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         super(events);
         this.source = Objects.requireNonNull(source, "source");
         this.codec = Objects.requireNonNull(codec, "codec");
-        if (events == null) throw new IllegalArgumentException("Orion event manager must not be null");
-        this.eventManager = events;
         try {
             try (BlobStorageOperations initial = source.open(new VcRevision.Latest())) {
                 sourceRevision = initial.revision();
@@ -71,7 +70,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 }
             }
             for (String physical : physicalAliases()) entryVersion(physical);
-            this.events.subscribe(VcResourceModified.class, source, this::accept);
+            subscription = events.subscribe(VcResourceModified.class, this::accept);
             try {
                 reload(new VcRevision.Latest(), null);
             } catch (IOException | GeneralSecurityException | RuntimeException failure) {
@@ -79,7 +78,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                         "Cannot reload key material; retaining the last valid state", failure);
             }
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            this.events.unsubscribe(VcResourceModified.class, source);
+            if (subscription != null) subscription.close();
             codec.close();
             try {
                 closeSource();
@@ -91,6 +90,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     private void accept(VcResourceModified event) {
+        if (!source.id().equals(event.resourceId())) return;
         synchronized (this) {
             if (writing) {
                 sourceChangePending = true;
@@ -524,7 +524,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         try {
             KeyMaterialChanged change = new KeyMaterialChanged(Set.copyOf(resources));
             if (parent != null) parent.publish(change);
-            else if (eventManager.isRunning()) events.publish(source, change);
+            else if (events.isRunning()) events.publish(source.id(), change);
         } catch (RuntimeException failure) {
             System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
                     "Could not publish key material change event", failure);
@@ -552,7 +552,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         if (keyStore == null) return;
         keyStore = null;
         try {
-            this.events.unsubscribe(VcResourceModified.class, source);
+            subscription.close();
         } finally {
             try {
                 codec.close();

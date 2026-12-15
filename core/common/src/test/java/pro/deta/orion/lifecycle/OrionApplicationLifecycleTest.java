@@ -103,13 +103,13 @@ class OrionApplicationLifecycleTest {
                 return barrier;
             }
         };
-        events.forTarget(this).subscribe(nested.getClass(), null, event -> handledNested.countDown());
-        events.forTarget(new Object()).subscribe(earlier.getClass(), null, event -> {
+        events.subscribe(nested.getClass(), event -> handledNested.countDown());
+        events.subscribe(earlier.getClass(), event -> {
             enteredEarlier.countDown();
             await(releaseEarlier);
             event.publish(nested);
         });
-        events.forTarget(new Object()).subscribe(later.getClass(), null, event -> {
+        events.subscribe(later.getClass(), event -> {
             enteredLater.countDown();
             await(releaseLater);
         });

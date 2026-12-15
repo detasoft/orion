@@ -7,17 +7,13 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * A domain event routed by concrete class and source. During synchronous handling, publish adds
+ * A domain event routed by concrete class. During synchronous handling, publish adds
  * a child to the current stripe's FIFO cascade. Only the active handler thread may do this.
  */
 public abstract class OrionEvent {
     @Getter
     private final Instant createdAt = Instant.now();
     private volatile EventDispatcher.Stripe active;
-
-    public Object source() {
-        return null;
-    }
 
     public final void publish(OrionEvent child) {
         EventDispatcher.Stripe stripe = active;

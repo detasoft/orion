@@ -8,7 +8,7 @@ import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.storage.BlobStorage.BlobStorageOperations;
 import pro.deta.orion.git.fileapi.GitFileAccess;
-import pro.deta.orion.event.OrionEvents;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.util.VcModificationException;
@@ -156,8 +156,9 @@ class GitBlobStorageTest {
                      new GitFileEvents(new GitFile(provider, REPOSITORY, REF, "orion.xml")));
              GitBlobStorage material = fixture.store()) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
-            OrionEvents subscription = testRuntime.events().forTarget(new Object());
-            subscription.subscribe(VcResourceModified.class, configuration, changes::add);
+            Subscription subscription = testRuntime.events().subscribe(VcResourceModified.class, event -> {
+                if (configuration.id().equals(event.resourceId())) changes.add(event);
+            });
             VcRevision previous = open(configuration).revision();
             VcRevision.Stored beforeConfiguration = save(material, open(material).revision(), bytes("other material"));
             testRuntime.awaitEvents();
@@ -178,7 +179,7 @@ class GitBlobStorageTest {
             save(material, open(material).revision(), bytes("updated material"));
             testRuntime.awaitEvents();
             assertThat(changes).extracting(VcResourceModified::revision).containsExactly(saved, next, accepted);
-            subscription.unsubscribe(configuration);
+            subscription.close();
             save(configuration, open(configuration).revision(),
                     bytes("<closed/>"));
             testRuntime.awaitEvents();
@@ -193,8 +194,9 @@ class GitBlobStorageTest {
              GitBlobStorage storage = new GitBlobStorage(new GitFileEvents(
                      new GitFile(provider, REPOSITORY, "refs/heads/new", "orion.xml")))) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
-            OrionEvents subscription = testRuntime.events().forTarget(new Object());
-            subscription.subscribe(VcResourceModified.class, storage, changes::add);
+            Subscription subscription = testRuntime.events().subscribe(VcResourceModified.class, event -> {
+                if (storage.id().equals(event.resourceId())) changes.add(event);
+            });
             try {
                 VcRevision.Stored saved = fixture.repository().index().resolve(new VcRevision.Ref(REF));
                 fixture.repository().updateRef("refs/heads/new", "0".repeat(40), saved.value());
@@ -202,7 +204,7 @@ class GitBlobStorageTest {
                 assertThat(changes).extracting(VcResourceModified::revision).containsExactly(saved);
                 assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
             } finally {
-                subscription.unsubscribe(storage);
+                subscription.close();
             }
         }
     }
@@ -315,7 +317,7 @@ class GitBlobStorageTest {
                                 }
                             }).get(2, java.util.concurrent.TimeUnit.SECONDS);
                             assertThat(observed)
-                                    .isEqualTo(new VcRevision.Stored(change.update().newId().orElseThrow().toHex()));
+                                    .isEqualTo(new VcRevision.Stored(change.commit().toHex()));
                         } catch (Exception failure) {
                             throw new AssertionError("Store read is blocked by ref event publication", failure);
                         }
@@ -537,7 +539,15 @@ class GitBlobStorageTest {
         assertThatThrownBy(() -> store.readBytes(new VcRevision.Latest()))
                 .isInstanceOf(java.io.UncheckedIOException.class)
                 .hasCauseInstanceOf(java.io.FileNotFoundException.class);
-        save(store, base, bytes("encrypted-material"));
+        testRuntime.awaitEvents();
+        List<VcRevision> revisions = new CopyOnWriteArrayList<>();
+        try (Subscription ignored = testRuntime.events().subscribe(VcResourceModified.class, event -> {
+            if (store.id().equals(event.resourceId())) revisions.add(event.revision());
+        })) {
+            VcRevision.Stored saved = save(store, base, bytes("encrypted-material"));
+            testRuntime.awaitEvents();
+            assertThat(revisions).containsExactly(saved);
+        }
 
         Path checkout = tempDir.resolve("checkout");
         try (Git ignored = Git.cloneRepository()
@@ -561,10 +571,9 @@ class GitBlobStorageTest {
             GitFile file = new GitFile(fixture.provider(), REPOSITORY, REF, MATERIAL_PATH);
             GitFileEvents source = new GitFileEvents(file);
             testRuntime.own(source);
-            OrionEvents subscription = source.events().forTarget(revisions);
-            subscription.subscribe(GitFileChanged.class, source.source(),
-                    event -> revisions.add(new VcRevision.Stored(event.revision().toHex())));
-            testRuntime.own(() -> subscription.unsubscribe(source.source()));
+            testRuntime.own(source.events().subscribe(GitFileChanged.class, event -> {
+                if (source.matches(event)) revisions.add(new VcRevision.Stored(event.revision().toHex()));
+            }));
             {
                 NativeGitRepository targetRepository = fixture.repository();
                 VcRevision.Ref branch = targetRepository.ref(REF);

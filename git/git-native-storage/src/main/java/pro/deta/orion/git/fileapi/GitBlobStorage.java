@@ -4,6 +4,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.storage.BlobStorage;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
@@ -17,11 +18,12 @@ import java.util.Arrays;
 
 public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     private final GitFileEvents fileEvents;
+    private final Subscription subscription;
 
     public GitBlobStorage(GitFileEvents events) {
         super(events.events());
         this.fileEvents = events;
-        this.events.subscribe(GitFileChanged.class, events.source(), this::accept);
+        subscription = this.events.subscribe(GitFileChanged.class, this::accept);
     }
 
     private VcRevision currentRevision() {
@@ -40,10 +42,11 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     }
 
     private void accept(GitFileChanged event) {
+        if (!fileEvents.matches(event)) return;
         VcRevision oldRevision = event.oldRevision()
                 .<VcRevision>map(id -> new VcRevision.Stored(id.toHex())).orElseGet(VcRevision.Absent::new);
         VcRevision.Stored revision = new VcRevision.Stored(event.revision().toHex());
-        if (!oldRevision.equals(revision)) event.publish(new VcResourceModified(this, oldRevision, revision));
+        if (!oldRevision.equals(revision)) event.publish(new VcResourceModified(id(), oldRevision, revision));
     }
 
     @Override
@@ -124,7 +127,7 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
 
     @Override
     public void close() {
-        events.unsubscribe(GitFileChanged.class, fileEvents.source());
+        subscription.close();
         fileEvents.close();
     }
 }

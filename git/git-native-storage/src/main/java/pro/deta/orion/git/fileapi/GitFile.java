@@ -103,8 +103,8 @@ public final class GitFile {
     }
 
     boolean matches(RepositoryRefChanged event) {
-        return event.repository() == provider.retained(repositoryName).eventSource()
-                && ref.equals(event.update().ref().value());
+        return ref.equals(event.ref().value())
+                && event.repositoryId().equals(provider.retained(repositoryName).repositoryId());
     }
 
     ObjectId objectId(CommitId revision) throws GitOperationException {

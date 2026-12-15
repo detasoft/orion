@@ -11,7 +11,7 @@ import pro.deta.orion.config.ConfigurationChanged;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.KeyMaterialChanged;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
-import java.util.function.Consumer;
+import pro.deta.orion.util.Subscription;
 
 /**
  * @AiRule This standalone transport adapter intentionally exposes its raw StateMachine as production API.
@@ -30,8 +30,8 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
             private final ReentrantLock activationExecution = new ReentrantLock();
             private volatile boolean activationEnabled;
             private ScheduledFuture<?> activationRetry;
-            private Consumer<KeyMaterialChanged> keyMaterialChanges;
-            private Consumer<ConfigurationChanged> configurationChanges;
+            private Subscription keyMaterialChanges;
+            private Subscription configurationChanges;
 
             @Override
             public void onStart() {
@@ -39,12 +39,11 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
                 server.onStart();
                 if (server.isRunning()) {
                     activationEnabled = true;
-                    keyMaterialChanges = event -> keyMaterialChanged(event.resources());
-                    events.forTarget(keyMaterialChanges).subscribe(KeyMaterialChanged.class, null, keyMaterialChanges);
-                    configurationChanges = event -> {
+                    keyMaterialChanges = events.subscribe(KeyMaterialChanged.class,
+                            event -> keyMaterialChanged(event.resources()));
+                    configurationChanges = events.subscribe(ConfigurationChanged.class, event -> {
                         if (server.usesConfiguration(event.snapshot())) configurationChanged();
-                    };
-                    events.forTarget(configurationChanges).subscribe(ConfigurationChanged.class, null, configurationChanges);
+                    });
                     cleanup = cleanupProvider.get();
                     cleanup.start();
                 }
@@ -108,11 +107,11 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
                 synchronized (this) {
                     activationEnabled = false;
                     if (keyMaterialChanges != null) {
-                        events.forTarget(keyMaterialChanges).unsubscribe(KeyMaterialChanged.class, null);
+                        keyMaterialChanges.close();
                         keyMaterialChanges = null;
                     }
                     if (configurationChanges != null) {
-                        events.forTarget(configurationChanges).unsubscribe(ConfigurationChanged.class, null);
+                        configurationChanges.close();
                         configurationChanges = null;
                     }
                     if (activationRetry != null) activationRetry.cancel(true);

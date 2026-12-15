@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.acl.RootPasswordReset;
 
 import pro.deta.orion.config.OrionConfigurationEditor;
@@ -346,8 +347,7 @@ class ConfiguredStorageManagementTest {
         MemoryStorage gateSource = new MemoryStorage();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        pro.deta.orion.event.OrionEvents gate = testRuntime.events().forTarget(new Object());
-        gate.subscribe(ConfigurationChanged.class, null, event -> {
+        Subscription gate = testRuntime.events().subscribe(ConfigurationChanged.class, event -> {
             if (event.storage() != gateSource) return;
             entered.countDown();
             try {
@@ -376,7 +376,7 @@ class ConfiguredStorageManagementTest {
                     .getFirst().teams().getFirst().repositories().getFirst().storage()).contains(s3Binding());
         } finally {
             release.countDown();
-            gate.unsubscribe(null);
+            gate.close();
         }
     }
 

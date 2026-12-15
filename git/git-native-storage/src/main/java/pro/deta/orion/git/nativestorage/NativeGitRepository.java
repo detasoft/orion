@@ -54,6 +54,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Native Git objects and ref publication. File operations are exposed separately through GitFileApi.
@@ -61,13 +62,13 @@ import java.util.Set;
  * observed through the initial configuration load before runtime event processing starts.
  */
 public class NativeGitRepository implements AutoCloseable {
-    private final String name;
+    private final RepositoryId id;
     private final GitStorageApi storage;
     private final GitIndexApi index;
     private final OrionEventManager events;
 
     public NativeGitRepository(String name, GitStorageApi storage, GitIndexApi index, OrionEventManager events) {
-        this.name = Objects.requireNonNull(name, "name");
+        id = new RepositoryId(name, UUID.randomUUID());
         this.storage = Objects.requireNonNull(storage, "storage");
         this.index = Objects.requireNonNull(index, "index");
         this.events = Objects.requireNonNull(events, "events");
@@ -138,7 +139,11 @@ public class NativeGitRepository implements AutoCloseable {
     }
 
     public String name() {
-        return name;
+        return id.name();
+    }
+
+    public RepositoryId repositoryId() {
+        return eventSource().id;
     }
 
     public GitFileApi files() {
@@ -183,7 +188,7 @@ public class NativeGitRepository implements AutoCloseable {
         return publishRefs(List.of(RefUpdate.fromWire(refName, expectedOldId, newId)), true).getFirst();
     }
 
-    private record BranchKey(NativeGitRepository repository, RefId ref) {}
+    private record BranchKey(RepositoryId repository, RefId ref) {}
 
     public NativeGitRepository eventSource() {
         return this;
@@ -297,8 +302,8 @@ public class NativeGitRepository implements AutoCloseable {
                 continue;
             }
             if (events.isRunning()) {
-                events.publish(new BranchKey(this, result.update().ref()),
-                        new RepositoryRefChanged(this, result.update()));
+                RepositoryRefChanged event = new RepositoryRefChanged(repositoryId(), result.update());
+                events.publish(new BranchKey(event.repositoryId(), event.ref()), event);
             }
         }
         return results;

@@ -2,7 +2,7 @@ package pro.deta.orion.config;
 
 import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.event.OrionEvents;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -26,12 +26,11 @@ import java.util.Objects;
 @Slf4j
 public final class BlobOrionConfigurationStorage implements OrionVersionedConfigurationStorage, AutoCloseable {
     private final BlobStorage source;
-    private final OrionEvents events;
+    private final Subscription subscription;
 
     public BlobOrionConfigurationStorage(BlobStorage source, OrionEventManager events) {
         this.source = Objects.requireNonNull(source, "source");
-        this.events = events.forTarget(this);
-        this.events.subscribe(VcResourceModified.class, source, this::onChanged);
+        subscription = events.subscribe(VcResourceModified.class, this::onChanged);
     }
 
     @Override
@@ -106,6 +105,7 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
     }
 
     private void onChanged(VcResourceModified event) {
+        if (!source.id().equals(event.resourceId())) return;
         if (!(event.revision() instanceof VcRevision.Stored revision)) return;
         OrionDocumentRevision snapshot = load(revision);
         switch (snapshot.result()) {
@@ -123,7 +123,7 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
 
     @Override
     public void close() {
-        events.unsubscribe(VcResourceModified.class, source);
+        subscription.close();
         if (source instanceof AutoCloseable closeable) {
             try {
                 closeable.close();

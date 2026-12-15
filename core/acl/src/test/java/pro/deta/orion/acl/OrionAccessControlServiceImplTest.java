@@ -329,7 +329,7 @@ class OrionAccessControlServiceImplTest {
         initial.getUsers().add(user("alice"));
         List<OrionDocumentRevision> published = new ArrayList<>();
         try (ServiceFixture fixture = fixture(initial)) {
-            fixture.storage.events.forTarget(this).subscribe(ConfigurationChanged.class, null,
+            fixture.storage.events.subscribe(ConfigurationChanged.class,
                     event -> published.add(event.snapshot()));
             fixture.withAccess(
                     fixture.editor.edit(
@@ -395,7 +395,7 @@ class OrionAccessControlServiceImplTest {
         initial.getUsers().add(user("alice"));
         List<OrionDocumentRevision> published = new ArrayList<>();
         try (ServiceFixture fixture = fixture(initial)) {
-            fixture.storage.events.forTarget(this).subscribe(ConfigurationChanged.class, null,
+            fixture.storage.events.subscribe(ConfigurationChanged.class,
                     event -> published.add(event.snapshot()));
             fixture.withAccess(
                     fixture.editor.edit(
@@ -439,7 +439,7 @@ class OrionAccessControlServiceImplTest {
             editor.onStart();
             OrionConfigurationModification modification =
                     editor.edit(storage.snapshot.revision(), ChangeMetadata.EMPTY);
-            storage.events.forTarget(this).subscribe(ConfigurationChanged.class, null,
+            storage.events.subscribe(ConfigurationChanged.class,
                     event -> published.add(event.snapshot()));
             try {
                 modification.update(document -> new OrionDocument(new OrionDocument.SystemConfiguration(

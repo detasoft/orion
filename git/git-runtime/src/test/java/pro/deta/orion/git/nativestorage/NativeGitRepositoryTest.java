@@ -208,9 +208,9 @@ class NativeGitRepositoryTest {
     void reportsDirectAndPackRefUpdatesAfterPublication() throws Exception {
         try (NativeGitRepository repository = repository()) {
             ObjectId blob = repository.writeObject(GitObjectType.BLOB, "first".getBytes(StandardCharsets.UTF_8));
-            List<RefUpdate> updates = new java.util.concurrent.CopyOnWriteArrayList<>();
-            testRuntime.events().forTarget(new Object()).subscribe(RepositoryRefChanged.class, null, event -> {
-                if (event.repository() == repository) updates.add(event.update());
+            List<RepositoryRefChanged> updates = new java.util.concurrent.CopyOnWriteArrayList<>();
+            testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
+                if (event.repositoryId().equals(repository.repositoryId())) updates.add(event);
             });
             repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
             FileTestSupport.Prepared prepared = FileTestSupport.prepared(repository, "configuration",
@@ -232,10 +232,10 @@ class NativeGitRepositoryTest {
             ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
             repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
             testRuntime.awaitEvents();
-            List<RefUpdate> updates = new ArrayList<>();
-            testRuntime.events().forTarget(new Object()).subscribe(RepositoryRefChanged.class, null, event -> {
-                if (event.repository() == repository) {
-                    updates.add(event.update());
+            List<RepositoryRefChanged> updates = new ArrayList<>();
+            testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
+                if (event.repositoryId().equals(repository.repositoryId())) {
+                    updates.add(event);
                 }
             });
             List<RefUpdateResult> result = repository.publishRefs(List.of(
