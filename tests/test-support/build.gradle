@@ -1,4 +1,6 @@
 dependencies {
     api project(':common')
+    api 'org.junit.jupiter:junit-jupiter-api'
+    api 'org.assertj:assertj-core'
     testImplementation 'org.junit.platform:junit-platform-launcher'
 }

@@ -63,10 +63,6 @@ def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZo
 def analytics = providers.gradleProperty('orionTestAnalyticsDir').map { file(it) }
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
 def standaloneTools = ['trace-runtime', 'trace-agent', 'pmd-rules', 'javac-trace-plugin']
-def fixtureModules = [
-        'git-engine-test-support', 'git-engine-orion-adapters', 'git-engine-interoperability-matrix',
-        'integration-test-support', 'integration-test', 'test-duration-recorder', 'test-support'
-]
 def legalNotices = [
         'LICENSE', 'LICENSE-BUSL-1.1.txt', 'LICENSE-AGPL-3.0-or-later.txt', 'NOTICE.md',
         'RELEASES.md', 'RELEASE_NOTES.md', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md'
@@ -106,14 +102,8 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         annotationProcessor platform(project(':bom'))
         annotationProcessor 'org.projectlombok:lombok'
 
-        testImplementation platform('org.junit:junit-bom')
         testImplementation 'org.junit.jupiter:junit-jupiter'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-        if (name in fixtureModules) {
-            api platform('org.junit:junit-bom')
-            api 'org.junit.jupiter:junit-jupiter-api'
-            api 'org.assertj:assertj-core'
-        }
         if (!(name in standaloneTools)) {
             api project(':trace-runtime')
             testImplementation 'org.assertj:assertj-core'

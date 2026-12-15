@@ -13,7 +13,13 @@ def pmd = '7.30.0'
 def okhttp = '4.9.3'
 def slf4j = '2.0.20'
 
+javaPlatform {
+    allowDependencies()
+}
+
 dependencies {
+    api platform('org.junit:junit-bom:5.11.4')
+
     constraints {
         api 'ch.qos.logback:logback-classic:1.6.8'
         api "com.fasterxml.jackson.core:jackson-core:$jackson"
@@ -55,7 +61,6 @@ dependencies {
         api "org.eclipse.jgit:org.eclipse.jgit.http.server:$jgit"
         api "org.eclipse.jgit:org.eclipse.jgit.ssh.apache:$jgit"
         api 'org.glassfish.jaxb:jaxb-runtime:4.0.8'
-        api 'org.junit:junit-bom:5.11.4'
         api 'org.projectlombok:lombok:1.18.44'
         api 'org.shredzone.acme4j:acme4j-client:3.5.0'
         api "org.slf4j:slf4j-api:$slf4j"
