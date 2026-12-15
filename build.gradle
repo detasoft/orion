@@ -176,7 +176,7 @@ configure(subprojects.findAll { it.name != 'bom' }) {
 }
 
 [
-    'trace-agent', 'agentd', 'agent-provisioning', 'agent-session-server', 'bootstrap', 'http-core',
+    'trace-agent', 'agentd', 'agent-provisioning', 'bootstrap', 'http-core',
     'git-s3-storage', 'git-engine-test-support', 'git-engine-orion-adapters',
     'git-engine-interoperability-matrix', 'integration-test'
 ].each { name ->
