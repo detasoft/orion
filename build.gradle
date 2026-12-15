@@ -1,3 +1,4 @@
+import org.apache.tools.ant.types.Commandline
 import java.nio.file.Files
 
 plugins {
@@ -9,33 +10,58 @@ plugins {
     id 'com.gradleup.shadow' version '9.6.1' apply false
 }
 
-def devSetting = { String key, String fallback -> providers.environmentVariable(key).getOrElse(fallback) }
-orionDev { server, agent, vite ->
-    server.host = devSetting('ORION_BIND_ADDRESS', '127.0.0.1')
-    server.ports = [http: devPort('ORION_HTTP_PORT', '8000'), ssh: devPort('ORION_SSH_PORT', '8022'),
-                    git: devPort('ORION_GIT_PORT', '9419')]
-    server.command = { List jvmOptions, List runOptions ->
-        devJavaCommand(':bootstrap', 'pro.deta.orion.App', jvmOptions, ['run'] + runOptions +
-                ['--bind-address', server.host, '--http-port', server.ports.http,
-                 '--ssh-port', server.ports.ssh, '--git-port', server.ports.git])
-    }
+def serverHost = providers.environmentVariable('ORION_BIND_ADDRESS').orElse('127.0.0.1')
+def httpPort = devPort('ORION_HTTP_PORT', '8000')
+def sshPort = devPort('ORION_SSH_PORT', '8022')
+def connectHost = serverHost.map { RunDevProcess.connectHost(it) }
+def serverUrl = connectHost.zip(httpPort) { host, port ->
+    new URI('http', null, host, port, null, null, null).toString()
+}
+def devArgs = { String key ->
+    providers.environmentVariable(key).orElse('').map { Commandline.translateCommandline(it).toList() }
+}
 
-    def serverUrl = new URI('http', null, devConnectHost(server.host), server.ports.http, null, null, null).toString()
-    agent.requires = ['server']
-    agent.command = { List runOptions ->
-        devJavaCommand(':agentd', 'pro.deta.orion.agentd.LocalAgentMain', [], runOptions +
-                ['--allow-unsecure', '--server', serverUrl, '--ssh-port', server.ports.ssh])
+def runServer = devProcess('server', ':bootstrap') { RunDevProcess task ->
+    task.host.set(serverHost)
+    task.ports.put('http', httpPort)
+    task.ports.put('ssh', sshPort)
+    task.ports.put('git', devPort('ORION_GIT_PORT', '9419'))
+    def arguments = devArgs('ORION_SERVER_ARGS').map { args ->
+        def initialize = providers.environmentVariable('ORION_SERVER_INIT').orNull == '1'
+        def ports = task.ports.get()
+        ['run'] + (initialize ? ['--create-if-missing'] : []) + args +
+                ['--bind-address', task.host.get(), '--http-port', ports.http,
+                 '--ssh-port', ports.ssh, '--git-port', ports.git]
     }
+    devJavaCommand(task, 'pro.deta.orion.App', task.project.ext.configureServerTrace(task), arguments)
+}
 
-    vite.host = devSetting('VITE_HOST', '127.0.0.1')
-    vite.ports = [http: devPort('VITE_PORT', '4173')]
-    vite.workingDir = project(':ui').projectDir
-    vite.command = { ['node', 'node_modules/vite/bin/vite.js', '--host', vite.host,
-                       '--port', vite.ports.http, '--strictPort', '--open'] }
-    vite.environment = [VITE_BACKEND_URL: serverUrl, ORION_SSH_HOST: devConnectHost(server.host),
-                        ORION_SSH_PORT: server.ports.ssh,
-                        BROWSER: providers.environmentVariable('BROWSER').filter { !it.isEmpty() }
-                                .getOrElse(file('make/open-dev-ui.js').absolutePath)]
+devProcess('agent', ':agentd') { RunDevProcess task ->
+    task.dependsOn runServer
+    def arguments = devArgs('ORION_AGENT_ARGS').map { args ->
+        args + ['--allow-unsecure', '--server', serverUrl.get(), '--ssh-port', sshPort.get()]
+    }
+    devJavaCommand(task, 'pro.deta.orion.agentd.LocalAgentMain', providers.provider { [] }, arguments)
+}
+
+devProcess('vite', ':ui') { RunDevProcess task ->
+    task.mustRunAfter ':ui:jar'
+    task.host.set(providers.environmentVariable('VITE_HOST').orElse('127.0.0.1'))
+    task.ports.put('http', devPort('VITE_PORT', '4173'))
+    task.workingDirectory.set(task.project.projectDir)
+    task.clientPath.set('/@vite/client')
+    task.commandLine.set(providers.provider {
+        String vite = 'node_modules/vite/bin/vite.js'
+        if (!task.project.file(vite).isFile()) {
+            throw new GradleException('Install Vite first with npm --prefix net/frontend/ui ci')
+        }
+        ['node', vite, '--host', task.host.get(), '--port', task.ports.get().http.toString(), '--strictPort', '--open']
+    })
+    task.environment.put('VITE_BACKEND_URL', serverUrl)
+    task.environment.put('ORION_SSH_HOST', connectHost)
+    task.environment.put('ORION_SSH_PORT', sshPort.map { it.toString() })
+    task.environment.put('BROWSER', providers.environmentVariable('BROWSER').filter { !it.isEmpty() }
+            .orElse(file('make/open-dev-ui.js').absolutePath))
 }
 
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
