@@ -130,7 +130,11 @@ admin-acl-with-token: ## Issue a token and query the admin ACL
 	@ORION_TOKEN="$$($(ISSUE_TOKEN_COMMAND))" || exit $$?; \
 	curl -sS http://$(ORION_HTTP_HOST):$(ORION_HTTP_PORT)/api/admin/acl -H "Authorization: Bearer $$ORION_TOKEN"
 
-check-git-all: check-ssh-git-push-create check-jetty-git check-ssh-git check-ssh-git-clone ## Run all Git transport checks
+check-git-all: check-jetty-git check-ssh-git check-ssh-git-clone ## Run all Git transport checks
+
+ifneq ($(filter check-git-all,$(MAKECMDGOALS)),)
+check-jetty-git check-ssh-git check-ssh-git-clone: check-ssh-git-push-create
+endif
 
 # Check the Jetty HTTP Git smart discovery endpoint exposed by make run-server.
 #   make check-jetty-git
