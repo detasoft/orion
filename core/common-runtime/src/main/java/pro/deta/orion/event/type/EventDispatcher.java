@@ -1,19 +1,24 @@
 package pro.deta.orion.event.type;
 
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Each stripe runs one root and its entire FIFO cascade before starting the next root.
+ * Execute reserves all requested stripes together for a synchronous change and its publications.
+ * The caller runs the operation outside the monitor. Delivery never acquires the reservation.
  * Root queues are unbounded. A barrier snapshots the last accepted task on every stripe.
  */
 public final class EventDispatcher {
-    private final Stripe[] stripes = new Stripe[64];
+    private final Stripe[] stripes = new Stripe[PublicationLock.STRIPES];
+    private final PublicationLock publicationLock = new PublicationLock();
     private final Consumer<OrionEvent> handler;
     private volatile boolean running;
 
@@ -22,13 +27,19 @@ public final class EventDispatcher {
         for (int i = 0; i < stripes.length; i++) stripes[i] = new Stripe(i);
     }
 
-    public synchronized void start() {
-        if (stripes[0].executor.isShutdown()) throw new IllegalStateException("Event dispatcher is stopped");
-        running = true;
+    public void start() {
+        synchronized (publicationLock) {
+            if (stripes[0].executor.isShutdown()) throw new IllegalStateException("Event dispatcher is stopped");
+            running = true;
+        }
     }
 
     public boolean isRunning() {
         return running;
+    }
+
+    public <T> T execute(Collection<?> keys, Supplier<T> operation) {
+        return publicationLock.execute(keys, operation);
     }
 
     public void publish(Object key, OrionEvent event) {
@@ -42,22 +53,27 @@ public final class EventDispatcher {
 
     private CompletableFuture<Void> enqueue(Object key, OrionEvent event) {
         Objects.requireNonNull(event, "event");
-        Stripe stripe = stripes[Math.floorMod(key.hashCode(), stripes.length)];
-        synchronized (this) {
+        return publicationLock.publish(key, index -> {
+            Stripe stripe = stripes[index];
             if (!running) throw new IllegalStateException("Orion event dispatcher is stopped");
             stripe.tail = CompletableFuture.runAsync(() -> stripe.drain(event, handler), stripe.executor);
             return stripe.tail;
+        });
+    }
+
+    public CompletableFuture<Void> barrier() {
+        requireExternalThread();
+        synchronized (publicationLock) {
+            CompletableFuture<?>[] tails = new CompletableFuture<?>[stripes.length];
+            for (int i = 0; i < stripes.length; i++) tails[i] = stripes[i].tail;
+            return CompletableFuture.allOf(tails);
         }
     }
 
-    public synchronized CompletableFuture<Void> barrier() {
-        requireExternalThread();
-        CompletableFuture<?>[] tails = new CompletableFuture<?>[stripes.length];
-        for (int i = 0; i < stripes.length; i++) tails[i] = stripes[i].tail;
-        return CompletableFuture.allOf(tails);
-    }
-
     private void requireExternalThread() {
+        if (publicationLock.isPublisher()) {
+            throw new IllegalStateException("Cannot wait for delivery while publishing");
+        }
         for (Stripe stripe : stripes) {
             if (Thread.currentThread() == stripe.worker) {
                 throw new IllegalStateException("Cannot wait on an event dispatcher thread");
@@ -67,7 +83,7 @@ public final class EventDispatcher {
 
     public void stop() {
         requireExternalThread();
-        synchronized (this) {
+        synchronized (publicationLock) {
             running = false;
             for (Stripe stripe : stripes) stripe.executor.shutdown();
         }

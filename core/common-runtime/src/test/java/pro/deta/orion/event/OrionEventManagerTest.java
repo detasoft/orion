@@ -8,13 +8,99 @@ import pro.deta.orion.event.type.OrionEvent;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OrionEventManagerTest {
+    @Test
+    void holdsAllPublicationKeysUntilFailureAndLeavesOtherStripesFree() throws Exception {
+        OrionEventManager events = new OrionEventManager();
+        List<String> received = new CopyOnWriteArrayList<>();
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> received.add(event.getSource()));
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        events.onStart();
+        try (ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> first = writers.submit(() -> assertThatThrownBy(() ->
+                    events.execute(List.of(1, 63, 65), () -> {
+                        started.countDown();
+                        await(release);
+                        events.publish(63, new ApplicationShutdownRequestedEvent("first"));
+                        throw new IllegalStateException("failed after publication");
+                    })).hasMessage("failed after publication"));
+            Future<?> second;
+            Future<?> third;
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                second = writers.submit(() -> events.execute(List.of(2, 63), () -> {
+                    events.publish(63, new ApplicationShutdownRequestedEvent("second"));
+                    return null;
+                }));
+                third = writers.submit(() -> events.publish(1, new ApplicationShutdownRequestedEvent("third")));
+                assertThatThrownBy(() -> second.get(100, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                assertThatThrownBy(() -> third.get(100, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+                events.publishAndWait(2, new ApplicationShutdownRequestedEvent("independent"));
+                assertThat(received).containsExactly("independent");
+            } finally {
+                release.countDown();
+            }
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+            third.get(5, TimeUnit.SECONDS);
+            events.awaitIdle();
+            assertThat(received).containsSubsequence("first", "second").contains("third");
+        } finally {
+            events.onStop();
+        }
+    }
+
+    @Test
+    void releasesPublicationKeyBeforeHandlerCompletes() throws Exception {
+        OrionEventManager events = new OrionEventManager();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        events.subscribe(ApplicationShutdownRequestedEvent.class, event -> {
+            entered.countDown();
+            await(release);
+        });
+        events.onStart();
+        try (ExecutorService writers = Executors.newSingleThreadExecutor()) {
+            try {
+                events.execute(List.of(1), () -> {
+                    assertThatThrownBy(events::awaitIdle)
+                            .hasMessage("Cannot wait for delivery while publishing");
+                    events.publish(1, new ApplicationShutdownRequestedEvent("first"));
+                    return null;
+                });
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(writers.submit(() -> events.execute(List.of(1), () -> "second"))
+                        .get(5, TimeUnit.SECONDS)).isEqualTo("second");
+            } finally {
+                release.countDown();
+            }
+        } finally {
+            events.onStop();
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) throw new AssertionError("Publication stalled");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
     @Test
     void dispatchesIndependentSubscriptionsInRegistrationOrder() {
         OrionEventManager events = new OrionEventManager();

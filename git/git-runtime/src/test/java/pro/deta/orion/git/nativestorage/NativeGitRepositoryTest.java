@@ -1,5 +1,8 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.event.type.OrionEvent;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -27,6 +30,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -201,6 +211,124 @@ class NativeGitRepositoryTest {
             assertThat(before).isEmpty();
             assertThat(repository.refs()).containsExactlyEntriesOf(Map.of("refs/heads/main", blob.toHex()));
             assertThat(repository.readObject(blob)).isPresent();
+        }
+    }
+
+    @Test
+    void publishesConcurrentRefChangesInCommitOrderWithoutDelay() throws Exception {
+        assertCommitOrder(false);
+    }
+
+    @Test
+    void publishesConcurrentRefChangesInCommitOrderWhenFirstPublicationIsDelayed() throws Exception {
+        assertCommitOrder(true);
+    }
+
+    private static void assertCommitOrder(boolean delayFirstPublication) throws Exception {
+        RefRace race = new RefRace(delayFirstPublication);
+        race.run(RefRace.MAIN, false);
+        assertThat(race.changes).extracting(RepositoryRefChanged::commit)
+                .containsExactly(race.first, race.second);
+        assertThat(race.changes).extracting(RepositoryRefChanged::previousCommit)
+                .containsExactly(Optional.of(race.initial), Optional.of(race.first));
+    }
+
+    @Test
+    void allowsIndependentRefsToPublishConcurrently() throws Exception {
+        RefRace race = new RefRace(true);
+        race.run("refs/heads/topic", false);
+        assertThat(race.changes).extracting(change -> change.ref().value())
+                .containsExactly("refs/heads/topic", RefRace.MAIN);
+    }
+
+    @Test
+    void doesNotPublishRejectedConcurrentUpdates() throws Exception {
+        RefRace race = new RefRace(true);
+        race.run(RefRace.MAIN, true);
+        assertThat(race.changes).extracting(RepositoryRefChanged::commit).containsExactly(race.first);
+    }
+
+    private static final class RefRace extends OrionEventManager {
+        private static final String MAIN = "refs/heads/main";
+        private final boolean delayFirstPublication;
+        private final CountDownLatch publishing = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+        private final List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
+        private CommitId initial;
+        private CommitId first;
+        private CommitId second;
+
+        private RefRace(boolean delayFirstPublication) {
+            this.delayFirstPublication = delayFirstPublication;
+        }
+
+        @Override
+        public void publish(Object key, OrionEvent event) {
+            if (event instanceof RepositoryRefChanged change && change.commit().equals(first)) {
+                if (!delayFirstPublication) {
+                    super.publish(key, event);
+                    publishing.countDown();
+                    return;
+                }
+                publishing.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) throw new AssertionError("Publication stalled");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+            }
+            super.publish(key, event);
+        }
+
+        private void run(String secondRef, boolean stale) throws Exception {
+            boolean independent = !MAIN.equals(secondRef);
+            try (NativeGitRepository repository = new NativeGitRepository(
+                    "demo.git", new InMemoryStorage(), new InMemoryIndex(new RefId(MAIN)), this);
+                    ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor()) {
+                FileTestSupport.initialize(repository, MAIN);
+                initial = new CommitId(repository.refs().get(MAIN));
+                if (independent) FileTestSupport.initialize(repository, secondRef);
+                first = commit(repository, initial, "first");
+                CommitId base = independent || stale ? initial : first;
+                second = commit(repository, base, "second");
+                subscribe(RepositoryRefChanged.class, changes::add);
+                onStart();
+                Future<RefUpdateResult> a = writers.submit(() ->
+                        repository.updateRef(MAIN, initial.toHex(), first.toHex()));
+                Future<RefUpdateResult> b;
+                try {
+                    assertThat(publishing.await(5, TimeUnit.SECONDS)).isTrue();
+                    b = writers.submit(() -> repository.updateRef(secondRef, base.toHex(), second.toHex()));
+                    if (independent) {
+                        b.get(5, TimeUnit.SECONDS);
+                        awaitIdle();
+                        assertThat(changes).extracting(RepositoryRefChanged::commit).containsExactly(second);
+                    } else {
+                        try {
+                            b.get(1, TimeUnit.SECONDS);
+                        } catch (java.util.concurrent.TimeoutException waiting) {
+                            // A serialized writer may wait for the first publication to finish.
+                        }
+                    }
+                } finally {
+                    release.countDown();
+                }
+                assertThat(a.get(5, TimeUnit.SECONDS).status()).isEqualTo(RefUpdateResult.Status.APPLIED);
+                assertThat(b.get(5, TimeUnit.SECONDS).status()).isEqualTo(stale
+                        ? RefUpdateResult.Status.EXPECTED_OLD_MISMATCH : RefUpdateResult.Status.APPLIED);
+                awaitIdle();
+            } finally {
+                onStop();
+            }
+        }
+
+        private static CommitId commit(NativeGitRepository repository, CommitId parent, String message)
+                throws Exception {
+            try (GitFileAccess files = repository.files().open(new VcRevision.Stored(parent.toHex()))) {
+                files.write("file", message.getBytes(StandardCharsets.UTF_8));
+                return new CommitId(files.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, message)).value());
+            }
         }
     }
 

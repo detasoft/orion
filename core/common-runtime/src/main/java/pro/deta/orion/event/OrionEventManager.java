@@ -8,6 +8,7 @@ import pro.deta.orion.event.type.EventDispatcher;
 import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
 
+import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,6 +16,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Routes events by concrete type in registration order. Equal publication keys serialize
@@ -47,6 +49,10 @@ public class OrionEventManager implements ServiceLifecycleStateMachineAdapter.Se
     @Override
     public boolean isRunning() {
         return dispatcher.isRunning();
+    }
+
+    public <T> T execute(Collection<?> keys, Supplier<T> operation) {
+        return dispatcher.execute(keys, operation);
     }
 
     public void publish(Object key, OrionEvent event) {

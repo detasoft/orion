@@ -285,6 +285,13 @@ public class NativeGitRepository implements AutoCloseable {
 
     @TraceOperation("*")
     public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
+        List<RefUpdate> requested = List.copyOf(updates);
+        List<BranchKey> keys = new ArrayList<>(requested.size());
+        for (RefUpdate update : requested) keys.add(new BranchKey(repositoryId(), update.ref()));
+        return events.execute(keys, () -> applyAndPublish(requested, atomic));
+    }
+
+    private List<RefUpdateResult> applyAndPublish(List<RefUpdate> updates, boolean atomic) {
         List<RefUpdateResult> results;
         try {
             results = storage.withAccess(bytes -> GitRepositoryContext.publishRefs(bytes, index, updates, atomic));
