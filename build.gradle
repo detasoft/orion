@@ -153,17 +153,22 @@ configure(subprojects.findAll { it.name != 'bom' }) {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         if (testTmpDir) {
-            doFirst { Files.createDirectories(testTmpDir.toPath()) }
-            systemProperty 'java.io.tmpdir', testTmpDir.absolutePath
             finalizedBy cleanTestTmp
+        }
+        // Per-run diagnostics must not invalidate unchanged test inputs.
+        doFirst {
+            if (testTmpDir) {
+                Files.createDirectories(testTmpDir.toPath())
+                systemProperty 'java.io.tmpdir', testTmpDir.absolutePath
+            }
+            systemProperty 'orion.testDurations.runId', testRunId
+            systemProperty 'orion.testDurations.output',
+                    analytics.map { new File(it, 'test-durations.jsonl') }
+                            .getOrElse(repository.file(".test-durations/runs/${testRunId}.jsonl").asFile)
         }
         jvmArgs '--enable-native-access=ALL-UNNAMED'
         systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
         systemProperty 'orion.test.debug', providers.systemProperty('orion.test.debug').getOrElse('false')
-        systemProperty 'orion.testDurations.runId', testRunId
-        systemProperty 'orion.testDurations.output',
-                analytics.map { new File(it, 'test-durations.jsonl') }
-                        .getOrElse(repository.file(".test-durations/runs/${testRunId}.jsonl").asFile)
         ['orion.test.log.level': 'DEBUG', 'orion.test.log.categories': 'pro.deta.orion'].each { key, fallback ->
             systemProperty key, providers.systemProperty(key).getOrElse(fallback)
         }
@@ -172,10 +177,12 @@ configure(subprojects.findAll { it.name != 'bom' }) {
             systemProperty 'orion.testDiagnostics.thresholdMillis', threshold
         }
         if (weave) {
+            outputs.upToDateWhen { false }
             systemProperty 'orion.trace.directory', traceDirectory.map { file(it) }
                     .getOrElse(layout.buildDirectory.dir("traces/$name").get().asFile)
         }
         if (analytics.isPresent()) {
+            outputs.upToDateWhen { false }
             File recordings = new File(analytics.get(), 'jfr')
             File recording = new File(recordings, "${project.name}-${name}.jfr")
             doFirst { recordings.mkdirs() }
@@ -187,23 +194,14 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         include '**/Test*.class', '**/*Test.class', '**/*Tests.class', '**/*TestCase.class'
         exclude '**/*$*.class'
     }
-}
-
-[
-    'trace-agent', 'agentd', 'agent-provisioning', 'bootstrap', 'http-core',
-    'git-s3-storage', 'git-engine-test-support', 'git-engine-orion-adapters',
-    'git-engine-interoperability-matrix', 'integration-test'
-].each { name ->
-    project(":$name") {
-        tasks.register('integrationTest', Test) {
-            group = 'verification'
-            description = 'Runs integration tests, including any required developer-provisioned services.'
-            testClassesDirs = sourceSets.test.output.classesDirs
-            classpath = sourceSets.test.runtimeClasspath
-            include '**/IT*.class', '**/*IT.class', '**/*ITCase.class'
-            exclude '**/*$*.class'
-            shouldRunAfter tasks.named('test')
-        }
+    tasks.register('integrationTest', Test) {
+        group = 'verification'
+        description = 'Runs integration tests, including any required developer-provisioned services.'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        include '**/IT*.class', '**/*IT.class', '**/*ITCase.class'
+        exclude '**/*$*.class'
+        shouldRunAfter tasks.named('test')
     }
 }
 

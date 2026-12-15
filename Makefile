@@ -80,9 +80,11 @@ compile-all: ## Compile production and test code without running tests
 	$(GRADLE) testClasses
 
 moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(notdir $(patsubst %/,%,$(MODULE))))
-testTasks = $(if $(MODULE),$(if $(filter test-all,$@),$(moduleProject):integrationTest,$(moduleProject):test),\
-	test $(if $(filter test-all,$@),integrationTest))
 testHash := \#
+testClass = $(firstword $(subst $(testHash), ,$(TEST)))
+integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,integrationTest)
+testTasks = $(if $(MODULE),$(moduleProject):$(if $(filter test-all,$@),$(integrationTask),test),\
+    test $(if $(filter test-all,$@),integrationTest :bootstrap:distributionTest))
 testFilter = $(if $(TEST),--tests '$(subst $(testHash),.,$(TEST))')
 
 ifneq ($(strip $(TRACE)),)

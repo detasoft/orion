@@ -34,6 +34,7 @@ dependencies {
 }
 
 tasks.named('integrationTest') {
+    exclude '**/DistributionArchiveIT.class'
     def frontend = project(':frontend-ui').node
     dependsOn ':frontend-ui:npmInstall'
     systemProperty 'orion.node.executable', frontend.resolvedNodeDir.file('bin/node').get().asFile
