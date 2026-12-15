@@ -43,7 +43,7 @@ class TestDurationRecorderTest {
         try {
             System.setProperty("user.dir", temp.toString());
             System.clearProperty(TestDurationRecorder.OUTPUT_PROPERTY);
-            System.setProperty(TestDurationRecorder.ENABLED_PROPERTY, "true");
+            System.clearProperty(TestDurationRecorder.ENABLED_PROPERTY);
             for (String run : List.of("first/run", "second/run")) {
                 System.setProperty(TestDurationRecorder.RUN_ID_PROPERTY, run);
                 executeSampleTests();

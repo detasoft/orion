@@ -1,5 +1,4 @@
 dependencies {
-    testImplementation 'org.assertj:assertj-core'
     api project(':antlr-parser')
     api 'org.yaml:snakeyaml'
     api 'com.moandjiezana.toml:toml4j'

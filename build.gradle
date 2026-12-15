@@ -118,6 +118,10 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
         if (!(name in standaloneTools)) {
             api project(':trace-runtime')
+            testImplementation 'org.assertj:assertj-core'
+            if (name != 'test-duration-recorder') {
+                testRuntimeOnly project(':test-duration-recorder')
+            }
         }
         if (weave && !(name in standaloneTools)) {
             annotationProcessor project(':javac-trace-plugin')
@@ -166,7 +170,6 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         }
         jvmArgs '--enable-native-access=ALL-UNNAMED'
         systemProperty 'junit.jupiter.execution.timeout.default', '60 s'
-        systemProperty 'orion.testDurations.enabled', 'true'
         systemProperty 'orion.test.debug', providers.systemProperty('orion.test.debug').getOrElse('false')
         systemProperty 'orion.testDurations.runId', testRunId
         systemProperty 'orion.testDurations.output',

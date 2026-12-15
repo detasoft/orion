@@ -1,4 +1,3 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
     api 'org.bouncycastle:bcpkix-jdk18on'
 }

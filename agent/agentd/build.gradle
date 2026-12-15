@@ -12,7 +12,6 @@ configurations {
 }
 
 dependencies {
-    testImplementation project(':test-duration-recorder')
     api 'com.fasterxml.jackson.core:jackson-core'
     api project(':agent-protocol')
     optionalRuntime project(':session-host')

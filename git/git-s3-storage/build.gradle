@@ -1,7 +1,5 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    testImplementation project(':test-duration-recorder')
-    testImplementation 'org.assertj:assertj-core'
     api project(':git-native-storage')
     api('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'

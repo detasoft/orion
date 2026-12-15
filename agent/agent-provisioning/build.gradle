@@ -4,5 +4,4 @@ dependencies {
     api 'org.apache.sshd:sshd-core'
     testImplementation project(':session-host')
     testImplementation project(':agentd')
-    testImplementation 'org.assertj:assertj-core'
 }

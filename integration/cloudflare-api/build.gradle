@@ -1,5 +1,4 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
     api 'com.squareup.okhttp3:okhttp'
     api project(':common')
     api 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'

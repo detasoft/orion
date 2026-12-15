@@ -1,6 +1,4 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
-    testImplementation 'org.assertj:assertj-core'
     api project(':bc')
     compileOnly project(':common-runtime')
     testImplementation project(':common-runtime')

@@ -20,7 +20,6 @@ dependencies {
     api 'jakarta.inject:jakarta.inject-api'
     implementation 'com.google.dagger:dagger'
     annotationProcessor 'com.google.dagger:dagger-compiler'
-    testImplementation project(':test-duration-recorder')
     api project(':reference')
     testImplementation project(':integration-test-support')
     api project(':session-host')

@@ -1,6 +1,4 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
-    testImplementation 'org.assertj:assertj-core'
     testImplementation project(':test-support')
     api project(':git-parser')
     api project(':common')

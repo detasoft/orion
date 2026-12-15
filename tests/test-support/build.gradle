@@ -1,4 +1,4 @@
 dependencies {
     api project(':common')
-    testImplementation project(':test-duration-recorder')
+    testImplementation 'org.junit.platform:junit-platform-launcher'
 }

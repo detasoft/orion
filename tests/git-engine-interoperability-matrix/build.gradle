@@ -1,6 +1,5 @@
 dependencies {
     api project(':git-engine-orion-adapters')
-    testImplementation project(':test-duration-recorder')
 }
 
 tasks.withType(Test).configureEach {

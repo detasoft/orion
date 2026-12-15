@@ -1,6 +1,4 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
-    testImplementation 'org.assertj:assertj-core'
     api project(':common-runtime')
     api 'com.h2database:h2-mvstore'
     api project(':schema')
