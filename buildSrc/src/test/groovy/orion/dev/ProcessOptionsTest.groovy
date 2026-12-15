@@ -2,9 +2,6 @@ package orion.dev
 
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.Test
-import orion.dev.AgentProcess.AgentOption
-import orion.dev.OrionProcess.OrionOption
-import orion.dev.ViteProcess.ViteOption
 
 import static org.junit.Assert.assertThrows
 
@@ -15,35 +12,50 @@ class ProcessOptionsTest {
         ['bootstrap', 'ui', 'agentd'].each {
             ProjectBuilder.builder().withParent(root).withName(it).build()
         }
+        root.pluginManager.apply('orion.dev-tools')
     }
 
     @Test
     void serverAndAgentUseTheSameEndpoints() {
-        def server = new OrionProcess(root)
-        server.arg(OrionOption.HTTP_PORT.value(8080))
-        server.arg(OrionOption.SSH_PORT.value(2222))
-        server.arg(OrionOption.GIT_PORT.value(9418))
-        server.arg(OrionOption.BIND_ADDRESS.value('0.0.0.0'))
-        server.arg(OrionOption.CREATE_IF_MISSING.value(true))
-        server.arg(OrionOption.CONFIG.value(root.file('local config.yml')))
-        def agent = new AgentProcess(root)
-        agent.arg(AgentOption.SERVER.value(server))
-        agent.arg(AgentOption.ALLOW_UNSECURE.value(false))
+        def server = root.orion {
+            httpPort = 8080
+            sshPort = 2222
+            gitPort = 9418
+            bindAddress = '0.0.0.0'
+            createIfMissing = true
+            config = root.file('local config.yml')
+        }
+        def agent = root.agent {
+            backend = server
+            allowUnsecure = false
+        }
 
-        assert server.arguments().containsAll(['--create-if-missing', root.file('local config.yml').absolutePath])
+        assert server.arguments() == ['run', '--create-if-missing', '--config', root.file('local config.yml').absolutePath,
+                                      '--bind-address', '0.0.0.0', '--http-port', '8080',
+                                      '--ssh-port', '2222', '--git-port', '9418']
         assert server.endpoints() == '0.0.0.0 8080,2222,9418'
         assert agent.arguments() == ['--server', 'http://127.0.0.1:8080', '--ssh-port', '2222']
     }
 
     @Test
-    void groovyRejectsForeignOptionsAndWrongValueTypes() {
-        def server = new OrionProcess(root)
-        def vite = new ViteProcess(root)
-        vite.arg(ViteOption.HOST.value('localhost'))
-        vite.arg(ViteOption.PORT.value(4173))
+    void viteUsesItsOwnProperties() {
+        def vite = root.vite {
+            host = 'localhost'
+            port = 4173
+        }
         assert vite.endpoints() == 'localhost 4173'
-        assertThrows(MissingMethodException) { server.arg(ViteOption.PORT.value(4173)) }
-        assertThrows(MissingMethodException) { vite.arg(OrionOption.HTTP_PORT.value(8000)) }
-        assertThrows(ClassCastException) { OrionOption.HTTP_PORT.value('8000') }
+    }
+
+    @Test
+    void rejectsForeignProperties() {
+        assertThrows(MissingPropertyException) { root.orion { open = true } }
+        assertThrows(MissingPropertyException) { root.vite { httpPort = 8000 } }
+    }
+
+    @Test
+    void rejectsStringPort() {
+        assertThrows(org.codehaus.groovy.runtime.typehandling.GroovyCastException) {
+            root.orion { httpPort = '8000' }
+        }
     }
 }

@@ -10,28 +10,8 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 public final class ViteProcess extends DevProcess {
-    public static final class ViteOption {
-        public static final Option<String, ViteOption> HOST =
-                new Option<>(String.class, v -> new ViteOption(p -> p.host.set(v)));
-        public static final Option<Integer, ViteOption> PORT =
-                new Option<>(Integer.class, v -> new ViteOption(p -> p.http = p.port(p.host, v, "VITE_PORT")));
-        public static final Option<Boolean, ViteOption> OPEN =
-                new Option<>(Boolean.class, v -> new ViteOption(p -> p.open = v));
-
-        private final Consumer<ViteProcess> apply;
-
-        private ViteOption(Consumer<ViteProcess> apply) {
-            this.apply = apply;
-        }
-    }
-
-    public void arg(ViteOption option) {
-        option.apply.accept(this);
-    }
-
     private final Property<String> host = project.getObjects().property(String.class);
     private final File directory = project.getProjectDir();
     private final File browser = project.getRootProject().file("make/open-dev-ui.js");
@@ -43,7 +23,19 @@ public final class ViteProcess extends DevProcess {
         super(root, ":ui", "vite");
     }
 
-    public void backend(OrionProcess backend) {
+    public void setHost(String address) {
+        host.set(project.getProviders().environmentVariable("VITE_HOST").orElse(address));
+    }
+
+    public void setPort(int number) {
+        http = port(host, number, "VITE_PORT");
+    }
+
+    public void setOpen(boolean enabled) {
+        open = enabled;
+    }
+
+    public void setBackend(OrionProcess backend) {
         this.backend = backend;
     }
 

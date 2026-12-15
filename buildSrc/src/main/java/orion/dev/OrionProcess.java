@@ -11,34 +11,8 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.Consumer;
 
 public final class OrionProcess extends JavaProcess {
-    public static final class OrionOption {
-        public static final Option<String, OrionOption> BIND_ADDRESS =
-                new Option<>(String.class, v -> new OrionOption(p -> p.host.set(v)));
-        public static final Option<Integer, OrionOption> HTTP_PORT =
-                new Option<>(Integer.class, v -> new OrionOption(p -> p.http = p.port(p.host, v, "ORION_HTTP_PORT")));
-        public static final Option<Integer, OrionOption> SSH_PORT =
-                new Option<>(Integer.class, v -> new OrionOption(p -> p.ssh = p.port(p.host, v, "ORION_SSH_PORT")));
-        public static final Option<Integer, OrionOption> GIT_PORT =
-                new Option<>(Integer.class, v -> new OrionOption(p -> p.git = p.port(p.host, v, "ORION_GIT_PORT")));
-        public static final Option<Boolean, OrionOption> CREATE_IF_MISSING =
-                new Option<>(Boolean.class, v -> new OrionOption(p -> p.init = v));
-        public static final Option<File, OrionOption> CONFIG =
-                new Option<>(File.class, v -> new OrionOption(p -> p.config = v));
-
-        private final Consumer<OrionProcess> apply;
-
-        private OrionOption(Consumer<OrionProcess> apply) {
-            this.apply = apply;
-        }
-    }
-
-    public void arg(OrionOption option) {
-        option.apply.accept(this);
-    }
-
     private final Property<String> host = project.getObjects().property(String.class);
     private boolean init;
     private File config;
@@ -52,6 +26,30 @@ public final class OrionProcess extends JavaProcess {
         super(root, ":bootstrap", "server", "pro.deta.orion.App");
         String options = project.getProviders().environmentVariable("ORION_SERVER_JAVA_OPTS").getOrElse("");
         jvmArgs.addAll(Commandline.translateCommandline(options));
+    }
+
+    public void setBindAddress(String address) {
+        host.set(project.getProviders().environmentVariable("ORION_BIND_ADDRESS").orElse(address));
+    }
+
+    public void setHttpPort(int number) {
+        http = port(host, number, "ORION_HTTP_PORT");
+    }
+
+    public void setSshPort(int number) {
+        ssh = port(host, number, "ORION_SSH_PORT");
+    }
+
+    public void setGitPort(int number) {
+        git = port(host, number, "ORION_GIT_PORT");
+    }
+
+    public void setCreateIfMissing(boolean enabled) {
+        init = project.getProviders().environmentVariable("ORION_SERVER_INIT").map("1"::equals).getOrElse(enabled);
+    }
+
+    public void setConfig(File config) {
+        this.config = config;
     }
 
     public void trace(String defaultRules) {

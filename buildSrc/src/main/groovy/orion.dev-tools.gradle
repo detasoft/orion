@@ -1,4 +1,17 @@
+import orion.dev.AgentProcess
 import orion.dev.DevProcess
+import orion.dev.OrionProcess
+import orion.dev.ViteProcess
+
+ext.orion = { @DelegatesTo(type = "orion.dev.OrionProcess") Closure spec ->
+    project.configure(new OrionProcess(project), spec)
+}
+ext.agent = { @DelegatesTo(type = "orion.dev.AgentProcess") Closure spec ->
+    project.configure(new AgentProcess(project), spec)
+}
+ext.vite = { @DelegatesTo(type = "orion.dev.ViteProcess") Closure spec ->
+    project.configure(new ViteProcess(project), spec)
+}
 
 Map<String, DevProcess> services = [:]
 def groups = [:]
