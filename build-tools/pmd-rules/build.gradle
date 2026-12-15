@@ -1,7 +1,6 @@
 dependencies {
     api 'net.sourceforge.pmd:pmd-java'
     testImplementation 'org.slf4j:slf4j-simple'
-    testImplementation 'org.junit.jupiter:junit-jupiter'
 }
 
 configurations {

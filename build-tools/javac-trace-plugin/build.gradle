@@ -1,6 +1,5 @@
 dependencies {
     api project(':trace-agent')
-    testImplementation 'org.junit.jupiter:junit-jupiter'
 }
 
 tasks.named('test') {

@@ -107,13 +107,11 @@ configure(subprojects.findAll { it.name != 'bom' }) {
         annotationProcessor 'org.projectlombok:lombok'
 
         testImplementation platform('org.junit:junit-bom')
-        testImplementation 'org.junit.jupiter:junit-jupiter-params'
-        testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
+        testImplementation 'org.junit.jupiter:junit-jupiter'
         testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
         if (name in fixtureModules) {
             api platform('org.junit:junit-bom')
             api 'org.junit.jupiter:junit-jupiter-api'
-            testImplementation 'org.junit.jupiter:junit-jupiter'
             api 'org.assertj:assertj-core'
         }
         if (!(name in standaloneTools)) {
