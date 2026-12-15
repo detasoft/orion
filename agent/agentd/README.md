@@ -123,7 +123,8 @@ Rust toolchain, and frontend Node dependencies available:
 ./gradlew :frontend-ui:npmTest
 ```
 
-Gradle builds the native host and stages the frontend Node runtime and fixtures.
+Gradle builds the native host and passes the Node executable and prepared
+frontend module paths to the test. The test runs the script from its source directory.
 Acceptance launches real `AgentdMain` processes with isolated state, a test
 truststore, and server-issued permits over standard input. It starts
 native sessions through the existing server command API, verifies journal
@@ -133,7 +134,7 @@ services over the same durable directories and replaces AgentD while keeping
 native sessions intact. Native tests fail if the local host binary is missing;
 they are supported only on macOS and Linux. Test reports are in
 `gradle/build/bootstrap/reports/tests/integrationTest/`; process logs and terminal
-results are retained under `core/bootstrap/target/acceptance`.
+results are retained under `gradle/build/bootstrap/acceptance`.
 
 The fixture grants its explicit test administrator token access to client routes;
 production deployments use the ordinary Orion authorization filter. AgentD uses

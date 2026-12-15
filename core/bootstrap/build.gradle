@@ -34,9 +34,11 @@ dependencies {
 }
 
 tasks.named('integrationTest') {
-    def frontend = project(':frontend-ui')
-    dependsOn ':frontend-ui:stageAgentAcceptance'
-    workingDir = frontend.layout.buildDirectory.dir('workspace/core/bootstrap')
+    def frontend = project(':frontend-ui').node
+    dependsOn ':frontend-ui:npmInstall'
+    systemProperty 'orion.node.executable', frontend.resolvedNodeDir.file('bin/node').get().asFile
+    systemProperty 'orion.session.terminal', frontend.nodeProjectDir.file('src/lib/session-terminal.js').get().asFile
+    systemProperty 'orion.acceptance.directory', layout.buildDirectory.dir('acceptance').get().asFile
 }
 tasks.withType(Test).configureEach {
     jvmArgs '--add-exports', 'java.base/jdk.internal.access=ALL-UNNAMED'

@@ -67,7 +67,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AgentSessionAcceptanceIT {
     private static final AgentLabel LABEL = new AgentLabel("acceptance");
     private static final SessionId SESSION = new SessionId("one");
-    private static final Path UI = Path.of("../../net/frontend/ui").toAbsolutePath().normalize();
     @TempDir Path directory;
 
     @ParameterizedTest
@@ -330,8 +329,8 @@ class AgentSessionAcceptanceIT {
 
         private Process terminal(SessionId session, Path result, Path following) throws Exception {
             Path script = Path.of("src/test/resources/session-terminal-acceptance.mjs").toAbsolutePath();
-            ProcessBuilder builder = new ProcessBuilder(UI.resolve("target/node/node/node").toString(),
-                    script.toString(), UI.resolve("src/lib/session-terminal.js").toString(),
+            ProcessBuilder builder = new ProcessBuilder(System.getProperty("orion.node.executable"),
+                    script.toString(), System.getProperty("orion.session.terminal"),
                     uri().toString(), session.value(), result.toString(), following.toString());
             builder.environment().put("NODE_EXTRA_CA_CERTS", certificate.toString());
             Process process = builder.redirectErrorStream(true)
@@ -440,7 +439,8 @@ class AgentSessionAcceptanceIT {
                     }
                 }
             }
-            Path evidence = Files.createDirectories(Path.of("target/acceptance").resolve(directory.getFileName()));
+            Path evidence = Files.createDirectories(Path.of(System.getProperty("orion.acceptance.directory"))
+                    .resolve(directory.getFileName()));
             try (var artifacts = Files.list(directory)) {
                 for (Path artifact : artifacts.toList()) {
                     String name = artifact.getFileName().toString();

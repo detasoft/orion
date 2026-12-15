@@ -1,6 +1,4 @@
 import com.github.gradle.node.npm.task.NpmTask
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 plugins {
     id 'com.github.node-gradle.node'
@@ -24,7 +22,7 @@ def stageFrontend = tasks.register('stageFrontend', Sync) {
         into 'agent/agent-protocol'
     }
     preserve {
-        include 'net/frontend/ui/node_modules/**', 'net/frontend/ui/target/**', 'core/bootstrap/**'
+        include 'net/frontend/ui/node_modules/**', 'net/frontend/ui/target/**'
     }
 }
 
@@ -58,27 +56,5 @@ tasks.named('processResources') {
     dependsOn npmBuild
     from(dist) {
         into 'META-INF/orion/frontend'
-    }
-}
-
-tasks.register('stageAgentAcceptance') {
-    dependsOn tasks.named('npmInstall')
-    def launcher = node.resolvedNodeDir.file('bin/node')
-    def fixture = project(':bootstrap').layout.projectDirectory.file(
-            'src/test/resources/session-terminal-acceptance.mjs')
-    def stagedLauncher = work.map { it.file('target/node/node/node') }
-    def stagedFixture = scratch.map {
-        it.file('core/bootstrap/src/test/resources/session-terminal-acceptance.mjs')
-    }
-    inputs.files(launcher, fixture).withPathSensitivity(PathSensitivity.NONE)
-    outputs.files(stagedLauncher, stagedFixture)
-    doLast {
-        def launcherPath = stagedLauncher.get().asFile.toPath()
-        Files.createDirectories(launcherPath.parent)
-        Files.deleteIfExists(launcherPath)
-        Files.createSymbolicLink(launcherPath, launcher.get().asFile.toPath())
-        def fixturePath = stagedFixture.get().asFile.toPath()
-        Files.createDirectories(fixturePath.parent)
-        Files.copy(fixture.asFile.toPath(), fixturePath, StandardCopyOption.REPLACE_EXISTING)
     }
 }
