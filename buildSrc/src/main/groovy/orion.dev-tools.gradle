@@ -68,18 +68,18 @@ def listening = { String host, int portNumber ->
     false
 }
 def portsReady = { Map service -> service.ports.values().every { listening(service.host, it) } }
-def viteAnnouncedPort = { File stdout, Long start, Integer portNumber ->
-    new RandomAccessFile(stdout, 'r').withCloseable { log ->
-        // Vite prints its local URL after listening. Read only output from this launch.
-        log.seek(start)
-        String line
-        while ((line = log.readLine()) != null) {
-            def url = line.replaceAll(/\x1b\[[0-9;]*m/, '') =~ /Local:\s+(https?:\/\/\S+)/
-            if (url.find() && URI.create(url.group(1)).port == portNumber) {
-                return true
-            }
-        }
-        false
+def viteReady = { Map spec ->
+    URI client = new URI('http', null, connectHost(spec.host), spec.ports.http, '/@vite/client', null, null)
+    HttpURLConnection connection = client.toURL().openConnection(Proxy.NO_PROXY)
+    connection.connectTimeout = 200
+    connection.readTimeout = 500
+    connection.instanceFollowRedirects = false
+    try {
+        return connection.responseCode == 200 && connection.contentType?.contains('javascript')
+    } catch (IOException ignored) {
+        return false
+    } finally {
+        connection.disconnect()
     }
 }
 
@@ -119,7 +119,6 @@ ext.startDevProcess = { String service, List commandOptions ->
     Files.deleteIfExists(file.toPath())
     File stdout = privateLog("${service}.log")
     File stderr = privateLog("${service}.err.log")
-    long outputStart = stdout.length()
     List<String> command = spec.command.call(*commandOptions).collect { it.toString() }
     ProcessBuilder builder = new ProcessBuilder(command).directory(spec.workingDir ?: rootProject.projectDir)
     spec.environment?.each { key, value -> builder.environment().put(key, value.toString()) }
@@ -131,7 +130,7 @@ ext.startDevProcess = { String service, List commandOptions ->
         if (spec.ports.isEmpty()) {
             return System.nanoTime() - started >= TimeUnit.SECONDS.toNanos(2)
         }
-        portsReady(spec) && (service != 'vite' || viteAnnouncedPort(stdout, outputStart, spec.ports.http))
+        service == 'vite' ? viteReady(spec) : portsReady(spec)
     }
     long deadline = started + TimeUnit.SECONDS.toNanos(60)
     while (!ready()) {
