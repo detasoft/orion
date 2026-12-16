@@ -52,9 +52,9 @@ class NativeBootstrapGitPusherTest {
         fetcher.fetch(location, new GitFileClientTransport(), repository);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("orion.xml", "from proxy".getBytes());
-            fileAccess.write("run.sh", FileMode.EXECUTABLE_FILE, "#!/bin/sh\n".getBytes());
-            fileAccess.write("link", FileMode.SYMLINK, "run.sh".getBytes());
+            fileAccess.entry("orion.xml").write("from proxy".getBytes());
+            fileAccess.entry("run.sh").write(FileMode.EXECUTABLE_FILE, "#!/bin/sh\n".getBytes());
+            fileAccess.entry("link").write(FileMode.SYMLINK, "run.sh".getBytes());
             return null;
         });
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
@@ -95,7 +95,7 @@ class NativeBootstrapGitPusherTest {
         String localOldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("orion.xml", "proxy change".getBytes());
+            fileAccess.entry("orion.xml").write("proxy change".getBytes());
             return null;
         });
         Optional<PackChecksum> received = ingest(repository, update);
@@ -131,7 +131,7 @@ class NativeBootstrapGitPusherTest {
         NativeGitRepository repository = repository(location);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "update", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("orion.xml", new byte[]{1});
+            fileAccess.entry("orion.xml").write(new byte[]{1});
             return null;
         });
         var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,

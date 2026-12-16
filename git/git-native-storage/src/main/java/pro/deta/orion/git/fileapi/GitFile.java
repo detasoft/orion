@@ -17,6 +17,7 @@ import pro.deta.orion.util.VcRevision;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -29,7 +30,7 @@ public final class GitFile {
     private final NativeGitRepositoryProvider provider;
     private final String repositoryName;
     private final String ref;
-    private final String path;
+    private final Path path;
 
     public GitFile(NativeGitRepositoryProvider provider, String repositoryName, String ref, String path) {
         this.provider = Objects.requireNonNull(provider, "provider");
@@ -50,7 +51,7 @@ public final class GitFile {
         Objects.requireNonNull(revision, "revision");
         try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
                 .open(new VcRevision.Stored(revision.toHex()))) {
-            return files.readBytes(path);
+            return files.entry(path).readBytes();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         } catch (IllegalStateException failure) {
@@ -75,17 +76,14 @@ public final class GitFile {
         try (GitFileAccess files = repository.files().open(base)) {
             CommitId current = files.revision() instanceof VcRevision.Stored stored
                     ? new CommitId(stored.value()) : null;
-            TreeEntry entry = files.fileEntryOrNull(path);
-            if (!Objects.equals(current, expectedRevision) && !sameFile(entry, fileEntry(expectedRevision))) {
+            GitEntry entry = files.entry(path);
+            TreeEntry currentFile = entry.fileOrNull();
+            if (!Objects.equals(current, expectedRevision) && !sameFile(currentFile, fileEntry(expectedRevision))) {
                 throw new GitRefConflictException(new RefUpdate(new RefId(ref),
                         Optional.ofNullable(expectedRevision), Optional.ofNullable(current)),
                         Optional.ofNullable(current));
             }
-            FileMode mode = entry == null ? FileMode.REGULAR_FILE : entry.mode();
-            if (mode == FileMode.SYMLINK) {
-                throw new GitOperationException("Explicit mode required for symlink: " + path);
-            }
-            files.write(path, mode, bytes);
+            entry.writeImplicit(currentFile, bytes);
             VcRevision.Stored created = files.commit(metadata);
             repository.updateRef(files.revision(), created);
             return new CommitId(created.value());
@@ -121,7 +119,7 @@ public final class GitFile {
         if (revision == null) return null;
         try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
                 .open(new VcRevision.Stored(revision.toHex()))) {
-            return files.fileEntryOrNull(path);
+            return files.entry(path).fileOrNull();
         } catch (GitOperationException failure) {
             throw failure;
         } catch (IOException | UncheckedIOException failure) {
@@ -139,6 +137,6 @@ public final class GitFile {
 
     @Override
     public String toString() {
-        return repositoryName + ":" + ref + "/" + path;
+        return repositoryName + ":" + ref + "/" + path.toString().replace(java.io.File.separatorChar, '/');
     }
 }

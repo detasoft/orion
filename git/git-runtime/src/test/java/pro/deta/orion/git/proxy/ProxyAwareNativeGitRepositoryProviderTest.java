@@ -78,7 +78,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(uiProxy::refs).isInstanceOf(IllegalStateException.class);
         FileTestSupport.initialize(bootstrap, "main");
         try (GitFileAccess access = bootstrap.files().open(bootstrap.ref("main"))) {
-            access.write("orion.xml", new byte[] {1});
+            access.entry("orion.xml").write(new byte[] {1});
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
             bootstrap.updateRef(access.revision(), commit);
         }
@@ -103,7 +103,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(refreshes).hasValue(2);
         var update = FileTestSupport.prepared(repository, "refs/heads/main", "public push",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("file", new byte[]{1});
+            fileAccess.entry("file").write(new byte[]{1});
             return null;
         });
         var authorizedNames = new ArrayList<String>();
@@ -122,7 +122,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                 .files()
                                 .<byte[], Exception>read(
                                         repository.ref("refs/heads/main"),
-                                        file -> file.readBytes("file")))
+                                        file -> file.entry("file").readBytes()))
                 .isEqualTo(new byte[] {1});
         assertThat(provider.provider().isPublicRepositoryName(
                 BootstrapGitLocation.persistent(document.system().proxies().getFirst(), document.system()).proxyName())).isFalse();
@@ -143,7 +143,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                             FileTestSupport.initialize(retained, "refs/heads/main");
                             try (GitFileAccess fileAccess =
                                     retained.files().open(retained.ref("refs/heads/main"))) {
-                                fileAccess.write("file", new byte[] {1});
+                                fileAccess.entry("file").write(new byte[] {1});
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "stale handle"));
@@ -173,7 +173,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         NativeGitRepository local = provider.provider().openBacking("proxy/system/occupied", backend);
         FileTestSupport.initialize(local, "refs/heads/main");
         try (GitFileAccess fileAccess = local.files().open(local.ref("refs/heads/main"))) {
-            fileAccess.write("local", new byte[] {2});
+            fileAccess.entry("local").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local content"));
             local.updateRef(fileAccess.revision(), commit);
@@ -191,7 +191,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                         local.files()
                                 .<byte[], Exception>read(
                                         local.ref("refs/heads/main"),
-                                        file -> file.readBytes("local")))
+                                        file -> file.entry("local").readBytes()))
                 .isEqualTo(new byte[] {2});
     }
 
@@ -314,7 +314,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         NativeGitRepository repository = provider.provider().openForWrite(name).valueOrFailure("repository");
         var prepared = FileTestSupport.prepared(repository, "main", "prepared", VcChangeAuthor.EMPTY,
                 fileAccess -> {
-            fileAccess.write("orion.xml", new byte[]{1});
+            fileAccess.entry("orion.xml").write(new byte[]{1});
             return null;
         });
 
@@ -333,7 +333,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         NativeGitRepository repository = provider.provider().openForWrite(name).valueOrFailure("repository");
         var prepared = FileTestSupport.prepared(repository, "refs/heads/main", "update",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("orion.xml", "updated".getBytes(StandardCharsets.UTF_8));
+            fileAccess.entry("orion.xml").write("updated".getBytes(StandardCharsets.UTF_8));
             return null;
         });
         Map<String, String> initialRefs = repository.refs();
@@ -385,7 +385,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(refreshes).hasValue(2);
         FileTestSupport.initialize(writable, "refs/heads/main");
         try (GitFileAccess fileAccess = writable.files().open(writable.ref("refs/heads/main"))) {
-            fileAccess.write("orion.xml", "configuration".getBytes(StandardCharsets.UTF_8));
+            fileAccess.entry("orion.xml").write("configuration".getBytes(StandardCharsets.UTF_8));
             assertThat(refreshes).hasValue(2);
             assertThat(publishes).hasValue(0);
             VcRevision.Stored commit = fileAccess.commit(
@@ -523,12 +523,12 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(refreshes).hasValue(2);
         FileTestSupport.initialize(writable, "refs/heads/main");
         try (GitFileAccess fileAccess = writable.files().open(writable.ref("refs/heads/main"))) {
-            fileAccess.write("orion.xml", "configuration".getBytes(StandardCharsets.UTF_8));
+            fileAccess.entry("orion.xml").write("configuration".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored first = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initialize configuration"));
             VcRevision.Stored tip;
             try (GitFileAccess next = writable.files().open(first)) {
-                next.write("README.md", new byte[] {1});
+                next.entry("README.md").write(new byte[] {1});
                 tip = next.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "add readme"));
             }
             assertThat(refreshes).hasValue(2);
@@ -551,14 +551,14 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                 .files()
                                 .<byte[], Exception>read(
                                         repository.ref("refs/heads/main"),
-                                        file -> file.readBytes("orion.xml")))
+                                        file -> file.entry("orion.xml").readBytes()))
                 .isEqualTo("configuration".getBytes(StandardCharsets.UTF_8));
         {
             NativeGitRepository modifiedRepository = provider.provider().openForWrite(repositoryName).valueOrFailure("repository");
             FileTestSupport.initialize(modifiedRepository, "refs/heads/main");
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("refs/heads/main"))) {
-                fileAccess.delete("orion.xml");
+                fileAccess.entry("orion.xml").delete();
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "delete configuration"));
@@ -572,7 +572,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                         .files()
                                         .read(
                                                 repository.ref("refs/heads/main"),
-                                                file -> file.readBytes("orion.xml")))
+                                                file -> file.entry("orion.xml").readBytes()))
                 .isInstanceOf(GitOperationException.class);
     }
 
@@ -620,7 +620,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
-            fileAccess.write("orion.xml", "updated".getBytes(StandardCharsets.UTF_8));
+            fileAccess.entry("orion.xml").write("updated".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update configuration"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -630,7 +630,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
-            fileAccess.delete("orion.xml");
+            fileAccess.entry("orion.xml").delete();
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "delete configuration"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -643,7 +643,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                         .files()
                                         .read(
                                                 repository.ref("refs/heads/main"),
-                                                file -> file.readBytes("orion.xml")))
+                                                file -> file.entry("orion.xml").readBytes()))
                 .isInstanceOf(GitOperationException.class);
     }
 
@@ -662,7 +662,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             FileTestSupport.initialize(modifiedRepository, "refs/heads/main");
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("refs/heads/main"))) {
-                fileAccess.write("file.txt", new byte[] {1});
+                fileAccess.entry("file.txt").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "direct"));
                 modifiedRepository.updateRef(fileAccess.revision(), commit);
@@ -765,7 +765,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                             FileTestSupport.initialize(retained, "refs/heads/main");
                             try (GitFileAccess fileAccess =
                                     retained.files().open(retained.ref("refs/heads/main"))) {
-                                fileAccess.write("orion.xml", new byte[] {1});
+                                fileAccess.entry("orion.xml").write(new byte[] {1});
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "save"));
@@ -879,7 +879,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         NativeGitRepository repository = provider.provider().openBacking(name, backend);
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("other.xml", new byte[] {1});
+            fileAccess.entry("other.xml").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
             repository.updateRef(fileAccess.revision(), commit);
         }
@@ -896,7 +896,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 .hasMessage("Bootstrap source path is unavailable: configuration");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("orion.xml", new byte[] {2});
+            fileAccess.entry("orion.xml").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "repair"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -917,7 +917,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             FileTestSupport.initialize(modifiedRepository, "main");
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("main"))) {
-                fileAccess.write("orion.xml", new byte[] {1});
+                fileAccess.entry("orion.xml").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
                 modifiedRepository.updateRef(fileAccess.revision(), commit);
@@ -961,7 +961,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                         modifiedRepository
                                                 .files()
                                                 .open(modifiedRepository.ref("refs/heads/main"))) {
-                                    fileAccess.write("orion.xml", new byte[] {1});
+                                    fileAccess.entry("orion.xml").write(new byte[] {1});
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "save"));

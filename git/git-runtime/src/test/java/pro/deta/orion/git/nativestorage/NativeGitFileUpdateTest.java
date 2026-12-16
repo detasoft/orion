@@ -47,7 +47,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("folder", bytes("original"));
+                access.entry("folder").write(bytes("original"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(access.revision(), commit);
@@ -56,7 +56,7 @@ class NativeGitFileUpdateTest {
             String initial = repository.refs().get("refs/heads/main");
 
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("folder/child.txt", bytes("new"));
+                access.entry("folder/child.txt").write(bytes("new"));
                 assertThatThrownBy(() -> access.commit(VcChangeDescription.EMPTY))
                         .isInstanceOf(IOException.class)
                         .hasMessageContaining("Git path is not a directory");
@@ -68,7 +68,7 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("folder")))
+                                            file -> file.entry("folder").readBytes()))
                     .isEqualTo(bytes("original"));
         }
     }
@@ -79,7 +79,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("folder/keep.txt", bytes("original"));
+                access.entry("folder/keep.txt").write(bytes("original"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(access.revision(), commit);
@@ -88,7 +88,8 @@ class NativeGitFileUpdateTest {
             String initial = repository.refs().get("refs/heads/main");
 
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("folder", bytes("replacement"));
+                access.entry("folder").write(pro.deta.orion.git.parser.v2.data.FileMode.REGULAR_FILE,
+                        bytes("replacement"));
                 assertThatThrownBy(() -> access.commit(VcChangeDescription.EMPTY))
                         .isInstanceOf(IOException.class)
                         .hasMessageContaining("Git path is a directory");
@@ -100,7 +101,7 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("folder/keep.txt")))
+                                            file -> file.entry("folder/keep.txt").readBytes()))
                     .isEqualTo(bytes("original"));
         }
     }
@@ -111,8 +112,8 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("left/config.txt", bytes("before"));
-                access.write("right/keep.txt", bytes("keep"));
+                access.entry("left/config.txt").write(bytes("before"));
+                access.entry("right/keep.txt").write(bytes("keep"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(access.revision(), commit);
@@ -120,7 +121,7 @@ class NativeGitFileUpdateTest {
 
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("left/config.txt", bytes("after"));
+                access.entry("left/config.txt").write(bytes("after"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                 repository.updateRef(access.revision(), commit);
@@ -146,14 +147,14 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("left/config.txt")))
+                                            file -> file.entry("left/config.txt").readBytes()))
                     .isEqualTo(bytes("after"));
             assertThat(
                             repository
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("right/keep.txt")))
+                                            file -> file.entry("right/keep.txt").readBytes()))
                     .isEqualTo(bytes("keep"));
         }
     }
@@ -164,7 +165,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("entry", bytes("file"));
+                access.entry("entry").write(bytes("file"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(access.revision(), commit);
@@ -172,8 +173,8 @@ class NativeGitFileUpdateTest {
 
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.delete("entry");
-                access.write("entry/child", bytes("nested"));
+                access.entry("entry").delete();
+                access.entry("entry/child").write(bytes("nested"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "file to directory"));
@@ -185,13 +186,13 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("entry/child")))
+                                            file -> file.entry("entry/child").readBytes()))
                     .isEqualTo(bytes("nested"));
 
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.delete("entry/child");
-                access.write("entry", bytes("file again"));
+                access.entry("entry/child").delete();
+                access.entry("entry").write(bytes("file again"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "directory to file"));
@@ -203,7 +204,7 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("entry")))
+                                            file -> file.entry("entry").readBytes()))
                     .isEqualTo(bytes("file again"));
         }
     }
@@ -214,9 +215,9 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.write("nested/remove.txt", new byte[] {1});
-                fileAccess.write("keep.txt", new byte[] {2});
-                fileAccess.write("change.txt", new byte[] {3});
+                fileAccess.entry("nested/remove.txt").write(new byte[] {1});
+                fileAccess.entry("keep.txt").write(new byte[] {2});
+                fileAccess.entry("change.txt").write(new byte[] {3});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -225,8 +226,8 @@ class NativeGitFileUpdateTest {
             String initial = repository.refs().get("refs/heads/main");
             FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main",
                     "delete and replace", VcChangeAuthor.EMPTY, fileAccess -> {
-                fileAccess.delete("nested/remove.txt");
-                fileAccess.write("change.txt", new byte[]{4});
+                fileAccess.entry("nested/remove.txt").delete();
+                fileAccess.entry("change.txt").write(new byte[]{4});
                 return null;
             });
             assertThat(repository.refs()).containsEntry("refs/heads/main", initial);
@@ -238,14 +239,14 @@ class NativeGitFileUpdateTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("keep.txt")))
+                                            file -> file.entry("keep.txt").readBytes()))
                     .isEqualTo(new byte[] {2});
             assertThat(
                             repository
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes("change.txt")))
+                                            file -> file.entry("change.txt").readBytes()))
                     .isEqualTo(new byte[] {4});
             assertThatThrownBy(
                             () ->
@@ -253,12 +254,12 @@ class NativeGitFileUpdateTest {
                                             .files()
                                             .read(
                                                     repository.ref("main"),
-                                                    file -> file.readBytes("nested/remove.txt")))
+                                                    file -> file.entry("nested/remove.txt").readBytes()))
                     .isInstanceOf(GitOperationException.class);
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.delete("keep.txt");
-                fileAccess.delete("change.txt");
+                fileAccess.entry("keep.txt").delete();
+                fileAccess.entry("change.txt").delete();
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "delete remaining files"));
@@ -272,7 +273,7 @@ class NativeGitFileUpdateTest {
                                                 .files()
                                                 .read(
                                                         repository.ref("main"),
-                                                        file -> file.readBytes(path)))
+                                                        file -> file.entry(path).readBytes()))
                         .isInstanceOf(GitOperationException.class);
             }
         }
@@ -284,7 +285,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.write("config.txt", bytes("initial"));
+                fileAccess.entry("config.txt").write(bytes("initial"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -307,9 +308,8 @@ class NativeGitFileUpdateTest {
                                                                         .open(
                                                                                 repository.ref(
                                                                                         "main"))) {
-                                                            fileAccess.delete(path);
-                                                            fileAccess.write(
-                                                                    "config.txt", bytes("changed"));
+                                                            fileAccess.entry(path).delete();
+                                                            fileAccess.entry("config.txt").write(bytes("changed"));
                                                             VcRevision.Stored commit = fileAccess.commit(
                                                                     new VcChangeDescription(
                                                                             VcChangeAuthor
@@ -335,7 +335,7 @@ class NativeGitFileUpdateTest {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.write("config.txt", bytes("first"));
+                fileAccess.entry("config.txt").write(bytes("first"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -358,7 +358,7 @@ class NativeGitFileUpdateTest {
                             reopened.files()
                                     .<byte[], Exception>read(
                                             reopened.ref("main"),
-                                            file -> file.readBytes("config.txt")))
+                                            file -> file.entry("config.txt").readBytes()))
                     .isEqualTo(bytes("first"));
         }
     }
@@ -369,7 +369,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("config.txt", bytes("first"));
+            fileAccess.entry("config.txt").write(bytes("first"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -378,12 +378,12 @@ class NativeGitFileUpdateTest {
         String expected = repository.refs().get("refs/heads/main");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", expected,
                 "stale", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("config.txt", bytes("stale"));
+            fileAccess.entry("config.txt").write(bytes("stale"));
             return null;
         });
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("config.txt", bytes("second"));
+            fileAccess.entry("config.txt").write(bytes("second"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -405,7 +405,7 @@ class NativeGitFileUpdateTest {
                                 .files()
                                 .<byte[], Exception>read(
                                         repository.ref("main"),
-                                        file -> file.readBytes("config.txt")))
+                                        file -> file.entry("config.txt").readBytes()))
                 .isEqualTo(bytes("second"));
         repository.index().withAccess(access3 -> {
             assertThat(access3.packs()).hasSize(5);
@@ -420,7 +420,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("config.txt", bytes("prepared"));
+            fileAccess.entry("config.txt").write(bytes("prepared"));
             return null;
         });
         String commitId = update.refUpdates().getFirst().newId().orElseThrow().toHex();
@@ -452,7 +452,7 @@ class NativeGitFileUpdateTest {
                             target.files()
                                     .<byte[], Exception>read(
                                             target.ref("main"),
-                                            file -> file.readBytes("config.txt")))
+                                            file -> file.entry("config.txt").readBytes()))
                     .isEqualTo(bytes("prepared"));
         }
     }
@@ -463,7 +463,7 @@ class NativeGitFileUpdateTest {
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("config.txt", bytes("prepared"));
+            fileAccess.entry("config.txt").write(bytes("prepared"));
             return null;
         });
         byte[] corrupt = update.pack();

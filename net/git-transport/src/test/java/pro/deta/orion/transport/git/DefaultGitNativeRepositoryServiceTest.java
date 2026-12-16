@@ -203,7 +203,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         FileTestSupport.Prepared prepared = FileTestSupport.prepared(repository, "feature", "update",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("a", new byte[]{1});
+            fileAccess.entry("a").write(new byte[]{1});
             return null;
         });
         RefUpdate feature = prepared.refUpdates().getFirst();
@@ -234,7 +234,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         NativeGitRepository repository = createRepository(backend, "demo");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("a", new byte[] {0});
+            fileAccess.entry("a").write(new byte[] {0});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -243,7 +243,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         String initial = repository.refs().get("refs/heads/main");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "update",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("a", new byte[]{1});
+            fileAccess.entry("a").write(new byte[]{1});
             return null;
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
@@ -278,7 +278,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         rejectPublication = true;
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "update",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("a", new byte[]{1});
+            fileAccess.entry("a").write(new byte[]{1});
             return null;
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
@@ -323,7 +323,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("a", new byte[] {1});
+            fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -332,7 +332,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         String first = repository.refs().get("refs/heads/main");
         FileTestSupport.Prepared next = FileTestSupport.prepared(repository, "main", "next",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("a", new byte[]{2});
+            fileAccess.entry("a").write(new byte[]{2});
             return null;
         });
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
@@ -400,7 +400,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("a", new byte[] {1});
+            fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "allowed"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -408,7 +408,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
 
         FileTestSupport.initialize(repository, "secret");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("secret"))) {
-            fileAccess.write("a", new byte[] {2});
+            fileAccess.entry("a").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "denied"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -478,7 +478,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("a", new byte[] {1});
+            fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -531,7 +531,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("a", new byte[] {1});
+            fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);

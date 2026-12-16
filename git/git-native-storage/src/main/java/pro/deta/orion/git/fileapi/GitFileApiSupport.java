@@ -10,7 +10,6 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -130,7 +129,7 @@ final class GitFileApiSupport {
         return "refs/heads/" + branch;
     }
 
-    static String gitPath(String path) {
+    static Path gitPath(String path) {
         Objects.requireNonNull(path, "path");
         Path rawPath = Path.of(path);
         if (rawPath.isAbsolute()) {
@@ -145,7 +144,7 @@ final class GitFileApiSupport {
         if (normalizedPath.toString().isBlank()) {
             throw new IllegalArgumentException("Git file path must not be empty");
         }
-        return normalizedPath.toString().replace(File.separatorChar, '/');
+        return normalizedPath;
     }
 
     record ParsedTreeEntry(

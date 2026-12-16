@@ -121,8 +121,8 @@ class BootstrapProxyEndpointIT {
                     new AccessControl(users, currentAcl.roles(), currentAcl.grants())), xml);
             FileTestSupport.initialize(repository, REF);
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
-                fileAccess.write("orion.xml", xml.toByteArray());
-                fileAccess.write("material.p12", materialBytes(target, environment));
+                fileAccess.entry("orion.xml").write(xml.toByteArray());
+                fileAccess.entry("material.p12").write(materialBytes(target, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -207,7 +207,7 @@ class BootstrapProxyEndpointIT {
                                         modifiedRepository
                                                 .files()
                                                 .open(modifiedRepository.ref(REF))) {
-                                    fileAccess.write("file", new byte[] {1});
+                                    fileAccess.entry("file").write(new byte[] {1});
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
@@ -275,8 +275,7 @@ class BootstrapProxyEndpointIT {
                                                         .<byte[], Exception>read(
                                                                 repository.ref(REF),
                                                                 file ->
-                                                                        file.readBytes(
-                                                                                "client-marker")))
+                                                                        file.entry("client-marker").readBytes()))
                                         .isEqualTo(
                                                 ("launch " + launch)
                                                         .getBytes(StandardCharsets.UTF_8));

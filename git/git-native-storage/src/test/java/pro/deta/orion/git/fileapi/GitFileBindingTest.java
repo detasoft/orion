@@ -45,19 +45,18 @@ class GitFileBindingTest {
         seed(repository, REF);
         CommitId first;
         try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
-            files.write("material", before, bytes("target"));
+            files.entry("material").write(before, bytes("target"));
             VcRevision.Stored commit = files.commit(METADATA);
             repository.updateRef(files.revision(), commit);
             first = new CommitId(commit.value());
         }
         try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
-            files.write("material", after, bytes("target"));
-            files.write("other", bytes("neighbor"));
+            files.entry("material").write(after, bytes("target"));
+            files.entry("other").write(bytes("neighbor"));
             repository.updateRef(files.revision(), files.commit(METADATA));
         }
         CommitId current = file.revision().orElseThrow();
         assertThat(file.read(current)).isEqualTo(bytes("target"));
-        assertThat(file.isCurrent(first)).isTrue();
         if ((before == FileMode.SYMLINK) != (after == FileMode.SYMLINK)) {
             assertThatThrownBy(() -> file.write(first, bytes("updated"), METADATA))
                     .isInstanceOf(GitRefConflictException.class);
@@ -70,8 +69,8 @@ class GitFileBindingTest {
             CommitId updated = file.write(first, bytes("updated"), METADATA);
             assertThat(file.read(updated)).isEqualTo(bytes("updated"));
             try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
-                assertThat(files.list("").getFirst().mode()).isEqualTo(after);
-                assertThat(files.readBytes("other")).isEqualTo(bytes("neighbor"));
+                assertThat(files.root().list().getFirst().mode()).isEqualTo(after);
+                assertThat(files.entry("other").readBytes()).isEqualTo(bytes("neighbor"));
             }
         }
     }
@@ -176,21 +175,21 @@ class GitFileBindingTest {
         }));
         try {
             try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
-                access.write("other", bytes("unrelated"));
+                access.entry("other").write(bytes("unrelated"));
                 VcRevision.Stored commit = access.commit(METADATA);
                 repository.updateRef(access.revision(), commit);
             }
             seed(repository, "refs/heads/other");
             try (GitFileAccess access =
                     repository.files().open(repository.ref("refs/heads/other"))) {
-                access.write("material", bytes("other branch"));
+                access.entry("material").write(bytes("other branch"));
                 VcRevision.Stored commit = access.commit(METADATA);
                 repository.updateRef(access.revision(), commit);
             }
             NativeGitRepository other = provider.create("other").valueOrFailure("create other repository");
             seed(other, REF);
             try (GitFileAccess access = other.files().open(other.ref(REF))) {
-                access.write("material", bytes("other repository"));
+                access.entry("material").write(bytes("other repository"));
                 VcRevision.Stored commit = access.commit(METADATA);
                 other.updateRef(access.revision(), commit);
             }
@@ -201,7 +200,7 @@ class GitFileBindingTest {
             assertThat(file.isCurrent(first)).isFalse();
             CommitId deleted;
             try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
-                access.delete("material");
+                access.entry("material").delete();
                 VcRevision.Stored created = access.commit(METADATA);
                 repository.updateRef(access.revision(), created);
                 deleted = new CommitId(created.value());

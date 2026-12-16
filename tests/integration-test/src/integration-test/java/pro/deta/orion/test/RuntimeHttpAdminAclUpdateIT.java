@@ -401,6 +401,6 @@ class RuntimeHttpAdminAclUpdateIT {
                                                         .getBootstrap()
                                                         .getConfiguration()
                                                         .selectedRef()),
-                        file -> file.readBytes(ACL_FILE));
+                        file -> file.entry(ACL_FILE).readBytes());
     }
 }

@@ -43,6 +43,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.fileapi.GitEntry;
 import pro.deta.orion.util.VcRevision;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -168,10 +169,11 @@ final class OrionGitWorkTree implements GitWorkTree {
                 .orElseGet(() -> new VcRevision.Absent(Optional.of(branch))));
         try (GitFileAccess access = repository.files().open(base)) {
             for (String path : stagedPaths) {
+                GitEntry entry = access.entry(path);
                 Path source = directory.resolve(path);
                 if (Files.isSymbolicLink(source)) {
                     byte[] target = Files.readSymbolicLink(source).toString().getBytes(StandardCharsets.UTF_8);
-                    access.write(path, FileMode.SYMLINK, target);
+                    entry.write(FileMode.SYMLINK, target);
                     continue;
                 }
                 boolean deleted = Files.notExists(source) || Files.isDirectory(source);
@@ -181,11 +183,14 @@ final class OrionGitWorkTree implements GitWorkTree {
                 }
                 if (deleted) {
                     try {
-                        access.objectId(path);
+                        FileMode mode = entry.mode();
+                        if (mode == FileMode.TREE || mode == FileMode.GITLINK) {
+                            throw new IOException("Path is not a file: " + path);
+                        }
                     } catch (pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException missing) {
                         throw new IOException("Staged Git path is missing: " + path, missing);
                     }
-                    access.delete(path);
+                    entry.delete();
                     continue;
                 }
                 if (!Files.isRegularFile(source)) {
@@ -193,7 +198,7 @@ final class OrionGitWorkTree implements GitWorkTree {
                 }
                 FileMode mode = Files.isExecutable(source) ? FileMode.EXECUTABLE_FILE : FileMode.REGULAR_FILE;
                 try (BufferedByteInputV2 input = new BufferedByteInputV2(Files.newInputStream(source))) {
-                    access.write(path, mode, Files.size(source), input);
+                    entry.write(mode, Files.size(source), input);
                 }
             }
             VcRevision.Stored commit = access.commit(new VcChangeDescription(

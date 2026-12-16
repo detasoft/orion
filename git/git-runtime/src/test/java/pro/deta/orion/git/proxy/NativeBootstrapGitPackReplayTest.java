@@ -138,7 +138,7 @@ class NativeBootstrapGitPackReplayTest {
                 NativeGitRepository.createInMemory(RepositoryName.parse("proxy"), testRuntime.events());
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("config.txt", new byte[] {1});
+            fileAccess.entry("config.txt").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -147,7 +147,7 @@ class NativeBootstrapGitPackReplayTest {
         String commit = repository.refs().get("refs/heads/main");
         var unrelated = FileTestSupport.prepared(repository, "other", "unrelated",
                 VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("other.txt", new byte[]{2});
+            fileAccess.entry("other.txt").write(new byte[]{2});
             return null;
         });
         Optional<PackChecksum> received = ingest(repository, unrelated.pack());

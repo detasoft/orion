@@ -60,7 +60,7 @@ class RuntimeHttpAdminApiIT {
                     .openForRead("orion").valueOrFailure("repository");
             byte[] persisted = repository.files().read(
                     repository.ref(orion.configuration().getBootstrap().getConfiguration().selectedRef()),
-                    file -> file.readBytes("orion.xml"));
+                    file -> file.entry("orion.xml").readBytes());
             String xml = new String(persisted, StandardCharsets.UTF_8);
             assertThat(xml).doesNotContain("private-proxy-value");
             OrionDocument stored = OrionDocumentCodec.read(new ByteArrayInputStream(persisted));

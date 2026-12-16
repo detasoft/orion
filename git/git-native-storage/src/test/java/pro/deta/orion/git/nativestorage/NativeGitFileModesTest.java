@@ -4,6 +4,10 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.fileapi.GitFileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.fileapi.GitEntry;
+import pro.deta.orion.git.fileapi.GitFile;
+import java.util.List;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import pro.deta.orion.util.VcChangeAuthor;
 
@@ -63,9 +67,9 @@ class NativeGitFileModesTest {
                 "link", bytes("run.sh"));
         GitFileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("run.sh", EXECUTABLE_FILE, script);
-            fileAccess.write("next.sh", script);
-            fileAccess.write("link", SYMLINK, bytes("run.sh"));
+            fileAccess.entry("run.sh").write(EXECUTABLE_FILE, script);
+            fileAccess.entry("next.sh").write(script);
+            fileAccess.entry("link").write(SYMLINK, bytes("run.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -79,9 +83,10 @@ class NativeGitFileModesTest {
                 "link", bytes("next.sh"));
         GitFileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("run.sh", bytes("updated"));
-            fileAccess.write("next.sh", EXECUTABLE_FILE, script);
-            fileAccess.write("link", SYMLINK, bytes("next.sh"));
+            fileAccess.entry("run.sh").write(pro.deta.orion.git.parser.v2.data.FileMode.REGULAR_FILE,
+                    bytes("updated"));
+            fileAccess.entry("next.sh").write(EXECUTABLE_FILE, script);
+            fileAccess.entry("link").write(SYMLINK, bytes("next.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -95,6 +100,14 @@ class NativeGitFileModesTest {
             try (RevWalk walk = new RevWalk(observed)) {
                 RevCommit commit = walk.parseCommit(ObjectId.fromString(reopened.refs().get("refs/heads/main")));
                 RevCommit parent = walk.parseCommit(commit.getParent(0));
+                try (TreeWalk original = TreeWalk.forPath(observed, "run.sh", parent.getTree())) {
+                    assertThat(original.getFileMode(0)).isEqualTo(FileMode.EXECUTABLE_FILE);
+                    assertThat(observed.open(original.getObjectId(0)).getBytes()).isEqualTo(script);
+                }
+                try (TreeWalk original = TreeWalk.forPath(observed, "link", parent.getTree())) {
+                    assertThat(original.getFileMode(0)).isEqualTo(FileMode.SYMLINK);
+                    assertThat(observed.open(original.getObjectId(0)).getBytes()).isEqualTo(bytes("run.sh"));
+                }
                 try (TreeWalk original = TreeWalk.forPath(observed, "next.sh", parent.getTree())) {
                     assertThat(original.getFileMode(0)).isEqualTo(FileMode.REGULAR_FILE);
                     assertEntry(observed, commit, "next.sh", FileMode.EXECUTABLE_FILE, original.getObjectId(0));
@@ -118,8 +131,9 @@ class NativeGitFileModesTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void preservesUntouchedModesAndIdsAcrossFileSaveAndReopen(boolean withGitlink) throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository");
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(directory, testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         ObjectId executable = write(repository, GitObjectType.BLOB, bytes("#!/bin/sh\nexit 0\n"));
         ObjectId link = write(repository, GitObjectType.BLOB, bytes("run.sh"));
         ObjectId module = ObjectId.fromString("1".repeat(40));
@@ -139,12 +153,28 @@ class NativeGitFileModesTest {
                 RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                 .isEqualTo(RefUpdateResult.Status.APPLIED);
 
+        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+            assertThat(files.entry("nested/link").isSymlink()).isTrue();
+            assertThat(files.entry("nested/run.sh").isExecutable()).isTrue();
+            assertThat(files.entry("nested/run.sh").isFile()).isTrue();
+            if (withGitlink) {
+                GitEntry submodule = files.entry("nested/module");
+                assertThat(submodule.isSubmodule()).isTrue();
+                assertThat(submodule.objectId().toHex()).isEqualTo(module.name());
+                assertThatThrownBy(submodule::readBytes).isInstanceOf(GitOperationException.class);
+            }
+            for (String path : withGitlink ? List.of("nested", "nested/module") : List.of("nested")) {
+                GitFile bound = new GitFile(provider, "demo", "main", path);
+                assertThatThrownBy(() -> bound.exists(bound.revision().orElseThrow()))
+                        .isInstanceOf(GitOperationException.class).hasMessageContaining(path);
+            }
+        }
         assertThatCode(
                         () -> {
                             GitFileTestSupport.initialize(repository, "main");
                             try (GitFileAccess fileAccess =
                                     repository.files().open(repository.ref("main"))) {
-                                fileAccess.write("config.txt", bytes("updated"));
+                                fileAccess.entry("config.txt").write(bytes("updated"));
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "update"));
@@ -196,7 +226,7 @@ class NativeGitFileModesTest {
                                 case "nested/\uD800\uDC00" -> SYMLINK;
                                 default -> pro.deta.orion.git.parser.v2.data.FileMode.REGULAR_FILE;
                             };
-                    fileAccess.write(fileEntry.getKey(), mode, fileEntry.getValue());
+                    fileAccess.entry(fileEntry.getKey()).write(mode, fileEntry.getValue());
                 }
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
@@ -208,7 +238,7 @@ class NativeGitFileModesTest {
 
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.write("a/x", updated);
+                fileAccess.entry("a/x").write(updated);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -259,7 +289,7 @@ class NativeGitFileModesTest {
 
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                fileAccess.write("config.txt", configuration);
+                fileAccess.entry("config.txt").write(configuration);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -287,8 +317,8 @@ class NativeGitFileModesTest {
             executable = write(repository, GitObjectType.BLOB, bytes("executable"));
             link = write(repository, GitObjectType.BLOB, bytes("target"));
             TreeFormatter tree = new TreeFormatter();
-            tree.append(new byte[]{(byte) 0xfe}, FileMode.EXECUTABLE_FILE, executable);
-            tree.append(new byte[]{(byte) 0xff}, FileMode.SYMLINK, link);
+            tree.append(new byte[]{(byte) 0x80}, FileMode.EXECUTABLE_FILE, executable);
+            tree.append(new byte[]{(byte) 0x81}, FileMode.SYMLINK, link);
             ObjectId treeId = write(repository, GitObjectType.TREE, tree.toByteArray());
             if (nested) {
                 TreeFormatter root = new TreeFormatter();
@@ -302,7 +332,7 @@ class NativeGitFileModesTest {
                     .isEqualTo(RefUpdateResult.Status.APPLIED);
             try (GitFileAccess file =
                     repository.files().open(repository.ref("main"))) {
-                file.write(prefix + "config.txt", bytes("updated"));
+                file.entry(prefix + "config.txt").write(bytes("updated"));
                 VcRevision.Stored commit = file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                 repository.updateRef(file.revision(), commit);
             }
@@ -327,10 +357,30 @@ class NativeGitFileModesTest {
             }
             String prefixBytes = hex.formatHex(bytes(prefix));
             assertThat(entries)
-                    .containsEntry(prefixBytes + "fe", Map.entry(FileMode.EXECUTABLE_FILE, executable))
-                    .containsEntry(prefixBytes + "ff", Map.entry(FileMode.SYMLINK, link))
+                    .containsEntry(prefixBytes + "80", Map.entry(FileMode.EXECUTABLE_FILE, executable))
+                    .containsEntry(prefixBytes + "81", Map.entry(FileMode.SYMLINK, link))
                     .containsKey(hex.formatHex(bytes(prefix + "config.txt")))
                     .hasSize(3);
+            VcRevision.Stored edited;
+            try (GitFileAccess files = reopened.files().open(reopened.ref("main"))) {
+                List<GitEntry> children = files.entry(prefix).list();
+                GitEntry script = children.get(1);
+                GitEntry symlink = children.get(2);
+                assertThat(script.name()).isEqualTo(symlink.name());
+                assertThat(script).isNotEqualTo(symlink);
+                assertThat(script.readBytes()).isEqualTo(bytes("executable"));
+                script.write(bytes("changed"));
+                assertThat(script.readBytes()).isEqualTo(bytes("changed"));
+                assertThat(symlink.readBytes()).isEqualTo(bytes("target"));
+                edited = files.commit(VcChangeDescription.EMPTY);
+            }
+            try (GitFileAccess files = reopened.files().open(edited)) {
+                List<GitEntry> children = files.entry(prefix).list();
+                assertThat(children.get(1).isExecutable()).isTrue();
+                assertThat(children.get(1).readBytes()).isEqualTo(bytes("changed"));
+                assertThat(children.get(2).readBytes()).isEqualTo(bytes("target"));
+                assertThat(children.get(2).objectId().toHex()).isEqualTo(link.name());
+            }
         }
     }
 
@@ -342,7 +392,7 @@ class NativeGitFileModesTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("main"),
-                                            file -> file.readBytes(entry.getKey())))
+                                            file -> file.entry(entry.getKey()).readBytes()))
                     .isEqualTo(entry.getValue());
         }
     }

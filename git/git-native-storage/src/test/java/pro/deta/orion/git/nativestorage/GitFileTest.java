@@ -29,14 +29,14 @@ class GitFileTest {
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
-                access.write("run", FileMode.EXECUTABLE_FILE, content);
+                access.entry("run").write(FileMode.EXECUTABLE_FILE, content);
                 content[0] = 3;
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
                 repository.updateRef(access.revision(), commit);
             }
 
-            byte[] loaded = repository.files().read(repository.ref("main"), file -> file.readBytes("run"));
+            byte[] loaded = repository.files().read(repository.ref("main"), file -> file.entry("run").readBytes());
             assertThat(loaded).containsExactly(1, 2);
             loaded[0] = 5;
             ObjectId revision = new ObjectId(repository.refs().get("refs/heads/main"));
@@ -46,7 +46,7 @@ class GitFileTest {
                                     .<byte[], Exception>read(
                                             new pro.deta.orion.util.VcRevision.Stored(
                                                     revision.toHex()),
-                                            file -> file.readBytes("run")))
+                                            file -> file.entry("run").readBytes()))
                     .containsExactly(1, 2);
         }
     }
@@ -63,7 +63,7 @@ class GitFileTest {
                                     GitFileTestSupport.initialize(repository, "main");
                                     try (GitFileAccess access =
                                             repository.files().open(repository.ref("main"))) {
-                                        access.write("file", mode, new byte[0]);
+                                        access.entry("file").write(mode, new byte[0]);
                                         VcRevision.Stored commit = access.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "invalid"));

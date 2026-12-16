@@ -99,7 +99,7 @@ class NativeGitReceivePackTest {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
-            fileAccess.write("config.txt", bytes("initial"));
+            fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -108,7 +108,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.Prepared stale = prepare(repository, "stale");
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
-            fileAccess.write("config.txt", bytes("concurrent"));
+            fileAccess.entry("config.txt").write(bytes("concurrent"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -141,7 +141,7 @@ class NativeGitReceivePackTest {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
-            fileAccess.write("config.txt", bytes("initial"));
+            fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -152,7 +152,7 @@ class NativeGitReceivePackTest {
             String next = "next" + index;
             FileTestSupport.initialize(repository, MAIN);
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
-                fileAccess.write("config.txt", bytes(next));
+                fileAccess.entry("config.txt").write(bytes(next));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index));
                 repository.updateRef(fileAccess.revision(), commit);
@@ -161,7 +161,7 @@ class NativeGitReceivePackTest {
         String descendant = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
-            fileAccess.write("config.txt", bytes("side"));
+            fileAccess.entry("config.txt").write(bytes("side"));
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "side"));
             repository.updateRef(fileAccess.revision(), commit);
         }
@@ -207,7 +207,7 @@ class NativeGitReceivePackTest {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
-            fileAccess.write("config.txt", bytes("initial"));
+            fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -217,7 +217,7 @@ class NativeGitReceivePackTest {
         String expected = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
-            fileAccess.write("config.txt", bytes("concurrent"));
+            fileAccess.entry("config.txt").write(bytes("concurrent"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -246,7 +246,7 @@ class NativeGitReceivePackTest {
     private static FileTestSupport.Prepared prepare(NativeGitRepository repository, String value)
             throws Exception {
         return FileTestSupport.prepared(repository, MAIN, value, VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("config.txt", bytes(value));
+            fileAccess.entry("config.txt").write(bytes(value));
             return null;
         });
     }

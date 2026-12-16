@@ -74,8 +74,8 @@ class NativeSshCredentialPersistenceTest {
         byte[] unchanged = roles.toByteArray();
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess access = repository.files().open(repository.ref("refs/heads/main"))) {
-            access.write("users.xml", users.toByteArray());
-            access.write("roles.xml", unchanged);
+            access.entry("users.xml").write(users.toByteArray());
+            access.entry("roles.xml").write(unchanged);
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
             repository.updateRef(access.revision(), commit);
         }
@@ -133,7 +133,7 @@ class NativeSshCredentialPersistenceTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref("refs/heads/main"),
-                                            file -> file.readBytes("roles.xml")))
+                                            file -> file.entry("roles.xml").readBytes()))
                     .containsExactly(unchanged);
         } finally {
             reopened.onStop();

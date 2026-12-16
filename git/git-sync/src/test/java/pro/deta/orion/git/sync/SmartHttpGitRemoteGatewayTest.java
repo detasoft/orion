@@ -91,7 +91,7 @@ class SmartHttpGitRemoteGatewayTest {
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
-                        fileAccess.write("orion.txt", "outbound\n".getBytes());
+                        fileAccess.entry("orion.txt").write("outbound\n".getBytes());
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(
@@ -150,7 +150,7 @@ class SmartHttpGitRemoteGatewayTest {
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
-                        fileAccess.write("outbound.txt", "outbound\n".getBytes());
+                        fileAccess.entry("outbound.txt").write("outbound\n".getBytes());
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(

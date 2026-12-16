@@ -116,8 +116,8 @@ class S3BootstrapProxyColdStartIT {
                         .valueOrFailure("seed remote bootstrap repository");
                 FileTestSupport.initialize(repository, REF);
                 try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
-                    access.write(CONFIGURATION_PATH, xml);
-                    access.write(MATERIAL_PATH, material);
+                    access.entry(CONFIGURATION_PATH).write(xml);
+                    access.entry(MATERIAL_PATH).write(material);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs"));
@@ -160,12 +160,12 @@ class S3BootstrapProxyColdStartIT {
                                         cache.files()
                                                 .<byte[], Exception>read(
                                                         cache.ref(REF),
-                                                        file -> file.readBytes(MATERIAL_PATH)))
+                                                        file -> file.entry(MATERIAL_PATH).readBytes()))
                                 .isEqualTo(material);
                         String initialRevision = cache.refs().get(REF);
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
-                            access.write("marker.txt", marker);
+                            access.entry("marker.txt").write(marker);
                             VcRevision.Stored commit = access.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY,
@@ -180,7 +180,7 @@ class S3BootstrapProxyColdStartIT {
                                         cache.files()
                                                 .<byte[], Exception>read(
                                                         cache.ref(REF),
-                                                        file -> file.readBytes("marker.txt")))
+                                                        file -> file.entry("marker.txt").readBytes()))
                                 .isEqualTo(marker);
                         assertThat(cache.refs()).containsEntry(REF, refreshedRevision);
                     } finally {
@@ -198,21 +198,21 @@ class S3BootstrapProxyColdStartIT {
                                         .files()
                                         .<byte[], Exception>read(
                                                 persisted.ref(REF),
-                                                file -> file.readBytes(CONFIGURATION_PATH)))
+                                                file -> file.entry(CONFIGURATION_PATH).readBytes()))
                         .isEqualTo(loadedConfiguration);
                 assertThat(
                                 persisted
                                         .files()
                                         .<byte[], Exception>read(
                                                 persisted.ref(REF),
-                                                file -> file.readBytes(MATERIAL_PATH)))
+                                                file -> file.entry(MATERIAL_PATH).readBytes()))
                         .isEqualTo(material);
                 assertThat(
                                 persisted
                                         .files()
                                         .<byte[], Exception>read(
                                                 persisted.ref(REF),
-                                                file -> file.readBytes("marker.txt")))
+                                                file -> file.entry("marker.txt").readBytes()))
                         .isEqualTo(marker);
                 assertThat(persisted.refs()).containsEntry(REF, refreshedRevision);
             }

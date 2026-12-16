@@ -113,7 +113,7 @@ class PersistentProxyActivationTest {
             fixture.authorization.clear();
             FileTestSupport.initialize(retained, "main");
             try (GitFileAccess fileAccess = retained.files().open(retained.ref("main"))) {
-                fileAccess.write("orion.xml", new byte[] {1});
+                fileAccess.entry("orion.xml").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
                 retained.updateRef(fileAccess.revision(), commit);
@@ -278,7 +278,7 @@ class PersistentProxyActivationTest {
                                 FileTestSupport.initialize(retained, "main");
                                 try (GitFileAccess fileAccess =
                                         retained.files().open(retained.ref("main"))) {
-                                    fileAccess.write("file", new byte[] {1});
+                                    fileAccess.entry("file").write(new byte[] {1});
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "save"));

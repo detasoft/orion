@@ -52,21 +52,21 @@ class GitFileAccessLifecycleTest {
         GitFileAccess files = repository.files().open(repository.ref("main"));
         VcRevision original = files.revision();
         try (files) {
-            if (edit) files.write("file", new byte[]{1});
+            if (edit) files.entry("file").write(new byte[]{1});
             VcRevision.Stored result = files.commit(VcChangeDescription.EMPTY);
             assertThat(result.equals(original)).isEqualTo(!edit);
             assertThat(files.revision()).isSameAs(original);
             assertThatThrownBy(() -> files.commit(VcChangeDescription.EMPTY))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
-            assertThatThrownBy(() -> files.write("other", new byte[]{2}))
+            assertThatThrownBy(() -> files.entry("other").write(new byte[]{2}))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
-            assertThatThrownBy(() -> files.delete("file"))
+            assertThatThrownBy(() -> files.entry("file").delete())
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
         }
-        assertThatThrownBy(() -> files.exists("")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> files.list("")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> files.readBytes("file")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> files.write("file", new byte[]{3})).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.root().exists()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.root().list()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.entry("file").readBytes()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.entry("file").write(new byte[]{3})).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -134,30 +134,30 @@ class GitFileAccessLifecycleTest {
         GitFileTestSupport.initialize(repository, "main");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
-            files.write(path, FileMode.EXECUTABLE_FILE, new byte[]{1});
-            files.write("docs/api/other", new byte[]{2});
+            files.entry(path).write(FileMode.EXECUTABLE_FILE, new byte[]{1});
+            files.entry("docs/api/other").write(new byte[]{2});
             commit = files.commit(VcChangeDescription.EMPTY);
             repository.updateRef(files.revision(), commit);
         }
         Range docs;
         Range api;
         try (GitFileAccess files = repository.files().open(commit)) {
-            docs = range(repository, files.list("").getFirst().objectId());
-            api = range(repository, files.list("docs").getFirst().objectId());
+            docs = range(repository, files.root().list().getFirst().objectId());
+            api = range(repository, files.entry("docs").list().getFirst().objectId());
         }
         CommitId updated = file.write(new CommitId(commit.value()), new byte[]{3}, VcChangeDescription.EMPTY);
         assertThat(reads).filteredOn(range -> range.equals(docs) || range.equals(api))
                 .containsExactly(docs, api);
         assertThat(file.read(updated)).containsExactly(3);
         try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
-            assertThat(files.list("docs/api").getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
+            assertThat(files.entry("docs/api").list().getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
         }
         reads.clear();
         NativeGitRepository observed = provider.openForWrite("demo").valueOrFailure("repository");
         try (GitFileAccess files = observed.files().open(commit)) {
-            assertThat(files.list("docs/api")).hasSize(2);
-            assertThat(files.readBytes(path)).containsExactly(1);
-            assertThat(files.readBytes("docs/api/other")).containsExactly(2);
+            assertThat(files.entry("docs/api").list()).hasSize(2);
+            assertThat(files.entry(path).readBytes()).containsExactly(1);
+            assertThat(files.entry("docs/api/other").readBytes()).containsExactly(2);
         }
         assertThat(reads).filteredOn(range -> range.equals(docs) || range.equals(api))
                 .containsExactly(docs, api);

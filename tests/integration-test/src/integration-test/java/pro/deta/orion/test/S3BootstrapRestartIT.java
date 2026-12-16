@@ -104,7 +104,7 @@ class S3BootstrapRestartIT {
                 FileTestSupport.initialize(repository, CONFIGURATION_REF);
                 try (GitFileAccess access =
                         repository.files().open(repository.ref(CONFIGURATION_REF))) {
-                    access.write(CONFIGURATION_PATH, xml);
+                    access.entry(CONFIGURATION_PATH).write(xml);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap configuration"));
@@ -113,7 +113,7 @@ class S3BootstrapRestartIT {
 
                 FileTestSupport.initialize(repository, MATERIAL_REF);
                 try (GitFileAccess access = repository.files().open(repository.ref(MATERIAL_REF))) {
-                    access.write(MATERIAL_PATH, material);
+                    access.entry(MATERIAL_PATH).write(material);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap key material"));
@@ -152,7 +152,7 @@ class S3BootstrapRestartIT {
                                             .files()
                                             .<byte[], Exception>read(
                                                     repository.ref(MATERIAL_REF),
-                                                    file -> file.readBytes(MATERIAL_PATH)))
+                                                    file -> file.entry(MATERIAL_PATH).readBytes()))
                             .isEqualTo(material);
                     assertThat(repository.refs()).containsEntry(MATERIAL_REF, refs.get(MATERIAL_REF));
                 } finally {
@@ -212,7 +212,7 @@ class S3BootstrapRestartIT {
                                     .files()
                                     .read(
                                             repository.ref(MATERIAL_REF),
-                                            file -> file.readBytes(MATERIAL_PATH));
+                                            file -> file.entry(MATERIAL_PATH).readBytes());
                     savedRefs = Map.copyOf(repository.refs());
                     assertThat(savedRefs).containsKeys(CONFIGURATION_REF, MATERIAL_REF);
                     signingKeyId = bootstrap.signingMaterial().active().alias();
@@ -269,7 +269,7 @@ class S3BootstrapRestartIT {
                                             .files()
                                             .<byte[], Exception>read(
                                                     repository.ref(MATERIAL_REF),
-                                                    file -> file.readBytes(MATERIAL_PATH)))
+                                                    file -> file.entry(MATERIAL_PATH).readBytes()))
                             .isEqualTo(savedMaterial);
                     assertThat(repository.refs()).isEqualTo(savedRefs);
                 } finally {

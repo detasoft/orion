@@ -54,7 +54,7 @@ class ProxyNativeGitRepositoryTest {
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
-            fileAccess.write("orion.xml", "first".getBytes());
+            fileAccess.entry("orion.xml").write("first".getBytes());
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -63,7 +63,7 @@ class ProxyNativeGitRepositoryTest {
         String oldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "second", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("orion.xml", "second".getBytes());
+            fileAccess.entry("orion.xml").write("second".getBytes());
             return null;
         });
         AtomicInteger refreshes = new AtomicInteger();
@@ -95,7 +95,7 @@ class ProxyNativeGitRepositoryTest {
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
-            fileAccess.write("file", new byte[] {1});
+            fileAccess.entry("file").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -104,7 +104,7 @@ class ProxyNativeGitRepositoryTest {
         String previous = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "second", VcChangeAuthor.EMPTY, fileAccess -> {
-            fileAccess.write("file", new byte[]{2});
+            fileAccess.entry("file").write(new byte[]{2});
             return null;
         });
         GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("upstream"),

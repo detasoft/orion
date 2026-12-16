@@ -361,7 +361,7 @@ class GitBlobStorageTest {
             NativeGitRepository repository = fixture.repository();
             VcRevision.Ref branch = repository.ref(REF);
             try (GitFileAccess files = repository.files().open(branch)) {
-                files.write("orion.xml", bytes("updated configuration"));
+                files.entry("orion.xml").write(bytes("updated configuration"));
                 VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
                 repository.updateRef(files.revision(), commit);
             }
@@ -416,7 +416,7 @@ class GitBlobStorageTest {
             NativeGitRepository targetRepository = fixture.repository();
             VcRevision.Ref branch = targetRepository.ref(REF);
             try (GitFileAccess fileAccess = targetRepository.files().open(branch)) {
-                fileAccess.write("orion.xml", bytes("new config"));
+                fileAccess.entry("orion.xml").write(bytes("new config"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "configuration update"));
@@ -459,7 +459,7 @@ class GitBlobStorageTest {
             seedEmptyCommit(targetRepository);
             VcRevision.Ref branch = targetRepository.ref(REF);
             try (GitFileAccess fileAccess = targetRepository.files().open(branch)) {
-                fileAccess.write(MATERIAL_PATH, bytes("initial"));
+                fileAccess.entry(MATERIAL_PATH).write(bytes("initial"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
                 targetRepository.updateRef(fileAccess.revision(), commit);
@@ -476,9 +476,8 @@ class GitBlobStorageTest {
                                 VcRevision.Ref branch = targetRepository.ref(REF);
                                 try (GitFileAccess fileAccess =
                                         targetRepository.files().open(branch)) {
-                                    fileAccess.write(
-                                            "orion.xml", bytes("concurrent configuration"));
-                                    fileAccess.write(MATERIAL_PATH, bytes("concurrent material"));
+                                    fileAccess.entry("orion.xml").write(bytes("concurrent configuration"));
+                                    fileAccess.entry(MATERIAL_PATH).write(bytes("concurrent material"));
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
@@ -578,7 +577,7 @@ class GitBlobStorageTest {
                 NativeGitRepository targetRepository = fixture.repository();
                 VcRevision.Ref branch = targetRepository.ref(REF);
                 try (GitFileAccess access = targetRepository.files().open(branch)) {
-                    access.write("orion.xml", bytes("updated configuration"));
+                    access.entry("orion.xml").write(bytes("updated configuration"));
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "unrelated file"));
@@ -591,7 +590,7 @@ class GitBlobStorageTest {
                         "refs/heads/other", "0".repeat(40), targetRepository.refs().get(REF)));
                 VcRevision.Ref branch = targetRepository.ref("refs/heads/other");
                 try (GitFileAccess access = targetRepository.files().open(branch)) {
-                    access.write(MATERIAL_PATH, bytes("other branch"));
+                    access.entry(MATERIAL_PATH).write(bytes("other branch"));
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "other branch"));
                     targetRepository.updateRef(access.revision(), commit);
@@ -643,7 +642,7 @@ class GitBlobStorageTest {
                     NativeGitRepository targetRepository = fixture.repository();
                     VcRevision.Ref branch = targetRepository.ref(REF);
                     try (GitFileAccess access = targetRepository.files().open(branch)) {
-                        access.write(MATERIAL_PATH, open(external).readContent());
+                        access.entry(MATERIAL_PATH).write(open(external).readContent());
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "external KMS update"));
@@ -692,7 +691,7 @@ class GitBlobStorageTest {
                     NativeGitRepository targetRepository = fixture.repository();
                     VcRevision.Ref branch = targetRepository.ref(REF);
                     try (GitFileAccess access = targetRepository.files().open(branch)) {
-                        access.write(MATERIAL_PATH, open(external).readContent());
+                        access.entry(MATERIAL_PATH).write(open(external).readContent());
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "append material"));
@@ -710,7 +709,7 @@ class GitBlobStorageTest {
                     NativeGitRepository targetRepository = fixture.repository();
                     VcRevision.Ref branch = targetRepository.ref(REF);
                     try (GitFileAccess access = targetRepository.files().open(branch)) {
-                        access.write(MATERIAL_PATH, new byte[] {1, 2, 3});
+                        access.entry(MATERIAL_PATH).write(new byte[] {1, 2, 3});
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "corrupt material"));
@@ -736,7 +735,7 @@ class GitBlobStorageTest {
             VcRevision.Ref branch = targetRepository.ref(REF);
             try (GitFileAccess fileAccess = targetRepository.files().open(branch)) {
                 for (Map.Entry<String, byte[]> fileEntry : initialFiles.entrySet()) {
-                    fileAccess.write(fileEntry.getKey(), fileEntry.getValue());
+                    fileAccess.entry(fileEntry.getKey()).write(fileEntry.getValue());
                 }
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
@@ -773,7 +772,7 @@ class GitBlobStorageTest {
 
     private static byte[] readGit(NativeGitRepository repository, String path) throws Exception {
         try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
-            return access.readBytes(path);
+            return access.entry(path).readBytes();
         }
     }
 

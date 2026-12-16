@@ -188,7 +188,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
             }
             try (GitFileAccess operations = repository.files().open(new VcRevision.Stored(revision))) {
                 try {
-                    operations.readFile(path, (type, size, base, input) -> Boolean.TRUE);
+                    operations.entry(path).read((type, size, base, input) -> Boolean.TRUE);
                     return Optional.of(repositoryName);
                 } catch (GitRepositoryFileNotFoundException error) {
                     if (allowMissing) {

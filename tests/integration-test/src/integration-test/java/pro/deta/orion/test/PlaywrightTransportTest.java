@@ -62,8 +62,7 @@ class PlaywrightTransportTest {
                         modifiedRepository
                                 .files()
                                 .open(modifiedRepository.ref("refs/heads/main"))) {
-                    fileAccess.write(
-                            "README.md", "transport check\n".getBytes(StandardCharsets.UTF_8));
+                    fileAccess.entry("README.md").write("transport check\n".getBytes(StandardCharsets.UTF_8));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     new VcChangeAuthor("Test", "test@orion.test"),

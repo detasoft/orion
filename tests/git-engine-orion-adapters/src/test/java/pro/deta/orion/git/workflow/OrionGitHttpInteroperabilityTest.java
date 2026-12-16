@@ -121,7 +121,7 @@ class OrionGitHttpInteroperabilityTest {
                     String version = "history " + number;
                     try (GitFileAccess fileAccess =
                             repository.files().open(repository.ref("main"))) {
-                        fileAccess.write("README.md", version.getBytes(StandardCharsets.UTF_8));
+                        fileAccess.entry("README.md").write(version.getBytes(StandardCharsets.UTF_8));
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "history " + number));
@@ -136,7 +136,7 @@ class OrionGitHttpInteroperabilityTest {
                     : List.of("initial\n", "updated\n");
             for (String content : updates) {
                 try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-                    fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
+                    fileAccess.entry("README.md").write(content.getBytes(StandardCharsets.UTF_8));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                     repository.updateRef(fileAccess.revision(), commit);
@@ -209,7 +209,7 @@ class OrionGitHttpInteroperabilityTest {
                                         received.files()
                                                 .read(
                                                         received.ref("main"),
-                                                        file -> file.readBytes("README.md")),
+                                                        file -> file.entry("README.md").readBytes()),
                                         StandardCharsets.UTF_8))
                         .isEqualTo(content);
             }

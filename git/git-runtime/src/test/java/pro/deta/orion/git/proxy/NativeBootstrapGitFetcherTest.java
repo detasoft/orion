@@ -67,7 +67,7 @@ class NativeBootstrapGitFetcherTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref(location.refName()),
-                                            file -> file.readBytes("orion.xml")))
+                                            file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("first".getBytes());
 
             Files.writeString(upstream.worktree().resolve("orion.xml"), "second");
@@ -81,7 +81,7 @@ class NativeBootstrapGitFetcherTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref(location.refName()),
-                                            file -> file.readBytes("orion.xml")))
+                                            file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("second".getBytes());
         } finally {
             upstream.git().close();
@@ -139,7 +139,7 @@ class NativeBootstrapGitFetcherTest {
                                     .files()
                                     .<byte[], Exception>read(
                                             repository.ref(location.refName()),
-                                            file -> file.readBytes("orion.xml")))
+                                            file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("first".getBytes());
         } finally {
             upstream.git().close();
@@ -179,7 +179,7 @@ class NativeBootstrapGitFetcherTest {
                 .create("source").valueOrFailure("source")) {
             prepared = FileTestSupport.prepared(source, "main", "initial", VcChangeAuthor.EMPTY,
                     fileAccess -> {
-                fileAccess.write("orion.xml", new byte[]{1, 2, 3});
+                fileAccess.entry("orion.xml").write(new byte[]{1, 2, 3});
                 return null;
             });
         }
@@ -214,7 +214,7 @@ class NativeBootstrapGitFetcherTest {
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
-            fileAccess.write("orion.xml", new byte[] {1});
+            fileAccess.entry("orion.xml").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
             repository.updateRef(fileAccess.revision(), commit);
@@ -223,7 +223,7 @@ class NativeBootstrapGitFetcherTest {
         FileTestSupport.initialize(repository, "refs/heads/incoming");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/incoming"))) {
-            fileAccess.write("orion.xml", new byte[] {2});
+            fileAccess.entry("orion.xml").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
             repository.updateRef(fileAccess.revision(), commit);

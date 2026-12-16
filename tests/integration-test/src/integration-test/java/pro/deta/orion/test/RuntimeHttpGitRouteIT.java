@@ -571,7 +571,7 @@ class RuntimeHttpGitRouteIT {
                                 .files()
                                 .read(
                                         repository.ref(BRANCH),
-                                        file -> file.readBytes(fileName)));
+                                        file -> file.entry(fileName).readBytes()));
         assertThat(new String(snapshot.get(fileName), StandardCharsets.UTF_8))
                 .isEqualTo(expectedContent);
     }

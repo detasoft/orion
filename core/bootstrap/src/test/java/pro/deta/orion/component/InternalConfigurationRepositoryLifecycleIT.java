@@ -190,7 +190,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                                 .files()
                                 .read(
                                         repository(first).ref(CONFIGURATION_REF),
-                                        file -> file.readBytes(ACL_PATH));
+                                        file -> file.entry(ACL_PATH).readBytes());
                 firstVersion = repository(first).refs().get(CONFIGURATION_REF);
                 AccessControl acl = OrionDocumentCodec.read(
                         new ByteArrayInputStream(content))
@@ -374,7 +374,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                             .files()
                             .read(
                                     repository(reset).ref(CONFIGURATION_REF),
-                                    file -> file.readBytes(ACL_PATH));
+                                    file -> file.entry(ACL_PATH).readBytes());
             assertThat(repository(reset).refs().get(CONFIGURATION_REF)).isNotNull().isNotEqualTo(versionBeforeReset);
             AccessControl acl = OrionDocumentCodec.read(
                     new ByteArrayInputStream(content))
@@ -569,8 +569,8 @@ class InternalConfigurationRepositoryLifecycleIT {
         FileTestSupport.initialize(repository, CONFIGURATION_REF);
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(CONFIGURATION_REF))) {
-            fileAccess.write(ACL_PATH, primaryAcl);
-            fileAccess.write(secondaryPath, secondaryAcl);
+            fileAccess.entry(ACL_PATH).write(primaryAcl);
+            fileAccess.entry(secondaryPath).write(secondaryAcl);
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed configuration and unrelated XML"));
@@ -597,13 +597,13 @@ class InternalConfigurationRepositoryLifecycleIT {
                                     .files()
                                     .read(
                                             repository.ref(CONFIGURATION_REF),
-                                            file -> file.readBytes(ACL_PATH)),
+                                            file -> file.entry(ACL_PATH).readBytes()),
                             secondaryPath,
                             repository
                                     .files()
                                     .read(
                                             repository.ref(CONFIGURATION_REF),
-                                            file -> file.readBytes(secondaryPath)));
+                                            file -> file.entry(secondaryPath).readBytes()));
             AccessControl primary = OrionDocumentCodec.read(
                     new ByteArrayInputStream(snapshot.get(ACL_PATH)))
                             .system().accessControl();
@@ -665,7 +665,7 @@ class InternalConfigurationRepositoryLifecycleIT {
             FileTestSupport.initialize(repository(first), CONFIGURATION_REF);
             try (GitFileAccess fileAccess =
                     repository(first).files().open(repository(first).ref(CONFIGURATION_REF))) {
-                fileAccess.write(ACL_PATH, noncanonicalRootAclBytes());
+                fileAccess.entry(ACL_PATH).write(noncanonicalRootAclBytes());
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
@@ -1051,7 +1051,7 @@ class InternalConfigurationRepositoryLifecycleIT {
         String candidateRef = "refs/heads/candidate-" + candidateName;
         FileTestSupport.initialize(repository, candidateRef);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(candidateRef))) {
-            fileAccess.write(ACL_PATH, content);
+            fileAccess.entry(ACL_PATH).write(content);
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "candidate " + candidateName));

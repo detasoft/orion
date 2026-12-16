@@ -161,7 +161,7 @@ class GitBlockingWireSessionShallowHistoryTest {
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
-            fileAccess.write("file", new byte[] {1});
+            fileAccess.entry("file").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             repository.updateRef(fileAccess.revision(), commit);

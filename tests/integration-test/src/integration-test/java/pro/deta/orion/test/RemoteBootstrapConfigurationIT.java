@@ -77,8 +77,8 @@ class RemoteBootstrapConfigurationIT {
             FileTestSupport.initialize(repository, "refs/heads/bootstrap");
             try (GitFileAccess fileAccess =
                     repository.files().open(repository.ref("refs/heads/bootstrap"))) {
-                fileAccess.write("config/acl.xml", xml);
-                fileAccess.write("keys/server.p12", material);
+                fileAccess.entry("config/acl.xml").write(xml);
+                fileAccess.entry("keys/server.p12").write(material);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed remote bootstrap inputs"));
@@ -222,8 +222,7 @@ class RemoteBootstrapConfigurationIT {
                     configurationRepository
                             .files()
                             .open(configurationRepository.ref(acl.getRef()))) {
-                fileAccess.write(
-                        acl.getPath(),
+                fileAccess.entry(acl.getPath()).write(
                         TestRuntimeBootstrap.configurationXml(
                                 configurationServer.component().configurationEditor()));
                 VcRevision.Stored commit = fileAccess.commit(
@@ -235,7 +234,7 @@ class RemoteBootstrapConfigurationIT {
             FileTestSupport.initialize(materialRepository, material.getRef());
             try (GitFileAccess fileAccess =
                     materialRepository.files().open(materialRepository.ref(material.getRef()))) {
-                fileAccess.write(material.getPath(), materialBytes(target, environment));
+                fileAccess.entry(material.getPath()).write(materialBytes(target, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material"));
                 materialRepository.updateRef(fileAccess.revision(), commit);
@@ -291,7 +290,7 @@ class RemoteBootstrapConfigurationIT {
                                         modifiedRepository
                                                 .files()
                                                 .open(modifiedRepository.ref(acl.getRef()))) {
-                                    fileAccess.write("configuration-marker", payload);
+                                    fileAccess.entry("configuration-marker").write(payload);
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
@@ -306,8 +305,7 @@ class RemoteBootstrapConfigurationIT {
                                                             configurationRepository.ref(
                                                                     acl.getRef()),
                                                             file ->
-                                                                    file.readBytes(
-                                                                            "configuration-marker")))
+                                                                    file.entry("configuration-marker").readBytes()))
                                     .isEqualTo(payload);
                             assertThat(materialRepository.refs()).isEqualTo(materialRefs);
                             var configurationRefs = configurationRepository.refs();
@@ -320,7 +318,7 @@ class RemoteBootstrapConfigurationIT {
                                         modifiedRepository
                                                 .files()
                                                 .open(modifiedRepository.ref(material.getRef()))) {
-                                    fileAccess.write("material-marker", payload);
+                                    fileAccess.entry("material-marker").write(payload);
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
@@ -335,8 +333,7 @@ class RemoteBootstrapConfigurationIT {
                                                             materialRepository.ref(
                                                                     material.getRef()),
                                                             file ->
-                                                                    file.readBytes(
-                                                                            "material-marker")))
+                                                                    file.entry("material-marker").readBytes()))
                                     .isEqualTo(payload);
                             assertThat(configurationRepository.refs()).isEqualTo(configurationRefs);
                             configurationRevision = configurationRepository.refs().get(acl.getRef());

@@ -385,7 +385,7 @@ class OrionStartupIT {
             NativeGitRepository repository = provider.openForRead("orion").valueOrFailure("repository");
             try (pro.deta.orion.git.fileapi.GitFileAccess operation =
                          repository.files().open(repository.ref(Constants.R_HEADS + BRANCH))) {
-                return operation.readBytes(ACL_FILE);
+                return operation.entry(ACL_FILE).readBytes();
             }
         } catch (GitOperationException failure) {
             throw new IOException("Cannot read ACL repository", failure);
