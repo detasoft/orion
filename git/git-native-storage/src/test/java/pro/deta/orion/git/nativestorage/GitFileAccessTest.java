@@ -53,6 +53,31 @@ class GitFileAccessTest {
     Path directory;
 
     @Test
+    void deletingMissingChildrenPreservesAStoredEmptyTree() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        ObjectId empty = repository.writeObject(GitObjectType.TREE, new byte[0]);
+        ObjectId root = repository.writeObject(GitObjectType.TREE, tree("40000 empty", empty));
+        ObjectId initial = repository.writeObject(GitObjectType.COMMIT,
+                ("tree " + root + "\n\n").getBytes(StandardCharsets.US_ASCII));
+        VcRevision.Stored commit;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(initial.toHex()))) {
+            GitEntry directory = files.entry("empty");
+            assertThat(directory.objectId()).isEqualTo(empty);
+            directory.child("missing").delete();
+            assertThat(directory.objectId()).isEqualTo(empty);
+            assertThat(files.root().list()).containsExactly(directory);
+            assertThat(files.root().objectId()).isEqualTo(root);
+            commit = files.commit(VcChangeDescription.EMPTY);
+        }
+        try (GitFileAccess files = repository.files().open(commit)) {
+            assertThat(files.entry("empty").objectId()).isEqualTo(empty);
+            assertThat(files.entry("empty").list()).isEmpty();
+        }
+    }
+
+    @Test
     void malformedNamesCannotOverwriteALiteralQuestionMark() throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);

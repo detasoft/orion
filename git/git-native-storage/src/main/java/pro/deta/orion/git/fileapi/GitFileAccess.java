@@ -136,7 +136,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 throw new GitOperationException("Git path is a directory: " + address.path());
             }
             Map<String, TreeEntry> original = directory ? readTree(stored.objectId()) : Map.of();
-            if (hasChildren(original, children)) {
+            if ((directory && original.isEmpty()) || hasChildren(original, children)) {
                 if (replacement != null) {
                     throw new GitOperationException("Git file conflicts with a changed directory: " + address.path());
                 }
