@@ -1,6 +1,10 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.nativestorage.GitRef;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
@@ -501,6 +505,60 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.prepareProvisional("configuration", configuration)).isEqualTo(repositoryName);
         assertThat(provider.prepareProvisional("material", material))
                 .isEqualTo(BootstrapGitLocation.parse(material).proxyName());
+    }
+
+    @Test
+    void countsProxyRefreshesAndPushesForFileWritesAndConflicts() throws Exception {
+        AtomicInteger refreshes = new AtomicInteger();
+        AtomicInteger pushes = new AtomicInteger();
+        AtomicBoolean reject = new AtomicBoolean();
+        NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(
+                NativeGitRepositoryBackend.inMemory(testRuntime.events()),
+                new BootstrapSecretResolver(Map.of()),
+                (location, transport, repository) -> refreshes.incrementAndGet(),
+                (location, transport, repository, received, updates, atomic) -> {
+                    pushes.incrementAndGet();
+                    return Collections.nCopies(updates.size(), !reject.get());
+                });
+        String name = provider.prepareProvisional("configuration", remoteSource("orion.xml"));
+        activateAdopted(provider);
+        NativeGitRepository writable = provider.provider().openForWrite(name).valueOrFailure("proxy");
+        GitRef main = writable.ref("main");
+        VcRevision.Stored first;
+        try (GitFileAccess files = main.openOrCreate()) {
+            files.entry("orion.xml").write(new byte[]{1});
+            first = files.commit(VcChangeDescription.EMPTY);
+            assertThat(pushes).hasValue(0);
+            main.update(files.revision(), first);
+        }
+        assertThat(pushes).hasValue(1);
+
+        GitFile file = new GitFile(provider.provider(), name, "main", "orion.xml");
+        refreshes.set(0);
+        pushes.set(0);
+        CommitId updated = file.write(new CommitId(first.value()), new byte[]{2}, VcChangeDescription.EMPTY);
+        assertThat(refreshes).hasValue(2);
+        assertThat(pushes).hasValue(1);
+        assertThat(file.read(updated)).containsExactly(2);
+
+        VcRevision.Stored current = main.head().orElseThrow();
+        refreshes.set(0);
+        pushes.set(0);
+        assertThatThrownBy(() -> writable.ref("other").update(current, first))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(refreshes).hasValue(0);
+        assertThat(pushes).hasValue(0);
+
+        assertThatThrownBy(() -> main.createAt(first)).isInstanceOf(GitRefConflictException.class);
+        assertThat(refreshes).hasValue(1);
+        assertThat(pushes).hasValue(0);
+
+        reject.set(true);
+        refreshes.set(0);
+        assertThatThrownBy(() -> main.update(current, first)).isInstanceOf(GitRefConflictException.class);
+        assertThat(refreshes).hasValue(1);
+        assertThat(pushes).hasValue(1);
+        assertThat(main.head()).contains(current);
     }
 
     @Test
