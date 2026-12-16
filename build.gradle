@@ -41,7 +41,7 @@ if (testTrace) {
 def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZone('UTC'))
 def analytics = providers.gradleProperty('orionTestAnalyticsDir').map { file(it) }
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
-def standaloneTools = ['trace-runtime', 'trace-agent', 'pmd-rules', 'javac-trace-plugin']
+def standaloneTools = ['trace-runtime', 'trace-agent', 'trace-tree', 'pmd-rules', 'javac-trace-plugin']
 def legalNotices = [
         'LICENSE', 'LICENSE-BUSL-1.1.txt', 'LICENSE-AGPL-3.0-or-later.txt', 'NOTICE.md',
         'RELEASES.md', 'RELEASE_NOTES.md', 'THIRD_PARTY_NOTICES.md', 'TRADEMARKS.md'

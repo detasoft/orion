@@ -1,0 +1,15 @@
+plugins {
+    id 'application'
+}
+
+application {
+    mainClass = 'pro.deta.orion.trace.TraceTree'
+}
+
+tasks.named('run') {
+    workingDir = rootDir
+    def trace = providers.environmentVariable('TRACE').orNull
+    def directory = trace && trace != '1' ? trace : 'target/test-traces'
+    def journal = providers.environmentVariable('JOURNAL').orNull ?: "${directory}/spans.tsv"
+    args journal, providers.environmentVariable('SPAN').getOrElse('')
+}

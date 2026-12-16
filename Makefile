@@ -55,16 +55,9 @@ test-all: ## Run unit and integration tests; optional TEST, TRACE=1 or TRACE=dir
 test-infra: ## Run Gradle plugin tests
 	$(GRADLE) :buildSrc:test
 
-trace_tree_class := target/trace-tree/pro/deta/orion/trace/TraceTree.class
 .PHONY: trace-tree
-trace-tree: export ORION_SPAN_SELECTOR := $(SPAN)
-trace-tree: export ORION_TREE_JOURNAL := $(if $(JOURNAL),$(JOURNAL),$(if $(filter-out 1,$(TRACE)),$(TRACE),target/test-traces)/spans.tsv)
-trace-tree: $(trace_tree_class) ## Show elapsed time by span; optional TRACE directory, JOURNAL file, SPAN id or name
-	@java -cp target/trace-tree pro.deta.orion.trace.TraceTree "$$ORION_TREE_JOURNAL" "$$ORION_SPAN_SELECTOR"
-
-$(trace_tree_class): build-tools/trace-agent/src/main/java/pro/deta/orion/trace/TraceTree.java
-	@mkdir -p target/trace-tree
-	@javac -d target/trace-tree "$<"
+trace-tree: ## Show elapsed time by span; optional TRACE directory, JOURNAL file, SPAN id or name
+	@$(GRADLE) --quiet -p build-tools/trace-tree run
 
 moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(subst /,:,$(patsubst %/,%,$(MODULE))))
 
