@@ -13,6 +13,7 @@ plugins {
 
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
 
+def revision = providers.gradleProperty('revision').getOrElse('0.1.0')
 def repository = layout.projectDirectory
 def localEnv = new Properties()
 def envFile = file('.env')
@@ -48,7 +49,7 @@ def legalNotices = [
 
 project(':bom') {
     group = 'pro.deta.orion'
-    version = providers.gradleProperty('revision').getOrElse('0.1.0')
+    version = revision
 }
 
 allprojects {
@@ -74,7 +75,7 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom
                 relative.startsWith(it + '/')
             }?.with { '.' + it } ?: ''
     group = 'pro.deta.orion' + groupSuffix
-    version = providers.gradleProperty('revision').getOrElse('0.1.0')
+    version = revision
     layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)
 
     repositories {
