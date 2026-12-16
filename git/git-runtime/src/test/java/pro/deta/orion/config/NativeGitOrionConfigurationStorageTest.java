@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -378,16 +379,14 @@ class NativeGitOrionConfigurationStorageTest {
         AtomicBoolean gateFailed = new AtomicBoolean();
         testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
             if (!event.ref().value().equals("refs/heads/configuration")) return;
-            processingFirstUpdate.countDown();
-            try {
-                if (!resumeProcessing.await(10, TimeUnit.SECONDS)) gateFailed.set(true);
-            } catch (InterruptedException failure) {
-                Thread.currentThread().interrupt();
-                gateFailed.set(true);
-            }
+            pauseActivation(processingFirstUpdate, resumeProcessing, gateFailed);
         });
         {
             OrionVersionedConfigurationStorage storage = preparedStorage(provider);
+            OrionConfigurationEditor editor = editor(storage);
+            testRuntime.own(editor::onStop);
+            editor.onStart();
+            List<VcRevision> active = recordActivations(storage, editor);
             List<OrionDocumentRevision> changes = new ArrayList<>();
             Subscription subscription = testRuntime.events().subscribe(ConfigurationChanged.class, event -> {
                 if (event.storage() == storage) changes.add(event.snapshot());
@@ -416,6 +415,7 @@ class NativeGitOrionConfigurationStorageTest {
                         new ChangeMetadata(UserEmail.EMPTY, "second"));
                 resumeProcessing.countDown();
                 testRuntime.awaitEvents();
+                assertThat(active).containsExactly(first, second);
                 subscription.close();
                 storage.save(second, document("third"), new ChangeMetadata(UserEmail.EMPTY, "third"));
                 testRuntime.awaitEvents();
@@ -431,6 +431,58 @@ class NativeGitOrionConfigurationStorageTest {
         }
     }
 
+    private static void pauseActivation(CountDownLatch entered, CountDownLatch release, AtomicBoolean failed) {
+        entered.countDown();
+        try {
+            if (!release.await(10, TimeUnit.SECONDS)) failed.set(true);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            failed.set(true);
+        }
+    }
+
+    private List<VcRevision> recordActivations(
+            OrionVersionedConfigurationStorage storage, OrionConfigurationEditor editor) {
+        List<VcRevision> active = new CopyOnWriteArrayList<>();
+        testRuntime.own(testRuntime.events().subscribe(ConfigurationChanged.class, event -> {
+            if (event.storage() == storage) active.add(editor.current().revision());
+        }));
+        return active;
+    }
+
+    @Test
+    void activatesQueuedRevisionsInOrderAcrossTwoGitStores() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        OrionVersionedConfigurationStorage storage = preparedStorage(provider);
+        OrionVersionedConfigurationStorage writer = gitStorage(provider, ACL_PATH);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean gateFailed = new AtomicBoolean();
+        testRuntime.own(testRuntime.events().subscribe(ConfigurationChanged.class, event -> {
+            if (event.storage() != storage) return;
+            pauseActivation(entered, release, gateFailed);
+        }));
+        OrionConfigurationEditor editor = editor(storage);
+        testRuntime.own(editor::onStop);
+        editor.onStart();
+        List<VcRevision> active = recordActivations(storage, editor);
+        VcRevision.Stored first = writer.save(new VcRevision.Absent(), document("first"), ChangeMetadata.EMPTY);
+        VcRevision.Stored second;
+        VcRevision.Stored third;
+        try {
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            second = storage.save(first, document("second"), ChangeMetadata.EMPTY);
+            third = writer.save(second, document("third"), ChangeMetadata.EMPTY);
+            assertThat(editor.isInitialized()).isFalse();
+        } finally {
+            release.countDown();
+        }
+        testRuntime.awaitEvents();
+        assertThat(gateFailed).isFalse();
+        assertThat(active).containsExactly(first, second, third);
+        assertThat(editor.current().revision()).isEqualTo(third);
+    }
+
     @Test
     void rejectsAnEditAgainstTheActiveRevisionWhenTheStoredFileIsInvalid() throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
@@ -441,15 +493,23 @@ class NativeGitOrionConfigurationStorageTest {
         editor.onStart();
         NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
         VcRevision.Ref branch = repository.ref("refs/heads/configuration");
+        VcRevision.Stored invalid;
         try (GitFileAccess files = repository.files().open(repository.index().resolve(branch))) {
             files.write(ACL_PATH, "<broken".getBytes(StandardCharsets.UTF_8));
-            repository.refUpdate(branch, files.revision(), files.commit(VcChangeDescription.EMPTY));
+            invalid = files.commit(VcChangeDescription.EMPTY);
+            repository.refUpdate(branch, files.revision(), invalid);
         }
         testRuntime.awaitEvents();
 
         assertThat(editor.current().revision()).isEqualTo(initial);
         assertThatThrownBy(() -> editor.edit(initial, ChangeMetadata.EMPTY))
                 .isInstanceOf(OrionConfigurationConcurrentUpdateException.class);
+
+        OrionVersionedConfigurationStorage writer = gitStorage(provider, ACL_PATH);
+        VcRevision.Stored fixed = writer.save(invalid, document("fixed"), ChangeMetadata.EMPTY);
+        testRuntime.awaitEvents();
+        assertThat(editor.current().revision()).isEqualTo(fixed);
+        assertThat(editor.current().result().valueOrFailure("active configuration")).isEqualTo(document("fixed"));
     }
 
     @Test
@@ -647,6 +707,10 @@ class NativeGitOrionConfigurationStorageTest {
     private OrionVersionedConfigurationStorage resolvedStorage(
             NativeGitRepositoryProvider provider, String path) {
         testRuntime.own(provider);
+        return gitStorage(provider, path);
+    }
+
+    private OrionVersionedConfigurationStorage gitStorage(NativeGitRepositoryProvider provider, String path) {
         BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
                 new GitFileEvents(
                 new GitFile(
