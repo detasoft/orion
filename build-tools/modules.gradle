@@ -1,0 +1,5 @@
+module 'javac-trace-plugin'
+module 'local-run'
+module 'pmd-rules'
+module 'trace-agent'
+module 'trace-runtime'

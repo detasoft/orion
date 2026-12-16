@@ -1,0 +1,7 @@
+module 'git-engine-interoperability-matrix'
+module 'git-engine-orion-adapters'
+module 'git-engine-test-support'
+module 'integration-test-support'
+module 'integration-test'
+module 'test-duration-recorder'
+module 'test-support'

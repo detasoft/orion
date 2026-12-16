@@ -1,0 +1,7 @@
+module 'git-client'
+module 'git-compat-tool'
+module 'git-native-storage'
+module 'git-parser'
+module 'git-runtime'
+module 'git-s3-storage'
+module 'git-sync'
