@@ -69,8 +69,9 @@ class GitFileAccessLifecycleTest {
         assertThatThrownBy(() -> files.write("file", new byte[]{3})).isInstanceOf(IllegalStateException.class);
     }
 
-    @Test
-    void rejectsUnsupportedTreeSizeBeforeAllocating() throws Exception {
+    @ParameterizedTest
+    @ValueSource(longs = {Integer.MAX_VALUE, Integer.MAX_VALUE + 1L})
+    void rejectsUnsupportedTreeSizeBeforeAllocating(long size) throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
@@ -83,7 +84,7 @@ class GitFileAccessLifecycleTest {
             GitIndexAccess index = proxy(GitIndexAccess.class, (ignored, method, args) -> {
                 if (method.getName().equals("locations") && tree.equals(args[0])) {
                     return List.of(new IndexedObject(original.packId(), tree, GitObjectType.TREE,
-                            Integer.MAX_VALUE + 1L, original.packOffset(), original.compressedSize(),
+                            size, original.packOffset(), original.compressedSize(),
                             Optional.empty()));
                 }
                 return invoke(delegate, method, args);
@@ -91,7 +92,7 @@ class GitFileAccessLifecycleTest {
             assertThatThrownBy(() -> new GitFileAccess(repository.files(), index,
                     new VcRevision.Stored(commit.toHex())))
                     .isInstanceOf(GitOperationException.class)
-                    .hasMessageContaining("2147483648").hasMessageContaining(tree.toHex());
+                    .hasMessageContaining(Long.toString(size)).hasMessageContaining(tree.toHex());
         } finally {
             delegate.discard();
         }
