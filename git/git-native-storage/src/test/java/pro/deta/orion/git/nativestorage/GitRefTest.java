@@ -39,6 +39,9 @@ class GitRefTest {
         GitRef main = repository.ref("main");
         GitRef other = repository.ref("develop");
         assertThat(main.id().value()).isEqualTo("refs/heads/main");
+        assertThat(repository.ref("refs/heads/main").id()).isEqualTo(main.id());
+        assertThatThrownBy(() -> repository.ref(null)).isInstanceOf(NullPointerException.class)
+                .hasMessage("name");
         assertThatThrownBy(main::open).isInstanceOf(FileNotFoundException.class);
         VcRevision.Stored first;
         try (GitFileAccess files = main.openOrCreate()) {

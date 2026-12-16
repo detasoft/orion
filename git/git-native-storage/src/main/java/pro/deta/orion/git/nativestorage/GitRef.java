@@ -12,15 +12,20 @@ import pro.deta.orion.util.VcRevision;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
-/** A repository-bound ref. Opening pins its direct target, and publication checks that exact expectation. */
+/**
+ * A repository-bound ref. Opening pins its direct target, and publication checks that exact expectation.
+ * Handles use object identity. Compare id() for the logical ref name within a repository.
+ */
 public final class GitRef {
     private final NativeGitRepository repository;
     private final VcRevision.Ref id;
 
     GitRef(NativeGitRepository repository, String name) {
         this.repository = repository;
+        Objects.requireNonNull(name, "name");
         id = new VcRevision.Ref(name.startsWith("refs/") ? name : "refs/heads/" + name);
         new RefId(id.value()).requireFullName();
     }
@@ -58,7 +63,8 @@ public final class GitRef {
     }
 
     public void update(VcRevision expected, VcRevision.Stored commit) throws IOException {
-        VcRevision.Ref source = expected.ref().orElseThrow(() -> new IllegalStateException("Missing source ref"));
+        VcRevision.Ref source = expected.ref()
+                .orElseThrow(() -> new IllegalArgumentException("Missing source ref"));
         if (!source.equals(id)) {
             throw new IllegalArgumentException("Expected " + id.value() + ", got " + source.value());
         }

@@ -748,6 +748,11 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
         assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(retained.ref("main")::head).isInstanceOf(IllegalStateException.class);
+        VcRevision.Stored commitId = new VcRevision.Stored("1".repeat(40));
+        for (VcRevision unbound : List.of(new VcRevision.Absent(), commitId)) {
+            assertThatThrownBy(() -> retained.ref("main").update(unbound, commitId))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing source ref");
+        }
         assertThatThrownBy(
                         () -> {
                             FileTestSupport.initialize(retained, "refs/heads/main");

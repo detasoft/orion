@@ -442,7 +442,7 @@ class GitFileAccessTest {
                 files.entry("file").write(new byte[] {1});
                 VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
                 assertThatThrownBy(() -> repository.ref("main").update(files.revision(), commit))
-                        .isInstanceOf(IllegalStateException.class).hasMessage("Missing source ref");
+                        .isInstanceOf(IllegalArgumentException.class).hasMessage("Missing source ref");
             }
         }
         assertThat(repository.refs()).containsOnlyKeys("refs/heads/main")
