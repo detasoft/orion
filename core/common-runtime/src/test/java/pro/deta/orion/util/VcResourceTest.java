@@ -4,11 +4,23 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.event.OrionEventManager;
 
 import java.io.IOException;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class VcResourceTest {
+    @Test
+    void storedIdentityIsIndependentOfTheRef() {
+        VcRevision.Stored detached = new VcRevision.Stored("abc");
+        VcRevision.Stored main = new VcRevision.Stored("abc", Optional.of(new VcRevision.Ref("main")));
+        VcRevision.Stored topic = new VcRevision.Stored("abc", Optional.of(new VcRevision.Ref("topic")));
+
+        assertThat(detached.ref()).isEmpty();
+        assertThat(main).isEqualTo(detached).isEqualTo(topic).hasSameHashCodeAs(detached);
+        assertThat(main).isNotEqualTo(new VcRevision.Stored("def", main.ref()));
+    }
+
     @Test
     void readReturnsTheInferredResultAndClosesTheOperation() {
         TestResource resource = new TestResource();

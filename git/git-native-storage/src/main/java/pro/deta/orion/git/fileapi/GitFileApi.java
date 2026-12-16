@@ -8,6 +8,7 @@ import pro.deta.orion.util.VcRevision;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.util.Optional;
 
 /** Opening a ref pins its current commit for the lifetime of the operation. */
 public final class GitFileApi extends VcResource<GitFileAccess> {
@@ -19,10 +20,9 @@ public final class GitFileApi extends VcResource<GitFileAccess> {
     }
 
     public GitFileAccess open(VcRevision.Ref ref) throws IOException {
-        VcRevision.Stored revision = repository.index().withAccess(access ->
-                new VcRevision.Stored(access.findRef(new RefId(ref.value()))
-                        .orElseThrow(() -> new FileNotFoundException("Ref not found: " + ref.value())).toHex()));
-        return open(revision);
+        String hash = repository.index().withAccess(access -> access.findRef(new RefId(ref.value()))
+                .orElseThrow(() -> new FileNotFoundException("Ref not found: " + ref.value())).toHex());
+        return open(new VcRevision.Stored(hash, Optional.of(ref)));
     }
 
     public <T, E extends Exception> T read(VcRevision.Ref ref, CheckedFunction<GitFileAccess, T, E> action)

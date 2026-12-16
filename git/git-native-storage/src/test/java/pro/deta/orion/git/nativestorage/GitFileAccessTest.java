@@ -60,8 +60,12 @@ class GitFileAccessTest {
                 writer.write("file", new byte[] {2});
                 repository.refUpdate(topic, writer.revision(), writer.commit(VcChangeDescription.EMPTY));
             }
-            assertThat(snapshot.revision()).isEqualTo(first);
+            VcRevision.Stored pinned = (VcRevision.Stored) snapshot.revision();
+            assertThat(pinned.ref()).contains(topic);
+            assertThat(pinned).isEqualTo(first);
             assertThat(snapshot.readBytes("file")).containsExactly(1);
+            byte[] original = repository.files().read(pinned, files -> files.readBytes("file"));
+            assertThat(original).containsExactly(1);
             byte[] updated = repository.files().read(topic, files -> files.readBytes("file"));
             assertThat(updated).containsExactly(2);
         }
