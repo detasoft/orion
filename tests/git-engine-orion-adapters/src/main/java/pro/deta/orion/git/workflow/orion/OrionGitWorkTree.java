@@ -164,8 +164,8 @@ final class OrionGitWorkTree implements GitWorkTree {
         }
         VcRevision.Ref branch = repository.ref(currentBranch);
         VcRevision.ReadTarget base = repository.index().withAccess(index -> index.findRef(new RefId(branch.value()))
-                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex()))
-                .orElseGet(VcRevision.Absent::new));
+                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex(), Optional.of(branch)))
+                .orElseGet(() -> new VcRevision.Absent(Optional.of(branch))));
         try (GitFileAccess access = repository.files().open(base)) {
             for (String path : stagedPaths) {
                 Path source = directory.resolve(path);
@@ -196,9 +196,8 @@ final class OrionGitWorkTree implements GitWorkTree {
                     access.write(path, mode, Files.size(source), input);
                 }
             }
-            VcRevision.Stored created = access.commit(new VcChangeDescription(
+            access.commitAndPublish(new VcChangeDescription(
                     new VcChangeAuthor(GitScenarioContext.IDENTITY_NAME, GitScenarioContext.IDENTITY_EMAIL), message));
-            access.publish(branch, created);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }

@@ -571,10 +571,9 @@ class InternalConfigurationRepositoryLifecycleIT {
                 repository.files().open(repository.ref(CONFIGURATION_REF))) {
             fileAccess.write(ACL_PATH, primaryAcl);
             fileAccess.write(secondaryPath, secondaryAcl);
-            fileAccess.publish(repository.ref(CONFIGURATION_REF),
-                    fileAccess.commit(
-                            new VcChangeDescription(
-                                    VcChangeAuthor.EMPTY, "seed configuration and unrelated XML")));
+            fileAccess.commitAndPublish(
+                    new VcChangeDescription(
+                            VcChangeAuthor.EMPTY, "seed configuration and unrelated XML"));
         }
 
         OrionApplicationLifecycle lifecycle = reset.orionApplicationLifecycle();
@@ -666,11 +665,10 @@ class InternalConfigurationRepositoryLifecycleIT {
             try (GitFileAccess fileAccess =
                     repository(first).files().open(repository(first).ref(CONFIGURATION_REF))) {
                 fileAccess.write(ACL_PATH, noncanonicalRootAclBytes());
-                fileAccess.publish(repository(first).ref(CONFIGURATION_REF),
-                        fileAccess.commit(
-                                new VcChangeDescription(
-                                        VcChangeAuthor.EMPTY,
-                                        "seed noncanonical root ACL")));
+                fileAccess.commitAndPublish(
+                        new VcChangeDescription(
+                                VcChangeAuthor.EMPTY,
+                                "seed noncanonical root ACL"));
             }
 
             versionBeforeReset = repository(first).refs().get(CONFIGURATION_REF);
@@ -1052,10 +1050,9 @@ class InternalConfigurationRepositoryLifecycleIT {
         FileTestSupport.initialize(repository, candidateRef);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(candidateRef))) {
             fileAccess.write(ACL_PATH, content);
-            fileAccess.publish(repository.ref(candidateRef),
-                    fileAccess.commit(
-                            new VcChangeDescription(
-                                    VcChangeAuthor.EMPTY, "candidate " + candidateName)));
+            fileAccess.commitAndPublish(
+                    new VcChangeDescription(
+                            VcChangeAuthor.EMPTY, "candidate " + candidateName));
         }
 
         return repository.refs().get(candidateRef);

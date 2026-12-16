@@ -75,8 +75,7 @@ class NativeSshCredentialPersistenceTest {
         try (GitFileAccess access = repository.files().open(repository.ref("refs/heads/main"))) {
             access.write("users.xml", users.toByteArray());
             access.write("roles.xml", unchanged);
-            access.publish(repository.ref("refs/heads/main"),
-                    access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed")));
+            access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
         }
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");

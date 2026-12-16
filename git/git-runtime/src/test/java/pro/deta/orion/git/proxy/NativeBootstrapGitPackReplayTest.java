@@ -138,8 +138,7 @@ class NativeBootstrapGitPackReplayTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("config.txt", new byte[] {1});
-            fileAccess.publish(repository.ref("main"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "local")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
         }
 
         String commit = repository.refs().get("refs/heads/main");

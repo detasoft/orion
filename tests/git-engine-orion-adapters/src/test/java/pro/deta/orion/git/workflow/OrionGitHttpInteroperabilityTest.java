@@ -121,10 +121,9 @@ class OrionGitHttpInteroperabilityTest {
                     try (GitFileAccess fileAccess =
                             repository.files().open(repository.ref("main"))) {
                         fileAccess.write("README.md", version.getBytes(StandardCharsets.UTF_8));
-                        fileAccess.publish(repository.ref("main"),
-                                fileAccess.commit(
-                                        new VcChangeDescription(
-                                                VcChangeAuthor.EMPTY, "history " + number)));
+                        fileAccess.commitAndPublish(
+                                new VcChangeDescription(
+                                        VcChangeAuthor.EMPTY, "history " + number));
                     }
 
                     history.addFirst(repository.refs().get("refs/heads/main"));
@@ -136,9 +135,8 @@ class OrionGitHttpInteroperabilityTest {
             for (String content : updates) {
                 try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                     fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
-                    fileAccess.publish(repository.ref("main"),
-                            fileAccess.commit(
-                                    new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+                    fileAccess.commitAndPublish(
+                            new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
                 }
 
                 String commit = repository.refs().get("refs/heads/main");

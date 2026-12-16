@@ -63,11 +63,10 @@ class PlaywrightTransportTest {
                                 .open(modifiedRepository.ref("refs/heads/main"))) {
                     fileAccess.write(
                             "README.md", "transport check\n".getBytes(StandardCharsets.UTF_8));
-                    fileAccess.publish(modifiedRepository.ref("refs/heads/main"),
-                            fileAccess.commit(
-                                    new VcChangeDescription(
-                                            new VcChangeAuthor("Test", "test@orion.test"),
-                                            "seed transport check")));
+                    fileAccess.commitAndPublish(
+                            new VcChangeDescription(
+                                    new VcChangeAuthor("Test", "test@orion.test"),
+                                    "seed transport check"));
                 }
         }
             String gitUrl = "git://127.0.0.1:" + orion.gitPort();

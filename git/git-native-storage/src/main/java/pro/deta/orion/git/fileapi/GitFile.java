@@ -69,8 +69,8 @@ public final class GitFile {
                 .valueOrFailure("Cannot open Git file repository");
         VcRevision.Ref branch = repository.ref(ref);
         VcRevision.ReadTarget base = repository.index().withAccess(access -> access.findRef(new RefId(branch.value()))
-                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex()))
-                .orElseGet(VcRevision.Absent::new));
+                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex(), Optional.of(branch)))
+                .orElseGet(() -> new VcRevision.Absent(Optional.of(branch))));
         try (GitFileAccess files = repository.files().open(base)) {
             CommitId current = files.revision() instanceof VcRevision.Stored stored
                     ? new CommitId(stored.value()) : null;
@@ -87,8 +87,7 @@ public final class GitFile {
                         Optional.ofNullable(current));
             }
             files.write(path, bytes);
-            VcRevision.Stored created = files.commit(metadata);
-            files.publish(branch, created);
+            VcRevision.Stored created = files.commitAndPublish(metadata);
             return new CommitId(created.value());
         } catch (UncheckedIOException failure) {
             throw failure.getCause();

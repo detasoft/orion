@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 public sealed interface VcRevision permits VcRevision.Stored, VcRevision.Absent {
+    Optional<Ref> ref();
+
     sealed interface ReadTarget permits Latest, Stored, Absent {}
 
     record Latest() implements ReadTarget {}
@@ -15,7 +17,26 @@ public sealed interface VcRevision permits VcRevision.Stored, VcRevision.Absent 
         }
     }
 
-    record Absent() implements VcRevision, ReadTarget {}
+    /** A ref identifies the intended creation target without changing the identity of an absent revision. */
+    record Absent(Optional<Ref> ref) implements VcRevision, ReadTarget {
+        public Absent() {
+            this(Optional.empty());
+        }
+
+        public Absent {
+            Objects.requireNonNull(ref, "ref");
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Absent;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+    }
 
     /** The ref records how the revision was opened. Only the stored value identifies the revision. */
     record Stored(String value, Optional<Ref> ref) implements VcRevision, ReadTarget {

@@ -214,16 +214,14 @@ class NativeBootstrapGitFetcherTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.write("orion.xml", new byte[] {1});
-            fileAccess.publish(repository.ref("refs/heads/main"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "local")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
         }
 
         FileTestSupport.initialize(repository, "refs/heads/incoming");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/incoming"))) {
             fileAccess.write("orion.xml", new byte[] {2});
-            fileAccess.publish(repository.ref("refs/heads/incoming"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "remote")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
         }
 
         Map<String, String> before = repository.refs();

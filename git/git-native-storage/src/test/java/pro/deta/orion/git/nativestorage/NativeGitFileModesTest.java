@@ -65,8 +65,7 @@ class NativeGitFileModesTest {
             fileAccess.write("run.sh", EXECUTABLE_FILE, script);
             fileAccess.write("next.sh", script);
             fileAccess.write("link", SYMLINK, bytes("run.sh"));
-            fileAccess.publish(repository.ref("main"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "create")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
         }
 
         assertContents(repository, initial);
@@ -80,8 +79,7 @@ class NativeGitFileModesTest {
             fileAccess.write("run.sh", bytes("updated"));
             fileAccess.write("next.sh", EXECUTABLE_FILE, script);
             fileAccess.write("link", SYMLINK, bytes("next.sh"));
-            fileAccess.publish(repository.ref("main"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
         }
 
         NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
@@ -142,10 +140,9 @@ class NativeGitFileModesTest {
                             try (GitFileAccess fileAccess =
                                     repository.files().open(repository.ref("main"))) {
                                 fileAccess.write("config.txt", bytes("updated"));
-                                fileAccess.publish(repository.ref("main"),
-                                        fileAccess.commit(
-                                                new VcChangeDescription(
-                                                        VcChangeAuthor.EMPTY, "update")));
+                                fileAccess.commitAndPublish(
+                                        new VcChangeDescription(
+                                                VcChangeAuthor.EMPTY, "update"));
                             }
                         })
                 .doesNotThrowAnyException();
@@ -195,8 +192,7 @@ class NativeGitFileModesTest {
                             };
                     fileAccess.write(fileEntry.getKey(), mode, fileEntry.getValue());
                 }
-                fileAccess.publish(repository.ref("main"),
-                        fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "create")));
+                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
             }
 
             assertGitTreeOrdering(repository);
@@ -205,8 +201,7 @@ class NativeGitFileModesTest {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("a/x", updated);
-                fileAccess.publish(repository.ref("main"),
-                        fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
             }
 
             assertGitTreeOrdering(repository);
@@ -255,8 +250,7 @@ class NativeGitFileModesTest {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("config.txt", configuration);
-                fileAccess.publish(repository.ref("main"),
-                        fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
             }
 
             assertGitTreeOrdering(repository);
@@ -297,8 +291,7 @@ class NativeGitFileModesTest {
             try (GitFileAccess file =
                     repository.files().open(repository.ref("main"))) {
                 file.write(prefix + "config.txt", bytes("updated"));
-                file.publish(repository.ref("main"),
-                        file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
+                file.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
             }
         }
 

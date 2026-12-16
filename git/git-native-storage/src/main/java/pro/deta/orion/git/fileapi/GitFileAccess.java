@@ -50,8 +50,8 @@ import java.util.zip.Deflater;
 import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
 /**
- * Reads and prepares file changes against one stored commit. Committing publishes objects;
- * publishing a commit updates the ref only if it still matches the opening revision.
+ * Reads and prepares file changes against a pinned revision. Commit writes objects.
+ * Commit and publish also updates the opening ref if its value still matches the pinned revision.
  */
 public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private final NativeGitRepository repository;
@@ -177,8 +177,11 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         deleted.add(normalized);
     }
 
-    public void publish(VcRevision.Ref ref, VcRevision.Stored commit)
+    public VcRevision.Stored commitAndPublish(VcChangeDescription description)
             throws GitOperationException, GitRefConflictException {
+        VcRevision.Ref ref = revision().ref()
+                .orElseThrow(() -> new IllegalStateException("Missing source ref"));
+        VcRevision.Stored commit = commit(description);
         Optional<ObjectId> old = revision() instanceof VcRevision.Stored stored
                 ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
         RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
@@ -190,6 +193,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             throw new GitRefConflictException(update, actual);
         }
         GitOperationException.requireSuccess(List.of(result));
+        return new VcRevision.Stored(commit.value(), Optional.of(ref));
     }
 
     @Override

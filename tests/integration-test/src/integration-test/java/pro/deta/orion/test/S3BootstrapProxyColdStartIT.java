@@ -118,10 +118,9 @@ class S3BootstrapProxyColdStartIT {
                 try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                     access.write(CONFIGURATION_PATH, xml);
                     access.write(MATERIAL_PATH, material);
-                    access.publish(repository.ref(REF),
-                            access.commit(
-                                    new VcChangeDescription(
-                                            VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs")));
+                    access.commitAndPublish(
+                            new VcChangeDescription(
+                                    VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs"));
                 }
 
                 try (NativeGitRepositoryProvider empty = S3NativeGitRepositoryFactory.repositories(
@@ -166,11 +165,10 @@ class S3BootstrapProxyColdStartIT {
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                             access.write("marker.txt", marker);
-                            access.publish(repository.ref(REF),
-                                    access.commit(
-                                            new VcChangeDescription(
-                                                    VcChangeAuthor.EMPTY,
-                                                    "Change upstream after cold start")));
+                            access.commitAndPublish(
+                                    new VcChangeDescription(
+                                            VcChangeAuthor.EMPTY,
+                                            "Change upstream after cold start"));
                         }
 
                         refreshedRevision = repository.refs().get(REF);

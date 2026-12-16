@@ -91,12 +91,11 @@ class SmartHttpGitRemoteGatewayTest {
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
                         fileAccess.write("orion.txt", "outbound\n".getBytes());
-                        fileAccess.publish(local.ref("main"),
-                                fileAccess.commit(
-                                        new VcChangeDescription(
-                                                new VcChangeAuthor(
-                                                        "Orion", "orion@example.invalid"),
-                                                "Orion outbound")));
+                        fileAccess.commitAndPublish(
+                                new VcChangeDescription(
+                                        new VcChangeAuthor(
+                                                "Orion", "orion@example.invalid"),
+                                        "Orion outbound"));
                     }
         }
                 String desired = local.refs().get("refs/heads/main");
@@ -150,12 +149,11 @@ class SmartHttpGitRemoteGatewayTest {
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
                         fileAccess.write("outbound.txt", "outbound\n".getBytes());
-                        fileAccess.publish(local.ref("main"),
-                                fileAccess.commit(
-                                        new VcChangeDescription(
-                                                new VcChangeAuthor(
-                                                        "Orion", "orion@example.invalid"),
-                                                "Outbound")));
+                        fileAccess.commitAndPublish(
+                                new VcChangeDescription(
+                                        new VcChangeAuthor(
+                                                "Orion", "orion@example.invalid"),
+                                        "Outbound"));
                     }
         }
                 String desired = local.refs().get("refs/heads/main");

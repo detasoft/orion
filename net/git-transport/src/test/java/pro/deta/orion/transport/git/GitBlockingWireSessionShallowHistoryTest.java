@@ -161,8 +161,7 @@ class GitBlockingWireSessionShallowHistoryTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("file", new byte[] {1});
-            fileAccess.publish(repository.ref("main"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
         }
 
         String tip = repository.refs().get("refs/heads/main");

@@ -99,16 +99,14 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.publish(repository.ref(MAIN),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
         }
 
         FileTestSupport.Prepared stale = prepare(repository, "stale");
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            fileAccess.publish(repository.ref(MAIN),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
         }
 
         String current = repository.refs().get(MAIN);
@@ -139,8 +137,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.publish(repository.ref(MAIN),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
         }
 
         String initial = repository.refs().get(MAIN);
@@ -149,17 +146,15 @@ class NativeGitReceivePackTest {
             FileTestSupport.initialize(repository, MAIN);
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
                 fileAccess.write("config.txt", bytes(next));
-                fileAccess.publish(repository.ref(MAIN),
-                        fileAccess.commit(
-                                new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index)));
+                fileAccess.commitAndPublish(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index));
             }
         }
         String descendant = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("side"));
-            fileAccess.publish(repository.ref("side"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "side")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "side"));
         }
 
         String side = repository.refs().get("refs/heads/side");
@@ -204,8 +199,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.publish(repository.ref(MAIN),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
         }
 
         FileTestSupport.Prepared prepared = prepare(repository, "prepared");
@@ -213,8 +207,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            fileAccess.publish(repository.ref("side"),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
         }
 
         String concurrent = repository.refs().get("refs/heads/side");

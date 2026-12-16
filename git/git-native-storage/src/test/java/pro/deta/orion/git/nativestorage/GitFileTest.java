@@ -30,8 +30,7 @@ class GitFileTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("run", FileMode.EXECUTABLE_FILE, content);
                 content[0] = 3;
-                access.publish(repository.ref("main"),
-                        access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
+                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
             }
 
             byte[] loaded = repository.files().read(repository.ref("main"), file -> file.readBytes("run"));
@@ -62,10 +61,9 @@ class GitFileTest {
                                     try (GitFileAccess access =
                                             repository.files().open(repository.ref("main"))) {
                                         access.write("file", mode, new byte[0]);
-                                        access.publish(repository.ref("main"),
-                                                access.commit(
-                                                        new VcChangeDescription(
-                                                                VcChangeAuthor.EMPTY, "invalid")));
+                                        access.commitAndPublish(
+                                                new VcChangeDescription(
+                                                        VcChangeAuthor.EMPTY, "invalid"));
                                     }
                                 })
                         .isInstanceOf(IllegalArgumentException.class);

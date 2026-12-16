@@ -78,10 +78,9 @@ class RemoteBootstrapConfigurationIT {
                     repository.files().open(repository.ref("refs/heads/bootstrap"))) {
                 fileAccess.write("config/acl.xml", xml);
                 fileAccess.write("keys/server.p12", material);
-                fileAccess.publish(repository.ref("refs/heads/bootstrap"),
-                        fileAccess.commit(
-                                new VcChangeDescription(
-                                        VcChangeAuthor.EMPTY, "seed remote bootstrap inputs")));
+                fileAccess.commitAndPublish(
+                        new VcChangeDescription(
+                                VcChangeAuthor.EMPTY, "seed remote bootstrap inputs"));
             }
 
             target.getBootstrap().getConfiguration().setRef("refs/heads/bootstrap");
@@ -225,19 +224,17 @@ class RemoteBootstrapConfigurationIT {
                         acl.getPath(),
                         TestRuntimeBootstrap.configurationXml(
                                 configurationServer.component().configurationEditor()));
-                fileAccess.publish(configurationRepository.ref(acl.getRef()),
-                        fileAccess.commit(
-                                new VcChangeDescription(
-                                        VcChangeAuthor.EMPTY, "seed configuration")));
+                fileAccess.commitAndPublish(
+                        new VcChangeDescription(
+                                VcChangeAuthor.EMPTY, "seed configuration"));
             }
 
             FileTestSupport.initialize(materialRepository, material.getRef());
             try (GitFileAccess fileAccess =
                     materialRepository.files().open(materialRepository.ref(material.getRef()))) {
                 fileAccess.write(material.getPath(), materialBytes(target, environment));
-                fileAccess.publish(materialRepository.ref(material.getRef()),
-                        fileAccess.commit(
-                                new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material")));
+                fileAccess.commitAndPublish(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material"));
             }
 
             String configurationRevision = null;
@@ -291,11 +288,10 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(acl.getRef()))) {
                                     fileAccess.write("configuration-marker", payload);
-                                    fileAccess.publish(modifiedRepository.ref(acl.getRef()),
-                                            fileAccess.commit(
-                                                    new VcChangeDescription(
-                                                            VcChangeAuthor.EMPTY,
-                                                            "write configuration upstream")));
+                                    fileAccess.commitAndPublish(
+                                            new VcChangeDescription(
+                                                    VcChangeAuthor.EMPTY,
+                                                    "write configuration upstream"));
                                 }
         }
                             assertThat(
@@ -320,11 +316,10 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(material.getRef()))) {
                                     fileAccess.write("material-marker", payload);
-                                    fileAccess.publish(modifiedRepository.ref(material.getRef()),
-                                            fileAccess.commit(
-                                                    new VcChangeDescription(
-                                                            VcChangeAuthor.EMPTY,
-                                                            "write material upstream")));
+                                    fileAccess.commitAndPublish(
+                                            new VcChangeDescription(
+                                                    VcChangeAuthor.EMPTY,
+                                                    "write material upstream"));
                                 }
         }
                             assertThat(

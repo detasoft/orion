@@ -54,8 +54,7 @@ class ProxyNativeGitRepositoryTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
             fileAccess.write("orion.xml", "first".getBytes());
-            fileAccess.publish(repository.ref(location.refName()),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "first")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
         }
 
         String oldId = repository.refs().get(location.refName());
@@ -94,8 +93,7 @@ class ProxyNativeGitRepositoryTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
             fileAccess.write("file", new byte[] {1});
-            fileAccess.publish(repository.ref(location.refName()),
-                    fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "first")));
+            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
         }
 
         String previous = repository.refs().get(location.refName());
