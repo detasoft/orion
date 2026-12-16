@@ -251,7 +251,7 @@ class BootstrapContextTest {
             OrionDocumentCodec.write(updated, output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess access =
-                    repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
+                    repository.files().open(repository.ref("refs/heads/main"))) {
                 access.write(
                         "configuration".equals(delayedInput) ? "orion.xml" : "material.p12",
                         "configuration".equals(delayedInput)
@@ -478,7 +478,7 @@ class BootstrapContextTest {
                         "refs/heads/main",
                         "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
             assertThat(materialRevision)
-                    .isEqualTo(backend.retained("orion").index().resolve(new VcRevision.Ref("refs/heads/main")));
+                    .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
     }
 
@@ -501,13 +501,13 @@ class BootstrapContextTest {
                             savedRepository
                                     .files()
                                     .read(
-                                            savedRepository.index().resolve(savedRepository.ref("refs/heads/main")),
+                                            savedRepository.ref("refs/heads/main"),
                                             file -> file.readBytes("orion.xml")),
                             "material.p12",
                             savedRepository
                                     .files()
                                     .read(
-                                            savedRepository.index().resolve(savedRepository.ref("refs/heads/main")),
+                                            savedRepository.ref("refs/heads/main"),
                                             file -> file.readBytes("material.p12")));
             assertThat(source.find("orion").valueOrFailure("repository").refs()).containsKey("refs/heads/main");
 
@@ -523,7 +523,7 @@ class BootstrapContextTest {
                             "refs/heads/main",
                             "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
                 assertThat(materialRevision)
-                        .isEqualTo(incomplete.retained("orion").index().resolve(new VcRevision.Ref("refs/heads/main")));
+                        .isEqualTo(new VcRevision.Stored(incomplete.retained("orion").refs().get("refs/heads/main")));
 
                 try (NativeGitRepositoryProvider restored = repositoryWith(configuration, backup)) {
                     try (BootstrapContext runtime = openContext(configuration, ENVIRONMENT, borrow(restored))) {
@@ -795,7 +795,7 @@ class BootstrapContextTest {
                     repository
                             .files()
                             .read(
-                                    repository.index().resolve(repository.ref("refs/heads/main")),
+                                    repository.ref("refs/heads/main"),
                                     file -> file.readBytes("material.p12"));
 
             assertThat(context.signingMaterial().active().alias()).isNotBlank();
@@ -818,7 +818,7 @@ class BootstrapContextTest {
                         "refs/heads/main",
                         "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
             assertThat(materialRevision)
-                    .isEqualTo(backend.retained("orion").index().resolve(new VcRevision.Ref("refs/heads/main")));
+                    .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
     }
 
@@ -1484,7 +1484,7 @@ class BootstrapContextTest {
                         {
                     FileTestSupport.initialize(repository, "refs/heads/main");
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
+                            repository.files().open(repository.ref("refs/heads/main"))) {
                         fileAccess.write("orion.xml", bytes("<not-valid-xml"));
                         repository.refUpdate(
                                 repository.ref("refs/heads/main"),
@@ -1499,7 +1499,7 @@ class BootstrapContextTest {
                         {
                     FileTestSupport.initialize(repository, "refs/heads/main");
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
+                            repository.files().open(repository.ref("refs/heads/main"))) {
                         fileAccess.delete("orion.xml");
                         repository.refUpdate(
                                 repository.ref("refs/heads/main"),
@@ -1546,7 +1546,7 @@ class BootstrapContextTest {
             OrionDocumentCodec.write(OrionDocument.withAccessControl(acl), output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess fileAccess =
-                    repository.files().open(repository.index().resolve(repository.ref("refs/heads/main")))) {
+                    repository.files().open(repository.ref("refs/heads/main"))) {
                 fileAccess.write("orion.xml", output.toByteArray());
                 repository.refUpdate(
                         repository.ref("refs/heads/main"),
@@ -1601,7 +1601,7 @@ class BootstrapContextTest {
                 assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
                 FileTestSupport.initialize(source, "refs/heads/main");
                 try (GitFileAccess fileAccess =
-                        source.files().open(source.index().resolve(source.ref("refs/heads/main")))) {
+                        source.files().open(source.ref("refs/heads/main"))) {
                     fileAccess.write("orion.xml", bytes("<not-valid-xml"));
                     source.refUpdate(
                             source.ref("refs/heads/main"),
@@ -1633,7 +1633,7 @@ class BootstrapContextTest {
                 OrionDocumentCodec.write(valid, output);
                 FileTestSupport.initialize(source, "refs/heads/main");
                 try (GitFileAccess fileAccess =
-                        source.files().open(source.index().resolve(source.ref("refs/heads/main")))) {
+                        source.files().open(source.ref("refs/heads/main"))) {
                     fileAccess.write("orion.xml", output.toByteArray());
                     source.refUpdate(
                             source.ref("refs/heads/main"),
@@ -1802,11 +1802,11 @@ class BootstrapContextTest {
                 repository
                         .files()
                         .open(
-                                repository.index().resolve(repository.ref(
+                                repository.ref(
                                         configuration
                                                 .getBootstrap()
                                                 .getConfiguration()
-                                                .selectedRef())))) {
+                                                .selectedRef()))) {
             for (Map.Entry<String, byte[]> fileEntry : files.entrySet()) {
                 fileAccess.write(fileEntry.getKey(), fileEntry.getValue());
             }
@@ -1857,7 +1857,7 @@ class BootstrapContextTest {
             NativeGitRepository repository = provider.create("orion").valueOrFailure("material repository");
             String branch = configuration.getBootstrap().getKeyMaterial().selectedRef();
             FileTestSupport.initialize(repository, branch);
-            try (GitFileAccess operation = repository.files().open(repository.index().resolve(repository.ref(branch)))) {
+            try (GitFileAccess operation = repository.files().open(repository.ref(branch))) {
                 operation.write("material.p12", materialBytes(configuration));
                 repository.refUpdate(repository.ref(branch), operation.revision(),
                         operation.commit(VcChangeDescription.EMPTY));

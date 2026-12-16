@@ -54,7 +54,7 @@ class NativeGitRepositoryTest {
         try (NativeGitRepository repository = repository()) {
             byte[] file = "content".getBytes(StandardCharsets.UTF_8);
             FileTestSupport.initialize(repository, "topic");
-            try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("topic")))) {
+            try (GitFileAccess fileAccess = repository.files().open(repository.ref("topic"))) {
                 fileAccess.write("./каталог//файл.txt", file);
                 repository.refUpdate(
                         repository.ref("topic"),
@@ -66,7 +66,7 @@ class NativeGitRepositoryTest {
                             repository
                                     .files()
                                     .<byte[], Exception>read(
-                                            repository.index().resolve(repository.ref("refs/heads/topic")),
+                                            repository.ref("refs/heads/topic"),
                                             opened -> opened.readBytes("каталог/./файл.txt")))
                     .isEqualTo(file);
             assertThatThrownBy(
@@ -74,12 +74,10 @@ class NativeGitRepositoryTest {
                                     repository
                                             .files()
                                             .read(
-                                                    repository
-                                                            .index()
-                                                            .resolve(repository.ref("topic")),
+                                                    repository.ref("topic"),
                                                     opened -> opened.readBytes("missing")))
                     .isInstanceOf(GitRepositoryFileNotFoundException.class);
-            assertThatThrownBy(() -> repository.index().resolve(repository.ref("missing")))
+            assertThatThrownBy(() -> repository.files().open(repository.ref("missing")))
                     .isInstanceOf(java.io.FileNotFoundException.class)
                     .hasMessage("Ref not found: refs/heads/missing");
         }
@@ -91,7 +89,7 @@ class NativeGitRepositoryTest {
         try (NativeGitRepository repository = repository()) {
             byte[] file = new byte[]{1};
             FileTestSupport.initialize(repository, "main");
-            try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+            try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("file", file);
                 repository.refUpdate(
                         repository.ref("main"),
@@ -104,16 +102,14 @@ class NativeGitRepositoryTest {
                                     repository
                                             .files()
                                             .read(
-                                                    repository
-                                                            .index()
-                                                            .resolve(repository.ref("main")),
+                                                    repository.ref("main"),
                                                     opened -> opened.readBytes(path)))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(
                             () -> {
                                 FileTestSupport.initialize(repository, "main");
                                 try (GitFileAccess fileAccess =
-                                        repository.files().open(repository.index().resolve(repository.ref("main")))) {
+                                        repository.files().open(repository.ref("main"))) {
                                     fileAccess.write(path, file);
                                     repository.refUpdate(
                                             repository.ref("main"),
@@ -140,7 +136,7 @@ class NativeGitRepositoryTest {
                                     repository
                                             .files()
                                             .read(
-                                                    repository.index().resolve(repository.ref("main")),
+                                                    repository.ref("main"),
                                                     opened -> opened.readBytes("file")))
                     .isInstanceOf(IllegalStateException.class)
                     .hasCauseInstanceOf(GitOperationException.class)
@@ -175,7 +171,7 @@ class NativeGitRepositoryTest {
                                     repository
                                             .files()
                                             .read(
-                                                    repository.index().resolve(repository.ref("main")),
+                                                    repository.ref("main"),
                                                     opened -> opened.readBytes("file")))
                     .isInstanceOf(IllegalStateException.class)
                     .hasCauseInstanceOf(GitOperationException.class)
@@ -397,7 +393,7 @@ class NativeGitRepositoryTest {
                 "demo.git", storage, new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
 
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "initial acl".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
                     repository.ref("main"),
@@ -410,7 +406,7 @@ class NativeGitRepositoryTest {
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("initial acl".getBytes(StandardCharsets.UTF_8));
         assertThat(repository.refs())
@@ -437,7 +433,7 @@ class NativeGitRepositoryTest {
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("prepared acl".getBytes(StandardCharsets.UTF_8));
     }
@@ -449,7 +445,7 @@ class NativeGitRepositoryTest {
                 "demo.git", storage, new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
 
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "initial acl".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("nested/acl.xml", "nested acl".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
@@ -460,7 +456,7 @@ class NativeGitRepositoryTest {
         }
 
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "updated acl".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
                     repository.ref("main"),
@@ -473,14 +469,14 @@ class NativeGitRepositoryTest {
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("updated acl".getBytes(StandardCharsets.UTF_8));
         assertThat(
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("nested/acl.xml")))
                 .isEqualTo("nested acl".getBytes(StandardCharsets.UTF_8));
     }
@@ -491,7 +487,7 @@ class NativeGitRepositoryTest {
         NativeGitRepository repository = new NativeGitRepository(
                 "demo.git", storage, new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
                     repository.ref("main"),
@@ -507,7 +503,7 @@ class NativeGitRepositoryTest {
             return null;
         });
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version two".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("winner.txt", "winner".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
@@ -532,14 +528,14 @@ class NativeGitRepositoryTest {
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("version two".getBytes(StandardCharsets.UTF_8));
         assertThat(
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("winner.txt")))
                 .isEqualTo("winner".getBytes(StandardCharsets.UTF_8));
     }
@@ -550,7 +546,7 @@ class NativeGitRepositoryTest {
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
         NativeGitRepository first = firstProvider.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(first, "main");
-        try (GitFileAccess fileAccess = first.files().open(first.index().resolve(first.ref("main")))) {
+        try (GitFileAccess fileAccess = first.files().open(first.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
             first.refUpdate(
                     first.ref("main"),
@@ -569,7 +565,7 @@ class NativeGitRepositoryTest {
             return null;
         });
         FileTestSupport.initialize(first, "main");
-        try (GitFileAccess fileAccess = first.files().open(first.index().resolve(first.ref("main")))) {
+        try (GitFileAccess fileAccess = first.files().open(first.ref("main"))) {
             fileAccess.write("orion.xml", "version two".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("winner.txt", "winner".getBytes(StandardCharsets.UTF_8));
             first.refUpdate(
@@ -593,13 +589,13 @@ class NativeGitRepositoryTest {
         assertThat(
                         second.files()
                                 .<byte[], Exception>read(
-                                        second.index().resolve(second.ref("main")),
+                                        second.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("version two".getBytes(StandardCharsets.UTF_8));
         assertThat(
                         second.files()
                                 .<byte[], Exception>read(
-                                        second.index().resolve(second.ref("main")),
+                                        second.ref("main"),
                                         opened -> opened.readBytes("winner.txt")))
                 .isEqualTo("winner".getBytes(StandardCharsets.UTF_8));
     }
@@ -610,7 +606,7 @@ class NativeGitRepositoryTest {
         NativeGitRepository repository = new NativeGitRepository(
                 "demo.git", storage, new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("preserved.txt", "preserved".getBytes(StandardCharsets.UTF_8));
             repository.refUpdate(
@@ -636,14 +632,14 @@ class NativeGitRepositoryTest {
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("orion.xml")))
                 .isEqualTo("version two".getBytes(StandardCharsets.UTF_8));
         assertThat(
                         repository
                                 .files()
                                 .<byte[], Exception>read(
-                                        repository.index().resolve(repository.ref("main")),
+                                        repository.ref("main"),
                                         opened -> opened.readBytes("preserved.txt")))
                 .isEqualTo("preserved".getBytes(StandardCharsets.UTF_8));
     }

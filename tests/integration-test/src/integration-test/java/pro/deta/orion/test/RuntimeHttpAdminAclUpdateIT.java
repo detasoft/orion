@@ -396,14 +396,11 @@ class RuntimeHttpAdminAclUpdateIT {
         return repository
                 .files()
                 .read(
-                        repository
-                                .index()
-                                .resolve(
-                                        repository.ref(
+                        repository.ref(
                                                 orion.configuration()
                                                         .getBootstrap()
                                                         .getConfiguration()
-                                                        .selectedRef())),
+                                                        .selectedRef()),
                         file -> file.readBytes(ACL_FILE));
     }
 }

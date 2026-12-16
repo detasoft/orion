@@ -9,7 +9,6 @@ import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.util.VcRevision;
 
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -44,11 +43,6 @@ public interface GitIndexApi extends AutoCloseable {
     GitIndexAccess createAccess(List<RefUpdate> updates, Optional<PackId> packId) throws IOException;
 
     GitHashAlgorithm hashAlgorithm();
-
-    default VcRevision.Stored resolve(VcRevision.Ref ref) throws IOException {
-        return withAccess(access -> new VcRevision.Stored(access.findRef(new RefId(ref.value()))
-                .orElseThrow(() -> new FileNotFoundException("Ref not found: " + ref.value())).toHex()));
-    }
 
     default VcRevision resolve(VcRevision.Latest latest) throws IOException {
         return withAccess(access -> {

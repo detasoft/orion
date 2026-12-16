@@ -118,7 +118,7 @@ class OrionGitHttpInteroperabilityTest {
                 for (int number = 0; number < 64; number++) {
                     String version = "history " + number;
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.index().resolve(repository.ref("main")))) {
+                            repository.files().open(repository.ref("main"))) {
                         fileAccess.write("README.md", version.getBytes(StandardCharsets.UTF_8));
                         repository.refUpdate(
                                 repository.ref("main"),
@@ -135,7 +135,7 @@ class OrionGitHttpInteroperabilityTest {
             List<String> updates = divergence > 0 ? List.of("base\n", "initial\n", "updated\n")
                     : List.of("initial\n", "updated\n");
             for (String content : updates) {
-                try (GitFileAccess fileAccess = repository.files().open(repository.index().resolve(repository.ref("main")))) {
+                try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                     fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
                     repository.refUpdate(
                             repository.ref("main"),
@@ -210,8 +210,7 @@ class OrionGitHttpInteroperabilityTest {
                                 new String(
                                         received.files()
                                                 .read(
-                                                        received.index()
-                                                                .resolve(received.ref("main")),
+                                                        received.ref("main"),
                                                         file -> file.readBytes("README.md")),
                                         StandardCharsets.UTF_8))
                         .isEqualTo(content);

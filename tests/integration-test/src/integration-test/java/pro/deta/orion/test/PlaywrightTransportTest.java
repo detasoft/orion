@@ -60,7 +60,7 @@ class PlaywrightTransportTest {
                 try (GitFileAccess fileAccess =
                         modifiedRepository
                                 .files()
-                                .open(modifiedRepository.index().resolve(modifiedRepository.ref("refs/heads/main")))) {
+                                .open(modifiedRepository.ref("refs/heads/main"))) {
                     fileAccess.write(
                             "README.md", "transport check\n".getBytes(StandardCharsets.UTF_8));
                     modifiedRepository.refUpdate(

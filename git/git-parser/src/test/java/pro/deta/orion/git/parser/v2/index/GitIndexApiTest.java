@@ -39,19 +39,16 @@ class GitIndexApiTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void resolvesRefsAndSymbolicOrDetachedHeadWithoutInventingMissingRevisions(boolean local) throws Exception {
+    void resolvesSymbolicOrDetachedHeadWithoutInventingMissingRevisions(boolean local) throws Exception {
         try (GitIndexApi index = local ? new LocalGitIndex(directory, MAIN) : new InMemoryIndex(MAIN)) {
             assertThat(index.resolve(new VcRevision.Latest())).isEqualTo(new VcRevision.Absent());
-            assertThatThrownBy(() -> index.resolve(new VcRevision.Ref(MAIN.value())))
-                    .isInstanceOf(java.io.FileNotFoundException.class);
             CommitId commit = new CommitId("a".repeat(40));
             RefUpdate create = new RefUpdate(MAIN, Optional.empty(), Optional.of(commit));
             index.withAccess(List.of(create), access -> {
                 access.apply();
                 return null;
             });
-            VcRevision.Stored resolved = index.resolve(new VcRevision.Ref(MAIN.value()));
-            assertThat(resolved.value()).isEqualTo(commit.toHex());
+            VcRevision.Stored resolved = new VcRevision.Stored(commit.toHex());
             assertThat(index.resolve(new VcRevision.Latest())).isEqualTo(resolved);
             index.withAccess(access -> {
                 access.updateHead(new Head.Detached(commit));
