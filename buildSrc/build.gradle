@@ -6,6 +6,13 @@ repositories {
     mavenCentral()
 }
 
+def localRun = '../build-tools/local-run/src'
+sourceSets {
+    main.java.srcDir "$localRun/main/java"
+    main.groovy.srcDir "$localRun/main/groovy"
+    test.groovy.srcDir "$localRun/test/groovy"
+}
+
 dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
