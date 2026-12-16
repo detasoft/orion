@@ -28,7 +28,9 @@ tasks.register('npmTest', NpmTask) {
     args = ['test']
 }
 tasks.named('test') {
-    dependsOn tasks.named('npmTest')
+    if (filter.includePatterns.empty) {
+        dependsOn tasks.named('npmTest')
+    }
 }
 tasks.named('processResources') {
     dependsOn npmBuild

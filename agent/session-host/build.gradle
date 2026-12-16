@@ -39,7 +39,9 @@ def cargoTest = tasks.register('cargoTest', CargoTest) {
     targetDirectory = layout.buildDirectory.dir('cargo-test')
 }
 tasks.named('test') {
-    dependsOn cargoTest
+    if (filter.includePatterns.empty) {
+        dependsOn cargoTest
+    }
 }
 tasks.named('processResources') {
     dependsOn cargoBuild
