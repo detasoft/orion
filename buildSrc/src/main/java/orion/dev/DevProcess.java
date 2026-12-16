@@ -35,13 +35,14 @@ public abstract class DevProcess {
         }
     }
 
-    DevProcess(Project root, String module, String service) {
-        project = root.project(module);
+    DevProcess(Project owner, String module, String service) {
+        project = owner.project(module);
+        Project root = owner.getRootProject();
         serviceName = service;
         stateDirectory = root.file(root.getProviders().environmentVariable("ORION_DEV_DIR")
                 .getOrElse(System.getProperty("user.home") + "/.local/state/orion/dev")).toPath();
         String name = "run" + Character.toUpperCase(service.charAt(0)) + service.substring(1);
-        run = project.getTasks().register(name, Run.class, task -> {
+        run = owner.getTasks().register(name, Run.class, task -> {
             task.setGroup("application");
             task.process = this;
         });

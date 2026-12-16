@@ -1,0 +1,37 @@
+plugins {
+    id 'base'
+    id 'orion.dev-tools'
+}
+
+layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)
+
+def server = orion {
+    baseDir = providers.gradleProperty('orionRoot').map { rootProject.file(it) }.orNull
+    bindAddress = '127.0.0.1'
+    httpPort = 8000
+    sshPort = 8022
+    gitPort = 9419
+    createIfMissing = false
+    trace 'build-tools/trace-agent/git.trace'
+}
+
+def agent = agent {
+    backend = server
+    allowUnsecure = true
+}
+
+def vite = vite {
+    host = '127.0.0.1'
+    port = 4173
+    open = true
+    backend = server
+}
+
+devGroup 'dev', server, vite
+devGroup 'all', server, vite, agent
+
+tasks.register('prepareSession', Sync) {
+    from(project(':agent:agentd').tasks.named('shadowJar', Jar).flatMap { it.archiveFile })
+    into layout.buildDirectory.dir('local-session')
+    rename { 'agentd.jar' }
+}

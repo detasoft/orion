@@ -14,25 +14,25 @@ run-server init-server: export SERVER_TRACE = 1
 init-server: export ORION_SERVER_INIT = 1
 run-server init-server run-dev: export ORION_SERVER_ARGS = $(ORION_ARGS)
 run-server init-server:
-	$(dev_gradle) :core:bootstrap:runServer
+	$(dev_gradle) runServer
 
 run-agent run-dev: export ORION_AGENT_ARGS = $(AGENT_ARGS)
 run-agent: ## Start the local agent
-	$(dev_gradle) :agent:agentd:runAgent
+	$(dev_gradle) runAgent
 
 run-dev: export SERVICES ?=
 run-dev: ## Start Orion and Vite, or select processes with SERVICES="server vite agent"
 	$(dev_gradle) --continue runDev
 
 run-vite: ## Start the local Vite server
-	$(dev_gradle) :net:frontend:ui:runVite
+	$(dev_gradle) runVite
 
 prepare-session:
-	$(dev_gradle) :agent:agentd:prepareSession
+	$(dev_gradle) prepareSession
 
 run-session: export ORION_SESSION_COMMAND = $(COMMAND)
 run-session: prepare-session ## Start a local terminal session; optionally set COMMAND
-	exec "$${JAVA_HOME:+$$JAVA_HOME/bin/}java" -jar gradle/build/agentd/local-session/agentd.jar \
+	exec "$${JAVA_HOME:+$$JAVA_HOME/bin/}java" -jar gradle/build/local-run/local-session/agentd.jar \
 		terminal start --state-dir /tmp/orion-agentd-local -- "$$ORION_SESSION_COMMAND"
 
 dev-help: ## List local development processes and Gradle tasks

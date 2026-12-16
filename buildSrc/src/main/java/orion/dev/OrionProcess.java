@@ -23,8 +23,8 @@ public final class OrionProcess extends JavaProcess {
     private Port ssh;
     private Port git;
 
-    public OrionProcess(Project root) {
-        super(root, ":core:bootstrap", "server", "pro.deta.orion.App");
+    public OrionProcess(Project owner) {
+        super(owner, ":core:bootstrap", "server", "pro.deta.orion.App");
         String options = project.getProviders().environmentVariable("ORION_SERVER_JAVA_OPTS").getOrElse("");
         jvmArgs.addAll(Commandline.translateCommandline(options));
     }

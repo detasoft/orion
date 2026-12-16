@@ -19,8 +19,8 @@ public final class ViteProcess extends DevProcess {
     private OrionProcess backend;
     private boolean open;
 
-    public ViteProcess(Project root) {
-        super(root, ":net:frontend:ui", "vite");
+    public ViteProcess(Project owner) {
+        super(owner, ":net:frontend:ui", "vite");
     }
 
     public void setHost(String address) {

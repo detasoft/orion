@@ -20,7 +20,7 @@ Set `VITE_PORT` to request a different Vite port, for example `make run-dev VITE
 `ORION_HTTP_PORT`, `ORION_SSH_PORT`, and `ORION_GIT_PORT` set the Orion listeners
 and override values loaded with `--config`. Gradle uses those same settings for
 the Vite proxy and AgentD connection. `VITE_PORT` sets the UI listener.
-The `orionDev` block in `build.gradle` defines the launch commands and ports.
+`build-tools/local-run/build.gradle` defines the development services, groups and ports.
 Gradle checks the listening addresses before launching Orion or Vite and
 reports a bind conflict with the service name, address, and port.
 

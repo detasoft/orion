@@ -19,6 +19,17 @@ class ProcessOptionsTest {
     }
 
     @Test
+    void registersLaunchTasksInTheProjectThatAppliesThePlugin() {
+        def local = ProjectBuilder.builder().withParent(root).withName('local-run').build()
+        local.pluginManager.apply('orion.dev-tools')
+        def server = local.orion {}
+        local.agent { backend = server }
+        local.vite { backend = server }
+
+        assert local.tasks.names.containsAll(['runServer', 'runAgent', 'runVite'])
+    }
+
+    @Test
     void serverAndAgentUseTheSameEndpoints() {
         def server = root.orion {
             httpPort = 8080

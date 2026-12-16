@@ -8,8 +8,8 @@ public final class AgentProcess extends JavaProcess {
     private OrionProcess server;
     private boolean allowUnsecure;
 
-    public AgentProcess(Project root) {
-        super(root, ":agent:agentd", "agent", "pro.deta.orion.agentd.LocalAgentMain");
+    public AgentProcess(Project owner) {
+        super(owner, ":agent:agentd", "agent", "pro.deta.orion.agentd.LocalAgentMain");
         run.configure(task -> task.dependsOn(server.run));
     }
 

@@ -130,5 +130,5 @@ test-jfr-report: ## Generate a report from existing JFR analytics
 		$(if $(strip $(TEST_ANALYTICS_REPORT_ARGS)),--args='$(TEST_ANALYTICS_REPORT_ARGS)')
 
 include make/server.mk
-include make/dev.mk
+include build-tools/local-run/dev.mk
 include tests/test-support/Makefile

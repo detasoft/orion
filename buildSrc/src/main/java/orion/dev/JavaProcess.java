@@ -16,8 +16,8 @@ abstract class JavaProcess extends DevProcess {
     protected final ListProperty<String> jvmArgs;
     private final String mainClass;
 
-    JavaProcess(Project root, String module, String service, String mainClass) {
-        super(root, module, service);
+    JavaProcess(Project owner, String module, String service, String mainClass) {
+        super(owner, module, service);
         this.mainClass = mainClass;
         jvmArgs = project.getObjects().listProperty(String.class);
         run.configure(task -> task.dependsOn(runtime()));

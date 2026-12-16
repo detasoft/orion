@@ -9,6 +9,7 @@ include 'agent:agentd'
 include 'agent:session-host'
 
 include 'build-tools:javac-trace-plugin'
+include 'build-tools:local-run'
 include 'build-tools:pmd-rules'
 include 'build-tools:trace-agent'
 include 'build-tools:trace-runtime'

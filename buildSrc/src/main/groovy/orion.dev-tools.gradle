@@ -79,13 +79,3 @@ tasks.register('devStop') {
         }
     }
 }
-
-project(':agent:agentd') {
-    pluginManager.withPlugin('com.gradleup.shadow') {
-        tasks.register('prepareSession', Sync) {
-            from(tasks.named('shadowJar', Jar).flatMap { it.archiveFile })
-            into layout.buildDirectory.dir('local-session')
-            rename { 'agentd.jar' }
-        }
-    }
-}

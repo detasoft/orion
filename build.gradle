@@ -1,37 +1,11 @@
 import java.nio.file.Files
 
 plugins {
-    id 'orion.dev-tools'
     id 'asia.hombre.neorust' version '0.6.2' apply false
     id 'com.github.node-gradle.node' version '7.1.0' apply false
     id 'org.cyclonedx.bom' version '3.6.1' apply false
     id 'com.gradleup.shadow' version '9.6.1' apply false
 }
-
-def server = orion {
-    baseDir = providers.gradleProperty('orionRoot').map { file(it) }.orNull
-    bindAddress = '127.0.0.1'
-    httpPort = 8000
-    sshPort = 8022
-    gitPort = 9419
-    createIfMissing = false
-    trace 'build-tools/trace-agent/git.trace'
-}
-
-def agent = agent {
-    backend = server
-    allowUnsecure = true
-}
-
-def vite = vite {
-    host = '127.0.0.1'
-    port = 4173
-    open = true
-    backend = server
-}
-
-devGroup 'dev', server, vite
-devGroup 'all', server, vite, agent
 
 layout.buildDirectory = layout.projectDirectory.dir('gradle/build')
 
@@ -68,7 +42,7 @@ project(':bom') {
     version = providers.gradleProperty('revision').getOrElse('0.1.0')
 }
 
-configure(subprojects.findAll { it.childProjects.isEmpty() && it.path != ':bom' }) {
+configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom', ':build-tools:local-run'] }) {
     apply plugin: 'java-library'
 
     def standalone = name in standaloneTools
