@@ -55,7 +55,13 @@ test-all: ## Run unit and integration tests; optional TEST, TRACE=1 or TRACE=dir
 test-infra: ## Run Gradle plugin tests
 	$(GRADLE) :buildSrc:test
 
-.PHONY: trace-tree
+.PHONY: test-trace trace-tree
+test-trace: ## Run unit tests and show their trace tree; optional TEST and SPAN
+	@mkdir -p target/test-traces && dir=$$(mktemp -d target/test-traces/run.XXXXXXXX) && \
+		$(MAKE) test TRACE="$$dir" && \
+		if test -f "$$dir/spans.tsv"; then $(MAKE) trace-tree JOURNAL="$$dir/spans.tsv"; \
+		else echo 'No test traces recorded.'; fi
+
 trace-tree: ## Show elapsed time by span; optional TRACE directory, JOURNAL file, SPAN id or name
 	@$(GRADLE) --quiet -p build-tools/trace-tree run
 
