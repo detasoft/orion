@@ -15,32 +15,45 @@ ext.vite = { @DelegatesTo(type = "orion.dev.ViteProcess") Closure spec ->
 
 Map<String, DevProcess> services = [:]
 def groups = [:]
+def selectedService = providers.environmentVariable('SERVICE').getOrElse('')
+def serviceNamed = { String name ->
+    if (!services.containsKey(name)) {
+        throw new GradleException("Unknown service: ${name}. Choose from: ${services.keySet().join(', ')}")
+    }
+    services[name]
+}
+def devMembers = {
+    String selection = providers.environmentVariable('SERVICES').getOrElse('').trim()
+    selection ? selection.split(/\s+/).collect(serviceNamed) : groups.runDev
+}
+
 ext.devGroup = { String name, DevProcess... members ->
     members.each { services[it.serviceName] = it }
     String taskName = "run${name.capitalize()}"
     groups[taskName] = members
     tasks.register(taskName) {
         group = 'application'
-        String selection = providers.environmentVariable('SERVICES').getOrElse('').trim()
-        if (name == 'dev' && selection) {
-            dependsOn selection.split(/\s+/).collect { service ->
-                if (!services.containsKey(service)) {
-                    throw new GradleException("Unknown service: ${service}. Choose from: ${services.keySet().join(', ')}")
-                }
-                services[service].run
-            }
-        } else {
-            dependsOn members*.run
-        }
+        dependsOn((name == 'dev' ? devMembers() : members)*.run)
     }
 }
-def selectedService = providers.environmentVariable('SERVICE').getOrElse('')
-
 def selectedServices = {
-    if (selectedService && !services.containsKey(selectedService)) {
-        throw new GradleException("Unknown service: ${selectedService}")
+    selectedService ? [serviceNamed(selectedService)] : services.values()
+}
+
+def restartMembers = {
+    selectedService ? selectedServices() : devMembers()
+}
+def stopForRestart = tasks.register('stopForRestart') {
+    doLast {
+        restartMembers().reverseEach { it.stopProcess() }
     }
-    selectedService ? [selectedService] : services.keySet().toList()
+}
+tasks.withType(DevProcess.Run).configureEach {
+    mustRunAfter stopForRestart
+}
+tasks.register('devRestart') {
+    group = 'application'
+    dependsOn stopForRestart, restartMembers()*.run
 }
 
 tasks.register('devHelp') {
@@ -52,7 +65,7 @@ tasks.register('devHelp') {
         }
         println "Select processes with SERVICES: ${services.keySet().join(', ')}"
         services.each { service, spec -> println "  ${service.padRight(8)} ${spec.run.get().path}" }
-        println "devStatus and devStop accept SERVICE=${services.keySet().join('|')}."
+        println "devStatus, devStop and devRestart accept SERVICE=${services.keySet().join('|')}."
         println "PID files and logs: ${services.server.stateDirectory}"
     }
 }
@@ -60,22 +73,19 @@ tasks.register('devHelp') {
 tasks.register('devStatus') {
     doLast {
         printf '%-8s %-8s %-12s %s%n', 'SERVICE', 'PID', 'STATUS', 'LISTEN ADDRESS / PORTS'
-        selectedServices().each { service ->
-            DevProcess spec = services[service]
+        selectedServices().each { spec ->
             Long pid = spec.readPid()
             String status = pid == null ? 'stopped' : 'stale'
             if (DevProcess.liveProcess(pid) != null) {
                 status = spec.ready() ? 'running' : 'not ready'
             }
-            printf '%-8s %-8s %-12s %s%n', service, pid ?: '-', status, spec.endpoints()
+            printf '%-8s %-8s %-12s %s%n', spec.serviceName, pid ?: '-', status, spec.endpoints()
         }
     }
 }
 
 tasks.register('devStop') {
     doLast {
-        selectedServices().each { service ->
-            services[service].stopProcess()
-        }
+        selectedServices().each { it.stopProcess() }
     }
 }

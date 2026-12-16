@@ -30,6 +30,20 @@ class ProcessOptionsTest {
     }
 
     @Test
+    void restartUsesOnlyTheDevGroupAndStopsItBeforeStarting() {
+        def vite = root.vite {}
+        def server = root.orion {}
+        root.devGroup('dev', vite)
+        root.devGroup('all', server, vite)
+
+        def restart = root.tasks.getByName('devRestart')
+        def stop = root.tasks.getByName('stopForRestart')
+        def run = vite.run.get()
+        assert restart.taskDependencies.getDependencies(restart) == [stop, run] as Set
+        assert run.mustRunAfter.getDependencies(run).contains(stop)
+    }
+
+    @Test
     void serverAndAgentUseTheSameEndpoints() {
         def server = root.orion {
             httpPort = 8080

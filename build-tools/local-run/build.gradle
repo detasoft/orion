@@ -1,11 +1,25 @@
 plugins {
-    id 'base'
+    id 'java-base'
     id 'orion.dev-tools'
 }
 
 layout.buildDirectory = rootProject.layout.buildDirectory.dir(name)
 
+repositories {
+    mavenCentral()
+}
+sourceSets {
+    create('server')
+    create('agent')
+}
+dependencies {
+    serverRuntimeOnly project(':core:bootstrap')
+    agentRuntimeOnly project(':agent:agentd')
+    agentRuntimeOnly project(':agent:session-host')
+}
+
 def server = orion {
+    classpath = configurations.serverRuntimeClasspath
     baseDir = providers.gradleProperty('orionRoot').map { rootProject.file(it) }.orNull
     bindAddress = '127.0.0.1'
     httpPort = 8000
@@ -16,6 +30,7 @@ def server = orion {
 }
 
 def agent = agent {
+    classpath = configurations.agentRuntimeClasspath
     backend = server
     allowUnsecure = true
 }

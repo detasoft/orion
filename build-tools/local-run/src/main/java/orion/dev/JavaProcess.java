@@ -15,17 +15,17 @@ import java.util.List;
 abstract class JavaProcess extends DevProcess {
     protected final ListProperty<String> jvmArgs;
     private final String mainClass;
+    private FileCollection classpath;
 
     JavaProcess(Project owner, String module, String service, String mainClass) {
         super(owner, module, service);
         this.mainClass = mainClass;
         jvmArgs = project.getObjects().listProperty(String.class);
-        run.configure(task -> task.dependsOn(runtime()));
+        run.configure(task -> task.dependsOn(classpath));
     }
 
-    private FileCollection runtime() {
-        return project.getExtensions().getByType(JavaPluginExtension.class)
-                .getSourceSets().getByName("main").getRuntimeClasspath();
+    public void setClasspath(FileCollection classpath) {
+        this.classpath = classpath;
     }
 
     protected List<String> arguments() {
@@ -43,7 +43,7 @@ abstract class JavaProcess extends DevProcess {
         command.add(launcher.getExecutablePath().getAsFile().getAbsolutePath());
         command.add("--enable-native-access=ALL-UNNAMED");
         command.addAll(jvmArgs.get());
-        command.addAll(List.of("-cp", runtime().getAsPath(), mainClass));
+        command.addAll(List.of("-cp", classpath.getAsPath(), mainClass));
         command.addAll(arguments());
         return new ProcessBuilder(command).directory(project.getRootDir());
     }

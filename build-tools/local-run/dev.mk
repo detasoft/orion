@@ -12,15 +12,15 @@ run-server: ## Build and start Orion with Git span tracing
 init-server: ## Initialize key material and run the Orion server for the first time
 run-server init-server: export SERVER_TRACE = 1
 init-server: export ORION_SERVER_INIT = 1
-run-server init-server run-dev: export ORION_SERVER_ARGS = $(ORION_ARGS)
+run-server init-server run-dev restart: export ORION_SERVER_ARGS = $(ORION_ARGS)
 run-server init-server:
 	$(dev_gradle) runServer
 
-run-agent run-dev: export ORION_AGENT_ARGS = $(AGENT_ARGS)
+run-agent run-dev restart: export ORION_AGENT_ARGS = $(AGENT_ARGS)
 run-agent: ## Start the local agent
 	$(dev_gradle) runAgent
 
-run-dev: export SERVICES ?=
+run-dev restart: export SERVICES ?=
 run-dev: ## Start Orion and Vite, or select processes with SERVICES="server vite agent"
 	$(dev_gradle) --continue runDev
 
@@ -45,7 +45,6 @@ status: ## Show recorded dev processes; optional SERVICE=server, agent or vite
 stop: ## Stop dev processes by recorded PID; optional SERVICE=server, agent or vite
 	@$(dev_gradle) --quiet devStop
 
+restart: export SERVER_TRACE ?= $(if $(filter server,$(SERVICE)),1)
 restart: ## Restart the dev stack or one service selected with SERVICE
-	$(MAKE) stop SERVICE=$(or $(SERVICE),vite)
-	$(if $(SERVICE),,$(MAKE) stop SERVICE=server)
-	$(MAKE) $(or $(if $(SERVICE),run-$(SERVICE)),run-dev)
+	$(dev_gradle) devRestart
