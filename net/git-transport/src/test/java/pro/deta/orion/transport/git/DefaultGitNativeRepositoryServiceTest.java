@@ -152,7 +152,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     void branchWriterCannotMutateOtherRefsDuringPublication(String refName, boolean delete, boolean atomic)
             throws Exception {
         NativeGitRepository repository = createRepository(backend, "demo");
-        if (delete) repository.updateRef(refName, NULL_ID, MAIN_ID);
+        if (delete) repository.updateRef(RefUpdate.fromWire(refName, NULL_ID, MAIN_ID));
         Grant grant = new Grant("dev-writer", List.of(
                 new GrantExpression(GrantKey.REPOSITORY, "demo"),
                 new GrantExpression(GrantKey.READ_WRITE, "true"),
@@ -199,7 +199,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     @ValueSource(booleans = {false, true})
     void publishesIndependentUpdatesAndAbortsAtomicGroupOnStaleRef(boolean atomic) throws Exception {
         NativeGitRepository repository = createRepository(backend, "demo");
-        repository.updateRef("refs/heads/main", NULL_ID, MAIN_ID);
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         FileTestSupport.Prepared prepared = FileTestSupport.prepared(repository, "feature", "update",
                 VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.write("a", new byte[]{1});
@@ -361,9 +361,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     @ValueSource(booleans = {false, true})
     void authorizesEachWantAgainstItsReachableBranches(boolean v2) throws Exception {
         NativeGitRepository repository = createRepository(backend, "demo");
-        repository.updateRef("refs/heads/main", NULL_ID, MAIN_ID);
-        repository.updateRef("refs/heads/feature", NULL_ID, MAIN_ID);
-        repository.updateRef("refs/heads/tag", NULL_ID, TAG_ID);
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
+        repository.updateRef(RefUpdate.fromWire("refs/heads/feature", NULL_ID, MAIN_ID));
+        repository.updateRef(RefUpdate.fromWire("refs/heads/tag", NULL_ID, TAG_ID));
         FetchRequest request = new FetchRequest();
         request.setMode(v2 ? FetchRequest.Mode.PROTOCOL_V2 : FetchRequest.Mode.SINGLE_ACK);
         request.wants().add(new ObjectId(MAIN_ID));
@@ -375,7 +375,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     @Test
     void authorizesWantedRefAndReportsUnresolvedV2Want() throws Exception {
         NativeGitRepository repository = createRepository(backend, "demo");
-        repository.updateRef("refs/heads/main", NULL_ID, MAIN_ID);
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         FetchRequest request = new FetchRequest();
         request.setMode(FetchRequest.Mode.PROTOCOL_V2);
         request.wantRefs().add("HEAD");
@@ -412,7 +412,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         ObjectId allowed = new ObjectId(repository.refs().get("refs/heads/main"));
         ObjectId denied = new ObjectId(repository.refs().get("refs/heads/secret"));
         if (!wantedRef.equals("HEAD")) {
-            assertThat(repository.updateRef(wantedRef, NULL_ID, allowed.toHex()).status()).isEqualTo(APPLIED);
+            assertThat(repository.updateRef(
+                    RefUpdate.fromWire(wantedRef, NULL_ID, allowed.toHex())).status()).isEqualTo(APPLIED);
         } else if (detached) {
             repository.index().withAccess(access3 -> {
                 access3.updateHead(new Head.Detached(new CommitId(allowed.toBytes())));
@@ -439,7 +440,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
                         });
                     }).doesNotThrowAnyException();
                 } else {
-                    assertThat(repository.updateRef(wantedRef, allowed.toHex(), denied.toHex()).status())
+                    assertThat(repository.updateRef(
+                            RefUpdate.fromWire(wantedRef, allowed.toHex(), denied.toHex())).status())
                             .isEqualTo(APPLIED);
                 }
             }
@@ -483,8 +485,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         ObjectId outer = repository.writeObject(GitObjectType.TAG,
                 ("object " + inner + "\ntype tag\ntag nested\n\nmessage\n")
                         .getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef("refs/tags/inner", NULL_ID, inner.toHex());
-        repository.updateRef("refs/tags/nested", NULL_ID, outer.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/tags/inner", NULL_ID, inner.toHex()));
+        repository.updateRef(RefUpdate.fromWire("refs/tags/nested", NULL_ID, outer.toHex()));
         FetchRequest request = new FetchRequest();
         request.setMode(v2 ? FetchRequest.Mode.PROTOCOL_V2 : FetchRequest.Mode.SINGLE_ACK);
         try (GitRepositoryContext context = service.open(request("demo"), this)) {
@@ -498,7 +500,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
                 assertThatThrownBy(() -> prepareFetch(context, request)).isInstanceOf(AccessDeniedException.class);
                 rejectFetch = false;
             }
-            repository.updateRef("refs/heads/main", target, NULL_ID);
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", target, NULL_ID));
             rejectUnresolvedFetch = true;
             calls.clear();
             assertThatThrownBy(() -> prepareFetch(context, request)).isInstanceOf(AccessDeniedException.class);
@@ -531,7 +533,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         if (!ref.equals("main")) {
             String tip = repository.refs().get("refs/heads/main");
             if (ref.equals("tag")) {
-                repository.updateRef("refs/tags/release", NULL_ID, tip);
+                repository.updateRef(RefUpdate.fromWire("refs/tags/release", NULL_ID, tip));
             } else {
                 repository.index().withAccess(access5 -> {
                     access5.updateHead(new Head.Detached(new CommitId(tip)));
@@ -539,7 +541,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
                     return null;
                 });
             }
-            repository.updateRef("refs/heads/main", tip, NULL_ID);
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", tip, NULL_ID));
         }
         ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
         FetchRequest request = new FetchRequest();

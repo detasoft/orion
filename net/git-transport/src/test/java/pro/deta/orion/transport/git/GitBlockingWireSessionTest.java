@@ -82,7 +82,7 @@ class GitBlockingWireSessionTest {
             ObjectId nested = source.writeObject(GitObjectType.TAG,
                     ("object " + annotated + "\ntype tag\ntag nested\n\nprivate annotation\n")
                             .getBytes(StandardCharsets.UTF_8));
-            source.updateRef("refs/tags/nested", NULL_ID, nested.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/tags/nested", NULL_ID, nested.toHex()));
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
             try (QueueByteSource input = new QueueByteSource(Duration.ofSeconds(1))) {
                 input.feed(version2 ? fetchRequest("want " + MAIN_ID + "\n", "include-tag\n", "done\n")
@@ -158,7 +158,7 @@ class GitBlockingWireSessionTest {
         NativeGitRepository repository = provider.create("acme/team/project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "shared".getBytes(StandardCharsets.UTF_8));
         for (String ref : List.of("refs/heads/main", "refs/heads/secret", "refs/tags/lightweight")) {
-            repository.updateRef(ref, NULL_ID, id.toHex());
+            repository.updateRef(RefUpdate.fromWire(ref, NULL_ID, id.toHex()));
         }
         setHead(repository, new Head.Symbolic(new RefId("refs/heads/secret")));
         ScopedGrant allow = new ScopedGrant(new GrantId("read"), ScopedGrant.Effect.ALLOW,
@@ -232,8 +232,8 @@ class GitBlockingWireSessionTest {
         ObjectId ancestor = visibilityCommit(repository, tree, Optional.empty(), "ancestor");
         ObjectId tip = visibilityCommit(repository, tree, Optional.of(ancestor), "tip");
         ObjectId secret = visibilityCommit(repository, tree, Optional.empty(), "secret");
-        repository.updateRef("refs/heads/main", NULL_ID, tip.toHex());
-        repository.updateRef("refs/heads/secret", NULL_ID, secret.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, tip.toHex()));
+        repository.updateRef(RefUpdate.fromWire("refs/heads/secret", NULL_ID, secret.toHex()));
         for (InitialRequestData request : List.of(uploadV1Request(), uploadV2Request(), receiveV1Request())) {
             setHead(repository, new Head.Detached(new CommitId(ancestor.toBytes())));
             assertThat(refAdvertisement(provider, visibilityHook("main"), request, false))
@@ -248,17 +248,17 @@ class GitBlockingWireSessionTest {
         NativeGitRepositoryProvider provider = providerWithMainRef();
         NativeGitRepository repository = provider.find("project").valueOrFailure("repository");
         ObjectId secret = repository.writeObject(GitObjectType.BLOB, "secret".getBytes(StandardCharsets.UTF_8));
-        repository.updateRef("refs/heads/secret", NULL_ID, secret.toHex());
-        repository.updateRef("refs/heads/shared", NULL_ID, MAIN_ID);
-        repository.updateRef("refs/tags/lightweight", NULL_ID, MAIN_ID);
+        repository.updateRef(RefUpdate.fromWire("refs/heads/secret", NULL_ID, secret.toHex()));
+        repository.updateRef(RefUpdate.fromWire("refs/heads/shared", NULL_ID, MAIN_ID));
+        repository.updateRef(RefUpdate.fromWire("refs/tags/lightweight", NULL_ID, MAIN_ID));
         for (String tag : List.of("annotated", "secret")) {
             String target = tag.equals("secret") ? secret.toHex() : MAIN_ID;
             ObjectId id = repository.writeObject(GitObjectType.TAG,
                     ("object " + target + "\ntype blob\ntag " + tag + "\n\nmessage\n")
                             .getBytes(StandardCharsets.UTF_8));
-            repository.updateRef("refs/tags/" + tag, NULL_ID, id.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/tags/" + tag, NULL_ID, id.toHex()));
         }
-        repository.updateRef("refs/internal/secret", NULL_ID, secret.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/internal/secret", NULL_ID, secret.toHex()));
         return provider;
     }
 
@@ -567,7 +567,7 @@ class GitBlockingWireSessionTest {
         ObjectId blob = repository.writeObject(
                 GitObjectType.BLOB,
                 "payload".getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -668,8 +668,7 @@ class GitBlockingWireSessionTest {
         ObjectId blob = repository.writeObject(
                 GitObjectType.BLOB,
                 "payload".getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef(
-                "refs/heads/main", NULL_ID, blob.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -699,8 +698,7 @@ class GitBlockingWireSessionTest {
         ObjectId have = repository.writeObject(
                 GitObjectType.BLOB,
                 "base".getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef(
-                "refs/heads/main", NULL_ID, want.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, want.toHex()));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -855,8 +853,7 @@ class GitBlockingWireSessionTest {
         ObjectId want = repository.writeObject(
                 GitObjectType.BLOB,
                 "payload".getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef(
-                "refs/heads/main", NULL_ID, want.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, want.toHex()));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -886,8 +883,7 @@ class GitBlockingWireSessionTest {
         ObjectId have = repository.writeObject(
                 GitObjectType.BLOB,
                 "base".getBytes(StandardCharsets.US_ASCII));
-        repository.updateRef(
-                "refs/heads/main", NULL_ID, want.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, want.toHex()));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -1094,7 +1090,7 @@ class GitBlockingWireSessionTest {
             throws Exception {
         NativeGitRepositoryProvider provider = providerWithMainRef();
         provider.find("project").valueOrFailure("repository")
-                .updateRef("refs/heads/feature", NULL_ID, MAIN_ID);
+                .updateRef(RefUpdate.fromWire("refs/heads/feature", NULL_ID, MAIN_ID));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -1126,7 +1122,7 @@ class GitBlockingWireSessionTest {
             throws Exception {
         NativeGitRepositoryProvider provider = providerWithMainRef();
         provider.find("project").valueOrFailure("repository")
-                .updateRef("refs/heads/feature", NULL_ID, MAIN_ID);
+                .updateRef(RefUpdate.fromWire("refs/heads/feature", NULL_ID, MAIN_ID));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -1233,7 +1229,7 @@ class GitBlockingWireSessionTest {
         String refName = "refs/heads/feature-фи";
         NativeGitRepositoryProvider provider = providerWithMainRef();
         provider.find("project").valueOrFailure("repository")
-                .updateRef(refName, NULL_ID, MAIN_ID);
+                .updateRef(RefUpdate.fromWire(refName, NULL_ID, MAIN_ID));
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
             RecordingBufferedByteOutput output = new RecordingBufferedByteOutput();
@@ -1340,7 +1336,7 @@ class GitBlockingWireSessionTest {
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII));
         assertThat(id.toHex()).isEqualTo(MAIN_ID);
-        repository.updateRef("refs/heads/main", "0".repeat(40), id.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), id.toHex()));
         return provider;
     }
 

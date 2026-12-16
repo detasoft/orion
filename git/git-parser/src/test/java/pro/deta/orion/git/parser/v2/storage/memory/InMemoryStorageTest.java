@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.GitRepositoryContext.publishRefs;
+import static pro.deta.orion.git.parser.v2.GitRepositoryContext.updateRefs;
 import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 
 class InMemoryStorageTest {
@@ -56,28 +56,28 @@ class InMemoryStorageTest {
                         ObjectId old = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
                         ObjectId next = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{2});
                         ObjectId absent = new ObjectId("a".repeat(40));
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, List.of(update(FIRST, null, old)), true).getFirst().status())
                                 .isEqualTo(APPLIED);
                         RefsSnapshot before = index.snapshotRefs(new RefSelection.All());
                         List<RefUpdate> changes = List.of(update(SECOND, null, next), update(FIRST, next, old));
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, changes, true)).extracting(RefUpdateResult::status)
                                 .containsExactly(ATOMIC_ABORTED, EXPECTED_OLD_MISMATCH);
                         assertThat(index.snapshotRefs(new RefSelection.All())).isEqualTo(before);
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, List.of(update(SECOND, null, absent), update(FIRST, next, old)), true))
                                 .extracting(RefUpdateResult::status).containsExactly(OBJECT_NOT_FOUND, ATOMIC_ABORTED);
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, changes, false)).extracting(RefUpdateResult::status)
                                 .containsExactly(APPLIED, EXPECTED_OLD_MISMATCH);
                         assertThat(before.refs()).containsExactly(Map.entry(FIRST, old));
                         assertThat(index.snapshotRefs(new RefSelection.All()).refs()).containsEntry(SECOND, next);
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, List.of(update(SECOND, next, null)), false).getFirst().status())
                                 .isEqualTo(APPLIED);
                         assertThat(index.snapshotRefs(new RefSelection.All())).isEqualTo(before);
-                        assertThatThrownBy(() -> publishRefs(
+                        assertThatThrownBy(() -> updateRefs(
                                 storage, indexApi, List.of(update(FIRST, old, next),
                                 update(FIRST, old, next)), true)).isInstanceOf(IllegalArgumentException.class);
                         return null;
@@ -100,13 +100,13 @@ class InMemoryStorageTest {
                         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
                             ObjectId old = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
                             ObjectId next = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{2});
-                            publishRefs(storage, indexApi, List.of(update(FIRST, null, old)), true);
+                            updateRefs(storage, indexApi, List.of(update(FIRST, null, old)), true);
                             CyclicBarrier start = new CyclicBarrier(2);
                             List<Future<RefUpdateResult.Status>> attempts = new ArrayList<>();
                             for (int i = 0; i < 2; i++) {
                                 attempts.add(executor.submit(() -> {
                                     start.await(5, TimeUnit.SECONDS);
-                                    return publishRefs(
+                                    return updateRefs(
                                             storage, indexApi, List.of(update(FIRST, old, next)), true).getFirst().status();
                                 }));
                             }
@@ -134,7 +134,7 @@ class InMemoryStorageTest {
                         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
                             ObjectId first = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
                             ObjectId second = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{2});
-                            publishRefs(
+                            updateRefs(
                                     storage, indexApi, List.of(update(FIRST, null, first), update(SECOND, null, first)), true);
                             CountDownLatch start = new CountDownLatch(1);
                             Future<?> writer = executor.submit(() -> {
@@ -142,7 +142,7 @@ class InMemoryStorageTest {
                                 for (int i = 0; i < 1000; i++) {
                                     ObjectId old = i % 2 == 0 ? first : second;
                                     ObjectId next = i % 2 == 0 ? second : first;
-                                    assertThat(publishRefs(
+                                    assertThat(updateRefs(
                                             storage, indexApi,
                                             List.of(update(FIRST, old, next), update(SECOND, old, next)), true))
                                             .extracting(RefUpdateResult::status).containsExactly(APPLIED, APPLIED);
@@ -183,7 +183,7 @@ class InMemoryStorageTest {
                             PackMetadata published = index.packs().getFirst();
                             assertThat(GitObjectRead.read(storage, index, object, (type, size, base, input) -> {
                                 try {
-                                    return executor.submit(() -> publishRefs(
+                                    return executor.submit(() -> updateRefs(
                                             storage, indexApi, List.of(update(FIRST, null, object)), true))
                                             .get(5, TimeUnit.SECONDS).getFirst().status();
                                 } catch (Exception failure) {
@@ -258,7 +258,7 @@ class InMemoryStorageTest {
                 try {
                     indexApi.withAccess(index -> {
                         ObjectId object = PackTestData.store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
-                        assertThat(publishRefs(
+                        assertThat(updateRefs(
                                 storage, indexApi, List.of(update(FIRST, null, object)), true).getFirst().status())
                                 .isEqualTo(APPLIED);
                         IndexedObject location = index.locations(object).getFirst();

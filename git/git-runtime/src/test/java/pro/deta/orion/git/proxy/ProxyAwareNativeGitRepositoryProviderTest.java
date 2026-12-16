@@ -764,7 +764,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                             }
                         })
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> retained.publishRefs(List.of(), true))
+        assertThatThrownBy(() -> retained.updateRefs(List.of(), true))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(pushes).hasValue(0);
     }

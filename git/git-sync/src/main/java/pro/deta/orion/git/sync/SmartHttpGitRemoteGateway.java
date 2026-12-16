@@ -185,7 +185,7 @@ public final class SmartHttpGitRemoteGateway implements GitRemoteGateway {
                     existing.getOrDefault(trackingRef, NULL_ID),
                     entry.getValue()));
         }
-        List<RefUpdateResult> results = repository.publishRefs(updates, true);
+        List<RefUpdateResult> results = repository.updateRefs(updates, true);
         for (RefUpdateResult result : results) {
             if (result.status() != RefUpdateResult.Status.APPLIED) {
                 throw GitRemoteException.local("tracking ref publication", true, null);

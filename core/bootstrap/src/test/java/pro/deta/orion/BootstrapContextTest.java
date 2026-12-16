@@ -1504,7 +1504,7 @@ class BootstrapContextTest {
                                                 "remove primary configuration after bootstrap input load")));
                     }
         }
-                case "deleted-ref" -> assertThat(repository.publishRefs(List.of(RefUpdate.fromWire(
+                case "deleted-ref" -> assertThat(repository.updateRefs(List.of(RefUpdate.fromWire(
                         "refs/heads/main", repository.refs().get("refs/heads/main"), "0".repeat(40))), true))
                         .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
                 default -> throw new AssertionError(change);

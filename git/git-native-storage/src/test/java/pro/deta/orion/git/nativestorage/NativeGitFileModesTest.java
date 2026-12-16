@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.fileapi.GitFileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -131,7 +132,8 @@ class NativeGitFileModesTest {
         ObjectId tree = write(repository, GitObjectType.TREE, root.toByteArray());
         ObjectId initial = write(repository, GitObjectType.COMMIT, bytes("tree " + tree.name()
                 + "\nauthor A <a@test> 0 +0000\ncommitter A <a@test> 0 +0000\n\ninitial\n"));
-        assertThat(repository.updateRef("refs/heads/main", "0".repeat(40), initial.name()).status())
+        assertThat(repository.updateRef(
+                RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                 .isEqualTo(RefUpdateResult.Status.APPLIED);
 
         assertThatCode(
@@ -245,7 +247,8 @@ class NativeGitFileModesTest {
             ObjectId tree = write(repository, GitObjectType.TREE, root.toByteArray());
             ObjectId initial = write(repository, GitObjectType.COMMIT, bytes("tree " + tree.name()
                     + "\nauthor A <a@test> 0 +0000\ncommitter A <a@test> 0 +0000\n\nimported\n"));
-            assertThat(repository.updateRef("refs/heads/main", "0".repeat(40), initial.name()).status())
+            assertThat(repository.updateRef(
+                    RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                     .isEqualTo(RefUpdateResult.Status.APPLIED);
             assertContents(repository, files, modes);
 
@@ -288,7 +291,8 @@ class NativeGitFileModesTest {
             }
             ObjectId initial = write(repository, GitObjectType.COMMIT, bytes("tree " + treeId.name()
                     + "\nauthor A <a@test> 0 +0000\ncommitter A <a@test> 0 +0000\n\nimported\n"));
-            assertThat(repository.updateRef("refs/heads/main", "0".repeat(40), initial.name()).status())
+            assertThat(repository.updateRef(
+                    RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                     .isEqualTo(RefUpdateResult.Status.APPLIED);
             try (GitFileAccess file =
                     repository.files().open(repository.ref("main"))) {

@@ -1,5 +1,6 @@
 package pro.deta.orion;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
@@ -199,7 +200,8 @@ class GitBlobStorageTest {
             });
             try {
                 VcRevision.Stored saved = new VcRevision.Stored(fixture.repository().refs().get(REF));
-                fixture.repository().updateRef("refs/heads/new", "0".repeat(40), saved.value());
+                fixture.repository().updateRef(
+                        RefUpdate.fromWire("refs/heads/new", "0".repeat(40), saved.value()));
                 testRuntime.awaitEvents();
                 assertThat(changes).extracting(VcResourceModified::revision).containsExactly(saved);
                 assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
@@ -587,7 +589,8 @@ class GitBlobStorageTest {
             }
             {
                 NativeGitRepository targetRepository = fixture.repository();
-                targetRepository.updateRef("refs/heads/other", "0".repeat(40), targetRepository.refs().get(REF));
+                targetRepository.updateRef(RefUpdate.fromWire(
+                        "refs/heads/other", "0".repeat(40), targetRepository.refs().get(REF)));
                 VcRevision.Ref branch = targetRepository.ref("refs/heads/other");
                 try (GitFileAccess access = targetRepository.files().open(branch)) {
                     access.write(MATERIAL_PATH, bytes("other branch"));
@@ -788,7 +791,7 @@ class GitBlobStorageTest {
                 + "committer Test <test@example.invalid> 1 +0000\n\nseed\n";
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT, bytes(text));
         pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
-                List.of(repository.updateRef(REF, "0".repeat(40), commit.toHex())));
+                List.of(repository.updateRef(RefUpdate.fromWire(REF, "0".repeat(40), commit.toHex()))));
     }
 
     private InMemoryBlobStorage emptyMaterialStore() {

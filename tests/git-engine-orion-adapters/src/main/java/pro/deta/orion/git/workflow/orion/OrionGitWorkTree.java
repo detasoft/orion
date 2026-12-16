@@ -292,7 +292,7 @@ final class OrionGitWorkTree implements GitWorkTree {
     public void updateRef(String refName, String target) {
         String objectId = resolve(target);
         String oldId = repository.refs().getOrDefault(refName, NULL_ID);
-        RefUpdateResult result = repository.updateRef(refName, oldId, objectId);
+        RefUpdateResult result = repository.updateRef(RefUpdate.fromWire(refName, oldId, objectId));
         if (result.status() != RefUpdateResult.Status.APPLIED) {
             throw new IllegalStateException("Orion local ref update was stale: " + refName);
         }
@@ -426,7 +426,7 @@ final class OrionGitWorkTree implements GitWorkTree {
                     repository.publishPack(pack);
                     String localTrackingRef = trackingRef(remoteName, branch);
                     String oldId = repository.refs().getOrDefault(localTrackingRef, NULL_ID);
-                    List<RefUpdateResult> results = repository.publishRefs(
+                    List<RefUpdateResult> results = repository.updateRefs(
                             List.of(RefUpdate.fromWire(localTrackingRef, oldId, wantedId)), true);
                     if (results.getFirst().status() != RefUpdateResult.Status.APPLIED) {
                         throw new IllegalStateException("Orion fetch ref update was stale: " + localTrackingRef);

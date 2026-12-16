@@ -137,7 +137,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     }
 
     @Override
-    public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
+    public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
         return publishReceivedPack(Optional.empty(), updates, atomic);
     }
 
@@ -150,14 +150,6 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     @Override
     public Map<String, String> refs() {
         return repository().refs();
-    }
-
-    @Override
-    public RefUpdateResult updateRef(String refName, String expectedOldId, String newId) {
-        return publishReceivedPack(
-                Optional.empty(),
-                List.of(RefUpdate.fromWire(refName, expectedOldId, newId)),
-                true).getFirst();
     }
 
     @Override
@@ -239,7 +231,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
                         RefUpdateResult.Status.EXPECTED_OLD_MISMATCH, Optional.empty()));
             }
         }
-        List<RefUpdateResult> localResults = repository.publishRefs(
+        List<RefUpdateResult> localResults = repository.updateRefs(
                 localUpdates,
                 atomic);
         for (int index = 0; index < localResults.size(); index++) {

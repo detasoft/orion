@@ -124,7 +124,7 @@ class NativeGitRepositoryTest {
             ObjectId tree = repository.writeObject(GitObjectType.TREE, rawTree.getBytes(StandardCharsets.UTF_8));
             ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
                     ("tree " + tree.toHex() + "\n\nmalformed tree\n").getBytes(StandardCharsets.UTF_8));
-            repository.updateRef("refs/heads/main", NULL_ID, commit.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, commit.toHex()));
             assertThatThrownBy(
                             () ->
                                     repository
@@ -159,7 +159,7 @@ class NativeGitRepositoryTest {
         try (NativeGitRepository repository = repository()) {
             ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
                     "author A <a@b> 0 +0000\n\nmissing tree\n".getBytes(StandardCharsets.UTF_8));
-            repository.updateRef("refs/heads/main", NULL_ID, commit.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, commit.toHex()));
             assertThatThrownBy(
                             () ->
                                     repository
@@ -196,7 +196,8 @@ class NativeGitRepositoryTest {
             assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             Map<String, String> before = repository.refs();
             ObjectId blob = repository.writeObject(GitObjectType.BLOB, "published".getBytes(StandardCharsets.UTF_8));
-            RefUpdateResult result = repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
+            RefUpdateResult result = repository.updateRef(
+                    RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
             assertThat(result.status()).isEqualTo(RefUpdateResult.Status.APPLIED);
             assertThat(before).isEmpty();
             assertThat(repository.refs()).containsExactlyEntriesOf(Map.of("refs/heads/main", blob.toHex()));
@@ -285,11 +286,12 @@ class NativeGitRepositoryTest {
                 subscribe(RepositoryRefChanged.class, changes::add);
                 onStart();
                 Future<RefUpdateResult> a = writers.submit(() ->
-                        repository.updateRef(MAIN, initial.toHex(), first.toHex()));
+                        repository.updateRef(RefUpdate.fromWire(MAIN, initial.toHex(), first.toHex())));
                 Future<RefUpdateResult> b;
                 try {
                     assertThat(publishing.await(5, TimeUnit.SECONDS)).isTrue();
-                    b = writers.submit(() -> repository.updateRef(secondRef, base.toHex(), second.toHex()));
+                    b = writers.submit(() -> repository.updateRef(
+                            RefUpdate.fromWire(secondRef, base.toHex(), second.toHex())));
                     if (independent) {
                         b.get(5, TimeUnit.SECONDS);
                         awaitIdle();
@@ -330,7 +332,7 @@ class NativeGitRepositoryTest {
             testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
                 if (event.repositoryId().equals(repository.repositoryId())) updates.add(event);
             });
-            repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
             FileTestSupport.Prepared prepared = FileTestSupport.prepared(repository, "configuration",
                     "configuration", VcChangeAuthor.EMPTY, fileAccess -> {
                 fileAccess.write("config.txt", new byte[]{1});
@@ -348,7 +350,7 @@ class NativeGitRepositoryTest {
     void doesNotReportRejectedAtomicRefUpdates() {
         try (NativeGitRepository repository = repository()) {
             ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
-            repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
             testRuntime.awaitEvents();
             List<RepositoryRefChanged> updates = new ArrayList<>();
             testRuntime.events().subscribe(RepositoryRefChanged.class, event -> {
@@ -356,7 +358,7 @@ class NativeGitRepositoryTest {
                     updates.add(event);
                 }
             });
-            List<RefUpdateResult> result = repository.publishRefs(List.of(
+            List<RefUpdateResult> result = repository.updateRefs(List.of(
                     RefUpdate.fromWire("refs/heads/topic", NULL_ID, blob.toHex()),
                     RefUpdate.fromWire("refs/heads/main", "3".repeat(40), blob.toHex())), true);
             assertThat(result).extracting(RefUpdateResult::status).containsExactly(

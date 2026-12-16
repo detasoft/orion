@@ -54,8 +54,8 @@ class GitAttachmentTest {
     @Test
     void reconcilesFastForwardsAndOrionAheadBranches() throws Exception {
         NativeGitRepository repository = repository();
-        repository.updateRef(head("main"), NULL_ID, A);
-        repository.updateRef(head("release"), NULL_ID, D);
+        repository.updateRef(RefUpdate.fromWire(head("main"), NULL_ID, A));
+        repository.updateRef(RefUpdate.fromWire(head("release"), NULL_ID, D));
         FakeGateway gateway = new FakeGateway(Map.of(
                 head("feature"), E,
                 head("main"), B,
@@ -84,8 +84,8 @@ class GitAttachmentTest {
     @Test
     void preservesLiveAndRemoteHeadsWhenAnyBranchDiverges() throws Exception {
         NativeGitRepository repository = repository();
-        repository.updateRef(head("main"), NULL_ID, A);
-        repository.updateRef(head("release"), NULL_ID, C);
+        repository.updateRef(RefUpdate.fromWire(head("main"), NULL_ID, A));
+        repository.updateRef(RefUpdate.fromWire(head("release"), NULL_ID, C));
         FakeGateway gateway = new FakeGateway(Map.of(
                 head("main"), B,
                 head("release"), D));
@@ -115,8 +115,8 @@ class GitAttachmentTest {
     @Test
     void recomputesTheWholePlanAfterAStaleAtomicPublication() throws Exception {
         RacingRepository repository = new RacingRepository(head("main"), A, F);
-        repository.updateRef(head("main"), NULL_ID, A);
-        repository.updateRef(head("release"), NULL_ID, C);
+        repository.updateRef(RefUpdate.fromWire(head("main"), NULL_ID, A));
+        repository.updateRef(RefUpdate.fromWire(head("release"), NULL_ID, C));
         FakeGateway gateway = new FakeGateway(Map.of(
                 head("main"), B,
                 head("release"), D));
@@ -142,8 +142,8 @@ class GitAttachmentTest {
     @Test
     void guardsUnchangedAndPushCandidatesBeforeApplyingThePlan() throws Exception {
         RacingRepository repository = new RacingRepository(head("release"), C, F);
-        repository.updateRef(head("main"), NULL_ID, B);
-        repository.updateRef(head("release"), NULL_ID, C);
+        repository.updateRef(RefUpdate.fromWire(head("main"), NULL_ID, B));
+        repository.updateRef(RefUpdate.fromWire(head("release"), NULL_ID, C));
         FakeGateway gateway = new FakeGateway(Map.of(
                 head("main"), A,
                 head("release"), C));
@@ -215,10 +215,8 @@ class GitAttachmentTest {
             for (Map.Entry<String, String> entry : snapshot.heads().entrySet()) {
                 String branch = entry.getKey().substring("refs/heads/".length());
                 String trackingRef = tracking(branch);
-                repository.updateRef(
-                        trackingRef,
-                        refs.getOrDefault(trackingRef, NULL_ID),
-                        entry.getValue());
+                repository.updateRef(RefUpdate.fromWire(
+                        trackingRef, refs.getOrDefault(trackingRef, NULL_ID), entry.getValue()));
             }
             return snapshot;
         }
@@ -247,10 +245,8 @@ class GitAttachmentTest {
             }
             heads.put(refName, desiredId);
             String trackingRef = tracking(refName.substring("refs/heads/".length()));
-            repository.updateRef(
-                    trackingRef,
-                    repository.refs().getOrDefault(trackingRef, NULL_ID),
-                    desiredId);
+            repository.updateRef(RefUpdate.fromWire(
+                    trackingRef, repository.refs().getOrDefault(trackingRef, NULL_ID), desiredId));
             pushes.add(refName);
             return new GitPushOutcome(
                     GitPushOutcome.Status.APPLIED,
@@ -311,13 +307,13 @@ class GitAttachmentTest {
         }
 
         @Override
-        public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
+        public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
             if (racePending) {
                 livePublicationAttempts++;
                 racePending = false;
-                updateRef(racedRef, expectedOldId, concurrentId);
+                updateRef(RefUpdate.fromWire(racedRef, expectedOldId, concurrentId));
             }
-            return super.publishRefs(updates, atomic);
+            return super.updateRefs(updates, atomic);
         }
     }
 

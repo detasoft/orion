@@ -169,7 +169,7 @@ class NativeGitReceivePackTest {
                 + "\nparent " + descendant + "\nauthor Test <test@example.invalid> 0 +0000\n"
                 + "committer Test <test@example.invalid> 0 +0000\n\nmerge\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toHex();
-        repository.updateRef(PROTECTED, ZERO, initial);
+        repository.updateRef(RefUpdate.fromWire(PROTECTED, ZERO, initial));
         List<Boolean> forceChecks = new ArrayList<>();
         GitNativeRepositoryAccessHook hook = new GitNativeRepositoryAccessHook() {
             @Override
@@ -221,7 +221,7 @@ class NativeGitReceivePackTest {
         GitNativeRepositoryAccessHook hook = new GitNativeRepositoryAccessHook() {
             @Override
             public void beforeUpdate(String name, String refName, boolean force) {
-                repository.updateRef(refName, expected, concurrent);
+                repository.updateRef(RefUpdate.fromWire(refName, expected, concurrent));
             }
         };
 

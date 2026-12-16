@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
@@ -166,12 +167,13 @@ class OrionGitRouteNativeTest {
         PublishedObjectFixture fixture = publishObject(provider);
         NativeGitRepository repository = provider.find(REPOSITORY_NAME).valueOrFailure("repository");
         ObjectId secret = repository.writeObject(GitObjectType.BLOB, "secret".getBytes(StandardCharsets.UTF_8));
-        repository.updateRef("refs/heads/secret", NULL_ID, secret.toHex());
-        repository.updateRef("refs/tags/readable-target", NULL_ID, fixture.objectId().toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/secret", NULL_ID, secret.toHex()));
+        repository.updateRef(
+                RefUpdate.fromWire("refs/tags/readable-target", NULL_ID, fixture.objectId().toHex()));
         ObjectId tag = repository.writeObject(GitObjectType.TAG,
                 ("object " + secret + "\ntype blob\ntag private\n\nprivate tag\n")
                         .getBytes(StandardCharsets.UTF_8));
-        repository.updateRef("refs/tags/private", NULL_ID, tag.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/tags/private", NULL_ID, tag.toHex()));
         OrionGitRoute route = new OrionGitRoute(new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
         ResponseRecorder legacy = new ResponseRecorder();
@@ -223,7 +225,7 @@ class OrionGitRouteNativeTest {
         PublishedObjectFixture fixture = publishObject(provider);
         NativeGitRepository repository = provider.find(REPOSITORY_NAME).valueOrFailure("repository");
         ObjectId secret = repository.writeObject(GitObjectType.BLOB, "secret".getBytes(StandardCharsets.UTF_8));
-        repository.updateRef("refs/heads/secret", NULL_ID, secret.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/secret", NULL_ID, secret.toHex()));
         OrionGitRoute route = new OrionGitRoute(new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -740,10 +742,7 @@ class OrionGitRouteNativeTest {
         try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(packBytes))) {
             packId = repository.ingestAndPublish(input).packChecksum();
         }
-        repository.updateRef(
-                "refs/heads/main",
-                NULL_ID,
-                objectId.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, objectId.toHex()));
         return new PublishedObjectFixture(
                 objectId,
                 packId);

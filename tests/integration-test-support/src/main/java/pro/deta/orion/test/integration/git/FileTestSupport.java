@@ -37,7 +37,8 @@ public final class FileTestSupport {
         NativeGitRepository source = repository.eventSource();
         String ref = source.ref(branch).value();
         if (source.refs().containsKey(ref)) return;
-        GitOperationException.requireSuccess(List.of(source.updateRef(ref, "0".repeat(40), seed(source).value())));
+        GitOperationException.requireSuccess(List.of(source.updateRef(
+                RefUpdate.fromWire(ref, "0".repeat(40), seed(source).value()))));
     }
 
     private static VcRevision.Stored seed(NativeGitRepository repository) {

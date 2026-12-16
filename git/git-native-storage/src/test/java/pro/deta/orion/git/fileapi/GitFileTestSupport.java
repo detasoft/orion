@@ -1,5 +1,6 @@
 package pro.deta.orion.git.fileapi;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -19,6 +20,7 @@ public final class GitFileTestSupport {
                 + "author Test <test@example.invalid> 1 +0000\n"
                 + "committer Test <test@example.invalid> 1 +0000\n\nseed\n";
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT, content.getBytes(StandardCharsets.UTF_8));
-        GitOperationException.requireSuccess(List.of(repository.updateRef(ref, "0".repeat(40), commit.toHex())));
+        GitOperationException.requireSuccess(List.of(repository.updateRef(
+                RefUpdate.fromWire(ref, "0".repeat(40), commit.toHex()))));
     }
 }

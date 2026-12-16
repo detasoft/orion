@@ -183,13 +183,13 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
         RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
                 Optional.of(new ObjectId(commit.value())));
-        List<RefUpdateResult> results = repository.publishRefs(List.of(update), true);
-        if (results.getFirst().status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
+        RefUpdateResult result = repository.updateRef(update);
+        if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
             Optional<ObjectId> actual = Optional.ofNullable(repository.refs().get(ref.value()))
                     .map(ObjectId::new);
             throw new GitRefConflictException(update, actual);
         }
-        GitOperationException.requireSuccess(results);
+        GitOperationException.requireSuccess(List.of(result));
     }
 
     @Override

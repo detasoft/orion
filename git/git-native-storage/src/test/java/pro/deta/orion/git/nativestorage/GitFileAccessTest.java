@@ -1,6 +1,7 @@
 package pro.deta.orion.git.nativestorage;
 
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -316,14 +317,9 @@ class GitFileAccessTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("orion.xml", FileMode.REGULAR_FILE, 1, input(2));
                 VcRevision.Stored created = access.commit(VcChangeDescription.EMPTY);
-                assertThatThrownBy(
-                                () ->
-                                        GitOperationException.requireSuccess(
-                                                List.of(
-                                                        repository.updateRef(
-                                                                "refs/heads/main",
-                                                                "0".repeat(40),
-                                                                created.value()))))
+                RefUpdate update = RefUpdate.fromWire("refs/heads/main", "0".repeat(40), created.value());
+                assertThatThrownBy(() ->
+                        GitOperationException.requireSuccess(List.of(repository.updateRef(update))))
                         .isInstanceOf(GitRepositoryConcurrentUpdateException.class);
             }
             assertThat(repository.refs().get("refs/heads/main")).isEqualTo(winner);
@@ -342,8 +338,8 @@ class GitFileAccessTest {
                 created = access.commit(VcChangeDescription.EMPTY);
                 GitOperationException.requireSuccess(
                         List.of(
-                                repository.updateRef(
-                                        "refs/heads/" + branch, "0".repeat(40), created.value())));
+                                repository.updateRef(RefUpdate.fromWire(
+                                        "refs/heads/" + branch, "0".repeat(40), created.value()))));
             }
             assertThat(repository.refs()).containsEntry("refs/heads/" + branch, created.value());
             byte[] bytes = repository.files().read(created, access -> access.readFile("material.p12",

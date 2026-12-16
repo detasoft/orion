@@ -231,7 +231,7 @@ class NativeBootstrapGitFetcherTest {
         AtomicInteger connections = new AtomicInteger();
         GitClientTransport transport = (service, uri, options) -> {
             if (connections.incrementAndGet() == 2) {
-                repository.publishRefs(List.of(RefUpdate.fromWire(
+                repository.updateRefs(List.of(RefUpdate.fromWire(
                         location.refName(), before.get(location.refName()), concurrent)), true);
             }
             return new GitFileClientTransport().open(service, uri, options);

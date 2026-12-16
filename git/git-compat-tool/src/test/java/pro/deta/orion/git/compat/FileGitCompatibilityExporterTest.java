@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -73,7 +74,7 @@ class FileGitCompatibilityExporterTest {
             originalParent = source.writeObject(GitObjectType.COMMIT, commit(originalTree, null, "first"));
             originalTip = source.writeObject(GitObjectType.COMMIT,
                     commit(originalTree, originalParent, "second"));
-            source.updateRef("refs/heads/main", "0".repeat(40), originalTip.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), originalTip.toHex()));
         }
 
         Path output = root.resolve("demo.git");
@@ -111,8 +112,8 @@ class FileGitCompatibilityExporterTest {
             originalTag = source.writeObject(GitObjectType.TAG, ("object " + commit.toHex()
                     + "\ntype commit\ntag v1\ntagger A <a@example.test> 0 +0000\n\nrelease\n")
                     .getBytes(StandardCharsets.UTF_8));
-            source.updateRef("refs/heads/main", "0".repeat(40), commit.toHex());
-            source.updateRef("refs/tags/v1", "0".repeat(40), originalTag.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
+            source.updateRef(RefUpdate.fromWire("refs/tags/v1", "0".repeat(40), originalTag.toHex()));
         }
 
         Path output = root.resolve("demo.git");
@@ -151,7 +152,7 @@ class FileGitCompatibilityExporterTest {
                     + " -----END PGP SIGNATURE-----\n\nmessage\n";
             ObjectId commit = source.writeObject(GitObjectType.COMMIT,
                     signed.getBytes(StandardCharsets.UTF_8));
-            source.updateRef("refs/heads/main", "0".repeat(40), commit.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
         }
         Path output = root.resolve("demo.git");
         assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))
@@ -174,8 +175,8 @@ class FileGitCompatibilityExporterTest {
                     + "tagger A <a@example.test> 0 +0000\n\nrelease\n"
                     + "-----BEGIN " + signature + "-----\ndummy\n-----END " + signature + "-----\n";
             ObjectId tag = source.writeObject(GitObjectType.TAG, signed.getBytes(StandardCharsets.UTF_8));
-            source.updateRef("refs/heads/main", "0".repeat(40), commit.toHex());
-            source.updateRef("refs/tags/v1", "0".repeat(40), tag.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
+            source.updateRef(RefUpdate.fromWire("refs/tags/v1", "0".repeat(40), tag.toHex()));
         }
         Path output = root.resolve("demo.git");
         assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))
@@ -194,7 +195,7 @@ class FileGitCompatibilityExporterTest {
             ObjectId rootTree = source.writeObject(GitObjectType.TREE, tree(
                     entry("a", blob), entry("a.c", blob), entry("a", 040000, directory)));
             ObjectId commit = source.writeObject(GitObjectType.COMMIT, commit(rootTree, null, "duplicate"));
-            source.updateRef("refs/heads/main", "0".repeat(40), commit.toHex());
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
         }
         Path output = root.resolve("demo.git");
         assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))

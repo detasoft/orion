@@ -52,7 +52,7 @@ final class NativeBootstrapGitFetcher implements BootstrapGitFetcher {
             }
         }
         RefUpdate update = RefUpdate.fromWire(location.refName(), oldId, remoteRef.objectId());
-        RefUpdateResult result = repository.publishRefs(List.of(update), true).getFirst();
+        RefUpdateResult result = repository.updateRef(update);
         if (result.status() != RefUpdateResult.Status.APPLIED) {
             throw new BootstrapGitProxyException("local ref publication",
                     result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH

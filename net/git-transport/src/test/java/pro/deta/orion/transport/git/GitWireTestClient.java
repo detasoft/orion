@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
@@ -58,7 +59,7 @@ final class GitWireTestClient {
 
     static NativeGitRepositoryProvider providerWithMainRef(pro.deta.orion.test.util.OrionTestRuntime events) {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(events.events());
-        createRepository(provider, "demo").updateRef("refs/heads/main", NULL_ID, MAIN_ID);
+        createRepository(provider, "demo").updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         return provider;
     }
 

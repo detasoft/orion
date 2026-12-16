@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
@@ -58,7 +59,7 @@ class NativeGitRepositoryShallowFetchTest {
             ObjectId tree = repository.writeObject(GitObjectType.TREE, new byte[0]);
             ObjectId base = commit(repository, tree, null, 100);
             ObjectId tip = commit(repository, tree, base, 300);
-            repository.updateRef("refs/heads/main", "0".repeat(40), base.toHex());
+            repository.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), base.toHex()));
             for (String ref : List.of("refs/heads/main", "main", "HEAD")) {
                 repository.index().withAccess(access2 -> {
                     {

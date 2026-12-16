@@ -2,6 +2,7 @@ package pro.deta.orion.git.nativestorage;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -44,7 +45,7 @@ class NativeGitRepositoryOpeningTest {
                 NativeGitRepository.openLocal(name, directory, head, testRuntime.events())) {
             assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId(head)));
             blob = repository.writeObject(GitObjectType.BLOB, content);
-            repository.updateRef(head, "0".repeat(40), blob.toHex());
+            repository.updateRef(RefUpdate.fromWire(head, "0".repeat(40), blob.toHex()));
         }
 
         try (NativeGitRepository reopened =

@@ -85,7 +85,8 @@ class SmartHttpGitRemoteGatewayTest {
                         "refs/remotes/upstream/release",
                         seed.release());
 
-                assertThat(local.updateRef("refs/heads/main", NULL_ID, seed.main()).status())
+                assertThat(local.updateRef(
+                        RefUpdate.fromWire("refs/heads/main", NULL_ID, seed.main())).status())
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
@@ -143,7 +144,8 @@ class SmartHttpGitRemoteGatewayTest {
             try (RacingRepository local = new RacingRepository(temporaryDirectory.resolve("orion"));
                  SmartHttpGitRemoteGateway gateway = gateway(remote)) {
                 gateway.fetchHeads(local);
-                assertThat(local.updateRef("refs/heads/main", NULL_ID, seed.main()).status())
+                assertThat(local.updateRef(
+                        RefUpdate.fromWire("refs/heads/main", NULL_ID, seed.main())).status())
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
@@ -161,7 +163,7 @@ class SmartHttpGitRemoteGatewayTest {
                 if (remoteAlreadyCurrent) {
                     assertThat(gateway.pushHead(local, "refs/heads/main", seed.main(), desired).status())
                             .isEqualTo(GitPushOutcome.Status.APPLIED);
-                    assertThat(local.updateRef(trackingRef, desired, seed.main()).status())
+                    assertThat(local.updateRef(RefUpdate.fromWire(trackingRef, desired, seed.main())).status())
                             .isEqualTo(RefUpdateResult.Status.APPLIED);
                 }
                 local.concurrentUpdate = RefUpdate.fromWire(trackingRef, seed.main(), seed.release());
@@ -280,14 +282,14 @@ class SmartHttpGitRemoteGatewayTest {
         }
 
         @Override
-        public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
+        public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
             if (concurrentUpdate != null) {
                 RefUpdate update = concurrentUpdate;
                 concurrentUpdate = null;
-                assertThat(super.publishRefs(List.of(update), true).getFirst().status())
+                assertThat(super.updateRefs(List.of(update), true).getFirst().status())
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
             }
-            return super.publishRefs(updates, atomic);
+            return super.updateRefs(updates, atomic);
         }
     }
 

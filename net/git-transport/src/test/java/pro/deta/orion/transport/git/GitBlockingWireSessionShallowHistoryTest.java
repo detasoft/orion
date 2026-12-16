@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -194,7 +195,7 @@ class GitBlockingWireSessionShallowHistoryTest {
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII));
         assertThat(id.toHex()).isEqualTo(MAIN_ID);
-        repository.updateRef("refs/heads/main", "0".repeat(40), id.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), id.toHex()));
         return provider;
     }
 

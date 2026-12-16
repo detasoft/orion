@@ -43,7 +43,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.GitRepositoryContext.publishRefs;
+import static pro.deta.orion.git.parser.v2.GitRepositoryContext.updateRefs;
 import static pro.deta.orion.git.parser.v2.pack.PackTestData.*;
 
 class PushCommandTest {
@@ -235,7 +235,7 @@ class PushCommandTest {
             ObjectId first = store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
             ObjectId stale = objectId(GitObjectType.BLOB, new byte[]{2});
             ObjectId next = objectId(GitObjectType.BLOB, new byte[]{3});
-            publishRefs(
+            updateRefs(
                     storage, indexApi,
                     List.of(new RefUpdate(REF, Optional.empty(), Optional.of(first))), false);
             RefId other = new RefId("refs/tags/other");
@@ -275,7 +275,7 @@ class PushCommandTest {
         GitStorageAccess storage = storageApi.createAccess();
         indexApi.withAccess(index -> {
             ObjectId first = store(storage, indexApi, GitObjectType.BLOB, new byte[]{1});
-            publishRefs(
+            updateRefs(
                     storage, indexApi,
                     List.of(new RefUpdate(REF, Optional.empty(), Optional.of(first))), false);
             ObjectId next = objectId(GitObjectType.BLOB, new byte[]{2});
@@ -313,7 +313,7 @@ class PushCommandTest {
         GitStorageAccess storage = storageApi.createAccess();
         indexApi.withAccess(index -> {
             ObjectId existing = store(storage, indexApi, GitObjectType.BLOB, new byte[]{2});
-            publishRefs(
+            updateRefs(
                     storage, indexApi,
                     List.of(new RefUpdate(REF, Optional.empty(), Optional.of(existing))), false);
             String id = objectId(GitObjectType.BLOB, new byte[]{1}).toHex();

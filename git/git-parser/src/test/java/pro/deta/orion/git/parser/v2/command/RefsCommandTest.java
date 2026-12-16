@@ -40,7 +40,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.GitRepositoryContext.publishRefs;
+import static pro.deta.orion.git.parser.v2.GitRepositoryContext.updateRefs;
 
 class RefsCommandTest implements BufferedByteInputV2.Source {
     @TempDir
@@ -89,7 +89,7 @@ class RefsCommandTest implements BufferedByteInputV2.Source {
                 updates.add(new RefUpdate(ref, Optional.empty(), Optional.of(commit)));
                 expected.add(commit + " " + ref.value());
             }
-            assertThat(publishRefs(
+            assertThat(updateRefs(
                     storage, factory, updates, true)).hasSize(updates.size())
                     .allSatisfy(result -> assertThat(result.status()).isEqualTo(RefUpdateResult.Status.APPLIED));
 

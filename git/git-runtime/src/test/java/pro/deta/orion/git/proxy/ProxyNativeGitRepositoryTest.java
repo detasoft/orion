@@ -78,6 +78,9 @@ class ProxyNativeGitRepositoryTest {
 
         assertThat(refreshes).hasValue(1);
         assertThat(results).extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
+        assertThat(proxy.updateRef(update.refUpdates().getFirst()).status())
+                .isEqualTo(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
+        assertThat(refreshes).hasValue(2);
         assertThat(repository.refs()).containsEntry(location.refName(), oldId);
     }
 

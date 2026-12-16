@@ -1065,7 +1065,7 @@ class InternalConfigurationRepositoryLifecycleIT {
             NativeGitRepository repository,
             String expectedOldId,
             String candidateId) {
-        return repository.publishRefs(
+        return repository.updateRefs(
                 List.of(RefUpdate.fromWire(
                         CONFIGURATION_REF,
                         expectedOldId,

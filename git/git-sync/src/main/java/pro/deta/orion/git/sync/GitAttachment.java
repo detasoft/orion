@@ -71,7 +71,7 @@ public final class GitAttachment {
         if (updates.isEmpty()) {
             return true;
         }
-        List<RefUpdateResult> results = repository.publishRefs(updates, true);
+        List<RefUpdateResult> results = repository.updateRefs(updates, true);
         boolean conflict = false;
         for (RefUpdateResult result : results) {
             if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {

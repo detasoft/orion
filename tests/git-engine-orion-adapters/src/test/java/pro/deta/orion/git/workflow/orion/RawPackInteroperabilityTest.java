@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
@@ -95,7 +96,7 @@ class RawPackInteroperabilityTest {
                 source.commit("second");
                 source.push("origin", "main");
                 fetch(client, remote, source.head(), List.of(common), copy);
-                copy.updateRef("refs/heads/main", "0".repeat(40), source.head());
+                copy.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), source.head()));
                 assertThat(new String(copy.files().read(copy.ref("main"), file -> file.readBytes("README.md")),
                         StandardCharsets.UTF_8)).isEqualTo("updated\n");
             }

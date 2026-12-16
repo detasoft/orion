@@ -113,12 +113,12 @@ public class GitRepositoryContext implements AutoCloseable {
             throw new IllegalStateException("Ref publication requires an index factory");
         }
         if (received.isPresent()) {
-            return storageApi.withAccess(reader -> publishRefs(reader, indexApi, updates, atomic));
+            return storageApi.withAccess(reader -> updateRefs(reader, indexApi, updates, atomic));
         }
-        return publishRefs(storage, indexApi, updates, atomic);
+        return updateRefs(storage, indexApi, updates, atomic);
     }
 
-    public static List<RefUpdateResult> publishRefs(GitStorageAccess storage, GitIndexApi index,
+    public static List<RefUpdateResult> updateRefs(GitStorageAccess storage, GitIndexApi index,
                                                     List<RefUpdate> updates, boolean atomic) {
         List<RefUpdate> requested = List.copyOf(updates);
         Set<RefId> names = new HashSet<>();

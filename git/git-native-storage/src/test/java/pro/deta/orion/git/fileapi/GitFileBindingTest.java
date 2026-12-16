@@ -2,6 +2,7 @@ package pro.deta.orion.git.fileapi;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged.Type;
@@ -41,7 +42,7 @@ class GitFileBindingTest {
         CommitId first = seed(repository, REF);
         CommitId second = file.write(first, bytes("second"), METADATA);
         GitOperationException.requireSuccess(
-                List.of(repository.updateRef(REF, second.toHex(), "0".repeat(40))));
+                List.of(repository.updateRef(RefUpdate.fromWire(REF, second.toHex(), "0".repeat(40)))));
         runtime.awaitEvents();
 
         assertThat(changes).extracting(RepositoryRefChanged::type)
@@ -105,7 +106,7 @@ class GitFileBindingTest {
                 .isInstanceOf(GitRefConflictException.class);
         assertThat(file.revision()).contains(second);
         GitOperationException.requireSuccess(
-                List.of(repository.updateRef(REF, second.toHex(), "0".repeat(40))));
+                List.of(repository.updateRef(RefUpdate.fromWire(REF, second.toHex(), "0".repeat(40)))));
         assertThatThrownBy(() -> file.write(second, bytes("stale after deletion"), METADATA))
                 .isInstanceOfSatisfying(GitRefConflictException.class,
                         conflict -> assertThat(conflict.actual()).isEmpty());
@@ -176,7 +177,7 @@ class GitFileBindingTest {
                 bytes("tree " + tree.toHex() + "\nauthor Test <test@example.invalid> 1 +0000\n"
                         + "committer Test <test@example.invalid> 1 +0000\n\nseed\n"));
         pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
-                List.of(repository.updateRef(ref, "0".repeat(40), commit.toHex())));
+                List.of(repository.updateRef(RefUpdate.fromWire(ref, "0".repeat(40), commit.toHex()))));
         return new CommitId(commit.toHex());
     }
 

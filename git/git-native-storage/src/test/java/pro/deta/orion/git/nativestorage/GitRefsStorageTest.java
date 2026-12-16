@@ -66,10 +66,9 @@ class GitRefsStorageTest {
             assertThat(index.snapshotRefs(new RefSelection.All())).isEqualTo(new RefsSnapshot(Map.of(), new Head.Symbolic(MAIN)));
             ObjectId first = publish("first");
             ObjectId second = publish("second");
-            assertThat(nativeRepository.publishRefs(List.of(create(MAIN, first)), true))
-                    .extracting(RefUpdateResult::status).containsExactly(APPLIED);
+            assertThat(nativeRepository.updateRef(create(MAIN, first)).status()).isEqualTo(APPLIED);
             RefsSnapshot before = index.snapshotRefs(new RefSelection.All());
-            nativeRepository.publishRefs(
+            nativeRepository.updateRefs(
                     List.of(new RefUpdate(MAIN, Optional.of(first), Optional.of(second))), true);
             {
                 GitIndexAccess reopenedIndex = factory.createAccess();
@@ -83,7 +82,7 @@ class GitRefsStorageTest {
                     assertThat(index.snapshotRefs(new RefSelection.All()).head()).isEqualTo(detached);
                     updateHead(new Head.Symbolic(OTHER));
                     assertThat(reopenedIndex.snapshotRefs(new RefSelection.All()).head()).isEqualTo(new Head.Symbolic(OTHER));
-                    nativeRepository.publishRefs(
+                    nativeRepository.updateRefs(
                             List.of(new RefUpdate(MAIN, Optional.of(second), Optional.empty())), true);
                     assertThat(reopenedIndex.snapshotRefs(new RefSelection.All()).refs()).isEmpty();
                     assertThat(Files.isRegularFile(repository.resolve("refs.mv"))).isTrue();
@@ -100,19 +99,19 @@ class GitRefsStorageTest {
         factory.withAccess(index -> {
             ObjectId first = publish("first");
             ObjectId second = publish("second");
-            nativeRepository.publishRefs(List.of(create(MAIN, first)), true);
+            nativeRepository.updateRef(create(MAIN, first));
             List<RefUpdate> updates = List.of(
                     new RefUpdate(MAIN, Optional.of(second), Optional.of(first)), create(OTHER, second));
-            assertThat(nativeRepository.publishRefs(updates, true)).extracting(RefUpdateResult::status)
+            assertThat(nativeRepository.updateRefs(updates, true)).extracting(RefUpdateResult::status)
                     .containsExactly(EXPECTED_OLD_MISMATCH, ATOMIC_ABORTED);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs())
                     .containsExactlyEntriesOf(Map.of(MAIN, first));
-            assertThat(nativeRepository.publishRefs(updates, false)).extracting(RefUpdateResult::status)
+            assertThat(nativeRepository.updateRefs(updates, false)).extracting(RefUpdateResult::status)
                     .containsExactly(EXPECTED_OLD_MISMATCH, APPLIED);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs()).containsExactlyInAnyOrderEntriesOf(
                     Map.of(MAIN, first, OTHER, second));
-            assertThat(nativeRepository.publishRefs(List.of(create(MAIN, first)), true))
-                    .extracting(RefUpdateResult::status).containsExactly(EXPECTED_OLD_MISMATCH);
+            assertThat(nativeRepository.updateRef(create(MAIN, first)).status())
+                    .isEqualTo(EXPECTED_OLD_MISMATCH);
             return null;
         });
     }
@@ -121,17 +120,17 @@ class GitRefsStorageTest {
     void missingObjectsAbortAtomicBatchAndDuplicateRefsAreRejected() throws Exception {
         factory.withAccess(index -> {
             ObjectId first = publish("first");
-            assertThat(nativeRepository.publishRefs(List.of(create(MAIN, first), create(OTHER, MISSING)), true))
+            assertThat(nativeRepository.updateRefs(List.of(create(MAIN, first), create(OTHER, MISSING)), true))
                     .extracting(RefUpdateResult::status).containsExactly(ATOMIC_ABORTED, OBJECT_NOT_FOUND);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs()).isEmpty();
-            assertThatThrownBy(() -> nativeRepository.publishRefs(
+            assertThatThrownBy(() -> nativeRepository.updateRefs(
                     List.of(create(MAIN, first), create(MAIN, first)), true))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> nativeRepository.publishRefs(
+            assertThatThrownBy(() -> nativeRepository.updateRefs(
                     List.of(create(new RefId("HEAD"), first)), true))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs()).isEmpty();
-            assertThat(nativeRepository.publishRefs(
+            assertThat(nativeRepository.updateRefs(
                     List.of(create(MAIN, first), create(OTHER, MISSING)), false))
                     .extracting(RefUpdateResult::status).containsExactly(APPLIED, OBJECT_NOT_FOUND);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs()).containsExactlyEntriesOf(Map.of(MAIN, first));
@@ -146,21 +145,21 @@ class GitRefsStorageTest {
             ObjectId second = publish("second");
             RefId stale = new RefId("refs/heads/stale");
             RefId created = new RefId("refs/heads/created");
-            nativeRepository.publishRefs(List.of(create(MAIN, first), create(stale, first)), true);
+            nativeRepository.updateRefs(List.of(create(MAIN, first), create(stale, first)), true);
             List<RefUpdate> updates = List.of(
                     create(OTHER, MISSING),
                     new RefUpdate(MAIN, Optional.of(first), Optional.empty()),
                     new RefUpdate(stale, Optional.of(second), Optional.of(first)),
                     create(created, second));
 
-            List<RefUpdateResult> atomic = nativeRepository.publishRefs(updates, true);
+            List<RefUpdateResult> atomic = nativeRepository.updateRefs(updates, true);
             assertThat(atomic).extracting(RefUpdateResult::update).containsExactlyElementsOf(updates);
             assertThat(atomic).extracting(RefUpdateResult::status)
                     .containsExactly(OBJECT_NOT_FOUND, ATOMIC_ABORTED, ATOMIC_ABORTED, ATOMIC_ABORTED);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs())
                     .containsExactlyInAnyOrderEntriesOf(Map.of(MAIN, first, stale, first));
 
-            List<RefUpdateResult> independent = nativeRepository.publishRefs(updates, false);
+            List<RefUpdateResult> independent = nativeRepository.updateRefs(updates, false);
             assertThat(independent).extracting(RefUpdateResult::update).containsExactlyElementsOf(updates);
             assertThat(independent).extracting(RefUpdateResult::status)
                     .containsExactly(OBJECT_NOT_FOUND, APPLIED, EXPECTED_OLD_MISMATCH, APPLIED);
@@ -174,7 +173,7 @@ class GitRefsStorageTest {
     void rejectsDuplicateRefsEvenWhenOneTargetObjectIsMissing() throws Exception {
         factory.withAccess(index -> {
             ObjectId first = publish("first");
-            assertThatThrownBy(() -> nativeRepository.publishRefs(
+            assertThatThrownBy(() -> nativeRepository.updateRefs(
                     List.of(create(MAIN, MISSING), create(MAIN, first)), false))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(index.snapshotRefs(new RefSelection.All()).refs()).isEmpty();
@@ -188,22 +187,22 @@ class GitRefsStorageTest {
             ObjectId first = publish("first");
             ObjectId second = publish("second");
             ObjectId third = publish("third");
-            nativeRepository.publishRefs(List.of(create(MAIN, first)), true);
+            nativeRepository.updateRef(create(MAIN, first));
             CountDownLatch start = new CountDownLatch(1);
             try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                Future<List<RefUpdateResult>> left = executor.submit(() -> {
+                Future<RefUpdateResult> left = executor.submit(() -> {
                     start.await();
-                    return nativeRepository.publishRefs(List.of(
-                            new RefUpdate(MAIN, Optional.of(first), Optional.of(second))), true);
+                    return nativeRepository.updateRef(
+                            new RefUpdate(MAIN, Optional.of(first), Optional.of(second)));
                 });
-                Future<List<RefUpdateResult>> right = executor.submit(() -> {
+                Future<RefUpdateResult> right = executor.submit(() -> {
                     start.await();
-                    return nativeRepository.publishRefs(List.of(
-                            new RefUpdate(MAIN, Optional.of(first), Optional.of(third))), true);
+                    return nativeRepository.updateRef(
+                            new RefUpdate(MAIN, Optional.of(first), Optional.of(third)));
                 });
                 start.countDown();
-                assertThat(List.of(left.get(10, TimeUnit.SECONDS).getFirst().status(),
-                        right.get(10, TimeUnit.SECONDS).getFirst().status()))
+                assertThat(List.of(left.get(10, TimeUnit.SECONDS).status(),
+                        right.get(10, TimeUnit.SECONDS).status()))
                         .containsExactlyInAnyOrder(APPLIED, EXPECTED_OLD_MISMATCH);
             }
             assertThat(reader.findRef(MAIN).orElseThrow()).isIn(second, third);
@@ -216,7 +215,7 @@ class GitRefsStorageTest {
         factory.withAccess(readerIndex -> {
             ObjectId first = publish("first");
             ObjectId second = publish("second");
-            assertThat(nativeRepository.publishRefs(List.of(create(MAIN, first), create(OTHER, first)), true))
+            assertThat(nativeRepository.updateRefs(List.of(create(MAIN, first), create(OTHER, first)), true))
                     .extracting(RefUpdateResult::status).containsExactly(APPLIED, APPLIED);
             CountDownLatch start = new CountDownLatch(1);
             try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -225,7 +224,7 @@ class GitRefsStorageTest {
                     for (int iteration = 0; iteration < 20; iteration++) {
                         ObjectId previous = iteration % 2 == 0 ? first : second;
                         ObjectId next = iteration % 2 == 0 ? second : first;
-                        assertThat(nativeRepository.publishRefs(List.of(
+                        assertThat(nativeRepository.updateRefs(List.of(
                                 new RefUpdate(MAIN, Optional.of(previous), Optional.of(next)),
                                 new RefUpdate(OTHER, Optional.of(previous), Optional.of(next))), true))
                                 .extracting(RefUpdateResult::status).containsExactly(APPLIED, APPLIED);

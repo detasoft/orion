@@ -6,6 +6,7 @@ import org.eclipse.jgit.lib.ObjectInserter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
@@ -46,8 +47,8 @@ class SmartHttpGitRemoteGatewayClosureTest {
         Entry incomplete = commit("f".repeat(40), "missing tree");
         try (NativeGitRepository repository = repository()) {
             persist(repository, pack(tree, old));
-            repository.updateRef("refs/remotes/upstream/main", "0".repeat(40), old.id());
-            repository.updateRef("refs/remotes/upstream/release", "0".repeat(40), old.id());
+            repository.updateRef(RefUpdate.fromWire("refs/remotes/upstream/main", "0".repeat(40), old.id()));
+            repository.updateRef(RefUpdate.fromWire("refs/remotes/upstream/release", "0".repeat(40), old.id()));
             Map<String, String> before = repository.refs();
             try (SmartHttpGitRemoteGateway gateway = gateway(Map.of(
                     "refs/heads/main", complete.id(), "refs/heads/release", incomplete.id(),

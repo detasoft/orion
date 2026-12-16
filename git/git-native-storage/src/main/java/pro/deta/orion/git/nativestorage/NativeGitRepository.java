@@ -168,8 +168,8 @@ public class NativeGitRepository implements AutoCloseable {
         }
     }
 
-    public RefUpdateResult updateRef(String refName, String expectedOldId, String newId) {
-        return publishRefs(List.of(RefUpdate.fromWire(refName, expectedOldId, newId)), true).getFirst();
+    public RefUpdateResult updateRef(RefUpdate update) {
+        return updateRefs(List.of(update), true).getFirst();
     }
 
     private record BranchKey(RepositoryId repository, RefId ref) {}
@@ -264,11 +264,11 @@ public class NativeGitRepository implements AutoCloseable {
     }
 
     public List<RefUpdateResult> publishReceivedPack(Optional<PackChecksum> pack, List<RefUpdate> updates, boolean atomic) {
-        return publishRefs(updates, atomic);
+        return updateRefs(updates, atomic);
     }
 
     @TraceOperation("*")
-    public List<RefUpdateResult> publishRefs(List<RefUpdate> updates, boolean atomic) {
+    public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
         List<RefUpdate> requested = List.copyOf(updates);
         List<BranchKey> keys = new ArrayList<>(requested.size());
         for (RefUpdate update : requested) keys.add(new BranchKey(repositoryId(), update.ref()));
@@ -278,7 +278,8 @@ public class NativeGitRepository implements AutoCloseable {
     private List<RefUpdateResult> applyAndPublish(List<RefUpdate> updates, boolean atomic) {
         List<RefUpdateResult> results;
         try {
-            results = storage.withAccess(bytes -> GitRepositoryContext.publishRefs(bytes, index, updates, atomic));
+            results = storage.withAccess(bytes ->
+                    GitRepositoryContext.updateRefs(bytes, index, updates, atomic));
         } catch (IOException failure) {
             List<RefUpdateResult> failed = new ArrayList<>();
             for (RefUpdate update : updates) {

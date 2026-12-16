@@ -26,7 +26,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.GitRepositoryContext.publishRefs;
+import static pro.deta.orion.git.parser.v2.GitRepositoryContext.updateRefs;
 import static pro.deta.orion.git.parser.v2.capability.GitCapabilityValue.value;
 import static pro.deta.orion.git.parser.v2.data.GitTransport.HTTP;
 import static pro.deta.orion.git.parser.v2.data.GitTransport.SSH;
@@ -128,7 +128,7 @@ class FetchCommandTest {
         InMemoryIndex indexApi = new InMemoryIndex(new RefId("refs/heads/main"));
         indexApi.withAccess(Optional.of(PackId.create()), index -> {
             var storage = storage(Set.of(FIRST), index);
-            publishRefs(
+            updateRefs(
                     storage, indexApi,
                     List.of(new RefUpdate(MAIN, Optional.empty(), Optional.of(FIRST))), true);
             var command = new FetchCommand(storage, index, capabilities(GitCapability.REF_IN_WANT));
@@ -163,7 +163,7 @@ class FetchCommandTest {
         InMemoryIndex indexApi = new InMemoryIndex(new RefId("refs/heads/main"));
         indexApi.withAccess(Optional.of(PackId.create()), index -> {
             GitStorageAccess storage = storage(Set.of(FIRST), index);
-            publishRefs(
+            updateRefs(
                     storage, indexApi,
                     List.of(new RefUpdate(MAIN, Optional.empty(), Optional.of(FIRST))), true);
             IOException denied = new IOException("Fetch access denied");

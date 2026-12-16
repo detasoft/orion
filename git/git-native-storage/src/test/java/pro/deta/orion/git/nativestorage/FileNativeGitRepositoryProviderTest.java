@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class FileNativeGitRepositoryProviderTest {
         ObjectId blob = repository.writeObject(
                 GitObjectType.BLOB,
                 "persistent".getBytes(StandardCharsets.UTF_8));
-        repository.updateRef("refs/heads/main", NULL_ID, blob.toHex());
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
 
         NativeGitRepositoryProvider second =
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());

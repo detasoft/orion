@@ -38,7 +38,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.GitRepositoryContext.publishRefs;
+import static pro.deta.orion.git.parser.v2.GitRepositoryContext.updateRefs;
 
 class GitBlockingWireSessionTest {
     private static final RefId MAIN = new RefId("refs/heads/main");
@@ -193,7 +193,7 @@ class GitBlockingWireSessionTest {
                 ("object " + target + "\ntype blob\ntag annotated\n\nmessage\n").getBytes(StandardCharsets.US_ASCII));
         ObjectId outer = PackTestData.store(storage, factory, GitObjectType.TAG,
                 ("object " + inner + "\ntype tag\ntag nested\n\nmessage\n").getBytes(StandardCharsets.US_ASCII));
-        publishRefs(storage, factory, List.of(
+        updateRefs(storage, factory, List.of(
                 new RefUpdate(new RefId("refs/tags/annotated"), Optional.empty(), Optional.of(inner)),
                 new RefUpdate(new RefId("refs/tags/lightweight"), Optional.empty(), Optional.of(target)),
                 new RefUpdate(new RefId("refs/tags/nested"), Optional.empty(), Optional.of(outer))), true);
@@ -276,7 +276,7 @@ class GitBlockingWireSessionTest {
 
     private ObjectId publish() throws Exception {
         ObjectId id = PackTestData.store(storage, factory, GitObjectType.BLOB, new byte[]{1, 2, 3});
-        publishRefs(
+        updateRefs(
                 storage, factory,
                 List.of(new RefUpdate(MAIN, Optional.empty(), Optional.of(id))), true);
         return id;

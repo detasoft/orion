@@ -1,5 +1,6 @@
 package pro.deta.orion.git.workflow;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -201,7 +202,7 @@ class OrionGitHttpInteroperabilityTest {
                         remote, GitClientOptions.defaults(),
                         GitUploadPackRequest.of(commit, received::ingestAndPublish));
                 assertThat(result).isInstanceOf(GitClientResult.Success.class);
-                received.updateRef("refs/heads/main", "0".repeat(40), commit);
+                received.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit));
                 assertThat(
                                 new String(
                                         received.files()
@@ -237,6 +238,7 @@ class OrionGitHttpInteroperabilityTest {
                         pro.deta.orion.git.parser.v2.data.GitObjectType.COMMIT,
                         content.getBytes(StandardCharsets.UTF_8));
         pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
-                List.of(repository.updateRef("refs/heads/main", "0".repeat(40), commit.toHex())));
+                List.of(repository.updateRef(
+                        RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()))));
     }
 }
