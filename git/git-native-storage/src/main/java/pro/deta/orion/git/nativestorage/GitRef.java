@@ -67,7 +67,13 @@ public final class GitRef {
         RefUpdate update = new RefUpdate(new RefId(id.value()), old, Optional.of(new ObjectId(commit.value())));
         RefUpdateResult result = repository.updateRef(update);
         if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-            throw new GitRefConflictException(update, target());
+            Optional<ObjectId> actual;
+            try {
+                actual = target();
+            } catch (IOException failure) {
+                throw new GitRefConflictException(update, failure);
+            }
+            throw new GitRefConflictException(update, actual);
         }
         GitOperationException.requireSuccess(List.of(result));
     }

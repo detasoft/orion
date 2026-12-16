@@ -19,6 +19,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
+import pro.deta.orion.git.parser.v2.index.GitIndexApi;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
@@ -41,6 +45,31 @@ class GitFileAccessLifecycleTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @Test
+    void failedDiagnosticReadPreservesThePublicationConflict() throws Exception {
+        IOException failure = new IOException("index unavailable");
+        List<RefUpdate> attempts = new ArrayList<>();
+        GitIndexApi index = proxy(GitIndexApi.class, (ignored, method, args) -> {
+            throw failure;
+        });
+        try (InMemoryStorage storage = new InMemoryStorage()) {
+            NativeGitRepository repository = new NativeGitRepository("demo", storage, index, testRuntime.events()) {
+                @Override
+                public RefUpdateResult updateRef(RefUpdate update) {
+                    attempts.add(update);
+                    return new RefUpdateResult(update, RefUpdateResult.Status.EXPECTED_OLD_MISMATCH,
+                            Optional.empty());
+                }
+            };
+            assertThatThrownBy(() -> repository.ref("main").createAt(new VcRevision.Stored("1".repeat(40))))
+                    .isInstanceOfSatisfying(GitRefConflictException.class, conflict -> {
+                        assertThat(attempts).containsExactly(conflict.update());
+                        assertThat(conflict.getMessage()).contains("actual=<unknown>");
+                        assertThat(conflict.getSuppressed()).containsExactly(failure);
+                    });
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
