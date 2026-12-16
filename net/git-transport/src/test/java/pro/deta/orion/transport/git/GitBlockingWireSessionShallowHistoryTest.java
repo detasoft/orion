@@ -8,6 +8,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
@@ -161,7 +162,9 @@ class GitBlockingWireSessionShallowHistoryTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("file", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String tip = repository.refs().get("refs/heads/main");

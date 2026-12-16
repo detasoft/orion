@@ -54,13 +54,15 @@ class GitFileAccessTest {
         VcRevision.Stored first;
         try (GitFileAccess files = repository.files().open(new VcRevision.Absent(Optional.of(topic)))) {
             files.write("file", new byte[] {1});
-            first = files.commitAndPublish(VcChangeDescription.EMPTY);
-            assertThat(first.ref()).contains(topic);
+            first = files.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(files.revision(), first);
+            assertThat(first.ref()).isEmpty();
         }
         try (GitFileAccess snapshot = repository.files().open(topic)) {
             try (GitFileAccess writer = repository.files().open(topic)) {
                 writer.write("file", new byte[] {2});
-                writer.commitAndPublish(VcChangeDescription.EMPTY);
+                VcRevision.Stored commit = writer.commit(VcChangeDescription.EMPTY);
+                repository.updateRef(writer.revision(), commit);
             }
             VcRevision.Stored pinned = (VcRevision.Stored) snapshot.revision();
             assertThat(pinned.ref()).contains(topic);
@@ -74,24 +76,20 @@ class GitFileAccessTest {
     }
 
     @Test
-    void rejectsPublicationWithoutARefBeforeWritingObjects() throws Exception {
+    void rejectsRefUpdatesForDetachedCommits() throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         initialize(repository, "main");
         String head = repository.refs().get("refs/heads/main");
-        int packs = repository.index().withAccess(index -> index.packs().size());
         for (VcRevision.ReadTarget target : List.of(new VcRevision.Absent(), new VcRevision.Stored(head))) {
             try (GitFileAccess files = repository.files().open(target)) {
                 files.write("file", new byte[] {1});
-                assertThatThrownBy(() -> files.commitAndPublish(VcChangeDescription.EMPTY))
+                VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
+                assertThatThrownBy(() -> repository.updateRef(files.revision(), commit))
                         .isInstanceOf(IllegalStateException.class).hasMessage("Missing source ref");
             }
         }
-        repository.index().withAccess(index -> {
-            assertThat(index.packs()).hasSize(packs);
-            return null;
-        });
         assertThat(repository.refs()).containsOnlyKeys("refs/heads/main")
                 .containsEntry("refs/heads/main", head);
     }
@@ -107,7 +105,8 @@ class GitFileAccessTest {
             String revision;
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("file", message.getBytes(StandardCharsets.UTF_8));
-                VcRevision.Stored created = access.commitAndPublish(new VcChangeDescription(author, message));
+                VcRevision.Stored created = access.commit(new VcChangeDescription(author, message));
+                repository.updateRef(access.revision(), created);
                 revision = created.value();
             }
             String commit = new String(repository.readObject(new ObjectId(revision)).orElseThrow().data(),
@@ -128,7 +127,8 @@ class GitFileAccessTest {
         String revision;
         try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
             access.write("file", new byte[] {1});
-            VcRevision.Stored created = access.commitAndPublish(new VcChangeDescription(null, message));
+            VcRevision.Stored created = access.commit(new VcChangeDescription(null, message));
+            repository.updateRef(access.revision(), created);
             revision = created.value();
         }
         String commit = new String(repository.readObject(new ObjectId(revision)).orElseThrow().data(),
@@ -152,7 +152,9 @@ class GitFileAccessTest {
             try (GitFileAccess access = repository.files().open(
                     new VcRevision.Absent(Optional.of(repository.ref("topic"))))) {
                 access.write("file", new byte[] {1});
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+                repository.updateRef(access.revision(), commit);
             }
 
             assertThat(repository.refs()).containsOnlyKeys("refs/heads/topic");
@@ -168,7 +170,9 @@ class GitFileAccessTest {
             try (GitFileAccess access = repository.files().open(
                     new VcRevision.Absent(Optional.of(repository.ref("other"))))) {
                 access.write("file", new byte[] {2});
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
+                repository.updateRef(access.revision(), commit);
             }
 
             assertThat(repository.refs()).containsOnlyKeys("refs/heads/topic", "refs/heads/other");
@@ -183,14 +187,17 @@ class GitFileAccessTest {
             initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("nested/keep", new byte[] {7});
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("orion.xml", FileMode.REGULAR_FILE, 3, input(1, 2, 3));
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "config"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "config"));
+                repository.updateRef(access.revision(), commit);
             }
 
             assertThat(
@@ -246,11 +253,13 @@ class GitFileAccessTest {
                 VcRevision.Stored winner;
                 try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                     fileAccess.write("orion.xml", new byte[] {2});
-                    winner = fileAccess.commitAndPublish(
+                    winner = fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
+                    repository.updateRef(fileAccess.revision(), winner);
                 }
 
-                assertThatThrownBy(() -> access.commitAndPublish(VcChangeDescription.EMPTY))
+                VcRevision.Stored commit = access.commit(VcChangeDescription.EMPTY);
+                assertThatThrownBy(() -> repository.updateRef(access.revision(), commit))
                         .isInstanceOfSatisfying(GitRefConflictException.class, conflict -> {
                             assertThat(conflict.actual()).contains(new ObjectId(winner.value()));
                             assertThat(conflict.update().newId().orElseThrow())
@@ -308,7 +317,9 @@ class GitFileAccessTest {
                     }
                 }
                 Files.delete(source);
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "stream"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "stream"));
+                repository.updateRef(access.revision(), commit);
             }
 
             byte[] content =
@@ -328,7 +339,9 @@ class GitFileAccessTest {
             initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("orion.xml", FileMode.REGULAR_FILE, 1, input(1));
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
+                repository.updateRef(access.revision(), commit);
             }
 
             String winner = repository.refs().get("refs/heads/main");
@@ -373,14 +386,18 @@ class GitFileAccessTest {
             initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("orion.xml", FileMode.REGULAR_FILE, 3, input(1, 2, 3));
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+                repository.updateRef(access.revision(), commit);
             }
 
             ObjectId first = new ObjectId(repository.refs().get("refs/heads/main"));
             initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("orion.xml", FileMode.REGULAR_FILE, 1, input(4));
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
+                repository.updateRef(access.revision(), commit);
             }
 
             byte[] previous = repository.files().read(new VcRevision.Stored(first.toHex()), access -> access.readFile("orion.xml",

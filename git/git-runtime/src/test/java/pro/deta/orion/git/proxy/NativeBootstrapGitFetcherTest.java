@@ -3,6 +3,7 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
@@ -214,14 +215,18 @@ class NativeBootstrapGitFetcherTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.write("orion.xml", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         FileTestSupport.initialize(repository, "refs/heads/incoming");
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/incoming"))) {
             fileAccess.write("orion.xml", new byte[] {2});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         Map<String, String> before = repository.refs();

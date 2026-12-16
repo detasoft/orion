@@ -571,9 +571,10 @@ class InternalConfigurationRepositoryLifecycleIT {
                 repository.files().open(repository.ref(CONFIGURATION_REF))) {
             fileAccess.write(ACL_PATH, primaryAcl);
             fileAccess.write(secondaryPath, secondaryAcl);
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed configuration and unrelated XML"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         OrionApplicationLifecycle lifecycle = reset.orionApplicationLifecycle();
@@ -665,10 +666,11 @@ class InternalConfigurationRepositoryLifecycleIT {
             try (GitFileAccess fileAccess =
                     repository(first).files().open(repository(first).ref(CONFIGURATION_REF))) {
                 fileAccess.write(ACL_PATH, noncanonicalRootAclBytes());
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
                                 "seed noncanonical root ACL"));
+                repository(first).updateRef(fileAccess.revision(), commit);
             }
 
             versionBeforeReset = repository(first).refs().get(CONFIGURATION_REF);
@@ -1050,9 +1052,10 @@ class InternalConfigurationRepositoryLifecycleIT {
         FileTestSupport.initialize(repository, candidateRef);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(candidateRef))) {
             fileAccess.write(ACL_PATH, content);
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "candidate " + candidateName));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         return repository.refs().get(candidateRef);

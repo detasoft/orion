@@ -8,13 +8,9 @@ import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
-import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackId;
-import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
-import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
@@ -175,25 +171,6 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             throw new IllegalArgumentException("Git file is both saved and deleted: " + normalized);
         }
         deleted.add(normalized);
-    }
-
-    public VcRevision.Stored commitAndPublish(VcChangeDescription description)
-            throws IOException {
-        VcRevision.Ref ref = revision().ref()
-                .orElseThrow(() -> new IllegalStateException("Missing source ref"));
-        VcRevision.Stored commit = commit(description);
-        Optional<ObjectId> old = revision() instanceof VcRevision.Stored stored
-                ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
-        RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
-                Optional.of(new ObjectId(commit.value())));
-        RefUpdateResult result = repository.updateRef(update);
-        if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-            Optional<ObjectId> actual = Optional.ofNullable(repository.refs().get(ref.value()))
-                    .map(ObjectId::new);
-            throw new GitRefConflictException(update, actual);
-        }
-        GitOperationException.requireSuccess(List.of(result));
-        return new VcRevision.Stored(commit.value(), Optional.of(ref));
     }
 
     @Override

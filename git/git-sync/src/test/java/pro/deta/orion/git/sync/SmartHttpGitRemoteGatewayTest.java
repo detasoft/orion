@@ -3,6 +3,7 @@ package pro.deta.orion.git.sync;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.parser.v2.id.RefId;
 import org.eclipse.jgit.api.Git;
@@ -91,11 +92,12 @@ class SmartHttpGitRemoteGatewayTest {
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
                         fileAccess.write("orion.txt", "outbound\n".getBytes());
-                        fileAccess.commitAndPublish(
+                        VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Orion outbound"));
+                        local.updateRef(fileAccess.revision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");
@@ -149,11 +151,12 @@ class SmartHttpGitRemoteGatewayTest {
                 {
                     try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
                         fileAccess.write("outbound.txt", "outbound\n".getBytes());
-                        fileAccess.commitAndPublish(
+                        VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Outbound"));
+                        local.updateRef(fileAccess.revision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");

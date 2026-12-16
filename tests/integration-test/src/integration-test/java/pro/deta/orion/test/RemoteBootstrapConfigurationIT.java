@@ -8,6 +8,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
@@ -78,9 +79,10 @@ class RemoteBootstrapConfigurationIT {
                     repository.files().open(repository.ref("refs/heads/bootstrap"))) {
                 fileAccess.write("config/acl.xml", xml);
                 fileAccess.write("keys/server.p12", material);
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed remote bootstrap inputs"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             target.getBootstrap().getConfiguration().setRef("refs/heads/bootstrap");
@@ -224,17 +226,19 @@ class RemoteBootstrapConfigurationIT {
                         acl.getPath(),
                         TestRuntimeBootstrap.configurationXml(
                                 configurationServer.component().configurationEditor()));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed configuration"));
+                configurationRepository.updateRef(fileAccess.revision(), commit);
             }
 
             FileTestSupport.initialize(materialRepository, material.getRef());
             try (GitFileAccess fileAccess =
                     materialRepository.files().open(materialRepository.ref(material.getRef()))) {
                 fileAccess.write(material.getPath(), materialBytes(target, environment));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material"));
+                materialRepository.updateRef(fileAccess.revision(), commit);
             }
 
             String configurationRevision = null;
@@ -288,10 +292,11 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(acl.getRef()))) {
                                     fileAccess.write("configuration-marker", payload);
-                                    fileAccess.commitAndPublish(
+                                    VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write configuration upstream"));
+                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
                                 }
         }
                             assertThat(
@@ -316,10 +321,11 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(material.getRef()))) {
                                     fileAccess.write("material-marker", payload);
-                                    fileAccess.commitAndPublish(
+                                    VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write material upstream"));
+                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
                                 }
         }
                             assertThat(

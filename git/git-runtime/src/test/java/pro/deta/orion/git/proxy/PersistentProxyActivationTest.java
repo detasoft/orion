@@ -114,7 +114,9 @@ class PersistentProxyActivationTest {
             FileTestSupport.initialize(retained, "main");
             try (GitFileAccess fileAccess = retained.files().open(retained.ref("main"))) {
                 fileAccess.write("orion.xml", new byte[] {1});
-                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
+                VcRevision.Stored commit = fileAccess.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
+                retained.updateRef(fileAccess.revision(), commit);
             }
 
             assertThat(fixture.authorization).containsExactly("Bearer stored-token", "Bearer stored-token");
@@ -277,9 +279,10 @@ class PersistentProxyActivationTest {
                                 try (GitFileAccess fileAccess =
                                         retained.files().open(retained.ref("main"))) {
                                     fileAccess.write("file", new byte[] {1});
-                                    fileAccess.commitAndPublish(
+                                    VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "save"));
+                                    retained.updateRef(fileAccess.revision(), commit);
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class);

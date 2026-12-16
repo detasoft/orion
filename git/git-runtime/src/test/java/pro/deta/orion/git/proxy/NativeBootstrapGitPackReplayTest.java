@@ -3,6 +3,7 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import io.netty.buffer.ByteBuf;
 import org.eclipse.jgit.api.Git;
@@ -138,7 +139,9 @@ class NativeBootstrapGitPackReplayTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("config.txt", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String commit = repository.refs().get("refs/heads/main");

@@ -13,6 +13,7 @@ import pro.deta.orion.git.fileapi.GitFileEvents;
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
@@ -75,7 +76,8 @@ class NativeSshCredentialPersistenceTest {
         try (GitFileAccess access = repository.files().open(repository.ref("refs/heads/main"))) {
             access.write("users.xml", users.toByteArray());
             access.write("roles.xml", unchanged);
-            access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            repository.updateRef(access.revision(), commit);
         }
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");

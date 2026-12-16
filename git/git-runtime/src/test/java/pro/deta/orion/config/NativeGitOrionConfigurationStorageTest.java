@@ -72,7 +72,8 @@ class NativeGitOrionConfigurationStorageTest {
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.write(ACL_PATH, bytes("resolved acl"));
             fileAccess.write(secondaryPath, bytes("resolved roles"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
@@ -116,7 +117,8 @@ class NativeGitOrionConfigurationStorageTest {
         FileTestSupport.initialize(selected, ref);
         try (GitFileAccess fileAccess = selected.files().open(selected.ref(ref))) {
             fileAccess.write(ACL_PATH, bytes("selected ACL"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+            selected.updateRef(fileAccess.revision(), commit);
         }
 
         BootstrapConfigurationSourceConfig configuration = config();
@@ -224,7 +226,9 @@ class NativeGitOrionConfigurationStorageTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             fileAccess.write("README.md", bytes("not an ACL"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "add readme"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "add readme"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
@@ -264,7 +268,8 @@ class NativeGitOrionConfigurationStorageTest {
         try (GitFileAccess access =
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             access.write("README.md", bytes("existing file"));
-            access.commitAndPublish(VcChangeDescription.EMPTY);
+            VcRevision.Stored commit = access.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(access.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
@@ -309,7 +314,8 @@ class NativeGitOrionConfigurationStorageTest {
         try (GitFileAccess access =
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             access.write(ACL_PATH, "<broken".getBytes(StandardCharsets.UTF_8));
-            access.commitAndPublish(VcChangeDescription.EMPTY);
+            VcRevision.Stored commit = access.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(access.revision(), commit);
         }
 
         OrionConfigurationEditor editor = editor(preparedStorage(provider));
@@ -338,8 +344,9 @@ class NativeGitOrionConfigurationStorageTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             fileAccess.write(ACL_PATH, bytes("primary ACL"));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "add primary ACL"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = resolvedStorage(provider, ACL_PATH);
@@ -383,9 +390,10 @@ class NativeGitOrionConfigurationStorageTest {
                                     .files()
                                     .open(modifiedRepository.ref("refs/heads/other"))) {
                         access.write(ACL_PATH, bytes("other"));
-                        access.commitAndPublish(
+                        VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "other branch"));
+                        modifiedRepository.updateRef(access.revision(), commit);
                     }
         }
                 VcRevision.Stored second = storage.save(first, document("second"),
@@ -473,7 +481,8 @@ class NativeGitOrionConfigurationStorageTest {
         VcRevision.Stored invalid;
         try (GitFileAccess files = repository.files().open(branch)) {
             files.write(ACL_PATH, "<broken".getBytes(StandardCharsets.UTF_8));
-            invalid = files.commitAndPublish(VcChangeDescription.EMPTY);
+            invalid = files.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(files.revision(), invalid);
         }
         testRuntime.awaitEvents();
 
@@ -501,7 +510,8 @@ class NativeGitOrionConfigurationStorageTest {
         VcRevision.Ref branch = repository.ref("refs/heads/configuration");
         try (GitFileAccess files = repository.files().open(branch)) {
             files.write("README.md", bytes("independent change"));
-            files.commitAndPublish(VcChangeDescription.EMPTY);
+            VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(files.revision(), commit);
         }
         testRuntime.awaitEvents();
         assertThat(editor.current().revision()).isEqualTo(initial);
@@ -533,8 +543,9 @@ class NativeGitOrionConfigurationStorageTest {
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             fileAccess.write(ACL_PATH, bytes("version two"));
             fileAccess.write("winner.txt", bytes("winner"));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String winningVersion = repository.refs().get("refs/heads/configuration");
@@ -574,7 +585,9 @@ class NativeGitOrionConfigurationStorageTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/configuration"))) {
             fileAccess.write("winner.txt", bytes("winner"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = resolvedStorage(provider, ACL_PATH);
@@ -626,7 +639,9 @@ class NativeGitOrionConfigurationStorageTest {
                             .files()
                             .open(modifiedRepository.ref("refs/heads/configuration"))) {
                 fileAccess.write(ACL_PATH, bytes("provider acl"));
-                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+                VcRevision.Stored commit = fileAccess.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
+                modifiedRepository.updateRef(fileAccess.revision(), commit);
             }
         }
 

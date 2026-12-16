@@ -3,6 +3,7 @@ package pro.deta.orion.transport.git;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.schema.acl.Grant;
@@ -234,7 +235,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("a", new byte[] {0});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String initial = repository.refs().get("refs/heads/main");
@@ -321,7 +324,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("a", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String first = repository.refs().get("refs/heads/main");
@@ -396,13 +401,17 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("a", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "allowed"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "allowed"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         FileTestSupport.initialize(repository, "secret");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("secret"))) {
             fileAccess.write("a", new byte[] {2});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "denied"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "denied"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         ObjectId allowed = new ObjectId(repository.refs().get("refs/heads/main"));
@@ -470,7 +479,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("a", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String target = repository.refs().get("refs/heads/main");
@@ -521,7 +532,9 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("a", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         if (!ref.equals("main")) {

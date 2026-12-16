@@ -3,6 +3,7 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,7 +55,9 @@ class ProxyNativeGitRepositoryTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
             fileAccess.write("orion.xml", "first".getBytes());
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String oldId = repository.refs().get(location.refName());
@@ -93,7 +96,9 @@ class ProxyNativeGitRepositoryTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref(location.refName()))) {
             fileAccess.write("file", new byte[] {1});
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String previous = repository.refs().get(location.refName());

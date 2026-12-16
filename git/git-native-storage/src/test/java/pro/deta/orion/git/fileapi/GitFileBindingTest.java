@@ -131,19 +131,22 @@ class GitFileBindingTest {
         try {
             try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                 access.write("other", bytes("unrelated"));
-                access.commitAndPublish(METADATA);
+                VcRevision.Stored commit = access.commit(METADATA);
+                repository.updateRef(access.revision(), commit);
             }
             seed(repository, "refs/heads/other");
             try (GitFileAccess access =
                     repository.files().open(repository.ref("refs/heads/other"))) {
                 access.write("material", bytes("other branch"));
-                access.commitAndPublish(METADATA);
+                VcRevision.Stored commit = access.commit(METADATA);
+                repository.updateRef(access.revision(), commit);
             }
             NativeGitRepository other = provider.create("other").valueOrFailure("create other repository");
             seed(other, REF);
             try (GitFileAccess access = other.files().open(other.ref(REF))) {
                 access.write("material", bytes("other repository"));
-                access.commitAndPublish(METADATA);
+                VcRevision.Stored commit = access.commit(METADATA);
+                other.updateRef(access.revision(), commit);
             }
             runtime.awaitEvents();
             assertThat(changes).isEmpty();
@@ -153,7 +156,8 @@ class GitFileBindingTest {
             CommitId deleted;
             try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                 access.delete("material");
-                VcRevision.Stored created = access.commitAndPublish(METADATA);
+                VcRevision.Stored created = access.commit(METADATA);
+                repository.updateRef(access.revision(), created);
                 deleted = new CommitId(created.value());
             }
             runtime.awaitEvents();

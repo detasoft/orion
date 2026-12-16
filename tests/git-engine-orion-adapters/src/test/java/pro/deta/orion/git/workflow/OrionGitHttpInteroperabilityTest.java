@@ -4,6 +4,7 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
@@ -121,9 +122,10 @@ class OrionGitHttpInteroperabilityTest {
                     try (GitFileAccess fileAccess =
                             repository.files().open(repository.ref("main"))) {
                         fileAccess.write("README.md", version.getBytes(StandardCharsets.UTF_8));
-                        fileAccess.commitAndPublish(
+                        VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "history " + number));
+                        repository.updateRef(fileAccess.revision(), commit);
                     }
 
                     history.addFirst(repository.refs().get("refs/heads/main"));
@@ -135,8 +137,9 @@ class OrionGitHttpInteroperabilityTest {
             for (String content : updates) {
                 try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                     fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
-                    fileAccess.commitAndPublish(
+                    VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
+                    repository.updateRef(fileAccess.revision(), commit);
                 }
 
                 String commit = repository.refs().get("refs/heads/main");

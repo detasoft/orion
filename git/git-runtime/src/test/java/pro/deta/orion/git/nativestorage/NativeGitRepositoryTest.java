@@ -56,7 +56,9 @@ class NativeGitRepositoryTest {
             FileTestSupport.initialize(repository, "topic");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("topic"))) {
                 fileAccess.write("./каталог//файл.txt", file);
-                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
+                VcRevision.Stored commit = fileAccess.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             assertThat(
@@ -88,7 +90,9 @@ class NativeGitRepositoryTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("file", file);
-                fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
+                VcRevision.Stored commit = fileAccess.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             assertThatThrownBy(
@@ -105,9 +109,10 @@ class NativeGitRepositoryTest {
                                 try (GitFileAccess fileAccess =
                                         repository.files().open(repository.ref("main"))) {
                                     fileAccess.write(path, file);
-                                    fileAccess.commitAndPublish(
+                                    VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "invalid"));
+                                    repository.updateRef(fileAccess.revision(), commit);
                                 }
                             })
                     .isInstanceOf(IllegalArgumentException.class);
@@ -388,8 +393,9 @@ class NativeGitRepositoryTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "initial acl".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         assertThat(
@@ -438,15 +444,17 @@ class NativeGitRepositoryTest {
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "initial acl".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("nested/acl.xml", "nested acl".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "updated acl".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "updated acl"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         assertThat(
@@ -473,8 +481,9 @@ class NativeGitRepositoryTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String versionOne = repository.refs().get("refs/heads/main");
@@ -487,8 +496,9 @@ class NativeGitRepositoryTest {
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version two".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("winner.txt", "winner".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String versionTwo = repository.refs().get("refs/heads/main");
@@ -526,8 +536,9 @@ class NativeGitRepositoryTest {
         FileTestSupport.initialize(first, "main");
         try (GitFileAccess fileAccess = first.files().open(first.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
+            first.updateRef(fileAccess.revision(), commit);
         }
 
         NativeGitRepositoryProvider secondProvider =
@@ -543,8 +554,9 @@ class NativeGitRepositoryTest {
         try (GitFileAccess fileAccess = first.files().open(first.ref("main"))) {
             fileAccess.write("orion.xml", "version two".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("winner.txt", "winner".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
+            first.updateRef(fileAccess.revision(), commit);
         }
 
         String versionTwo = first.refs().get("refs/heads/main");
@@ -581,8 +593,9 @@ class NativeGitRepositoryTest {
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", "version one".getBytes(StandardCharsets.UTF_8));
             fileAccess.write("preserved.txt", "preserved".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String expectedVersion = repository.refs().get("refs/heads/main");
@@ -623,8 +636,9 @@ class NativeGitRepositoryTest {
                 new VcRevision.Absent(Optional.of(repository.ref("master"))))) {
             assertThat(fileAccess.revision()).isEqualTo(new VcRevision.Absent());
             fileAccess.write("orion.xml", "initial acl".getBytes(StandardCharsets.UTF_8));
-            fileAccess.commitAndPublish(
+            VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         assertThat(repository.refs()).containsOnlyKeys("refs/heads/master");

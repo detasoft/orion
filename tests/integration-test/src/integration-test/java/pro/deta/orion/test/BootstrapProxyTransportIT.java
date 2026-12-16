@@ -5,6 +5,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,8 +74,9 @@ class BootstrapProxyTransportIT {
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
                 fileAccess.write("orion.xml", originalConfiguration);
                 fileAccess.write("material.p12", materialBytes(configuration, environment));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "bootstrap inputs"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             var upstreamProvider = NativeGitRepositoryFactory.bootstrap(
@@ -135,9 +137,10 @@ class BootstrapProxyTransportIT {
                         try (GitFileAccess fileAccess =
                                 repository.files().open(repository.ref(REF))) {
                             fileAccess.write("orion.xml", updatedConfiguration);
-                            fileAccess.commitAndPublish(
+                            VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "upstream edit"));
+                            repository.updateRef(fileAccess.revision(), commit);
                         }
 
                         provider.openForRead(cache).valueOrFailure("refreshed proxy");
@@ -174,9 +177,10 @@ class BootstrapProxyTransportIT {
                         FileTestSupport.initialize(retained, REF);
                         try (GitFileAccess fileAccess = retained.files().open(retained.ref(REF))) {
                             fileAccess.write("marker.txt", bytes("proxy edit"));
-                            fileAccess.commitAndPublish(
+                            VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "proxy edit"));
+                            retained.updateRef(fileAccess.revision(), commit);
                         }
 
                         assertThat(
@@ -196,9 +200,10 @@ class BootstrapProxyTransportIT {
                         try (GitFileAccess fileAccess =
                                 repository.files().open(repository.ref(REF))) {
                             fileAccess.write("marker.txt", bytes("concurrent upstream edit"));
-                            fileAccess.commitAndPublish(
+                            VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "concurrent edit"));
+                            repository.updateRef(fileAccess.revision(), commit);
                         }
 
                         String upstreamRevision = repository.refs().get(REF);

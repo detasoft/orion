@@ -7,6 +7,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.parser.v2.data.FileMode;
@@ -30,7 +31,9 @@ class GitFileTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("run", FileMode.EXECUTABLE_FILE, content);
                 content[0] = 3;
-                access.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+                VcRevision.Stored commit = access.commit(
+                        new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+                repository.updateRef(access.revision(), commit);
             }
 
             byte[] loaded = repository.files().read(repository.ref("main"), file -> file.readBytes("run"));
@@ -61,9 +64,10 @@ class GitFileTest {
                                     try (GitFileAccess access =
                                             repository.files().open(repository.ref("main"))) {
                                         access.write("file", mode, new byte[0]);
-                                        access.commitAndPublish(
+                                        VcRevision.Stored commit = access.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "invalid"));
+                                        repository.updateRef(access.revision(), commit);
                                     }
                                 })
                         .isInstanceOf(IllegalArgumentException.class);

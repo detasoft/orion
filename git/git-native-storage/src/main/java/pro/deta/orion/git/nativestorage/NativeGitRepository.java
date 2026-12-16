@@ -18,6 +18,7 @@ import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
@@ -166,6 +167,23 @@ public class NativeGitRepository implements AutoCloseable {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    public void updateRef(VcRevision expected, VcRevision.Stored commit)
+            throws GitOperationException, GitRefConflictException {
+        VcRevision.Ref ref = expected.ref()
+                .orElseThrow(() -> new IllegalStateException("Missing source ref"));
+        Optional<ObjectId> old = expected instanceof VcRevision.Stored stored
+                ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
+        RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
+                Optional.of(new ObjectId(commit.value())));
+        RefUpdateResult result = updateRef(update);
+        if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
+            Optional<ObjectId> actual = Optional.ofNullable(refs().get(ref.value()))
+                    .map(ObjectId::new);
+            throw new GitRefConflictException(update, actual);
+        }
+        GitOperationException.requireSuccess(List.of(result));
     }
 
     public RefUpdateResult updateRef(RefUpdate update) {

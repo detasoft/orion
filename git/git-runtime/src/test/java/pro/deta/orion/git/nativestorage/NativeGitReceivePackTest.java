@@ -3,6 +3,7 @@ package pro.deta.orion.git.nativestorage;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.util.VcChangeAuthor;
@@ -99,14 +100,18 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         FileTestSupport.Prepared stale = prepare(repository, "stale");
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String current = repository.refs().get(MAIN);
@@ -137,7 +142,9 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String initial = repository.refs().get(MAIN);
@@ -146,15 +153,17 @@ class NativeGitReceivePackTest {
             FileTestSupport.initialize(repository, MAIN);
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
                 fileAccess.write("config.txt", bytes(next));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index));
+                repository.updateRef(fileAccess.revision(), commit);
             }
         }
         String descendant = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("side"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "side"));
+            VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "side"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String side = repository.refs().get("refs/heads/side");
@@ -199,7 +208,9 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         FileTestSupport.Prepared prepared = prepare(repository, "prepared");
@@ -207,7 +218,9 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            fileAccess.commitAndPublish(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
+            VcRevision.Stored commit = fileAccess.commit(
+                    new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
+            repository.updateRef(fileAccess.revision(), commit);
         }
 
         String concurrent = repository.refs().get("refs/heads/side");

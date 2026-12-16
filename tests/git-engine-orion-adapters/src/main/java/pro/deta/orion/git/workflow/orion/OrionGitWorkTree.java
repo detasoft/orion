@@ -196,8 +196,9 @@ final class OrionGitWorkTree implements GitWorkTree {
                     access.write(path, mode, Files.size(source), input);
                 }
             }
-            access.commitAndPublish(new VcChangeDescription(
+            VcRevision.Stored commit = access.commit(new VcChangeDescription(
                     new VcChangeAuthor(GitScenarioContext.IDENTITY_NAME, GitScenarioContext.IDENTITY_EMAIL), message));
+            repository.updateRef(access.revision(), commit);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }

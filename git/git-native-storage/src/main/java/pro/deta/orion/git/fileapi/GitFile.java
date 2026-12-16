@@ -88,7 +88,8 @@ public final class GitFile {
                         Optional.ofNullable(current));
             }
             files.write(path, bytes);
-            VcRevision.Stored created = files.commitAndPublish(metadata);
+            VcRevision.Stored created = files.commit(metadata);
+            repository.updateRef(files.revision(), created);
             return new CommitId(created.value());
         } catch (UncheckedIOException failure) {
             throw failure.getCause();

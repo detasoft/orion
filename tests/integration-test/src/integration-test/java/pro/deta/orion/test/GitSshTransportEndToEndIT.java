@@ -1578,10 +1578,11 @@ class GitSshTransportEndToEndIT {
                             .files()
                             .open(modifiedRepository.ref("refs/heads/" + BRANCH))) {
                 fileAccess.write("orion.xml", output.toByteArray());
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed e2e access control"));
+                modifiedRepository.updateRef(fileAccess.revision(), commit);
             }
         }
     }
@@ -1662,10 +1663,11 @@ class GitSshTransportEndToEndIT {
                             .files()
                             .open(modifiedRepository.ref("refs/heads/" + BRANCH))) {
                 fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed " + repositoryName));
+                modifiedRepository.updateRef(fileAccess.revision(), commit);
             }
         }
     }

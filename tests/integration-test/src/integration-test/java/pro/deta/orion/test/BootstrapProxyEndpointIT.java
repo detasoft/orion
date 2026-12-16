@@ -9,6 +9,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.internal.UserEmail;
 
@@ -122,8 +123,9 @@ class BootstrapProxyEndpointIT {
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
                 fileAccess.write("orion.xml", xml.toByteArray());
                 fileAccess.write("material.p12", materialBytes(target, environment));
-                fileAccess.commitAndPublish(
+                VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs"));
+                repository.updateRef(fileAccess.revision(), commit);
             }
 
             for (int launch = 0; launch < 2; launch++) {
@@ -206,10 +208,11 @@ class BootstrapProxyEndpointIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(REF))) {
                                     fileAccess.write("file", new byte[] {1});
-                                    fileAccess.commitAndPublish(
+                                    VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "ordinary seed"));
+                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
                                 }
         }
                         }

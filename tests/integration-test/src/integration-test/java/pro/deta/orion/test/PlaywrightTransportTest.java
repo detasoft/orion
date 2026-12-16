@@ -7,6 +7,7 @@ import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ClientChannelEvent;
@@ -63,10 +64,11 @@ class PlaywrightTransportTest {
                                 .open(modifiedRepository.ref("refs/heads/main"))) {
                     fileAccess.write(
                             "README.md", "transport check\n".getBytes(StandardCharsets.UTF_8));
-                    fileAccess.commitAndPublish(
+                    VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     new VcChangeAuthor("Test", "test@orion.test"),
                                     "seed transport check"));
+                    modifiedRepository.updateRef(fileAccess.revision(), commit);
                 }
         }
             String gitUrl = "git://127.0.0.1:" + orion.gitPort();
