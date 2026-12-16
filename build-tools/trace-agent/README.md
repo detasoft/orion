@@ -10,17 +10,9 @@ Package the agent for load-time instrumentation:
 ./gradlew :build-tools:trace-agent:shadowJar
 ```
 
-Enable compile-time weaving for the standard Make test goals:
-
-```sh
-make test TRACE=1
-make test TRACE=/tmp/orion-traces MODULE=core/common TEST=DecisionRequiredExceptionTest
-make test-all TRACE=1 MODULE=build-tools/trace-agent TEST=TraceAgentIT
-```
-
-`TRACE=1` writes the journal under `target/test-traces/`.
-A directory supplied as `TRACE` selects the destination for test JVMs. Relative
-paths are resolved from the directory where Make runs.
+Set `TRACE=1` on Make test goals or `-PtestTrace=1` in Gradle to enable compile-time
+weaving and write the journal to `target/test-traces/`. Use a directory instead of
+`1` to change the destination. Relative paths start at the repository root.
 
 The JVM root starts in premain. JUnit test, parameterized-test and repeated-test invocations are its
 children. An instrumented `@TraceOperation` method is a child of the current span or, for a

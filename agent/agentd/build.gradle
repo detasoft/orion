@@ -36,8 +36,7 @@ tasks.named('shadowJar') {
         include(dependency('org.eclipse.jetty.http2:jetty-http2-(client|common|hpack):.*'))
         include(dependency('org.slf4j:slf4j-api:.*'))
         include(dependency("${protocol.group}:agent-protocol:.*"))
-        if (providers.gradleProperty('traceWeave').isPresent()
-                || providers.gradleProperty('traceRules').isPresent()) {
+        if (rootProject.weave) {
             include(dependency('pro.deta.orion:trace-runtime:.*'))
         }
     }

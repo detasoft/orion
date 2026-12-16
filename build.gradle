@@ -29,9 +29,14 @@ if (testTmpRoot?.isDirectory() && testTmpRoot.canWrite()) {
     cleanTestTmp = tasks.register('cleanTestTmp', Delete) { delete testTmpDir }
 }
 
+def testPattern = providers.gradleProperty('testPattern').orNull
+def testTrace = providers.gradleProperty('testTrace').getOrElse('').trim()
 def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
-def weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent()
-def traceDirectory = providers.systemProperty('orion.trace.directory')
+ext.weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent() || !testTrace.isEmpty()
+def traceDirectory = providers.systemProperty('orion.trace.directory').orNull
+if (testTrace) {
+    traceDirectory = file(testTrace == '1' ? 'target/test-traces' : testTrace).absolutePath
+}
 def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZone('UTC'))
 def analytics = providers.gradleProperty('orionTestAnalyticsDir').map { file(it) }
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
@@ -44,6 +49,16 @@ def legalNotices = [
 project(':bom') {
     group = 'pro.deta.orion'
     version = providers.gradleProperty('revision').getOrElse('0.1.0')
+}
+
+allprojects {
+    tasks.withType(Test).configureEach {
+        useJUnitPlatform()
+        filter.failOnNoMatchingTests = false
+        if (testPattern) {
+            filter.includeTestsMatching(testPattern)
+        }
+    }
 }
 
 configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom', ':build-tools:local-run'] }) {
@@ -124,8 +139,6 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom
     }
 
     tasks.withType(Test).configureEach {
-        useJUnitPlatform()
-        filter.failOnNoMatchingTests = false
         if (testTmpDir) {
             finalizedBy cleanTestTmp
         }
@@ -152,8 +165,8 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom
         }
         if (weave) {
             outputs.upToDateWhen { false }
-            systemProperty 'orion.trace.directory', traceDirectory.map { file(it) }
-                    .getOrElse(layout.buildDirectory.dir("traces/$name").get().asFile)
+            systemProperty 'orion.trace.directory', traceDirectory ? file(traceDirectory) :
+                    layout.buildDirectory.dir("traces/$name").get().asFile
         }
         if (analytics.isPresent()) {
             outputs.upToDateWhen { false }
@@ -344,8 +357,6 @@ def archive = tasks.register('dist', Tar) {
 tasks.register('distributionTest', Test) {
     group = 'verification'
     description = 'Verifies the packaged distribution, bundled runtime and third-party notices.'
-    useJUnitPlatform()
-    filter.failOnNoMatchingTests = false
     testClassesDirs = sourceSets.distributionTest.output.classesDirs
     classpath = sourceSets.distributionTest.runtimeClasspath
     inputs.file(archive.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)

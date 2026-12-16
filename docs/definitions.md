@@ -102,10 +102,8 @@ must run outside the sandbox because they may need loopback sockets. Do not
 repeat an identical passed check after commit unless the committed or integrated
 environment itself is what the check must validate.
 
-Use `make test MODULE=<module> TEST='<test-locator>'` for focused JVM tests
-during development. Focused tests do not replace the table's full pre-commit
-check. Use `make test` for the full quiet Gradle/JVM suite and for routine
-verification after Change integration. Both forms use the checked-in Gradle Wrapper.
+Focused tests do not replace the table's full pre-commit check. Use `make test`
+for routine verification after Change integration.
 
 The test-duration listener saves JVM thread dumps for failed tests and, every
 30 seconds, for tests still running past that threshold. Dumps include active test

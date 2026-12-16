@@ -256,17 +256,8 @@ whole-list deadline or bound external credential-provider resolution.
 
 ## Verification
 
-```sh
-make test MODULE=git/git-s3-storage TEST='S3*Test,ConfiguredS3StorageTest'
-make test-all MODULE=git/git-s3-storage TEST='S3*IT'
-make test-all MODULE=net/http-core TEST=S3GitTransportIT
-make test-all MODULE=tests/integration-test TEST=S3BootstrapRestartIT
-make test-all MODULE=tests/integration-test TEST=S3BootstrapProxyColdStartIT
-make test
-```
-
-The focused verify invocation uses the existing `MinioS3TestServer` fixture and
-requires Docker. It exercises metadata persistence/reopening, independent
+S3 integration tests use `MinioS3TestServer` and require Docker.
+They cover metadata persistence and reopening, independent
 providers racing to create the same repository, duplicate protection, prefix
 isolation, pagination, corruption, missing buckets, denied access, and safe
 closure. It also verifies encrypted XML credentials, multiple buckets/prefixes

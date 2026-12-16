@@ -44,26 +44,13 @@ compile-only: ## Compile production code without compiling or running tests
 compile-all: ## Compile production and test code without running tests
 	$(GRADLE) testClasses
 
-moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(subst /,:,$(patsubst %/,%,$(MODULE))))
-testHash := \#
-testClass = $(firstword $(subst $(testHash), ,$(TEST)))
-integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,\
-    $(moduleProject):integrationTest)
-testTasks = $(if $(MODULE),$(if $(filter test-all,$@),$(integrationTask),$(moduleProject):test),\
-    test $(if $(filter test-all,$@),integrationTest distributionTest))
-testFilter = $(if $(TEST),--tests '$(subst $(testHash),.,$(TEST))')
+testArgs = -PtestPattern='$(TEST)' -PtestTrace='$(TRACE)'
 
-ifneq ($(strip $(TRACE)),)
-trace_args = -PtraceWeave -Dorion.trace.directory="$(abspath $(if $(filter 1,$(TRACE)),target/test-traces,$(TRACE)))"
-endif
+test: ## Run unit tests; optional TEST, TRACE=1 or TRACE=directory
+	$(GRADLE) --quiet test $(testArgs)
 
-test: ## Run unit tests; optional TEST, MODULE with TEST, TRACE=1 or TRACE=directory
-test-all: ## Run unit and integration tests; optional TEST, MODULE with TEST, TRACE=1 or TRACE=directory
-test test-all:
-	@if [ -n '$(strip $(value MODULE))' ] && [ -z '$(strip $(value TEST))' ]; then \
-		echo 'Set TEST when using MODULE.' >&2; exit 2; \
-	fi
-	$(GRADLE) --quiet $(trace_args) $(foreach task,$(testTasks),$(task) $(testFilter))
+test-all: ## Run unit and integration tests; optional TEST, TRACE=1 or TRACE=directory
+	$(GRADLE) --quiet test integrationTest distributionTest $(testArgs)
 
 test-infra: ## Run Gradle plugin tests
 	$(GRADLE) :buildSrc:test
@@ -78,6 +65,8 @@ trace-tree: $(trace_tree_class) ## Show elapsed time by span; optional TRACE dir
 $(trace_tree_class): build-tools/trace-agent/src/main/java/pro/deta/orion/trace/TraceTree.java
 	@mkdir -p target/trace-tree
 	@javac -d target/trace-tree "$<"
+
+moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(subst /,:,$(patsubst %/,%,$(MODULE))))
 
 pmd: ## Report unused fields, methods, variables and fields that could be local; optional MODULE=...
 	$(GRADLE) :build-tools:pmd-rules:analyze $(if $(MODULE),-PpmdModule='$(moduleProject)')

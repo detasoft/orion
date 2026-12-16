@@ -159,24 +159,11 @@ server configuration and [frontend guide](net/frontend/ui/README.md) for UI deta
 
 ## Tests
 
-Gradle project paths follow the source directories. Run `./gradlew projects` to see the tree.
-Use `./gradlew build` for the whole project or `./gradlew :git:git-runtime:build` for one module
-and its required dependencies.
+`make test` runs unit tests. `make test-all` also runs integration and distribution tests.
+Run Gradle plugin tests separately with `make test-infra`.
 
-```sh
-make test
-make test TEST=GitBlockingWireSessionTest
-make test MODULE=core/bootstrap TEST='AppTest#*'
-make session-host-test
-npm --prefix net/frontend/ui test
-```
-
-`TEST` selects a JVM class or `Class#method` across modules. All matches run. If no tests
-match, the command succeeds. To limit the search, set `MODULE` to a directory or Gradle path.
-For example, `:core:bootstrap` and `core/bootstrap` both address the bootstrap project.
-Test reports are under
-`gradle/build/<module>/reports/tests/`. To force a fresh run, pass
-`GRADLE='./gradlew --console=plain --rerun-tasks'` to Make.
+`TEST` filters JVM tests across modules. All matches run, and an empty match succeeds.
+Module test reports are under `gradle/build/<module>/reports/tests/`.
 
 For integration services and browser tests, follow
 [tests/README.md](tests/README.md) and the
@@ -185,15 +172,6 @@ all supported goals. `make browser-test URL=http://localhost:8000 OBSERVE=1`
 opens the fixture's noVNC view and tests an already running Orion instance.
 
 ### Build and test diagnostics
-
-Use `./gradlew --version` to inspect the toolchain and `./gradlew --stop` to stop its daemons.
-
-Unit tests use normal log levels by default. Enable project DEBUG logging for a
-local test run with:
-
-```sh
-./gradlew test -Dorion.test.debug=true
-```
 
 Tune the test log level and categories when needed:
 

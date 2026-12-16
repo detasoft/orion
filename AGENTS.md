@@ -57,7 +57,7 @@
   documented Make goal. Run tools directly only when no suitable goal exists or
   a more specific instruction requires the exact command.
 - Use `make test` for the full quiet Gradle suite, including pre-commit verification.
-  Use `make test MODULE=<module> TEST='<test-locator>'` for focused JVM tests.
+  Use `make test TEST=...` across modules and Gradle directly for a single module.
 - Do not invoke Make from JVM unit tests to verify build infrastructure.
   Run affected Make goals directly when changing Makefiles or their scripts.
 - Run all tests outside the sandbox because they may need loopback sockets.
