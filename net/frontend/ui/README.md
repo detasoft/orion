@@ -120,36 +120,11 @@ journal result yields `CONFIRMED`.
 
 ## Development
 
-The current Vite toolchain requires Node.js 20.19+, 22.12+, or a newer release.
-
-```sh
-cd net/frontend/ui
-npm install
-```
-
-From the repository root, start the backend and frontend in separate terminals:
-
-```sh
-# Backend: use the password for the existing key-material store.
-export ORION_KEY_MATERIAL_PASSWORD='your-local-development-password'
-make run-server
-```
-
-```sh
-# Frontend: Vite watches UI sources and updates the browser automatically.
-npm --prefix net/frontend/ui run dev -- --open
-```
-
-For a new installation, use `make init-server` for the first backend start as
-described in the repository README. You can also start the frontend directly with
-`npm run dev` from `net/frontend/ui`.
-
-The development server listens on `http://localhost:4173` and proxies `/api`
-requests to `http://localhost:8000`. Vue and CSS changes use Vite's hot module
-replacement; other changes reload the page when needed. UI changes do not require
-rebuilding or restarting the backend. Change the proxy target in `vite.config.js`
-when the local Orion HTTP listener uses another port. Stop either process with
-Ctrl+C in its terminal.
+Run `make run-vite` from the repository root. Gradle installs the pinned Node.js
+and dependencies. Vite watches the source files and serves the UI on port 4173.
+Use `make run-dev` to start Orion and Vite together, and `make stop SERVICE=vite`
+to stop only Vite. See the [development guide](../../../DEVELOPMENT.md) for first start
+and port settings.
 
 ## Agent UI review
 
@@ -188,14 +163,6 @@ node --test tests/integration-test/playwright/ui-runtime-state.test.mjs
 
 This check uses synthetic API responses and verifies multiline indentation and
 long values on mobile; it does not authenticate against a real Orion backend.
-
-Gradle installs the pinned Node.js toolchain in its own workspace, runs the
-frontend build, and packages the static assets in the `ui` JAR. To
-verify the UI independently from the repository root:
-
-```sh
-./gradlew :net:frontend:ui:npmTest
-```
 
 When Orion is running, the packaged console is available at `/` and `/ui`.
 SSH and native Git clone buttons copy transport URLs. For HTTP(S), securely set

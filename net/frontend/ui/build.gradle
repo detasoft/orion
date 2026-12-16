@@ -4,38 +4,16 @@ plugins {
     id 'com.github.node-gradle.node'
 }
 
-def scratch = layout.buildDirectory.dir('workspace')
-def work = scratch.map { it.dir('net/frontend/ui') }
-def dist = work.map { it.dir('target/dist') }
+def dist = layout.projectDirectory.dir('target/dist')
 def frontend = fileTree(projectDir) {
     include 'src/**', 'public/**', 'package.json', 'package-lock.json', 'index.html', 'vite.config.*'
-}
-def protocol = project(':agent:agent-protocol').layout.projectDirectory
-
-def stageFrontend = tasks.register('stageFrontend', Sync) {
-    into scratch
-    from(frontend) {
-        into 'net/frontend/ui'
-    }
-    from(protocol) {
-        include 'protocol/fixtures/**'
-        into 'agent/agent-protocol'
-    }
-    preserve {
-        include 'net/frontend/ui/node_modules/**', 'net/frontend/ui/target/**'
-    }
 }
 
 node {
     version = providers.gradleProperty('nodeVersion')
     download = true
-    nodeProjectDir = work
     workDir = layout.buildDirectory.dir('node')
     npmInstallCommand = 'ci'
-}
-
-tasks.named('npmInstall') {
-    dependsOn stageFrontend
 }
 
 def npmBuild = tasks.register('npmBuild', NpmTask) {

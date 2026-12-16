@@ -27,6 +27,12 @@ def vite = vite {
     backend = server
 }
 
+def ui = project(':net:frontend:ui')
+vite.run.configure {
+    dependsOn ui.tasks.named('npmInstall')
+    vite.nodeExecutable = ui.node.resolvedNodeDir.file('bin/node').get().asFile
+}
+
 devGroup 'dev', server, vite
 devGroup 'all', server, vite, agent
 

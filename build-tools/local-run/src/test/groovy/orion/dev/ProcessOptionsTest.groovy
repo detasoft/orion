@@ -66,11 +66,22 @@ class ProcessOptionsTest {
 
     @Test
     void viteUsesItsOwnProperties() {
+        def server = root.orion {
+            bindAddress = 'localhost'
+            httpPort = 8000
+            sshPort = 8022
+        }
+        File node = root.file('pinned node/bin/node')
         def vite = root.vite {
+            nodeExecutable = node
+            backend = server
             host = 'localhost'
             port = 4173
         }
         assert vite.endpoints() == 'localhost 4173'
+        ProcessBuilder command = vite.command()
+        assert command.command().take(2) == [node.absolutePath, 'node_modules/vite/bin/vite.js']
+        assert command.directory() == root.project(':net:frontend:ui').projectDir
     }
 
     @Test

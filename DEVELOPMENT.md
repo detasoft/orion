@@ -28,8 +28,8 @@ reports a bind conflict with the service name, address, and port.
 
 - JDK 21 or newer compatible with the project, Git, OpenSSH, and Make.
 - Use the checked-in Gradle Wrapper (`./gradlew`) for checkout builds.
-- Node.js and npm on `PATH` for direct Vite and browser commands. Gradle installs
-  Node.js 22.22.2 for frontend build and test tasks.
+- Gradle installs Node.js and frontend dependencies for Vite, builds and tests.
+  Direct browser scripts still require Node.js on `PATH`.
 - Rust toolchain `1.97.0` for the native session host. `make rust-install`
   installs the pinned toolchain, installing rustup first if necessary.
 - A desktop browser. Automatic opening uses `open` on macOS and `xdg-open` on
@@ -38,12 +38,6 @@ reports a bind conflict with the service name, address, and port.
 Python remains a tool for optional maintenance scripts; it is
 not required to start the server, agent, Vite, or Gradle unit tests. Docker is needed
 for the external integration-test fixture, not for the basic local environment.
-
-Install frontend dependencies once and after the lockfile changes:
-
-```sh
-npm --prefix net/frontend/ui ci
-```
 
 ## First start
 

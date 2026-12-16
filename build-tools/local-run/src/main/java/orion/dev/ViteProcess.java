@@ -1,7 +1,6 @@
 package orion.dev;
 
 import org.gradle.api.Project;
-import org.gradle.api.GradleException;
 import org.gradle.api.provider.Property;
 
 import java.io.File;
@@ -15,12 +14,17 @@ public final class ViteProcess extends DevProcess {
     private final Property<String> host = project.getObjects().property(String.class);
     private final File directory = project.getProjectDir();
     private final File browser = project.getRootProject().file("make/open-dev-ui.js");
+    private File nodeExecutable;
     private Port http;
     private OrionProcess backend;
     private boolean open;
 
     public ViteProcess(Project owner) {
         super(owner, ":net:frontend:ui", "vite");
+    }
+
+    public void setNodeExecutable(File executable) {
+        nodeExecutable = executable;
     }
 
     public void setHost(String address) {
@@ -47,10 +51,7 @@ public final class ViteProcess extends DevProcess {
     @Override
     protected ProcessBuilder command() {
         String vite = "node_modules/vite/bin/vite.js";
-        if (!new File(directory, vite).isFile()) {
-            throw new GradleException("Install Vite first with npm --prefix net/frontend/ui ci");
-        }
-        ProcessBuilder builder = new ProcessBuilder("node", vite, "--host", host.get(),
+        ProcessBuilder builder = new ProcessBuilder(nodeExecutable.getAbsolutePath(), vite, "--host", host.get(),
                 "--port", Integer.toString(http.number()), "--strictPort").directory(directory);
         if (open) {
             builder.command().add("--open");
