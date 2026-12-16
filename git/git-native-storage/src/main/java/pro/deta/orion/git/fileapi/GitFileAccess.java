@@ -54,6 +54,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private final PackId packId;
     private PackHandle bytes;
     private final GitStorageAccess storage;
+    private final Map<ObjectId, Map<String, TreeEntry>> trees = new HashMap<>();
     private final Map<String, TreeEntry> rootEntries;
     private final Set<String> deleted = new HashSet<>();
     private final Map<String, TreeEntry> entries = new HashMap<>();
@@ -238,6 +239,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
 
     @Override
     public void close() {
+        trees.clear();
         try {
             Throwable primary = null;
             try {
@@ -385,10 +387,10 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     private Map<String, TreeEntry> readTree(ObjectId treeId) throws IOException {
+        if (treeId == null) return Map.of();
+        Map<String, TreeEntry> cached = trees.get(treeId);
+        if (cached != null) return cached;
         Map<String, TreeEntry> directory = new HashMap<>();
-        if (treeId == null) {
-            return directory;
-        }
         byte[] data = readObject(treeId, (type, size, base, input) -> {
             if (type != GitObjectType.TREE) {
                 throw new GitOperationException("Tree target is not a tree: " + treeId);
@@ -402,7 +404,9 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             }
             offset = parsed.nextOffset();
         }
-        return directory;
+        Map<String, TreeEntry> result = Map.copyOf(directory);
+        trees.put(treeId, result);
+        return result;
     }
 
     private static String treeNameKey(String name) {

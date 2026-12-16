@@ -1,7 +1,17 @@
 package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.parser.v2.id.RefId;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.parser.v2.data.FileMode;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
+import pro.deta.orion.git.parser.v2.index.IndexedObject;
+import pro.deta.orion.util.Result;
+import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.PackId;
@@ -28,6 +38,71 @@ class GitFileAccessLifecycleTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    private record Range(PackId pack, long offset, long length) {}
+
+    private static Range range(NativeGitRepository repository, ObjectId id) throws IOException {
+        IndexedObject object = repository.index().withAccess(index -> index.locations(id).getFirst());
+        assertThat(object.delta()).isEmpty();
+        return new Range(object.packId(), object.packOffset(), object.compressedSize());
+    }
+
+    @Test
+    void readsEachOriginalDirectoryOncePerOperation() throws Exception {
+        List<Range> reads = new ArrayList<>();
+        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
+                NativeGitRepositoryBackend.inMemory(testRuntime.events())) {
+            @Override
+            public Result<NativeGitRepository> openForWrite(String name) {
+                NativeGitRepository source = retained(name);
+                GitStorageApi storage = proxy(GitStorageApi.class, (ignored, method, args) -> {
+                    Object delegate = invoke(source.storage(), method, args);
+                    if (!method.getName().equals("createAccess")) return delegate;
+                    return proxy(GitStorageAccess.class, (access, call, values) -> {
+                        if (call.getName().equals("readPack")) {
+                            reads.add(new Range((PackId) values[0], (long) values[1], (long) values[2]));
+                        }
+                        return invoke(delegate, call, values);
+                    });
+                });
+                return new Result.Success<>(new NativeGitRepository(name, storage, source.index(), source.events()));
+            }
+        };
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        String path = "docs/api/file.md";
+        GitFile file = new GitFile(provider, "demo", "main", path);
+        GitFileTestSupport.initialize(repository, "main");
+        VcRevision.Stored commit;
+        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+            files.write(path, FileMode.EXECUTABLE_FILE, new byte[]{1});
+            files.write("docs/api/other", new byte[]{2});
+            commit = files.commit(VcChangeDescription.EMPTY);
+            repository.updateRef(files.revision(), commit);
+        }
+        Range docs;
+        Range api;
+        try (GitFileAccess files = repository.files().open(commit)) {
+            docs = range(repository, files.list("").getFirst().objectId());
+            api = range(repository, files.list("docs").getFirst().objectId());
+        }
+        CommitId updated = file.write(new CommitId(commit.value()), new byte[]{3}, VcChangeDescription.EMPTY);
+        assertThat(reads).filteredOn(range -> range.equals(docs) || range.equals(api))
+                .containsExactly(docs, api);
+        assertThat(file.read(updated)).containsExactly(3);
+        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+            assertThat(files.list("docs/api").getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
+        }
+        reads.clear();
+        NativeGitRepository observed = provider.openForWrite("demo").valueOrFailure("repository");
+        try (GitFileAccess files = observed.files().open(commit)) {
+            assertThat(files.list("docs/api")).hasSize(2);
+            assertThat(files.readBytes(path)).containsExactly(1);
+            assertThat(files.readBytes("docs/api/other")).containsExactly(2);
+        }
+        assertThat(reads).filteredOn(range -> range.equals(docs) || range.equals(api))
+                .containsExactly(docs, api);
+    }
 
     @ParameterizedTest
     @CsvSource({"false, false", "true, false", "false, true", "true, true"})
