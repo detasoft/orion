@@ -165,14 +165,16 @@ and its required dependencies.
 
 ```sh
 make test
+make test TEST=GitBlockingWireSessionTest
 make test MODULE=core/bootstrap TEST='AppTest#*'
 make session-host-test
 npm --prefix net/frontend/ui test
 ```
 
-`MODULE` and `TEST` must be supplied together for focused tests. Use a module
-directory or a Gradle project path. For example, `:core:bootstrap` and
-`core/bootstrap` both address the bootstrap project. Test reports are under
+`TEST` selects a JVM class or `Class#method` across modules. All matches run. If no tests
+match, the command succeeds. To limit the search, set `MODULE` to a directory or Gradle path.
+For example, `:core:bootstrap` and `core/bootstrap` both address the bootstrap project.
+Test reports are under
 `gradle/build/<module>/reports/tests/`. To force a fresh run, pass
 `GRADLE='./gradlew --console=plain --rerun-tasks'` to Make.
 

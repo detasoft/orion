@@ -147,6 +147,7 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path != ':bom' 
 
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        filter.failOnNoMatchingTests = false
         if (testTmpDir) {
             finalizedBy cleanTestTmp
         }

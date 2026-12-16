@@ -49,21 +49,20 @@ testHash := \#
 testClass = $(firstword $(subst $(testHash), ,$(TEST)))
 integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,integrationTest)
 testTasks = $(if $(MODULE),$(moduleProject):$(if $(filter test-all,$@),$(integrationTask),test),\
-    test $(if $(filter test-all,$@),integrationTest :core:bootstrap:distributionTest))
+    test $(if $(filter test-all,$@),integrationTest distributionTest))
 testFilter = $(if $(TEST),--tests '$(subst $(testHash),.,$(TEST))')
 
 ifneq ($(strip $(TRACE)),)
 trace_args = -PtraceWeave -Dorion.trace.directory="$(abspath $(if $(filter 1,$(TRACE)),target/test-traces,$(TRACE)))"
 endif
 
-test: ## Run unit tests; optional MODULE+TEST, TRACE=1 or TRACE=directory
-test-all: ## Run unit and integration tests; optional MODULE+TEST, TRACE=1 or TRACE=directory
+test: ## Run unit tests; optional TEST, MODULE with TEST, TRACE=1 or TRACE=directory
+test-all: ## Run unit and integration tests; optional TEST, MODULE with TEST, TRACE=1 or TRACE=directory
 test test-all:
-	@if { [ -n '$(strip $(value MODULE))' ] && [ -z '$(strip $(value TEST))' ]; } \
-		|| { [ -z '$(strip $(value MODULE))' ] && [ -n '$(strip $(value TEST))' ]; }; then \
-		echo 'Set both MODULE and TEST for focused tests.' >&2; exit 2; \
+	@if [ -n '$(strip $(value MODULE))' ] && [ -z '$(strip $(value TEST))' ]; then \
+		echo 'Set TEST when using MODULE.' >&2; exit 2; \
 	fi
-	$(GRADLE) --quiet $(trace_args) $(testTasks) $(testFilter)
+	$(GRADLE) --quiet $(trace_args) $(foreach task,$(testTasks),$(task) $(testFilter))
 
 trace_tree_class := target/trace-tree/pro/deta/orion/trace/TraceTree.class
 .PHONY: trace-tree
