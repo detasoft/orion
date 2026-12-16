@@ -32,7 +32,7 @@ if (testTmpRoot?.isDirectory() && testTmpRoot.canWrite()) {
 
 def testPattern = providers.gradleProperty('testPattern').orNull
 def testTrace = providers.gradleProperty('testTrace').getOrElse('').trim()
-def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
+def traceRules = providers.gradleProperty('traceRules')
 ext.weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent() || !testTrace.isEmpty()
 def traceDirectory = providers.systemProperty('orion.trace.directory').orNull
 if (testTrace) {
@@ -102,32 +102,16 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom
                 testRuntimeOnly project(':tests:test-duration-recorder')
             }
         }
-        if (instrument) {
-            annotationProcessor project(':build-tools:javac-trace-plugin')
-            testAnnotationProcessor project(':build-tools:javac-trace-plugin')
-        }
     }
 
-    tasks.withType(JavaCompile).configureEach { compile ->
+    if (instrument) {
+        apply plugin: 'orion.trace-weave'
+    }
+    tasks.withType(JavaCompile).configureEach {
         options.release = 21
         options.encoding = 'UTF-8'
         if (instrument || project.name in retainedParameters) {
             options.compilerArgs.add('-parameters')
-        }
-        if (instrument) {
-            // TraceWeaver marks output classes. A changed rule requires valid fresh javac output.
-            options.incremental = false
-            if (traceRules.isPresent()) {
-                inputs.file(traceRules).withPropertyName('traceRules').withPathSensitivity(PathSensitivity.NONE)
-            }
-            inputs.files(compile.classpath).withPropertyName('weaverClasspath')
-                    .withNormalizer(ClasspathNormalizer)
-            doFirst {
-                def arguments = [destinationDirectory.get().asFile.toURI().toASCIIString(),
-                                 traceRules.map { it.toURI().toASCIIString() }.getOrElse('-')]
-                arguments.addAll(compile.classpath.files.collect { it.toURI().toASCIIString() })
-                options.compilerArgs.add('-Xplugin:OrionTrace ' + arguments.join(' '))
-            }
         }
     }
     if (!standalone) {

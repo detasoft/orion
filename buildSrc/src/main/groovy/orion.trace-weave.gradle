@@ -1,0 +1,22 @@
+dependencies {
+    annotationProcessor project(':build-tools:javac-trace-plugin')
+    testAnnotationProcessor project(':build-tools:javac-trace-plugin')
+}
+
+def repository = rootProject.layout.projectDirectory
+def traceRules = providers.gradleProperty('traceRules').map { repository.file(it).asFile }
+
+tasks.withType(JavaCompile).configureEach { compile ->
+    // TraceWeaver marks output classes. A changed rule requires fresh javac output.
+    options.incremental = false
+    if (traceRules.isPresent()) {
+        inputs.file(traceRules).withPropertyName('traceRules').withPathSensitivity(PathSensitivity.NONE)
+    }
+    inputs.files(compile.classpath).withPropertyName('weaverClasspath').withNormalizer(ClasspathNormalizer)
+    doFirst {
+        def arguments = [destinationDirectory.get().asFile.toURI().toASCIIString(),
+                         traceRules.map { it.toURI().toASCIIString() }.getOrElse('-')]
+        arguments.addAll(compile.classpath.files.collect { it.toURI().toASCIIString() })
+        options.compilerArgs.add('-Xplugin:OrionTrace ' + arguments.join(' '))
+    }
+}
