@@ -146,19 +146,6 @@ final class GitFileApiSupport {
         return normalizedPath.toString().replace(File.separatorChar, '/');
     }
 
-    /** The name maps each original Git path byte to one character using ISO-8859-1. */
-    record TreeEntry(
-            FileMode mode,
-            String name,
-            ObjectId objectId) {
-
-        TreeEntry {
-            Objects.requireNonNull(mode, "mode");
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(objectId, "objectId");
-        }
-    }
-
     record ParsedTreeEntry(
             TreeEntry entry,
             int nextOffset) {

@@ -5,6 +5,7 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.fileapi.TreeEntry;
 import static pro.deta.orion.git.fileapi.GitFileTestSupport.initialize;
 
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,54 @@ class GitFileAccessTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void listingDoesNotStoreIntermediateTrees() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        ObjectId intermediate;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+            files.write("docs/file", new byte[] {1});
+            intermediate = files.list("").getFirst().objectId();
+            files.write("docs/file", new byte[] {2});
+            files.commit(VcChangeDescription.EMPTY);
+        }
+        assertThat(repository.readObject(intermediate)).isEmpty();
+    }
+
+    @Test
+    void listsImmediateChildrenBeforeAndAfterCommit() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        VcRevision.Stored commit;
+        List<TreeEntry> root;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+            assertThat(files.list("")).isEmpty();
+            files.write("docs/café.md", new byte[] {1});
+            files.write("docs.txt", new byte[] {2});
+            root = files.list("");
+            assertThat(root).extracting(TreeEntry::name).containsExactly("docs.txt", "docs");
+            assertThat(root).extracting(TreeEntry::mode).containsExactly(FileMode.REGULAR_FILE, FileMode.TREE);
+            assertThat(files.list("docs")).extracting(TreeEntry::name).containsExactly("café.md");
+            commit = files.commit(VcChangeDescription.EMPTY);
+        }
+        try (GitFileAccess files = repository.files().open(commit)) {
+            assertThat(files.list("")).isEqualTo(root);
+            TreeEntry child = files.list("docs").getFirst();
+            assertThat(child.name()).isEqualTo("café.md");
+            assertThat(child.objectId()).isEqualTo(files.objectId("docs/café.md"));
+            files.delete("docs/café.md");
+            assertThat(files.list("")).containsExactly(root.getFirst());
+            assertThatThrownBy(() -> files.list("docs")).isInstanceOf(GitRepositoryFileNotFoundException.class);
+            files.write("docs/new", new byte[] {3});
+            assertThat(files.list("docs")).extracting(TreeEntry::name).containsExactly("new");
+            assertThatThrownBy(() -> files.list("docs.txt")).isInstanceOf(GitOperationException.class)
+                    .hasMessageContaining("not a directory");
+            assertThatThrownBy(() -> files.list("../docs")).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
 
     @Test
     void pinsTheSelectedBranchUntilTheOperationCloses() throws Exception {

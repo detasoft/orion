@@ -47,7 +47,7 @@ import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
 /**
  * Reads and prepares file changes against a pinned revision. Commit writes objects.
- * Commit and publish also updates the opening ref if its value still matches the pinned revision.
+ * Listing includes pending changes. An empty path selects the root. Only commit stores the resulting trees.
  */
 public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private final NativeGitRepository repository;
@@ -122,6 +122,36 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         return entry;
     }
 
+    public List<TreeEntry> list(String path) throws IOException {
+        String directory = path.isEmpty() ? "" : gitPath(path);
+        Map<String, TreeEntry> children = rootEntries;
+        String prefix = "";
+        boolean emptyStoredTree = false;
+        if (!directory.isEmpty()) {
+            for (String segment : directory.split("/")) {
+                String current = prefix + segment;
+                TreeEntry entry = deleted.contains(current) ? null : children.get(treeNameKey(segment));
+                if (entries.containsKey(current) || (entry != null && entry.mode() != FileMode.TREE)) {
+                    throw new GitOperationException("Git path is not a directory: " + current);
+                }
+                children = entry == null ? Map.of() : readTree(entry.objectId());
+                emptyStoredTree = entry != null && children.isEmpty();
+                prefix = current + "/";
+            }
+        }
+        List<TreeEntry> result = treeEntries(prefix, children, changedPaths(), false);
+        if (result.isEmpty() && !directory.isEmpty() && !emptyStoredTree) {
+            throw new GitRepositoryFileNotFoundException("Directory not found: " + directory);
+        }
+        return List.copyOf(result);
+    }
+
+    private Set<String> changedPaths() {
+        Set<String> paths = new HashSet<>(entries.keySet());
+        paths.addAll(deleted);
+        return paths;
+    }
+
     public ObjectId objectId(String path) throws IOException {
         return fileEntry(path).objectId();
     }
@@ -177,9 +207,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
         Objects.requireNonNull(description, "description");
         if (entries.isEmpty() && deleted.isEmpty() && revision() instanceof VcRevision.Stored stored) return stored;
-        Set<String> changedPaths = new HashSet<>(entries.keySet());
-        changedPaths.addAll(deleted);
-        ObjectId tree = writeTree("", null, changedPaths).orElseThrow();
+        ObjectId tree = treeId(treeEntries("", rootEntries, changedPaths(), true), true);
         ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
         ObjectId commit = writeCommit(tree, parent, description);
         bytes.flush();
@@ -223,10 +251,15 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    private ObjectId writeObject(GitObjectType type, long size, BufferedByteInputV2 input) throws IOException {
+    private MessageDigest objectHash(GitObjectType type, long size) {
         MessageDigest hash = repository.hashAlgorithm().newDigest();
         hash.update((type.name().toLowerCase(Locale.ROOT) + " " + size + "\0")
                 .getBytes(StandardCharsets.US_ASCII));
+        return hash;
+    }
+
+    private ObjectId writeObject(GitObjectType type, long size, BufferedByteInputV2 input) throws IOException {
+        MessageDigest hash = objectHash(type, size);
         if (bytes == null) {
             bytes = storage.newPack(packId);
             bytes.write(0, ByteBuffer.allocate(8).putInt(0x4f52504b).putInt(1).flip());
@@ -269,14 +302,9 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    private Optional<ObjectId> writeTree(String prefix, ObjectId previousTree, Set<String> changedPaths)
-            throws IOException {
-        Map<String, TreeEntry> directory;
-        if (prefix.isEmpty()) {
-            directory = new HashMap<>(rootEntries);
-        } else {
-            directory = readTree(previousTree);
-        }
+    private List<TreeEntry> treeEntries(String prefix, Map<String, TreeEntry> original,
+                                        Set<String> changedPaths, boolean persist) throws IOException {
+        Map<String, TreeEntry> directory = new HashMap<>(original);
         Set<String> changedNames = new HashSet<>();
         for (String path : changedPaths) {
             if (!path.startsWith(prefix)) {
@@ -311,14 +339,15 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 }
                 ObjectId previousChild = previous != null && previous.mode() == FileMode.TREE
                         ? previous.objectId() : null;
-                Optional<ObjectId> updated = writeTree(path + "/", previousChild, changedPaths);
+                List<TreeEntry> updated = treeEntries(
+                        path + "/", readTree(previousChild), changedPaths, persist);
                 if (replacement != null) {
-                    if (updated.isPresent()) {
+                    if (!updated.isEmpty()) {
                         throw new IOException("Git file conflicts with a changed directory: " + path);
                     }
                     directory.put(nameKey, replacement);
-                } else if (updated.isPresent()) {
-                    directory.put(nameKey, new TreeEntry(FileMode.TREE, nameKey, updated.orElseThrow()));
+                } else if (!updated.isEmpty()) {
+                    directory.put(nameKey, new TreeEntry(FileMode.TREE, nameKey, treeId(updated, persist)));
                 } else {
                     directory.remove(nameKey);
                 }
@@ -334,16 +363,19 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 directory.remove(nameKey);
             }
         }
-        if (directory.isEmpty() && !prefix.isEmpty()) {
-            return Optional.empty();
-        }
         List<TreeEntry> sorted = new ArrayList<>(directory.values());
         sorted.sort(Comparator.comparing(GitFileAccess::treeSortName));
+        return sorted;
+    }
+
+    private ObjectId treeId(List<TreeEntry> sorted, boolean persist) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         for (TreeEntry entry : sorted) {
-            writeTreeEntry(output, entry.mode(), entry.name(), entry.objectId());
+            writeTreeEntry(output, entry.mode(), entry.rawName(), entry.objectId());
         }
-        return Optional.of(writeObject(GitObjectType.TREE, output.toByteArray()));
+        byte[] content = output.toByteArray();
+        if (persist) return writeObject(GitObjectType.TREE, content);
+        return new ObjectId(objectHash(GitObjectType.TREE, content.length).digest(content));
     }
 
     private Map<String, TreeEntry> readTree(ObjectId treeId) throws IOException {
@@ -358,7 +390,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         byte[] data = tree.data();
         for (int offset = 0; offset < data.length;) {
             ParsedTreeEntry parsed = parseTreeEntry(treeId, data, offset);
-            directory.put(parsed.entry().name(), parsed.entry());
+            directory.put(parsed.entry().rawName(), parsed.entry());
             offset = parsed.nextOffset();
         }
         return directory;
@@ -369,7 +401,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     private static String treeSortName(TreeEntry entry) {
-        return entry.mode() == FileMode.TREE ? entry.name() + "/" : entry.name();
+        return entry.mode() == FileMode.TREE ? entry.rawName() + "/" : entry.rawName();
     }
 
     private ObjectId writeCommit(
