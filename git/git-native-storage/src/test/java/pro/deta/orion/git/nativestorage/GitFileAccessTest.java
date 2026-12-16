@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.Head;
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
@@ -45,6 +46,50 @@ class GitFileAccessTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void existsTracksFilesAndDirectoriesAcrossPendingChanges() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        VcRevision.Stored commit;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+            assertThat(files.exists("")).isTrue();
+            assertThat(files.exists("docs")).isFalse();
+            files.write("docs/sub/café", new byte[] {1});
+            assertThat(files.exists("docs/sub")).isTrue();
+            assertThat(files.exists("docs/sub/café")).isTrue();
+            assertThat(files.exists("doc")).isFalse();
+            commit = files.commit(VcChangeDescription.EMPTY);
+        }
+        try (GitFileAccess files = repository.files().open(commit)) {
+            assertThat(files.exists("docs")).isTrue();
+            assertThat(files.exists("docs/sub/café")).isTrue();
+            assertThat(files.exists("docs/sub/café/child")).isFalse();
+            files.delete("docs/sub/café");
+            assertThat(files.exists("docs/sub/café")).isFalse();
+            assertThat(files.exists("docs")).isFalse();
+            files.write("docs/new", new byte[] {2});
+            assertThat(files.exists("docs")).isTrue();
+            assertThat(files.exists("docs/sub")).isFalse();
+            assertThatThrownBy(() -> files.exists("../docs")).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void existsPropagatesMissingTreeObject() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        byte[] entry = "40000 docs\0".getBytes(StandardCharsets.US_ASCII);
+        ObjectId root = repository.writeObject(GitObjectType.TREE, Arrays.copyOf(entry, entry.length + 20));
+        ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
+                ("tree " + root.toHex() + "\n\n").getBytes(StandardCharsets.US_ASCII));
+        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(commit.toHex()))) {
+            assertThatThrownBy(() -> files.exists("docs/file"))
+                    .isInstanceOf(IOException.class).hasMessageContaining("Object not found");
+        }
+    }
 
     @Test
     void listingDoesNotStoreIntermediateTrees() throws Exception {

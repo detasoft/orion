@@ -83,38 +83,49 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
+    public boolean exists(String path) throws IOException {
+        if (path.isEmpty()) return true;
+        String normalized = gitPath(path);
+        if (entries.containsKey(normalized) || hasDescendant(entries.keySet(), normalized)) return true;
+        TreeEntry entry = storedEntry(normalized);
+        if (entry == null) return false;
+        if (entry.mode() != FileMode.TREE || !hasDescendant(deleted, normalized)) return true;
+        return !treeEntries(normalized + "/", readTree(entry.objectId()), deleted, false).isEmpty();
+    }
+
+    private static boolean hasDescendant(Set<String> paths, String parent) {
+        String prefix = parent + "/";
+        for (String path : paths) {
+            if (path.startsWith(prefix)) return true;
+        }
+        return false;
+    }
+
+    private TreeEntry storedEntry(String path) throws IOException {
+        if (deleted.contains(path)) return null;
+        Map<String, TreeEntry> directory = rootEntries;
+        int start = 0;
+        for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', start)) {
+            String ancestor = path.substring(0, slash);
+            if (deleted.contains(ancestor) || entries.containsKey(ancestor)) return null;
+            TreeEntry entry = directory.get(treeNameKey(path.substring(start, slash)));
+            if (entry == null || entry.mode() != FileMode.TREE) return null;
+            directory = readTree(entry.objectId());
+            start = slash + 1;
+        }
+        return directory.get(treeNameKey(path.substring(start)));
+    }
+
     private TreeEntry fileEntry(String path) throws IOException {
         String normalized = gitPath(path);
-        for (int slash = normalized.indexOf('/'); slash >= 0; slash = normalized.indexOf('/', slash + 1)) {
-            String ancestor = normalized.substring(0, slash);
-            if (deleted.contains(ancestor) || entries.containsKey(ancestor)) {
-                throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
-            }
+        TreeEntry pending = entries.get(normalized);
+        if (pending != null) return pending;
+        if (hasDescendant(entries.keySet(), normalized)) {
+            throw new GitOperationException("Path is not a file: " + normalized);
         }
-        if (deleted.contains(normalized)) {
-            throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
-        }
-        TreeEntry entry = entries.get(normalized);
+        TreeEntry entry = storedEntry(normalized);
         if (entry == null) {
-            for (String changed : entries.keySet()) {
-                if (changed.startsWith(normalized + "/")) {
-                    throw new GitOperationException("Path is not a file: " + normalized);
-                }
-            }
-            Map<String, TreeEntry> directory = rootEntries;
-            String[] segments = normalized.split("/");
-            for (int position = 0; position < segments.length; position++) {
-                entry = directory.get(treeNameKey(segments[position]));
-                if (entry == null) {
-                    throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
-                }
-                if (position < segments.length - 1) {
-                    if (entry.mode() != FileMode.TREE) {
-                        throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
-                    }
-                    directory = readTree(entry.objectId());
-                }
-            }
+            throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
         }
         if (entry.mode() == FileMode.TREE || entry.mode() == FileMode.GITLINK) {
             throw new GitOperationException("Path is not a file: " + normalized);
@@ -319,15 +330,8 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             String nameKey = treeNameKey(name);
             TreeEntry replacement = entries.get(path);
             boolean remove = deleted.contains(path);
-            boolean nestedChange = false;
-            for (String changed : changedPaths) {
-                if (changed.startsWith(path + "/")) {
-                    nestedChange = true;
-                    break;
-                }
-            }
             TreeEntry previous = directory.get(nameKey);
-            if (nestedChange) {
+            if (hasDescendant(changedPaths, path)) {
                 if (replacement != null && (previous == null || previous.mode() != FileMode.TREE)) {
                     throw new IOException("Git file conflicts with a changed directory: " + path);
                 }
