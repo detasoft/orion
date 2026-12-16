@@ -53,6 +53,30 @@ class GitFileAccessTest {
     Path directory;
 
     @Test
+    void malformedNamesCannotOverwriteALiteralQuestionMark() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        String pair = Character.toString(0x1F680);
+        VcRevision.Stored commit;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+            GitEntry root = files.root();
+            root.child("?").write(new byte[]{1});
+            for (char unpaired : new char[]{0xD800, 0xDC00}) {
+                assertThatThrownBy(() -> root.child(String.valueOf(unpaired)))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+            root.child(pair).write(new byte[]{2});
+            commit = files.commit(VcChangeDescription.EMPTY);
+        }
+        try (GitFileAccess files = repository.files().open(commit)) {
+            assertThat(files.entry("?").readBytes()).containsExactly(1);
+            assertThat(files.entry(pair).readBytes()).containsExactly(2);
+            assertThat(files.root().list()).extracting(GitEntry::name).containsExactly("?", pair);
+        }
+    }
+
+    @Test
     void rootAndLiveAddressesFollowOnlyTheirOperation() throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);

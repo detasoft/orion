@@ -9,12 +9,22 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** A live address in one operation. Display names may coincide for different raw Git names. */
+/**
+ * A live address in one operation. Display names may coincide for different raw Git names.
+ * Navigation validates text immediately but does not check existence. Invalid names, root edits
+ * and conflicting save/delete arguments throw IllegalArgumentException. Data access after close
+ * and edits after commit throw IllegalStateException. Missing entries and type mismatches are
+ * reported through IOException. An implicit write resolves the current mode immediately.
+ * Explicit writes and deletions can be staged before checking the original tree, so structural
+ * conflicts may surface during lookup, listing or commit. Deleting a missing file is harmless.
+ */
 public final class GitEntry {
     private final GitFileAccess files;
     final GitEntry parent;
@@ -39,8 +49,13 @@ public final class GitEntry {
                 || name.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("Invalid Git child name: " + name);
         }
-        return new GitEntry(files, this,
-                new String(name.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1));
+        try {
+            String raw = StandardCharsets.ISO_8859_1.decode(
+                    StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(name))).toString();
+            return new GitEntry(files, this, raw);
+        } catch (CharacterCodingException failure) {
+            throw new IllegalArgumentException("Invalid UTF-16 in Git child name", failure);
+        }
     }
 
     public String name() {
