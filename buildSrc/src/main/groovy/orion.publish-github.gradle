@@ -76,13 +76,14 @@ tasks.register('publishGithub') {
             }
             files.add(signature)
         }
-        def view = commands.exec {
-            commandLine 'gh', 'release', 'view', tag, '--repo', repo
-            standardOutput = OutputStream.nullOutputStream()
-            ignoreExitValue = true
+        def tags = new ByteArrayOutputStream()
+        commands.exec {
+            commandLine 'gh', 'api', "repos/$repo/releases?per_page=100", '--paginate', '--jq', '.[].tag_name'
+            standardOutput = tags
         }
-        List args = ['gh', 'release', view.exitValue == 0 ? 'upload' : 'create', tag, '--repo', repo]
-        if (view.exitValue != 0) {
+        boolean exists = tags.toString('UTF-8').readLines().contains(tag)
+        List args = ['gh', 'release', exists ? 'upload' : 'create', tag, '--repo', repo]
+        if (!exists) {
             args.addAll(['--verify-tag', '--title', "Orion $revision", '--notes-file', notes.get()])
             if (snapshot) {
                 args.add('--prerelease')
