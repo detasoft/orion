@@ -99,11 +99,12 @@ cargo-init: ## Install rustup when Cargo is unavailable
 rust-install: cargo-init ## Install the pinned Rust toolchain
 	@cd agent/session-host && $(HOME)/.cargo/bin/rustc --version
 
+session-host session-host-test: export PATH := $(HOME)/.cargo/bin:$(PATH)
 session-host: rust-install ## Build the session host release binary
-	cd agent/session-host && $(HOME)/.cargo/bin/cargo build --release
+	$(GRADLE) cargoBuild
 
 session-host-test: rust-install ## Run session-host Rust tests
-	cd agent/session-host && $(HOME)/.cargo/bin/cargo test --locked
+	$(GRADLE) cargoTest
 
 COMMAND ?= $(SHELL)
 
