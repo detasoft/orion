@@ -2,6 +2,8 @@ package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.parser.v2.id.RefId;
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.git.nativestorage.GitOperationException;
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import org.junit.jupiter.params.ParameterizedTest;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
@@ -38,6 +40,34 @@ class GitFileAccessLifecycleTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @Test
+    void rejectsUnsupportedTreeSizeBeforeAllocating() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        ObjectId tree = repository.writeObject(GitObjectType.TREE, new byte[0]);
+        ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
+                ("tree " + tree + "\n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        GitIndexAccess delegate = repository.index().createAccess(Optional.of(PackId.create()));
+        try {
+            IndexedObject original = delegate.locations(tree).getFirst();
+            GitIndexAccess index = proxy(GitIndexAccess.class, (ignored, method, args) -> {
+                if (method.getName().equals("locations") && tree.equals(args[0])) {
+                    return List.of(new IndexedObject(original.packId(), tree, GitObjectType.TREE,
+                            Integer.MAX_VALUE + 1L, original.packOffset(), original.compressedSize(),
+                            Optional.empty()));
+                }
+                return invoke(delegate, method, args);
+            });
+            assertThatThrownBy(() -> new GitFileAccess(repository.files(), index,
+                    new VcRevision.Stored(commit.toHex())))
+                    .isInstanceOf(GitOperationException.class)
+                    .hasMessageContaining("2147483648").hasMessageContaining(tree.toHex());
+        } finally {
+            delegate.discard();
+        }
+    }
 
     private record Range(PackId pack, long offset, long length) {}
 

@@ -395,6 +395,9 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             if (type != GitObjectType.TREE) {
                 throw new GitOperationException("Tree target is not a tree: " + treeId);
             }
+            if (size < 0 || size > Integer.MAX_VALUE) {
+                throw new GitOperationException("Unsupported tree size " + size + " for " + treeId);
+            }
             return input.readBytes(Math.toIntExact(size));
         });
         for (int offset = 0; offset < data.length;) {

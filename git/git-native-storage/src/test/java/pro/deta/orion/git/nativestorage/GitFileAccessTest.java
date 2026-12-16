@@ -75,10 +75,9 @@ class GitFileAccessTest {
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
         if (nested) {
             try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
-                assertThatThrownBy(() -> {
-                    files.write("docs/new", new byte[]{2});
-                    files.commit(VcChangeDescription.EMPTY);
-                }).isInstanceOf(GitOperationException.class)
+                files.write("docs/new", FileMode.REGULAR_FILE, new byte[]{2});
+                assertThatThrownBy(() -> files.commit(VcChangeDescription.EMPTY))
+                        .isInstanceOf(GitOperationException.class)
                         .hasMessageContaining("Duplicate").hasMessageContaining(malformed.toHex());
             }
         } else {
