@@ -11,7 +11,7 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 
 .DEFAULT_GOAL := help
 
-.PHONY: publish-github pmd
+.PHONY: publish-github pmd test-infra
 .PHONY: help dist clean compile-only compile-all test test-all integration-test test-jfr test-jfr-report xml-schema \
 	skill-check skills-check docker-exec \
 	cargo-init rust-install session-host session-host-test session-host-linux-test
@@ -64,6 +64,9 @@ test test-all:
 		echo 'Set TEST when using MODULE.' >&2; exit 2; \
 	fi
 	$(GRADLE) --quiet $(trace_args) $(foreach task,$(testTasks),$(task) $(testFilter))
+
+test-infra: ## Run Gradle plugin tests
+	$(GRADLE) :buildSrc:test
 
 trace_tree_class := target/trace-tree/pro/deta/orion/trace/TraceTree.class
 .PHONY: trace-tree
