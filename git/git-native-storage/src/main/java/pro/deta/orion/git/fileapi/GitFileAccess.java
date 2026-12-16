@@ -55,7 +55,9 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private PackHandle bytes;
     private final GitStorageAccess storage;
     private final Map<ObjectId, Map<String, TreeEntry>> trees = new HashMap<>();
-    private final Map<String, TreeEntry> rootEntries;
+    private Map<String, TreeEntry> rootEntries;
+    private boolean committed;
+    private boolean closed;
     private final Set<String> deleted = new HashSet<>();
     private final Map<String, TreeEntry> entries = new HashMap<>();
 
@@ -83,7 +85,17 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
+    private void requireOpen() {
+        if (closed) throw new IllegalStateException("Git file operation is closed");
+    }
+
+    private void requireWritable() {
+        requireOpen();
+        if (committed) throw new IllegalStateException("Git file operation already committed");
+    }
+
     public boolean exists(String path) throws IOException {
+        requireOpen();
         if (path.isEmpty()) return true;
         String normalized = gitPath(path);
         if (entries.containsKey(normalized) || hasDescendant(entries.keySet(), normalized)) return true;
@@ -123,6 +135,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     TreeEntry fileEntryOrNull(String path) throws IOException {
+        requireOpen();
         String normalized = gitPath(path);
         TreeEntry pending = entries.get(normalized);
         if (pending != null) return pending;
@@ -137,6 +150,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     public List<TreeEntry> list(String path) throws IOException {
+        requireOpen();
         String directory = path.isEmpty() ? "" : gitPath(path);
         Map<String, TreeEntry> children = rootEntries;
         String prefix = "";
@@ -184,6 +198,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     public void write(String path, FileMode mode, long size, BufferedByteInputV2 input) throws IOException {
+        requireWritable();
         String normalized = gitPath(path);
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(input, "input");
@@ -210,6 +225,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     public void delete(String path) throws IOException {
+        requireWritable();
         String normalized = gitPath(path);
         if (entries.containsKey(normalized)) {
             throw new IllegalArgumentException("Git file is both saved and deleted: " + normalized);
@@ -219,8 +235,12 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
 
     @Override
     protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
+        requireWritable();
         Objects.requireNonNull(description, "description");
-        if (entries.isEmpty() && deleted.isEmpty() && revision() instanceof VcRevision.Stored stored) return stored;
+        if (entries.isEmpty() && deleted.isEmpty() && revision() instanceof VcRevision.Stored stored) {
+            committed = true;
+            return stored;
+        }
         ObjectId tree = treeId(treeEntries("", rootEntries, changedPaths(), true), true);
         ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
         ObjectId commit = writeCommit(tree, parent, description);
@@ -234,12 +254,18 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
         storage.apply();
         index.publishIndex(pack);
+        committed = true;
         return new VcRevision.Stored(commit.toHex());
     }
 
     @Override
     public void close() {
+        if (closed) return;
+        closed = true;
+        rootEntries = Map.of();
         trees.clear();
+        deleted.clear();
+        entries.clear();
         try {
             Throwable primary = null;
             try {

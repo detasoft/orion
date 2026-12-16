@@ -15,6 +15,7 @@ import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
@@ -40,6 +41,33 @@ class GitFileAccessLifecycleTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void commitsOnlyOnceAndRejectsDataAccessAfterClose(boolean edit) throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        GitFileTestSupport.initialize(repository, "main");
+        GitFileAccess files = repository.files().open(repository.ref("main"));
+        VcRevision original = files.revision();
+        try (files) {
+            if (edit) files.write("file", new byte[]{1});
+            VcRevision.Stored result = files.commit(VcChangeDescription.EMPTY);
+            assertThat(result.equals(original)).isEqualTo(!edit);
+            assertThat(files.revision()).isSameAs(original);
+            assertThatThrownBy(() -> files.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
+            assertThatThrownBy(() -> files.write("other", new byte[]{2}))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
+            assertThatThrownBy(() -> files.delete("file"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
+        }
+        assertThatThrownBy(() -> files.exists("")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.list("")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.readBytes("file")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.write("file", new byte[]{3})).isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     void rejectsUnsupportedTreeSizeBeforeAllocating() throws Exception {
