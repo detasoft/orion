@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -387,14 +386,17 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         if (treeId == null) {
             return directory;
         }
-        LooseObject tree = readObject(treeId);
-        if (tree.type() != GitObjectType.TREE) {
-            throw new GitOperationException("Tree target is not a tree: " + treeId);
-        }
-        byte[] data = tree.data();
+        byte[] data = readObject(treeId, (type, size, base, input) -> {
+            if (type != GitObjectType.TREE) {
+                throw new GitOperationException("Tree target is not a tree: " + treeId);
+            }
+            return input.readBytes(Math.toIntExact(size));
+        });
         for (int offset = 0; offset < data.length;) {
             ParsedTreeEntry parsed = parseTreeEntry(treeId, data, offset);
-            directory.put(parsed.entry().rawName(), parsed.entry());
+            if (directory.putIfAbsent(parsed.entry().rawName(), parsed.entry()) != null) {
+                throw new GitOperationException("Duplicate tree entry name in " + treeId);
+            }
             offset = parsed.nextOffset();
         }
         return directory;
@@ -455,7 +457,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             ObjectId objectId) {
         output.writeBytes((Integer.toOctalString(mode.code()) + " " + name + "\0")
                 .getBytes(StandardCharsets.ISO_8859_1));
-        output.writeBytes(HexFormat.of().parseHex(objectId.toHex()));
+        output.writeBytes(objectId.toBytes());
     }
 
     private static String commitMessage(String message) {

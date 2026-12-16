@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -95,6 +94,9 @@ final class GitFileApiSupport {
 
         int nameStart = offset;
         while (offset < data.length && data[offset] != 0) {
+            if (data[offset] == '/') {
+                throw new GitOperationException("Slash in tree entry name in " + treeId);
+            }
             offset++;
         }
         if (offset == data.length || offset == nameStart) {
@@ -108,7 +110,7 @@ final class GitFileApiSupport {
         }
         byte[] rawObjectId = new byte[20];
         System.arraycopy(data, offset, rawObjectId, 0, rawObjectId.length);
-        ObjectId objectId = new ObjectId(HexFormat.of().formatHex(rawObjectId));
+        ObjectId objectId = new ObjectId(rawObjectId);
         return new ParsedTreeEntry(new TreeEntry(mode, name, objectId), offset + 20);
     }
 

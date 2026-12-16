@@ -25,6 +25,11 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.zip.DeflaterOutputStream;
+import pro.deta.orion.git.parser.v2.pack.PackWriter;
+import pro.deta.orion.git.parser.v2.id.PackId;
+import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -46,6 +51,79 @@ class GitFileAccessTest {
 
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"duplicate", "nested", "slash"})
+    void rejectsAmbiguousRawNamesWithoutMovingTheBranch(String scenario) throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
+        ObjectId child = repository.writeObject(GitObjectType.TREE, tree("100644 b", blob));
+        boolean slash = scenario.equals("slash");
+        boolean nested = scenario.equals("nested");
+        ObjectId malformed = repository.writeObject(GitObjectType.TREE,
+                tree("40000 a", child, tree(slash ? "100644 a/b" : "100644 a", blob)));
+        ObjectId root = nested ? repository.writeObject(GitObjectType.TREE, tree("40000 docs", malformed))
+                : malformed;
+        ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
+                ("tree " + root + "\n\n").getBytes(StandardCharsets.US_ASCII));
+        repository.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()));
+        if (nested) {
+            try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+                assertThatThrownBy(() -> {
+                    files.write("docs/new", new byte[]{2});
+                    files.commit(VcChangeDescription.EMPTY);
+                }).isInstanceOf(GitOperationException.class)
+                        .hasMessageContaining("Duplicate").hasMessageContaining(malformed.toHex());
+            }
+        } else {
+            assertThatThrownBy(() -> repository.files().open(repository.ref("main")))
+                    .cause().isInstanceOf(GitOperationException.class)
+                    .hasMessageContaining(slash ? "Slash" : "Duplicate").hasMessageContaining(malformed.toHex());
+        }
+        assertThat(repository.refs()).containsEntry("refs/heads/main", commit.toHex());
+    }
+
+    @Test
+    void readsNestedTreeFromRefDelta() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
+        ObjectId base = repository.writeObject(GitObjectType.TREE, new byte[0]);
+        byte[] target = tree("100644 b", blob);
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflater = new DeflaterOutputStream(compressed)) {
+            deflater.write(new byte[]{0, (byte) target.length, (byte) target.length});
+            deflater.write(target);
+        }
+        ByteArrayOutputStream pack = new ByteArrayOutputStream();
+        try (PackWriter writer = new PackWriter(new OutputStreamBufferedByteOutput(pack), 1);
+             BufferedByteInputV2 delta = new BufferedByteInputV2(new ByteArrayInputStream(compressed.toByteArray()))) {
+            writer.writeCompressed(GitObjectType.REF_DELTA, target.length + 3, Optional.of(base), delta);
+            writer.finish();
+        }
+        ObjectId child;
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(pack.toByteArray()))) {
+            PackId id = repository.ingestAndPublish(input).packId();
+            child = repository.index().withAccess(access -> access.objects(id).getFirst().objectId());
+        }
+        ObjectId root = repository.writeObject(GitObjectType.TREE, tree("40000 a", child));
+        ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
+                ("tree " + root + "\n\n").getBytes(StandardCharsets.US_ASCII));
+        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(commit.toHex()))) {
+            assertThat(files.readBytes("a/b")).containsExactly(1);
+        }
+    }
+
+    private static byte[] tree(String name, ObjectId id, byte[]... rest) {
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        data.writeBytes((name + "\0").getBytes(StandardCharsets.US_ASCII));
+        data.writeBytes(id.toBytes());
+        for (byte[] entry : rest) data.writeBytes(entry);
+        return data.toByteArray();
+    }
 
     @Test
     void existsTracksFilesAndDirectoriesAcrossPendingChanges() throws Exception {
