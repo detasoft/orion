@@ -53,17 +53,21 @@ class GitFileAccessTest {
     Path directory;
 
     @ParameterizedTest
-    @ValueSource(strings = {"duplicate", "nested", "slash"})
+    @ValueSource(strings = {"duplicate", "nested", "slash", ".", ".."})
     void rejectsAmbiguousRawNamesWithoutMovingTheBranch(String scenario) throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
         ObjectId child = repository.writeObject(GitObjectType.TREE, tree("100644 b", blob));
-        boolean slash = scenario.equals("slash");
+        String name = switch (scenario) {
+            case ".", ".." -> scenario;
+            case "slash" -> "a/b";
+            default -> "a";
+        };
         boolean nested = scenario.equals("nested");
         ObjectId malformed = repository.writeObject(GitObjectType.TREE,
-                tree("40000 a", child, tree(slash ? "100644 a/b" : "100644 a", blob)));
+                tree("40000 a", child, tree("100644 " + name, blob)));
         ObjectId root = nested ? repository.writeObject(GitObjectType.TREE, tree("40000 docs", malformed))
                 : malformed;
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
@@ -80,9 +84,25 @@ class GitFileAccessTest {
         } else {
             assertThatThrownBy(() -> repository.files().open(repository.ref("main")))
                     .cause().isInstanceOf(GitOperationException.class)
-                    .hasMessageContaining(slash ? "Slash" : "Duplicate").hasMessageContaining(malformed.toHex());
+                    .hasMessageContaining(name.equals("a") ? "Duplicate" : "Invalid")
+                    .hasMessageContaining(malformed.toHex());
         }
         assertThat(repository.refs()).containsEntry("refs/heads/main", commit.toHex());
+    }
+
+    @Test
+    void permitsDotPrefixedNames() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        VcRevision.Stored commit;
+        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+            files.write(".gitignore", new byte[]{1});
+            commit = files.commit(VcChangeDescription.EMPTY);
+        }
+        try (GitFileAccess files = repository.files().open(commit)) {
+            assertThat(files.readBytes(".gitignore")).containsExactly(1);
+        }
     }
 
     @Test

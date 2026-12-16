@@ -94,15 +94,15 @@ final class GitFileApiSupport {
 
         int nameStart = offset;
         while (offset < data.length && data[offset] != 0) {
-            if (data[offset] == '/') {
-                throw new GitOperationException("Slash in tree entry name in " + treeId);
-            }
             offset++;
         }
         if (offset == data.length || offset == nameStart) {
             throw new GitOperationException("Malformed tree entry name in " + treeId);
         }
         String name = new String(data, nameStart, offset - nameStart, StandardCharsets.ISO_8859_1);
+        if (name.indexOf('/') >= 0 || name.equals(".") || name.equals("..")) {
+            throw new GitOperationException("Invalid tree entry name in " + treeId);
+        }
         offset++;
 
         if (offset + 20 > data.length) {
