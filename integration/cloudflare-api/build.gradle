@@ -1,7 +1,7 @@
 dependencies {
     api 'com.squareup.okhttp3:okhttp'
-    api project(':common')
+    api project(':core:common')
     api 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-    testImplementation project(':test-support')
+    testImplementation project(':tests:test-support')
     testImplementation 'com.squareup.okhttp3:mockwebserver'
 }

@@ -1,16 +1,16 @@
 dependencies {
-    api project(':bootstrap')
-    api project(':cloudflare-api')
-    api project(':git-engine-test-support')
-    api project(':integration-test-support')
-    testImplementation project(':git-compat-tool')
+    api project(':core:bootstrap')
+    api project(':integration:cloudflare-api')
+    api project(':tests:git-engine-test-support')
+    api project(':tests:integration-test-support')
+    testImplementation project(':git:git-compat-tool')
 }
 
 sourceSets.test.java.setSrcDirs(['src/integration-test/java'])
 sourceSets.test.resources.setSrcDirs(['src/integration-test/resources'])
 
-evaluationDependsOn(':git-compat-tool')
-def gitToolJar = project(':git-compat-tool').tasks.named('shadowJar')
+evaluationDependsOn(':git:git-compat-tool')
+def gitToolJar = project(':git:git-compat-tool').tasks.named('shadowJar')
 def externalServices = providers.gradleProperty('externalServices').isPresent()
 def fixture = rootProject.layout.projectDirectory.dir('tests/external-services')
 

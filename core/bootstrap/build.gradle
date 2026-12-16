@@ -20,23 +20,23 @@ dependencies {
     api 'jakarta.inject:jakarta.inject-api'
     implementation 'com.google.dagger:dagger'
     annotationProcessor 'com.google.dagger:dagger-compiler'
-    api project(':reference')
-    testImplementation project(':integration-test-support')
-    api project(':session-host')
-    api project(':transport')
-    runtimeOnly project(':ui')
-    api project(':git-transport')
-    api project(':git-s3-storage')
-    api project(':key-material')
-    api project(':git-runtime')
+    api project(':core:parent-reference:reference')
+    testImplementation project(':tests:integration-test-support')
+    api project(':agent:session-host')
+    api project(':net:transport')
+    runtimeOnly project(':net:frontend:ui')
+    api project(':net:git-transport')
+    api project(':git:git-s3-storage')
+    api project(':core:key-material')
+    api project(':git:git-runtime')
     testImplementation 'org.eclipse.jgit:org.eclipse.jgit'
-    testImplementation project(':agentd')
+    testImplementation project(':agent:agentd')
 }
 
 tasks.named('integrationTest') {
     exclude '**/DistributionArchiveIT.class'
-    def frontend = project(':ui').node
-    dependsOn ':ui:npmInstall'
+    def frontend = project(':net:frontend:ui').node
+    dependsOn ':net:frontend:ui:npmInstall'
     systemProperty 'orion.node.executable', frontend.resolvedNodeDir.file('bin/node').get().asFile
     systemProperty 'orion.session.terminal', frontend.nodeProjectDir.file('src/lib/session-terminal.js').get().asFile
     systemProperty 'orion.acceptance.directory', layout.buildDirectory.dir('acceptance').get().asFile
@@ -68,7 +68,7 @@ def collectJavaNotices = tasks.register('collectJavaNotices') {
     }
 }
 
-def nativeCrate = project(':session-host').layout.projectDirectory
+def nativeCrate = project(':agent:session-host').layout.projectDirectory
 def cargoVendorDirectory = layout.buildDirectory.dir('notices/cargo')
 def vendorCargo = tasks.register('vendorCargoNotices', Exec) {
     workingDir = nativeCrate

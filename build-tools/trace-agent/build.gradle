@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    api project(':trace-runtime')
+    api project(':build-tools:trace-runtime')
     api 'net.bytebuddy:byte-buddy'
 }
 

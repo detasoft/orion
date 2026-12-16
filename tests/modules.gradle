@@ -1,9 +1,0 @@
-def includeModule = modulesIn('tests')
-
-includeModule 'git-engine-interoperability-matrix'
-includeModule 'git-engine-orion-adapters'
-includeModule 'git-engine-test-support'
-includeModule 'integration-test'
-includeModule 'integration-test-support'
-includeModule 'test-duration-recorder'
-includeModule 'test-support'

@@ -80,7 +80,7 @@ tasks.register('devStop') {
     }
 }
 
-project(':agentd') {
+project(':agent:agentd') {
     pluginManager.withPlugin('com.gradleup.shadow') {
         tasks.register('prepareSession', Sync) {
             from(tasks.named('shadowJar', Jar).flatMap { it.archiveFile })

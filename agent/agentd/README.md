@@ -118,9 +118,9 @@ From the repository root on macOS or Linux, with the repository JDK,
 Rust toolchain, and frontend Node dependencies available:
 
 ```sh
-./gradlew :bootstrap:integrationTest \
+./gradlew :core:bootstrap:integrationTest \
   --tests '*AgentSessionAcceptanceIT' --tests '*AgentReplicationAcceptanceIT'
-./gradlew :ui:npmTest
+./gradlew :net:frontend:ui:npmTest
 ```
 
 Gradle builds the native host and passes the Node executable and prepared

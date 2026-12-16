@@ -1,6 +1,0 @@
-def includeModule = modulesIn('build-tools')
-
-includeModule 'javac-trace-plugin'
-includeModule 'pmd-rules'
-includeModule 'trace-agent'
-includeModule 'trace-runtime'

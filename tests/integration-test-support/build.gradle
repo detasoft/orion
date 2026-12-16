@@ -1,7 +1,7 @@
 dependencies {
-    api project(':git-native-storage')
-    api project(':acl')
-    api project(':test-support')
+    api project(':git:git-native-storage')
+    api project(':core:acl')
+    api project(':tests:test-support')
     api 'org.eclipse.jgit:org.eclipse.jgit.http.server'
     api('org.eclipse.jgit:org.eclipse.jgit.ssh.apache') {
         exclude group: 'net.i2p.crypto', module: 'eddsa'

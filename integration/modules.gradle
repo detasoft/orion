@@ -1,3 +1,0 @@
-def includeModule = modulesIn('integration')
-
-includeModule 'cloudflare-api'

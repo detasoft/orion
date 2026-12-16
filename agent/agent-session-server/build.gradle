@@ -1,12 +1,12 @@
 dependencies {
-    testImplementation project(':common')
+    testImplementation project(':core:common')
     testImplementation 'org.eclipse.jetty:jetty-alpn-java-server'
-    testImplementation project(':agentd')
-    api project(':common-runtime')
-    api project(':agent-provisioning')
+    testImplementation project(':agent:agentd')
+    api project(':core:common-runtime')
+    api project(':agent:agent-provisioning')
     api 'org.apache.commons:commons-compress'
     api 'com.github.luben:zstd-jni'
     api 'org.eclipse.jetty.http2:jetty-http2-server'
     testImplementation 'org.eclipse.jetty:jetty-server'
-    testImplementation project(':session-host')
+    testImplementation project(':agent:session-host')
 }

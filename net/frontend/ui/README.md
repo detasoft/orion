@@ -194,7 +194,7 @@ frontend build, and packages the static assets in the `ui` JAR. To
 verify the UI independently from the repository root:
 
 ```sh
-./gradlew :ui:npmTest
+./gradlew :net:frontend:ui:npmTest
 ```
 
 When Orion is running, the packaged console is available at `/` and `/ui`.

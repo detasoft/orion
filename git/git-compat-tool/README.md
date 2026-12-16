@@ -1,6 +1,6 @@
 # Git compatibility exporter
 
-Build the module with `./gradlew :git-compat-tool:shadowJar`. The runnable
+Build the module with `./gradlew :git:git-compat-tool:shadowJar`. The runnable
 artifact is `gradle/build/git-compat-tool/libs/git-compat-tool-0.1.0-all.jar`.
 
 ```sh

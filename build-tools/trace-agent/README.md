@@ -7,7 +7,7 @@ The separate `pro.deta.orion:trace-agent` artifact owns bytecode transformation.
 Package the agent for load-time instrumentation:
 
 ```sh
-./gradlew :trace-agent:shadowJar
+./gradlew :build-tools:trace-agent:shadowJar
 ```
 
 Enable compile-time weaving for the standard Make test goals:
@@ -50,8 +50,8 @@ A null value is rendered as `null`.
 From the repository root, enable the Javac plugin during compilation:
 
 ```sh
-./gradlew :bootstrap:distributionArchive -PtraceWeave
-./gradlew :agent-protocol:build -PtraceWeave
+./gradlew :core:bootstrap:distributionArchive -PtraceWeave
+./gradlew :agent:agent-protocol:build -PtraceWeave
 ```
 
 Run the woven application normally, with its regular dependencies including
@@ -79,7 +79,7 @@ module or never loaded by the application have no effect.
 For an ordinary distribution, launch with the packaged agent and an absolute rules path:
 
 ```sh
-./gradlew :trace-agent:shadowJar
+./gradlew :build-tools:trace-agent:shadowJar
 rules="$PWD/build-tools/trace-agent/git.trace"
 agent="$PWD/gradle/build/trace-agent/libs/trace-agent-0.1.0-agent.jar"
 JAVA_OPTS="-Dorion.trace.rules=$rules -javaagent:$agent=/tmp/orion-traces" ./orion/bin/orion run
@@ -89,7 +89,7 @@ For build-time weaving, pass the same file to Gradle. Use a clean build when cha
 class is instrumented from its original bytecode:
 
 ```sh
-./gradlew :bootstrap:distributionArchive -PtraceWeave \
+./gradlew :core:bootstrap:distributionArchive -PtraceWeave \
   -PtraceRules="$PWD/build-tools/trace-agent/git.trace"
 ```
 

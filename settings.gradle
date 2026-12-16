@@ -1,18 +1,54 @@
 rootProject.name = 'orion'
 
-ext.modulesIn = { String folder ->
-    return { String directory ->
-        include(directory)
-        project(":$directory").projectDir = file("$folder/$directory")
-    }
-}
-
 include 'bom'
-apply from: 'agent/modules.gradle'
-apply from: 'build-tools/modules.gradle'
-apply from: 'connectors/modules.gradle'
-apply from: 'core/modules.gradle'
-apply from: 'git/modules.gradle'
-apply from: 'integration/modules.gradle'
-apply from: 'net/modules.gradle'
-apply from: 'tests/modules.gradle'
+
+include 'agent:agent-protocol'
+include 'agent:agent-provisioning'
+include 'agent:agent-session-server'
+include 'agent:agentd'
+include 'agent:session-host'
+
+include 'build-tools:javac-trace-plugin'
+include 'build-tools:pmd-rules'
+include 'build-tools:trace-agent'
+include 'build-tools:trace-runtime'
+
+include 'connectors:bc'
+
+include 'core:acl'
+include 'core:authorization'
+include 'core:bootstrap-configuration'
+include 'core:bootstrap'
+include 'core:command'
+include 'core:common-runtime'
+include 'core:common'
+include 'core:configuration'
+include 'core:key-material'
+include 'core:parent-reference:antlr-parser'
+include 'core:parent-reference:reference'
+include 'core:parent-reference:resolvers'
+include 'core:schema'
+
+include 'git:git-client'
+include 'git:git-compat-tool'
+include 'git:git-native-storage'
+include 'git:git-parser'
+include 'git:git-runtime'
+include 'git:git-s3-storage'
+include 'git:git-sync'
+
+include 'integration:cloudflare-api'
+
+include 'net:frontend:ui'
+include 'net:git-transport'
+include 'net:http-core'
+include 'net:net-core'
+include 'net:transport'
+
+include 'tests:git-engine-interoperability-matrix'
+include 'tests:git-engine-orion-adapters'
+include 'tests:git-engine-test-support'
+include 'tests:integration-test-support'
+include 'tests:integration-test'
+include 'tests:test-duration-recorder'
+include 'tests:test-support'

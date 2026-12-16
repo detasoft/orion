@@ -24,7 +24,7 @@ public final class OrionProcess extends JavaProcess {
     private Port git;
 
     public OrionProcess(Project root) {
-        super(root, ":bootstrap", "server", "pro.deta.orion.App");
+        super(root, ":core:bootstrap", "server", "pro.deta.orion.App");
         String options = project.getProviders().environmentVariable("ORION_SERVER_JAVA_OPTS").getOrElse("");
         jvmArgs.addAll(Commandline.translateCommandline(options));
     }
@@ -73,7 +73,7 @@ public final class OrionProcess extends JavaProcess {
             }
         }
         run.configure(task -> {
-            var agent = root.project(":trace-agent").getTasks().named("shadowJar", Jar.class);
+            var agent = root.project(":build-tools:trace-agent").getTasks().named("shadowJar", Jar.class);
             task.dependsOn(agent);
             jvmArgs.add(agent.flatMap(Jar::getArchiveFile)
                     .map(file -> "-javaagent:" + file.getAsFile() + "=" + traceRules.getParent()));

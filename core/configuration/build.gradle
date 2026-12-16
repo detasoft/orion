@@ -1,5 +1,5 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    api project(':common')
-    testImplementation project(':test-support')
+    api project(':core:common')
+    testImplementation project(':tests:test-support')
 }

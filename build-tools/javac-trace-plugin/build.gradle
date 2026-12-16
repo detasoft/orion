@@ -1,5 +1,5 @@
 dependencies {
-    api project(':trace-agent')
+    api project(':build-tools:trace-agent')
 }
 
 tasks.named('test') {

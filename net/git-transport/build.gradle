@@ -1,9 +1,9 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    testImplementation project(':integration-test-support')
-    api project(':acl')
-    api project(':git-s3-storage')
-    api project(':agent-session-server')
-    api project(':command')
+    testImplementation project(':tests:integration-test-support')
+    api project(':core:acl')
+    api project(':git:git-s3-storage')
+    api project(':agent:agent-session-server')
+    api project(':core:command')
     testImplementation 'ch.qos.logback:logback-classic'
 }

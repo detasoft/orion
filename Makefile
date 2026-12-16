@@ -30,10 +30,10 @@ docker-exec: ## Run CMD in orion-external-services; e.g. make docker-exec CMD='p
 	docker exec orion-external-services $(CMD)
 
 dist: ## Package the bootstrap distribution
-	$(GRADLE) :bootstrap:distributionArchive
+	$(GRADLE) :core:bootstrap:distributionArchive
 
 publish-github: ## Publish a host-platform archive; set VERSION and RELEASE_NOTES, and GPG_KEY for stable releases
-	$(GRADLE) :bootstrap:publishGithub "-Prevision=$$VERSION"
+	$(GRADLE) :core:bootstrap:publishGithub "-Prevision=$$VERSION"
 
 clean: ## Clean Gradle outputs
 	$(GRADLE) clean
@@ -44,12 +44,12 @@ compile-only: ## Compile production code without compiling or running tests
 compile-all: ## Compile production and test code without running tests
 	$(GRADLE) testClasses
 
-moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(notdir $(patsubst %/,%,$(MODULE))))
+moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(subst /,:,$(patsubst %/,%,$(MODULE))))
 testHash := \#
 testClass = $(firstword $(subst $(testHash), ,$(TEST)))
 integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,integrationTest)
 testTasks = $(if $(MODULE),$(moduleProject):$(if $(filter test-all,$@),$(integrationTask),test),\
-    test $(if $(filter test-all,$@),integrationTest :bootstrap:distributionTest))
+    test $(if $(filter test-all,$@),integrationTest :core:bootstrap:distributionTest))
 testFilter = $(if $(TEST),--tests '$(subst $(testHash),.,$(TEST))')
 
 ifneq ($(strip $(TRACE)),)
@@ -77,14 +77,14 @@ $(trace_tree_class): build-tools/trace-agent/src/main/java/pro/deta/orion/trace/
 	@javac -d target/trace-tree "$<"
 
 pmd: ## Report unused fields, methods, variables and fields that could be local; optional MODULE=...
-	$(GRADLE) :pmd-rules:analyze $(if $(MODULE),-PpmdModule='$(moduleProject)')
+	$(GRADLE) :build-tools:pmd-rules:analyze $(if $(MODULE),-PpmdModule='$(moduleProject)')
 
 integration-test: ## Start external services and run integration tests; show the browser URL first
 	@printf '%s\n' 'Browser (noVNC): http://localhost:6080/vnc.html?autoconnect=1'
-	$(GRADLE) :integration-test:integrationTest -PexternalServices $(INTEGRATION_TEST_ARGS)
+	$(GRADLE) :tests:integration-test:integrationTest -PexternalServices $(INTEGRATION_TEST_ARGS)
 
 xml-schema: ## Generate and compile the XML schema model
-	$(GRADLE) :schema:generateXmlSchema
+	$(GRADLE) :core:schema:generateXmlSchema
 
 skill-check: ## Validate one skill; set SKILL=.agents/skills/<skill>
 	@if [ -z "$(SKILL)" ]; then \
@@ -122,12 +122,12 @@ test-jfr: ## Run tests with JFR analytics
 	@status=0; \
 	$(GRADLE) test -PorionTestAnalyticsDir="$(TEST_ANALYTICS_DIR)" \
 		$(TEST_JFR_GRADLE_ARGS) || status=$$?; \
-	$(GRADLE) :test-duration-recorder:analyticsReport \
+	$(GRADLE) :tests:test-duration-recorder:analyticsReport \
 		--args='"$(TEST_ANALYTICS_DIR)" $(TEST_ANALYTICS_TOP)' || exit $$?; \
 	exit $$status
 
 test-jfr-report: ## Generate a report from existing JFR analytics
-	$(GRADLE) :test-duration-recorder:analyticsReport \
+	$(GRADLE) :tests:test-duration-recorder:analyticsReport \
 		$(if $(strip $(TEST_ANALYTICS_REPORT_ARGS)),--args='$(TEST_ANALYTICS_REPORT_ARGS)')
 
 include make/server.mk

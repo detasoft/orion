@@ -13,18 +13,18 @@ configurations {
 
 dependencies {
     api 'com.fasterxml.jackson.core:jackson-core'
-    api project(':agent-protocol')
-    optionalRuntime project(':session-host')
+    api project(':agent:agent-protocol')
+    optionalRuntime project(':agent:session-host')
     api 'com.github.luben:zstd-jni'
-    testImplementation project(':common')
+    testImplementation project(':core:common')
     api 'org.eclipse.jetty.http2:jetty-http2-client'
     api 'org.eclipse.jetty:jetty-alpn-java-client'
     testImplementation 'org.eclipse.jetty.http2:jetty-http2-server'
     testImplementation 'org.eclipse.jetty:jetty-alpn-java-server'
 }
 
-def protocol = project(':agent-protocol')
-def nativeHost = project(':session-host')
+def protocol = project(':agent:agent-protocol')
+def nativeHost = project(':agent:session-host')
 tasks.named('shadowJar') {
     manifest {
         attributes 'Main-Class': 'pro.deta.orion.agentd.AgentdMain', 'Enable-Native-Access': 'ALL-UNNAMED'

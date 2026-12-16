@@ -1,7 +1,7 @@
 dependencies {
-    api project(':common')
-    api project(':agent-protocol')
+    api project(':core:common')
+    api project(':agent:agent-protocol')
     api 'org.apache.sshd:sshd-core'
-    testImplementation project(':session-host')
-    testImplementation project(':agentd')
+    testImplementation project(':agent:session-host')
+    testImplementation project(':agent:agentd')
 }

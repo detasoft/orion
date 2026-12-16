@@ -1,5 +1,5 @@
 dependencies {
-    api project(':common-runtime')
-    api project(':bc')
+    api project(':core:common-runtime')
+    api project(':connectors:bc')
     api 'com.google.code.gson:gson'
 }

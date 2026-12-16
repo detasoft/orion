@@ -1,5 +1,0 @@
-def includeModule = modulesIn('core/parent-reference')
-
-includeModule 'antlr-parser'
-includeModule 'reference'
-includeModule 'resolvers'

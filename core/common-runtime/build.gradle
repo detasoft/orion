@@ -1,5 +1,5 @@
 dependencies {
-    testImplementation project(':test-duration-recorder')
+    testImplementation project(':tests:test-duration-recorder')
     api 'ch.qos.logback:logback-classic'
     api 'jakarta.inject:jakarta.inject-api'
 }

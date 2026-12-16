@@ -159,6 +159,10 @@ server configuration and [frontend guide](net/frontend/ui/README.md) for UI deta
 
 ## Tests
 
+Gradle project paths follow the source directories. Run `./gradlew projects` to see the tree.
+Use `./gradlew build` for the whole project or `./gradlew :git:git-runtime:build` for one module
+and its required dependencies.
+
 ```sh
 make test
 make test MODULE=core/bootstrap TEST='AppTest#*'
@@ -167,7 +171,7 @@ npm --prefix net/frontend/ui test
 ```
 
 `MODULE` and `TEST` must be supplied together for focused tests. Use a module
-directory or a Gradle project path. For example, `:bootstrap` and
+directory or a Gradle project path. For example, `:core:bootstrap` and
 `core/bootstrap` both address the bootstrap project. Test reports are under
 `gradle/build/<module>/reports/tests/`. To force a fresh run, pass
 `GRADLE='./gradlew --console=plain --rerun-tasks'` to Make.

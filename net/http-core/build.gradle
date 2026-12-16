@@ -1,10 +1,10 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    testImplementation project(':integration-test-support')
+    testImplementation project(':tests:integration-test-support')
     api 'com.nimbusds:oauth2-oidc-sdk'
-    api project(':acl')
-    api project(':git-runtime')
-    api project(':git-transport')
+    api project(':core:acl')
+    api project(':git:git-runtime')
+    api project(':net:git-transport')
     api 'org.eclipse.jetty.ee10:jetty-ee10-servlet'
     api 'org.eclipse.jetty:jetty-alpn-java-server'
     api 'org.shredzone.acme4j:acme4j-client'

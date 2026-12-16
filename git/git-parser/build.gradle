@@ -1,6 +1,6 @@
 dependencies {
-    api project(':common-runtime')
+    api project(':core:common-runtime')
     api 'com.h2database:h2-mvstore'
-    api project(':schema')
-    api project(':net-core')
+    api project(':core:schema')
+    api project(':net:net-core')
 }

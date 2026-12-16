@@ -3,8 +3,8 @@ plugins {
 }
 
 dependencies {
-    testImplementation project(':test-support')
-    api project(':git-native-storage')
+    testImplementation project(':tests:test-support')
+    api project(':git:git-native-storage')
     api 'org.eclipse.jgit:org.eclipse.jgit'
 }
 

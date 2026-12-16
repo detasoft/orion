@@ -1,4 +1,4 @@
 dependencies {
-    api project(':common')
+    api project(':core:common')
     api 'org.slf4j:slf4j-api'
 }

@@ -7,7 +7,7 @@ Run build and publication commands from the repository root.
 Build the runnable bootstrap artifacts with Gradle:
 
 ```sh
-./gradlew :bootstrap:executableJar
+./gradlew :core:bootstrap:executableJar
 ```
 
 The build attaches two single-file jars:
@@ -79,7 +79,7 @@ make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_K
 ```
 
 Publication requires an explicit `VERSION` on every invocation. When running
-`./gradlew :bootstrap:publishGithub` directly, pass `-Prevision=0.1.0` with the
+`./gradlew :core:bootstrap:publishGithub` directly, pass `-Prevision=0.1.0` with the
 release version and supply `RELEASE_NOTES`, `GPG_KEY` and any `GITHUB_REPO` override
 as environment variables. The normal build's default version does not apply.
 

@@ -20,7 +20,7 @@ public final class ViteProcess extends DevProcess {
     private boolean open;
 
     public ViteProcess(Project root) {
-        super(root, ":ui", "vite");
+        super(root, ":net:frontend:ui", "vite");
     }
 
     public void setHost(String address) {

@@ -1,6 +1,6 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    api project(':common')
-    api project(':authorization')
+    api project(':core:common')
+    api project(':core:authorization')
     api 'com.fasterxml.jackson.core:jackson-core'
 }

@@ -1,7 +1,0 @@
-def includeModule = modulesIn('agent')
-
-includeModule 'agent-protocol'
-includeModule 'agent-provisioning'
-includeModule 'agent-session-server'
-includeModule 'agentd'
-includeModule 'session-host'

@@ -1,5 +1,5 @@
 dependencies {
-    api project(':git-engine-orion-adapters')
+    api project(':tests:git-engine-orion-adapters')
 }
 
 tasks.withType(Test).configureEach {

@@ -1,9 +1,0 @@
-def includeModule = modulesIn('git')
-
-includeModule 'git-client'
-includeModule 'git-compat-tool'
-includeModule 'git-native-storage'
-includeModule 'git-parser'
-includeModule 'git-runtime'
-includeModule 'git-s3-storage'
-includeModule 'git-sync'

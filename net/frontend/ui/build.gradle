@@ -10,7 +10,7 @@ def dist = work.map { it.dir('target/dist') }
 def frontend = fileTree(projectDir) {
     include 'src/**', 'public/**', 'package.json', 'package-lock.json', 'index.html', 'vite.config.*'
 }
-def protocol = project(':agent-protocol').layout.projectDirectory
+def protocol = project(':agent:agent-protocol').layout.projectDirectory
 
 def stageFrontend = tasks.register('stageFrontend', Sync) {
     into scratch

@@ -14,21 +14,21 @@ run-server init-server: export SERVER_TRACE = 1
 init-server: export ORION_SERVER_INIT = 1
 run-server init-server run-dev: export ORION_SERVER_ARGS = $(ORION_ARGS)
 run-server init-server:
-	$(dev_gradle) :bootstrap:runServer
+	$(dev_gradle) :core:bootstrap:runServer
 
 run-agent run-dev: export ORION_AGENT_ARGS = $(AGENT_ARGS)
 run-agent: ## Start the local agent
-	$(dev_gradle) :agentd:runAgent
+	$(dev_gradle) :agent:agentd:runAgent
 
 run-dev: export SERVICES ?=
 run-dev: ## Start Orion and Vite, or select processes with SERVICES="server vite agent"
 	$(dev_gradle) --continue runDev
 
 run-vite: ## Start the local Vite server
-	$(dev_gradle) :ui:runVite
+	$(dev_gradle) :net:frontend:ui:runVite
 
 prepare-session:
-	$(dev_gradle) :agentd:prepareSession
+	$(dev_gradle) :agent:agentd:prepareSession
 
 run-session: export ORION_SESSION_COMMAND = $(COMMAND)
 run-session: prepare-session ## Start a local terminal session; optionally set COMMAND

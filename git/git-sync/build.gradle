@@ -1,5 +1,5 @@
 dependencies {
-    api project(':git-client')
-    api project(':git-native-storage')
-    testImplementation project(':git-engine-test-support')
+    api project(':git:git-client')
+    api project(':git:git-native-storage')
+    testImplementation project(':tests:git-engine-test-support')
 }

@@ -1,3 +1,0 @@
-def includeModule = modulesIn('net/frontend')
-
-includeModule 'ui'

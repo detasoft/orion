@@ -9,8 +9,11 @@ class ProcessOptionsTest {
     private final root = ProjectBuilder.builder().build()
 
     ProcessOptionsTest() {
-        ['bootstrap', 'ui', 'agentd'].each {
-            ProjectBuilder.builder().withParent(root).withName(it).build()
+        ['core:bootstrap', 'net:frontend:ui', 'agent:agentd'].each { path ->
+            def parent = root
+            for (String segment : path.split(':')) {
+                parent = ProjectBuilder.builder().withParent(parent).withName(segment).build()
+            }
         }
         root.pluginManager.apply('orion.dev-tools')
     }

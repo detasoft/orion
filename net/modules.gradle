@@ -1,8 +1,0 @@
-def includeModule = modulesIn('net')
-
-includeModule 'git-transport'
-includeModule 'http-core'
-includeModule 'net-core'
-includeModule 'transport'
-
-apply from: 'frontend/modules.gradle'

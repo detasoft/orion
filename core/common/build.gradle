@@ -1,9 +1,9 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    api project(':schema')
-    api project(':key-material')
-    api project(':common-runtime')
-    api project(':bootstrap-configuration')
+    api project(':core:schema')
+    api project(':core:key-material')
+    api project(':core:common-runtime')
+    api project(':core:bootstrap-configuration')
     api 'commons-io:commons-io'
     api 'org.apache.sshd:sshd-common'
 }
