@@ -153,8 +153,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             if (operation.contains(alias)) return;
             operation.add(alias, entry, false);
             operation.commit(VcChangeDescription.EMPTY);
+        } catch (BlobStorageConflictException conflict) {
+            if (find(alias).isEmpty()) throw conflict;
         } catch (UncheckedIOException failure) {
-            if (failure.getCause() instanceof BlobStorageConflictException && find(alias).isPresent()) return;
             throw failure.getCause();
         }
     }

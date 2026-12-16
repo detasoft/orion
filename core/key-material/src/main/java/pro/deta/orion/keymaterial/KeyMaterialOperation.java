@@ -7,7 +7,6 @@ import pro.deta.orion.util.VcChangeDescription;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import pro.deta.orion.util.VcResource;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
@@ -166,15 +165,12 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     }
 
     @Override
-    protected synchronized VcRevision.Stored commitChanges(VcChangeDescription description) {
+    protected synchronized VcRevision.Stored commitChanges(VcChangeDescription description)
+            throws IOException {
         requireOpen();
-        try {
-            VcRevision.Stored committed = repository.commit(source, snapshot, changedAliases, description);
-            changedAliases.clear();
-            return committed;
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        VcRevision.Stored committed = repository.commit(source, snapshot, changedAliases, description);
+        changedAliases.clear();
+        return committed;
     }
 
     @Override

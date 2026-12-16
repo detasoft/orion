@@ -88,6 +88,8 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
             return operation.commit(new VcChangeDescription(
                     new VcChangeAuthor(metadata.author().getUsername(), metadata.author().getEmail()),
                     metadata.message()));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         } catch (VcModificationException failure) {
             throw new OrionConfigurationConcurrentUpdateException("Orion configuration changed concurrently", failure);
         } finally {

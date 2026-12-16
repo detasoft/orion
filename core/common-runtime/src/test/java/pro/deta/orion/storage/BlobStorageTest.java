@@ -15,6 +15,7 @@ import pro.deta.orion.util.VcModificationException;
 import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,7 +75,7 @@ class BlobStorageTest {
     }
 
     @Test
-    void onlyOneCreatorCanPublishFromTheAbsentSnapshot() {
+    void onlyOneCreatorCanPublishFromTheAbsentSnapshot() throws IOException {
         for (BlobStorage store : List.of(new InMemoryBlobStorage(events),
                 new LocalBlobStorage(tempDir.resolve("first.p12"), events))) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
@@ -105,7 +106,7 @@ class BlobStorageTest {
     }
 
     @Test
-    void openedStateKeepsItsRevisionAndBytesAfterTheSourceChanges() {
+    void openedStateKeepsItsRevisionAndBytesAfterTheSourceChanges() throws IOException {
         InMemoryBlobStorage source = new InMemoryBlobStorage(bytes("first"), false, events);
         try (BlobStorageOperations snapshot = source.open(new VcRevision.Latest());
              BlobStorageOperations update = source.open(new VcRevision.Latest())) {
@@ -132,7 +133,7 @@ class BlobStorageTest {
     }
 
     @Test
-    void commitsOnlyTheFinalPreparedBytesAndCopiesCallerInput() {
+    void commitsOnlyTheFinalPreparedBytesAndCopiesCallerInput() throws IOException {
         InMemoryBlobStorage store = new InMemoryBlobStorage(bytes("initial"), false, events);
         try (BlobStorageOperations operation = store.open(new VcRevision.Latest())) {
             operation.write(bytes("first replacement"));
@@ -148,7 +149,7 @@ class BlobStorageTest {
     }
 
     @Test
-    void rejectsStaleWritesWithoutDiscardingHistoricalReads() {
+    void rejectsStaleWritesWithoutDiscardingHistoricalReads() throws IOException {
         InMemoryBlobStorage store = new InMemoryBlobStorage(bytes("initial"), false, events);
         try (BlobStorageOperations first = store.open(new VcRevision.Latest());
              BlobStorageOperations stale = store.open(new VcRevision.Latest())) {
@@ -284,6 +285,18 @@ class BlobStorageTest {
             assertThatThrownBy(() -> snapshot.commit(VcChangeDescription.EMPTY))
                     .isInstanceOf(VcModificationException.class);
             assertThat(Files.readString(path)).isEqualTo("bbbb");
+        }
+    }
+
+    @Test
+    void localCommitReportsCheckedFailureWhenTheFileBecomesADirectory() throws IOException {
+        Path path = tempDir.resolve("blob");
+        LocalBlobStorage store = new LocalBlobStorage(path, events);
+        try (BlobStorageOperations operation = store.open(new VcRevision.Absent())) {
+            operation.write(bytes("content"));
+            Files.createDirectory(path);
+            assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(IOException.class);
         }
     }
 

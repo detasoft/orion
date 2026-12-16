@@ -288,7 +288,7 @@ class OrionKeyMaterialTest {
             String before = revision(store);
             store.fail = true;
             assertThatThrownBy(() -> generateKeys(material, account, configuration.identity()))
-                    .isInstanceOf(java.io.UncheckedIOException.class).hasRootCauseMessage("Material save failed");
+                    .isInstanceOf(java.io.IOException.class).hasMessage("Material save failed");
             afterFailure = revision(store);
             assertThat(afterFailure.equals(before)).isEqualTo(!committed);
             store.fail = false;
@@ -332,7 +332,7 @@ class OrionKeyMaterialTest {
                     .containsExactly(original);
             store.fail = true;
             assertThatThrownBy(() -> installed.installCertificateChain(List.of(replacement), Optional.empty()))
-                    .isInstanceOf(java.io.UncheckedIOException.class).hasRootCauseMessage("Material save failed");
+                    .isInstanceOf(java.io.IOException.class).hasMessage("Material save failed");
             store.fail = false;
             assertThatThrownBy(() -> installed.issuedCertificateChain())
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");

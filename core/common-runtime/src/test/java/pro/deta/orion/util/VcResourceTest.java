@@ -58,6 +58,25 @@ class VcResourceTest {
         assertThat(resource.closes).isEqualTo(1);
     }
 
+    @Test
+    void propagatesCheckedFailureAfterCommit() {
+        TestResource resource = new TestResource();
+        IOException failure = new IOException("publication failed");
+        try (TestResource.Access operation = resource.new Access(new VcRevision.Stored("base")) {
+            @Override
+            protected VcRevision.Stored commitChanges(VcChangeDescription description) {
+                return new VcRevision.Stored("saved");
+            }
+
+            @Override
+            protected void afterCommit(VcRevision.Stored committed) throws IOException {
+                throw failure;
+            }
+        }) {
+            assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY)).isSameAs(failure);
+        }
+    }
+
     private static final class TestResource extends VcResource<TestResource.Access> {
         private int closes;
         private RuntimeException closeFailure;
@@ -71,7 +90,7 @@ class VcResourceTest {
             return new Access((VcRevision.Stored) revision);
         }
 
-        private final class Access extends VcOperation {
+        private class Access extends VcOperation {
             private Access(VcRevision.Stored revision) {
                 super(revision);
             }

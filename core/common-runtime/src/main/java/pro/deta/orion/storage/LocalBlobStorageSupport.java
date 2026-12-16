@@ -4,7 +4,6 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.VcModificationException;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -31,7 +30,7 @@ final class LocalBlobStorageSupport {
         return normalized;
     }
 
-    static VcRevision revision(Path path) {
+    static VcRevision revision(Path path) throws IOException {
         byte[] content = readContent(path, new VcRevision.Latest());
         if (content == null) return new VcRevision.Absent();
         try {
@@ -41,7 +40,7 @@ final class LocalBlobStorageSupport {
         }
     }
 
-    static byte[] readContent(Path path, VcRevision.ReadTarget revision) {
+    static byte[] readContent(Path path, VcRevision.ReadTarget revision) throws IOException {
         Objects.requireNonNull(revision, "revision");
         try {
             ProtectedFiles.validatePublicationDirectory(path.getParent());
@@ -59,13 +58,11 @@ final class LocalBlobStorageSupport {
             return content;
         } catch (NoSuchFileException missing) {
             if (!(revision instanceof VcRevision.Stored)) return null;
-            throw new UncheckedIOException("Cannot read local blob: " + path, missing);
-        } catch (IOException failure) {
-            throw new UncheckedIOException("Cannot read local blob: " + path, failure);
+            throw missing;
         }
     }
 
-    static void write(Path path, byte[] content) {
+    static void write(Path path, byte[] content) throws IOException {
         Path parent = path.getParent();
         Path temp = parent.resolve("." + path.getFileName() + "." + UUID.randomUUID() + ".tmp");
         try {
@@ -84,7 +81,7 @@ final class LocalBlobStorageSupport {
                 throw failure;
             }
         } catch (IOException failure) {
-            throw new UncheckedIOException("Cannot publish local blob: " + path, failure);
+            throw new IOException("Cannot publish local blob: " + path, failure);
         }
     }
 

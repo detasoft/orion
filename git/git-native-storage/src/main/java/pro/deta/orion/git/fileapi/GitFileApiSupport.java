@@ -33,7 +33,7 @@ final class GitFileApiSupport {
             GitIndexAccess index = repository.index().createAccess(Optional.of(PackId.create()));
             try {
                 return new GitFileAccess(resource, index, revision);
-            } catch (IOException | GitOperationException | RuntimeException | Error failure) {
+            } catch (IOException | RuntimeException | Error failure) {
                 try {
                     index.discard();
                 } catch (IOException | RuntimeException | Error cleanup) {
@@ -41,10 +41,10 @@ final class GitFileApiSupport {
                 }
                 throw failure;
             }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         } catch (GitOperationException failure) {
             throw new IllegalStateException("Cannot open Git revision", failure);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 

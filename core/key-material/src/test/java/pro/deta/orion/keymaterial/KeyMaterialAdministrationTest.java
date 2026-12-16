@@ -247,7 +247,7 @@ class KeyMaterialAdministrationTest {
                                     modification.commit(VcChangeDescription.EMPTY);
                                 }
                             })
-                    .isInstanceOf(java.io.UncheckedIOException.class);
+                    .isInstanceOf(java.io.IOException.class);
             assertThatThrownBy(() -> material.inventory())
                     .isInstanceOf(IllegalStateException.class);
         }

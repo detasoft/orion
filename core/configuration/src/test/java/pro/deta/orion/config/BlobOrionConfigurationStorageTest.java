@@ -186,7 +186,7 @@ class BlobOrionConfigurationStorageTest {
         return output.toByteArray();
     }
 
-    private static VcRevision.Stored write(InMemoryBlobStorage source, byte[] content) {
+    private static VcRevision.Stored write(InMemoryBlobStorage source, byte[] content) throws IOException {
         try (BlobStorage.BlobStorageOperations operation = source.open(new VcRevision.Latest())) {
             operation.write(content);
             return operation.commit(VcChangeDescription.EMPTY);

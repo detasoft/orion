@@ -607,11 +607,9 @@ class OrionKeyMaterialApiTest {
             assertThat(revision(store)).isEqualTo("2");
             assertThat(material.inventory()).hasSize(1);
             assertThatThrownBy(() -> first.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class);
+                    .isInstanceOf(BlobStorageConflictException.class);
             assertThatThrownBy(() -> second.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class);
+                    .isInstanceOf(BlobStorageConflictException.class);
         }
         try (OrionKeyMaterial reloaded = open(store)) {
             assertThat(reloaded.inventory()).hasSize(1);
@@ -632,8 +630,8 @@ class OrionKeyMaterialApiTest {
             try (KeyMaterialOperation historical = material.open(new VcRevision.Stored(previous))) {
                 assertThat(historical.contains(SIGNING.alias())).isFalse();
             }
-            assertThatThrownBy(() -> pending.commit(VcChangeDescription.EMPTY)).isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class);
+            assertThatThrownBy(() -> pending.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(BlobStorageConflictException.class);
             assertThat(material.revision()).isEqualTo(revision(source)).isNotEqualTo(previous);
             assertThat(material.contains(SIGNING)).isTrue();
         }
@@ -688,7 +686,7 @@ class OrionKeyMaterialApiTest {
             modification.generateKey(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
             if (responseLost) {
                 assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                        .isInstanceOf(java.io.UncheckedIOException.class).hasRootCauseMessage("Write response lost");
+                        .isInstanceOf(java.io.IOException.class).hasMessage("Write response lost");
                 assertThatThrownBy(material::revision)
                         .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
             } else {
@@ -718,8 +716,8 @@ class OrionKeyMaterialApiTest {
             String beforeRevision = revision(store);
             byte[] beforeBytes = read(store, beforeRevision);
 
-            assertThatThrownBy(() -> loser.commit(VcChangeDescription.EMPTY)).isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class);
+            assertThatThrownBy(() -> loser.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(BlobStorageConflictException.class);
             assertThatThrownBy(() -> second.contains(OTHER)).isInstanceOf(IllegalStateException.class);
             assertThat(first.contains(SIGNING)).isTrue();
             assertThat(read(store)).isEqualTo(beforeBytes);
@@ -806,8 +804,8 @@ class OrionKeyMaterialApiTest {
             store.fail = true;
 
             assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasRootCauseMessage("save failed");
+                    .isInstanceOf(java.io.IOException.class)
+                    .hasMessage("save failed");
             assertThatThrownBy(() -> material.contains(SIGNING)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY)).isInstanceOf(IllegalStateException.class);
         }
@@ -886,8 +884,8 @@ class OrionKeyMaterialApiTest {
                 reader.reload(added);
                 assertThat(reader.contains(OTHER)).isTrue();
                 assertThat(reader.revision()).isEqualTo("3");
-                assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY)).isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class);
+                assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                        .isInstanceOf(BlobStorageConflictException.class);
                 reader.reload(deleted);
                 assertThat(reader.contains(OTHER)).isFalse();
                 assertThat(reader.contains(SIGNING)).isTrue();
@@ -1006,8 +1004,7 @@ class OrionKeyMaterialApiTest {
         try {
             modification.commit(VcChangeDescription.EMPTY);
             return true;
-        } catch (java.io.UncheckedIOException failure) {
-            if (!(failure.getCause() instanceof BlobStorageConflictException)) throw failure;
+        } catch (BlobStorageConflictException conflict) {
             return false;
         }
     }

@@ -2,6 +2,7 @@ package pro.deta.orion.util;
 
 import pro.deta.orion.event.OrionEventManager;
 
+import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -70,7 +71,7 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
             return revision;
         }
 
-        public final VcRevision.Stored commit(VcChangeDescription description) {
+        public final VcRevision.Stored commit(VcChangeDescription description) throws IOException {
             Objects.requireNonNull(description, "description");
             if (resourceLock.getReadHoldCount() > 0 && !resourceLock.isWriteLockedByCurrentThread()) {
                 throw new IllegalStateException("Cannot commit while opening an operation");
@@ -86,10 +87,10 @@ public abstract class VcResource<O extends VcResource.VcOperation> {
             return committed;
         }
 
-        protected abstract VcRevision.Stored commitChanges(VcChangeDescription description);
+        protected abstract VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException;
 
         /** Runs after releasing the write lock. Concurrent commits may publish out of order. */
-        protected void afterCommit(VcRevision.Stored committed) {}
+        protected void afterCommit(VcRevision.Stored committed) throws IOException {}
 
         @Override
         public abstract void close();

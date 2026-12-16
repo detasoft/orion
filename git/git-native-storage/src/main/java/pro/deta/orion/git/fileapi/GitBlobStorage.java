@@ -83,7 +83,7 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
             }
 
             @Override
-            protected VcRevision.Stored commitChanges(VcChangeDescription description) {
+            protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
                 if (content == initial && revision() instanceof VcRevision.Stored stored) return stored;
                 if (content == null) throw new IllegalStateException("No blob content prepared");
                 CommitId expected = revision() instanceof VcRevision.Stored stored ? new CommitId(stored.value()) : null;
@@ -95,12 +95,6 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
                     VcModificationException conflict = new VcModificationException(revision(), actual);
                     conflict.initCause(failure);
                     throw conflict;
-                } catch (IOException failure) {
-                    throw new UncheckedIOException(failure);
-                } catch (RuntimeException failure) {
-                    throw failure;
-                } catch (Exception failure) {
-                    throw new IllegalStateException("Cannot commit Git blob", failure);
                 }
             }
 
@@ -118,10 +112,10 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
             return fileEvents.file().read(new CommitId(stored.value()));
         } catch (GitRepositoryFileNotFoundException missing) {
             return null;
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         } catch (GitOperationException failure) {
             throw new IllegalStateException("Cannot read Git blob", failure);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
     }
 

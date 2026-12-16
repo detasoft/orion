@@ -46,7 +46,7 @@ public final class GitFile {
         return revision == null ? Optional.empty() : Optional.of(new CommitId(revision));
     }
 
-    public byte[] read(CommitId revision) throws IOException, GitOperationException {
+    public byte[] read(CommitId revision) throws IOException {
         Objects.requireNonNull(revision, "revision");
         try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
                 .open(new VcRevision.Stored(revision.toHex()))) {
@@ -63,7 +63,8 @@ public final class GitFile {
         return objectId(Objects.requireNonNull(revision, "revision")) != null;
     }
 
-    public CommitId write(CommitId expectedRevision, byte[] bytes, VcChangeDescription metadata) throws Exception {
+    public CommitId write(CommitId expectedRevision, byte[] bytes, VcChangeDescription metadata)
+            throws IOException {
         Objects.requireNonNull(bytes, "bytes");
         NativeGitRepository repository = provider.openForWrite(repositoryName)
                 .valueOrFailure("Cannot open Git file repository");
@@ -113,6 +114,8 @@ public final class GitFile {
             return files.objectId(path);
         } catch (GitRepositoryFileNotFoundException missing) {
             return null;
+        } catch (GitOperationException failure) {
+            throw failure;
         } catch (IOException | UncheckedIOException failure) {
             throw new GitOperationException("Cannot read Git file identity", failure);
         } catch (IllegalStateException failure) {

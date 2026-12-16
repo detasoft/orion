@@ -7,6 +7,7 @@ import pro.deta.orion.util.VcRevision;
 
 import java.nio.file.Path;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 
@@ -20,7 +21,12 @@ public class LocalBlobStorage extends BlobStorage {
 
     @Override
     protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
-        byte[] initial = LocalBlobStorageSupport.readContent(path, target);
+        byte[] initial;
+        try {
+            initial = LocalBlobStorageSupport.readContent(path, target);
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Cannot read local blob: " + path, failure);
+        }
         VcRevision base = initial == null ? new VcRevision.Absent()
                 : new VcRevision.Stored(BlobRevisions.sha256(initial));
         return new BlobStorageOperations(base) {
@@ -40,7 +46,7 @@ public class LocalBlobStorage extends BlobStorage {
             }
 
             @Override
-            protected VcRevision.Stored commitChanges(VcChangeDescription description) {
+            protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
                 if (content == initial && revision() instanceof VcRevision.Stored stored) return stored;
                 if (content == null) throw new IllegalStateException("No blob content prepared");
                 VcRevision actual = LocalBlobStorageSupport.revision(path);

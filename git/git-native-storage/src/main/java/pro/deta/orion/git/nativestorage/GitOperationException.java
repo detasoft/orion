@@ -1,9 +1,11 @@
 package pro.deta.orion.git.nativestorage;
 
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
+
+import java.io.IOException;
 import java.util.List;
 
-public class GitOperationException extends Exception {
+public class GitOperationException extends IOException {
     public GitOperationException(String message) {
         super(message);
     }

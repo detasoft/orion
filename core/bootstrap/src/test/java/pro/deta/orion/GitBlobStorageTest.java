@@ -14,6 +14,7 @@ import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.util.VcModificationException;
 
+import java.io.IOException;
 import java.math.BigInteger;
 import java.util.Date;
 import java.time.Instant;
@@ -695,8 +696,7 @@ class GitBlobStorageTest {
                 String saved = fixture.repository().refs().get(REF);
                 assertThat(running.revision()).isEqualTo(saved);
                 assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
-                        .isInstanceOf(java.io.UncheckedIOException.class)
-                        .hasCauseInstanceOf(BlobStorageConflictException.class);
+                        .isInstanceOf(BlobStorageConflictException.class);
 
                 {
                     NativeGitRepository targetRepository = fixture.repository();
@@ -744,12 +744,13 @@ class GitBlobStorageTest {
         return operation;
     }
 
-    private static VcRevision.Stored save(BlobStorage store, VcRevision revision, byte[] content) {
+    private static VcRevision.Stored save(BlobStorage store, VcRevision revision, byte[] content)
+            throws IOException {
         return save(store, revision, content, VcChangeDescription.EMPTY);
     }
 
     private static VcRevision.Stored save(BlobStorage store, VcRevision revision, byte[] content,
-                                         VcChangeDescription description) {
+                                         VcChangeDescription description) throws IOException {
         VcRevision.ReadTarget target = switch (revision) {
             case VcRevision.Stored stored -> stored;
             case VcRevision.Absent absent -> absent;

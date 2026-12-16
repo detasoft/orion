@@ -66,8 +66,7 @@ class KeyMaterialRepositoryTest {
             assertThat(repository.revision()).isEqualTo(saved.value());
             assertThat(repository.hasDurableSnapshot()).isTrue();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
+                    .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
             try (KeyMaterialRepository reopened = new KeyMaterialRepository(
                     source, new KeyMaterialCodec(options), runtime.events)) {
                 assertThat(reopened.find("first")).isPresent();
@@ -131,6 +130,8 @@ class KeyMaterialRepositoryTest {
                                 assertInstanceOf(VcRevision.Stored.class, operation.revision()))) {
                             update.write(nextContent);
                             update.commit(VcChangeDescription.EMPTY);
+                        } catch (java.io.IOException failure) {
+                            throw new AssertionError(failure);
                         }
                     }
                     return bytes;
@@ -164,8 +165,7 @@ class KeyMaterialRepositoryTest {
             reader.generateKey("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
                     KeyMaterialAlgorithm.AES, 256);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
+                    .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
             assertThat(repository.revision()).isEqualTo(saved.value());
             assertThat(repository.find("stale")).isEmpty();
         }

@@ -405,8 +405,7 @@ class KeyMaterialServiceTest {
         try {
             modification.generateKey(("acme-account"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), (KeyMaterialAlgorithm.RSA), 2048);
             assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.UncheckedIOException.class)
-                    .hasCauseInstanceOf(BlobStorageConflictException.class)
+                    .isInstanceOf(BlobStorageConflictException.class)
                     .hasMessageContaining("changed before apply");
         } finally {
             modification.close();

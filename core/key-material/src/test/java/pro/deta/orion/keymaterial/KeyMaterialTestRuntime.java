@@ -77,12 +77,8 @@ final class KeyMaterialTestRuntime implements AfterEachCallback {
                 }
 
                 @Override
-                protected VcRevision.Stored commitChanges(VcChangeDescription description) {
-                    try {
-                        return commitSnapshot(delegate, description);
-                    } catch (IOException failure) {
-                        throw new UncheckedIOException(failure);
-                    }
+                protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
+                    return commitSnapshot(delegate, description);
                 }
 
                 @Override

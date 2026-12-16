@@ -64,7 +64,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private final Map<String, TreeEntry> entries = new HashMap<>();
 
     GitFileAccess(GitFileApi resource, GitIndexAccess index, VcRevision revision)
-            throws IOException, GitOperationException {
+            throws IOException {
         resource.super(revision);
         this.index = index;
         this.packId = index.packId().orElseThrow(() -> new IllegalArgumentException("Pack access required"));
@@ -77,7 +77,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             } else {
                 rootEntries = Map.of();
             }
-        } catch (IOException | GitOperationException | RuntimeException | Error failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             try {
                 storage.discard();
             } catch (Exception cleanup) {
@@ -87,7 +87,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    private TreeEntry fileEntry(String path) throws IOException, GitOperationException {
+    private TreeEntry fileEntry(String path) throws IOException {
         String normalized = gitPath(path);
         for (int slash = normalized.indexOf('/'); slash >= 0; slash = normalized.indexOf('/', slash + 1)) {
             String ancestor = normalized.substring(0, slash);
@@ -126,15 +126,15 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         return entry;
     }
 
-    public ObjectId objectId(String path) throws IOException, GitOperationException {
+    public ObjectId objectId(String path) throws IOException {
         return fileEntry(path).objectId();
     }
 
-    public byte[] readBytes(String path) throws IOException, GitOperationException {
+    public byte[] readBytes(String path) throws IOException {
         return readFile(path, (type, size, base, input) -> input.newInputStream().readAllBytes());
     }
 
-    public <T> T readFile(String path, GitObjectRead<T> reader) throws IOException, GitOperationException {
+    public <T> T readFile(String path, GitObjectRead<T> reader) throws IOException {
         Objects.requireNonNull(reader, "reader");
         TreeEntry entry = fileEntry(path);
         return readObject(entry.objectId(), (type, size, base, input) -> {
@@ -178,7 +178,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     public VcRevision.Stored commitAndPublish(VcChangeDescription description)
-            throws GitOperationException, GitRefConflictException {
+            throws IOException {
         VcRevision.Ref ref = revision().ref()
                 .orElseThrow(() -> new IllegalStateException("Missing source ref"));
         VcRevision.Stored commit = commit(description);
@@ -197,29 +197,25 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     @Override
-    protected VcRevision.Stored commitChanges(VcChangeDescription description) {
+    protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
         Objects.requireNonNull(description, "description");
         if (entries.isEmpty() && deleted.isEmpty() && revision() instanceof VcRevision.Stored stored) return stored;
-        try {
-            Set<String> changedPaths = new HashSet<>(entries.keySet());
-            changedPaths.addAll(deleted);
-            ObjectId tree = writeTree("", null, changedPaths).orElseThrow();
-            ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
-            ObjectId commit = writeCommit(tree, parent, description);
-            bytes.flush();
-            List<IndexedObject> indexed = index.objects(packId);
-            PackMetadata pack;
-            try (PackWriter writer = new PackWriter(
-                    new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream()), indexed.size())) {
-                writer.writeObjects(storage, indexed);
-                pack = new PackMetadata(packId, writer.finish(), packId.toString(), indexed.size(), writer.size());
-            }
-            storage.apply();
-            index.publishIndex(pack);
-            return new VcRevision.Stored(commit.toHex());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
+        Set<String> changedPaths = new HashSet<>(entries.keySet());
+        changedPaths.addAll(deleted);
+        ObjectId tree = writeTree("", null, changedPaths).orElseThrow();
+        ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
+        ObjectId commit = writeCommit(tree, parent, description);
+        bytes.flush();
+        List<IndexedObject> indexed = index.objects(packId);
+        PackMetadata pack;
+        try (PackWriter writer = new PackWriter(
+                new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream()), indexed.size())) {
+            writer.writeObjects(storage, indexed);
+            pack = new PackMetadata(packId, writer.finish(), packId.toString(), indexed.size(), writer.size());
         }
+        storage.apply();
+        index.publishIndex(pack);
+        return new VcRevision.Stored(commit.toHex());
     }
 
     @Override
@@ -302,11 +298,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         if (prefix.isEmpty()) {
             directory = new HashMap<>(rootEntries);
         } else {
-            try {
-                directory = readTree(previousTree);
-            } catch (GitOperationException failure) {
-                throw new IOException("Cannot read tree: " + previousTree, failure);
-            }
+            directory = readTree(previousTree);
         }
         Set<String> changedNames = new HashSet<>();
         for (String path : changedPaths) {
@@ -377,7 +369,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         return Optional.of(writeObject(GitObjectType.TREE, output.toByteArray()));
     }
 
-    private Map<String, TreeEntry> readTree(ObjectId treeId) throws IOException, GitOperationException {
+    private Map<String, TreeEntry> readTree(ObjectId treeId) throws IOException {
         Map<String, TreeEntry> directory = new HashMap<>();
         if (treeId == null) {
             return directory;
@@ -426,13 +418,13 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 data.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private LooseObject readObject(ObjectId objectId) throws IOException, GitOperationException {
+    private LooseObject readObject(ObjectId objectId) throws IOException {
         return readObject(objectId, (type, size, base, input) ->
                 new LooseObject(objectId, type, input.newInputStream().readAllBytes()));
     }
 
     private <T> T readObject(ObjectId objectId, GitObjectRead<T> consumer)
-            throws IOException, GitOperationException {
+            throws IOException {
         ResolvedGitObjectRead<T> reader = new ResolvedGitObjectRead<>(storage, index,
                 Optional.of(packId), consumer);
         Optional<IndexedObject> pendingObject = index.findObject(packId, objectId);

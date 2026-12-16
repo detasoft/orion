@@ -12,7 +12,6 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import java.util.function.BiFunction;
 import pro.deta.orion.decision.DecisionRequiredException;
-import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
@@ -196,7 +195,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
                         return Optional.of(repositoryName);
                     }
                     throw new IllegalStateException("Bootstrap source path is unavailable: " + id);
-                } catch (IOException | GitOperationException error) {
+                } catch (IOException error) {
                     throw new IllegalStateException("Bootstrap source path is unavailable: " + id);
                 }
             }
