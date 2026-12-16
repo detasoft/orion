@@ -166,29 +166,36 @@ final class OrionGitWorkTree implements GitWorkTree {
         }
         GitRef branch = repository.ref(currentBranch);
         try (GitFileAccess access = branch.openOrCreate()) {
+            List<String> writes = new ArrayList<>();
             for (String path : stagedPaths) {
-                GitEntry entry = access.entry(path);
                 Path source = directory.resolve(path);
-                if (Files.isSymbolicLink(source)) {
-                    byte[] target = Files.readSymbolicLink(source).toString().getBytes(StandardCharsets.UTF_8);
-                    entry.write(FileMode.SYMLINK, target);
-                    continue;
-                }
-                boolean deleted = Files.notExists(source) || Files.isDirectory(source);
+                boolean deleted = !Files.isSymbolicLink(source)
+                        && (Files.notExists(source) || Files.isDirectory(source));
                 for (Path parent = source.getParent(); !deleted && parent != null && parent.startsWith(directory);
                      parent = parent.getParent()) {
                     deleted = Files.isRegularFile(parent);
                 }
-                if (deleted) {
-                    try {
-                        FileMode mode = entry.mode();
-                        if (mode == FileMode.TREE || mode == FileMode.GITLINK) {
-                            throw new IOException("Path is not a file: " + path);
-                        }
-                    } catch (pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException missing) {
-                        throw new IOException("Staged Git path is missing: " + path, missing);
+                if (!deleted) {
+                    writes.add(path);
+                    continue;
+                }
+                GitEntry entry = access.entry(path);
+                try {
+                    FileMode mode = entry.mode();
+                    if (mode == FileMode.TREE || mode == FileMode.GITLINK) {
+                        throw new IOException("Path is not a file: " + path);
                     }
-                    entry.delete();
+                } catch (pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException missing) {
+                    throw new IOException("Staged Git path is missing: " + path, missing);
+                }
+                entry.delete();
+            }
+            for (String path : writes) {
+                Path source = directory.resolve(path);
+                GitEntry entry = access.entry(path);
+                if (Files.isSymbolicLink(source)) {
+                    byte[] target = Files.readSymbolicLink(source).toString().getBytes(StandardCharsets.UTF_8);
+                    entry.write(FileMode.SYMLINK, target);
                     continue;
                 }
                 if (!Files.isRegularFile(source)) {

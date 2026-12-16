@@ -24,6 +24,42 @@ class OrionGitWorkTreeTest {
     final OrionTestRuntime runtime = new OrionTestRuntime();
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void replacesDirectoriesAndFilesInEitherStagingOrder(boolean parentFirst, @TempDir Path directory)
+            throws Exception {
+        String[] paths = parentFirst ? new String[]{"a", "a/b"} : new String[]{"a/b", "a"};
+        Path parent = directory.resolve("a");
+        Path child = parent.resolve("b");
+        try (OrionGitWorkTree work = OrionGitWorkTree.create(new OrionGitClient(), directory)) {
+            Files.createDirectory(parent);
+            Files.writeString(child, "initial");
+            work.add("a/b");
+            work.commit("initial");
+            String initial = work.head();
+
+            Files.delete(child);
+            Files.delete(parent);
+            Files.writeString(parent, "file");
+            work.add(paths);
+            work.commit("replace directory");
+            String file = work.head();
+            assertThat(file).isNotEqualTo(initial);
+
+            Files.delete(parent);
+            Files.createDirectory(parent);
+            Files.writeString(child, "final");
+            work.add(paths);
+            work.commit("replace file");
+            assertThat(work.head()).isNotEqualTo(file);
+        }
+        try (NativeGitRepository repository = NativeGitRepository.openLocal(RepositoryName.parse("worktree"),
+                directory.resolve(".git"), "refs/heads/main", runtime.events())) {
+            byte[] content = repository.ref("main").read(files -> files.entry("a/b").readBytes());
+            assertThat(content).isEqualTo("final".getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"missing", "40000", "160000"})
     void rejectsDeletingMissingPathsTreesAndGitlinks(String mode, @TempDir Path directory) throws Exception {
         String main = "refs/heads/main";
