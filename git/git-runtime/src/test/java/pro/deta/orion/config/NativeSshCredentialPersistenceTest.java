@@ -75,9 +75,7 @@ class NativeSshCredentialPersistenceTest {
         try (GitFileAccess access = repository.files().open(repository.ref("refs/heads/main"))) {
             access.write("users.xml", users.toByteArray());
             access.write("roles.xml", unchanged);
-            repository.refUpdate(
-                    repository.ref("refs/heads/main"),
-                    access.revision(),
+            access.publish(repository.ref("refs/heads/main"),
                     access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed")));
         }
 

@@ -47,9 +47,7 @@ class NativeGitFileUpdateTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("folder", bytes("original"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
 
@@ -61,9 +59,7 @@ class NativeGitFileUpdateTest {
                                 try (GitFileAccess access =
                                         repository.files().open(repository.ref("main"))) {
                                     access.write("folder/child.txt", bytes("new"));
-                                    repository.refUpdate(
-                                            repository.ref("main"),
-                                            access.revision(),
+                                    access.publish(repository.ref("main"),
                                             access.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY, "invalid")));
@@ -90,9 +86,7 @@ class NativeGitFileUpdateTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("folder/keep.txt", bytes("original"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
 
@@ -104,9 +98,7 @@ class NativeGitFileUpdateTest {
                                 try (GitFileAccess access =
                                         repository.files().open(repository.ref("main"))) {
                                     access.write("folder", bytes("replacement"));
-                                    repository.refUpdate(
-                                            repository.ref("main"),
-                                            access.revision(),
+                                    access.publish(repository.ref("main"),
                                             access.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY, "invalid")));
@@ -134,18 +126,14 @@ class NativeGitFileUpdateTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("left/config.txt", bytes("before"));
                 access.write("right/keep.txt", bytes("keep"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
 
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("left/config.txt", bytes("after"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
                 pro.deta.orion.git.parser.v2.id.ObjectId created =
                         new pro.deta.orion.git.parser.v2.id.ObjectId(
@@ -188,9 +176,7 @@ class NativeGitFileUpdateTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("entry", bytes("file"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
 
@@ -198,9 +184,7 @@ class NativeGitFileUpdateTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.delete("entry");
                 access.write("entry/child", bytes("nested"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "file to directory")));
@@ -218,9 +202,7 @@ class NativeGitFileUpdateTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.delete("entry/child");
                 access.write("entry", bytes("file again"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "directory to file")));
@@ -245,9 +227,7 @@ class NativeGitFileUpdateTest {
                 fileAccess.write("nested/remove.txt", new byte[] {1});
                 fileAccess.write("keep.txt", new byte[] {2});
                 fileAccess.write("change.txt", new byte[] {3});
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
@@ -289,9 +269,7 @@ class NativeGitFileUpdateTest {
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.delete("keep.txt");
                 fileAccess.delete("change.txt");
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "delete remaining files")));
@@ -317,9 +295,7 @@ class NativeGitFileUpdateTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("config.txt", bytes("initial"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
@@ -344,9 +320,7 @@ class NativeGitFileUpdateTest {
                                                             fileAccess.delete(path);
                                                             fileAccess.write(
                                                                     "config.txt", bytes("changed"));
-                                                            repository.refUpdate(
-                                                                    repository.ref("main"),
-                                                                    fileAccess.revision(),
+                                                            fileAccess.publish(repository.ref("main"),
                                                                     fileAccess.commit(
                                                                             new VcChangeDescription(
                                                                                     VcChangeAuthor
@@ -372,9 +346,7 @@ class NativeGitFileUpdateTest {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("config.txt", bytes("first"));
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "first")));
             }
 
@@ -407,9 +379,7 @@ class NativeGitFileUpdateTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("config.txt", bytes("first"));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "first")));
         }
 
@@ -422,9 +392,7 @@ class NativeGitFileUpdateTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("config.txt", bytes("second"));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "second")));
         }
 

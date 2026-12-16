@@ -78,9 +78,7 @@ class RemoteBootstrapConfigurationIT {
                     repository.files().open(repository.ref("refs/heads/bootstrap"))) {
                 fileAccess.write("config/acl.xml", xml);
                 fileAccess.write("keys/server.p12", material);
-                repository.refUpdate(
-                        repository.ref("refs/heads/bootstrap"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("refs/heads/bootstrap"),
                         fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "seed remote bootstrap inputs")));
@@ -227,9 +225,7 @@ class RemoteBootstrapConfigurationIT {
                         acl.getPath(),
                         TestRuntimeBootstrap.configurationXml(
                                 configurationServer.component().configurationEditor()));
-                configurationRepository.refUpdate(
-                        configurationRepository.ref(acl.getRef()),
-                        fileAccess.revision(),
+                fileAccess.publish(configurationRepository.ref(acl.getRef()),
                         fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "seed configuration")));
@@ -239,9 +235,7 @@ class RemoteBootstrapConfigurationIT {
             try (GitFileAccess fileAccess =
                     materialRepository.files().open(materialRepository.ref(material.getRef()))) {
                 fileAccess.write(material.getPath(), materialBytes(target, environment));
-                materialRepository.refUpdate(
-                        materialRepository.ref(material.getRef()),
-                        fileAccess.revision(),
+                fileAccess.publish(materialRepository.ref(material.getRef()),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material")));
             }
@@ -297,9 +291,7 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(acl.getRef()))) {
                                     fileAccess.write("configuration-marker", payload);
-                                    modifiedRepository.refUpdate(
-                                            modifiedRepository.ref(acl.getRef()),
-                                            fileAccess.revision(),
+                                    fileAccess.publish(modifiedRepository.ref(acl.getRef()),
                                             fileAccess.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY,
@@ -328,9 +320,7 @@ class RemoteBootstrapConfigurationIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(material.getRef()))) {
                                     fileAccess.write("material-marker", payload);
-                                    modifiedRepository.refUpdate(
-                                            modifiedRepository.ref(material.getRef()),
-                                            fileAccess.revision(),
+                                    fileAccess.publish(modifiedRepository.ref(material.getRef()),
                                             fileAccess.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY,

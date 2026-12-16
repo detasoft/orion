@@ -526,9 +526,7 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "payload".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
         }
 
@@ -730,9 +728,7 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "base".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "base")));
         }
 
@@ -740,9 +736,7 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "next".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "next")));
         }
 
@@ -774,18 +768,14 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("first", new byte[] {1});
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "first")));
         }
 
         FileTestSupport.initialize(repository, "second");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("second"))) {
             fileAccess.write("second", new byte[] {2});
-            repository.refUpdate(
-                    repository.ref("second"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("second"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "second")));
         }
 
@@ -820,9 +810,7 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "base".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "base")));
         }
 
@@ -830,9 +818,7 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "next".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "next")));
         }
 
@@ -970,18 +956,14 @@ class GitBlockingWireSessionTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "root".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "root")));
         }
 
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("README.md", "tip".getBytes(StandardCharsets.US_ASCII));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "tip")));
         }
 

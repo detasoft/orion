@@ -99,9 +99,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            repository.refUpdate(
-                    repository.ref(MAIN),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref(MAIN),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
         }
 
@@ -109,9 +107,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            repository.refUpdate(
-                    repository.ref(MAIN),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref(MAIN),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent")));
         }
 
@@ -143,9 +139,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            repository.refUpdate(
-                    repository.ref(MAIN),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref(MAIN),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
         }
 
@@ -155,9 +149,7 @@ class NativeGitReceivePackTest {
             FileTestSupport.initialize(repository, MAIN);
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
                 fileAccess.write("config.txt", bytes(next));
-                repository.refUpdate(
-                        repository.ref(MAIN),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref(MAIN),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index)));
             }
@@ -166,9 +158,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("side"));
-            repository.refUpdate(
-                    repository.ref("side"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("side"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "side")));
         }
 
@@ -214,9 +204,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, MAIN);
         try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
             fileAccess.write("config.txt", bytes("initial"));
-            repository.refUpdate(
-                    repository.ref(MAIN),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref(MAIN),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
         }
 
@@ -225,9 +213,7 @@ class NativeGitReceivePackTest {
         FileTestSupport.initialize(repository, "side");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
             fileAccess.write("config.txt", bytes("concurrent"));
-            repository.refUpdate(
-                    repository.ref("side"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("side"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent")));
         }
 

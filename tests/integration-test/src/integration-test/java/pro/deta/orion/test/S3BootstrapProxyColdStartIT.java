@@ -118,9 +118,7 @@ class S3BootstrapProxyColdStartIT {
                 try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                     access.write(CONFIGURATION_PATH, xml);
                     access.write(MATERIAL_PATH, material);
-                    repository.refUpdate(
-                            repository.ref(REF),
-                            access.revision(),
+                    access.publish(repository.ref(REF),
                             access.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs")));
@@ -168,9 +166,7 @@ class S3BootstrapProxyColdStartIT {
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
                             access.write("marker.txt", marker);
-                            repository.refUpdate(
-                                    repository.ref(REF),
-                                    access.revision(),
+                            access.publish(repository.ref(REF),
                                     access.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,

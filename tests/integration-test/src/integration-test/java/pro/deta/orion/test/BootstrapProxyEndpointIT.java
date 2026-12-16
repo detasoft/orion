@@ -122,9 +122,7 @@ class BootstrapProxyEndpointIT {
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
                 fileAccess.write("orion.xml", xml.toByteArray());
                 fileAccess.write("material.p12", materialBytes(target, environment));
-                repository.refUpdate(
-                        repository.ref(REF),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref(REF),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs")));
             }
@@ -209,9 +207,7 @@ class BootstrapProxyEndpointIT {
                                                 .files()
                                                 .open(modifiedRepository.ref(REF))) {
                                     fileAccess.write("file", new byte[] {1});
-                                    modifiedRepository.refUpdate(
-                                            modifiedRepository.ref(REF),
-                                            fileAccess.revision(),
+                                    fileAccess.publish(modifiedRepository.ref(REF),
                                             fileAccess.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY,

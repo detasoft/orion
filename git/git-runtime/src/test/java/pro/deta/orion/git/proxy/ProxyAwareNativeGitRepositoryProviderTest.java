@@ -78,9 +78,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(bootstrap, "main");
         try (GitFileAccess access = bootstrap.files().open(bootstrap.ref("main"))) {
             access.write("orion.xml", new byte[] {1});
-            bootstrap.refUpdate(
-                    bootstrap.ref("main"),
-                    access.revision(),
+            access.publish(bootstrap.ref("main"),
                     access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "save")));
         }
 
@@ -145,9 +143,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                             try (GitFileAccess fileAccess =
                                     retained.files().open(retained.ref("refs/heads/main"))) {
                                 fileAccess.write("file", new byte[] {1});
-                                retained.refUpdate(
-                                        retained.ref("refs/heads/main"),
-                                        fileAccess.revision(),
+                                fileAccess.publish(retained.ref("refs/heads/main"),
                                         fileAccess.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "stale handle")));
@@ -177,9 +173,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(local, "refs/heads/main");
         try (GitFileAccess fileAccess = local.files().open(local.ref("refs/heads/main"))) {
             fileAccess.write("local", new byte[] {2});
-            local.refUpdate(
-                    local.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(local.ref("refs/heads/main"),
                     fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "local content")));
         }
@@ -393,9 +387,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.write("orion.xml", "configuration".getBytes(StandardCharsets.UTF_8));
             assertThat(refreshes).hasValue(2);
             assertThat(publishes).hasValue(0);
-            writable.refUpdate(
-                    writable.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(writable.ref("refs/heads/main"),
                     fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "save through proxy")));
         }
@@ -533,9 +525,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.write("orion.xml", "configuration".getBytes(StandardCharsets.UTF_8));
             assertThat(refreshes).hasValue(2);
             assertThat(pushes).hasValue(0);
-            writable.refUpdate(
-                    writable.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(writable.ref("refs/heads/main"),
                     fileAccess.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "initialize configuration")));
@@ -561,9 +551,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("refs/heads/main"))) {
                 fileAccess.delete("orion.xml");
-                modifiedRepository.refUpdate(
-                        modifiedRepository.ref("refs/heads/main"),
-                        fileAccess.revision(),
+                fileAccess.publish(modifiedRepository.ref("refs/heads/main"),
                         fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "delete configuration")));
@@ -625,9 +613,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.write("orion.xml", "updated".getBytes(StandardCharsets.UTF_8));
-            repository.refUpdate(
-                    repository.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("refs/heads/main"),
                     fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "update configuration")));
         }
@@ -637,9 +623,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.delete("orion.xml");
-            repository.refUpdate(
-                    repository.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("refs/heads/main"),
                     fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "delete configuration")));
         }
@@ -671,9 +655,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("refs/heads/main"))) {
                 fileAccess.write("file.txt", new byte[] {1});
-                modifiedRepository.refUpdate(
-                        modifiedRepository.ref("refs/heads/main"),
-                        fileAccess.revision(),
+                fileAccess.publish(modifiedRepository.ref("refs/heads/main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "direct")));
             }
         }
@@ -775,9 +757,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                             try (GitFileAccess fileAccess =
                                     retained.files().open(retained.ref("refs/heads/main"))) {
                                 fileAccess.write("orion.xml", new byte[] {1});
-                                retained.refUpdate(
-                                        retained.ref("refs/heads/main"),
-                                        fileAccess.revision(),
+                                fileAccess.publish(retained.ref("refs/heads/main"),
                                         fileAccess.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "save")));
@@ -891,9 +871,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("other.xml", new byte[] {1});
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed")));
         }
 
@@ -910,9 +888,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
             fileAccess.write("orion.xml", new byte[] {2});
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "repair")));
         }
 
@@ -932,9 +908,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             try (GitFileAccess fileAccess =
                     modifiedRepository.files().open(modifiedRepository.ref("main"))) {
                 fileAccess.write("orion.xml", new byte[] {1});
-                modifiedRepository.refUpdate(
-                        modifiedRepository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(modifiedRepository.ref("main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed")));
             }
         }
@@ -977,9 +951,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                                 .files()
                                                 .open(modifiedRepository.ref("refs/heads/main"))) {
                                     fileAccess.write("orion.xml", new byte[] {1});
-                                    modifiedRepository.refUpdate(
-                                            modifiedRepository.ref("refs/heads/main"),
-                                            fileAccess.revision(),
+                                    fileAccess.publish(modifiedRepository.ref("refs/heads/main"),
                                             fileAccess.commit(
                                                     new VcChangeDescription(
                                                             VcChangeAuthor.EMPTY, "save")));

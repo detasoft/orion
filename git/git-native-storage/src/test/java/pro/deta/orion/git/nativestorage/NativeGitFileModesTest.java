@@ -64,9 +64,7 @@ class NativeGitFileModesTest {
             fileAccess.write("run.sh", EXECUTABLE_FILE, script);
             fileAccess.write("next.sh", script);
             fileAccess.write("link", SYMLINK, bytes("run.sh"));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "create")));
         }
 
@@ -81,9 +79,7 @@ class NativeGitFileModesTest {
             fileAccess.write("run.sh", bytes("updated"));
             fileAccess.write("next.sh", EXECUTABLE_FILE, script);
             fileAccess.write("link", SYMLINK, bytes("next.sh"));
-            repository.refUpdate(
-                    repository.ref("main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
         }
 
@@ -144,9 +140,7 @@ class NativeGitFileModesTest {
                             try (GitFileAccess fileAccess =
                                     repository.files().open(repository.ref("main"))) {
                                 fileAccess.write("config.txt", bytes("updated"));
-                                repository.refUpdate(
-                                        repository.ref("main"),
-                                        fileAccess.revision(),
+                                fileAccess.publish(repository.ref("main"),
                                         fileAccess.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "update")));
@@ -199,9 +193,7 @@ class NativeGitFileModesTest {
                             };
                     fileAccess.write(fileEntry.getKey(), mode, fileEntry.getValue());
                 }
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "create")));
             }
 
@@ -211,9 +203,7 @@ class NativeGitFileModesTest {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("a/x", updated);
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
             }
 
@@ -262,9 +252,7 @@ class NativeGitFileModesTest {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                 fileAccess.write("config.txt", configuration);
-                repository.refUpdate(
-                        repository.ref("main"),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref("main"),
                         fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
             }
 
@@ -305,7 +293,7 @@ class NativeGitFileModesTest {
             try (GitFileAccess file =
                     repository.files().open(repository.ref("main"))) {
                 file.write(prefix + "config.txt", bytes("updated"));
-                repository.refUpdate(repository.ref("main"), file.revision(),
+                file.publish(repository.ref("main"),
                         file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
             }
         }

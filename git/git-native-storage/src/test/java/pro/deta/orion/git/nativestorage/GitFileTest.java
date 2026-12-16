@@ -30,9 +30,7 @@ class GitFileTest {
             try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
                 access.write("run", FileMode.EXECUTABLE_FILE, content);
                 content[0] = 3;
-                repository.refUpdate(
-                        repository.ref("main"),
-                        access.revision(),
+                access.publish(repository.ref("main"),
                         access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "initial")));
             }
 
@@ -64,9 +62,7 @@ class GitFileTest {
                                     try (GitFileAccess access =
                                             repository.files().open(repository.ref("main"))) {
                                         access.write("file", mode, new byte[0]);
-                                        repository.refUpdate(
-                                                repository.ref("main"),
-                                                access.revision(),
+                                        access.publish(repository.ref("main"),
                                                 access.commit(
                                                         new VcChangeDescription(
                                                                 VcChangeAuthor.EMPTY, "invalid")));

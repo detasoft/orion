@@ -3,7 +3,6 @@ package pro.deta.orion.git.nativestorage;
 import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.fileapi.GitFileApi;
-import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.local.LocalGitIndex;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
@@ -153,21 +152,6 @@ public class NativeGitRepository implements AutoCloseable {
     public VcRevision.Ref ref(String branch) {
         Objects.requireNonNull(branch, "branch");
         return new VcRevision.Ref(branch.startsWith("refs/") ? branch : "refs/heads/" + branch);
-    }
-
-    public void refUpdate(VcRevision.Ref ref, VcRevision expected, VcRevision.Stored revision)
-            throws GitOperationException, GitRefConflictException {
-        Objects.requireNonNull(expected, "expected");
-        Optional<ObjectId> old = expected instanceof VcRevision.Stored stored
-                ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
-        RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
-                Optional.of(new ObjectId(revision.value())));
-        List<RefUpdateResult> results = publishRefs(List.of(update), true);
-        if (results.getFirst().status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-            Optional<ObjectId> actual = Optional.ofNullable(refs().get(ref.value())).map(ObjectId::new);
-            throw new GitRefConflictException(update, actual);
-        }
-        GitOperationException.requireSuccess(results);
     }
 
     public Map<String, String> refs() {

@@ -120,9 +120,7 @@ class OrionGitHttpInteroperabilityTest {
                     try (GitFileAccess fileAccess =
                             repository.files().open(repository.ref("main"))) {
                         fileAccess.write("README.md", version.getBytes(StandardCharsets.UTF_8));
-                        repository.refUpdate(
-                                repository.ref("main"),
-                                fileAccess.revision(),
+                        fileAccess.publish(repository.ref("main"),
                                 fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "history " + number)));
@@ -137,9 +135,7 @@ class OrionGitHttpInteroperabilityTest {
             for (String content : updates) {
                 try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
                     fileAccess.write("README.md", content.getBytes(StandardCharsets.UTF_8));
-                    repository.refUpdate(
-                            repository.ref("main"),
-                            fileAccess.revision(),
+                    fileAccess.publish(repository.ref("main"),
                             fileAccess.commit(
                                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update")));
                 }

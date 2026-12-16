@@ -105,9 +105,7 @@ class S3BootstrapRestartIT {
                 try (GitFileAccess access =
                         repository.files().open(repository.ref(CONFIGURATION_REF))) {
                     access.write(CONFIGURATION_PATH, xml);
-                    repository.refUpdate(
-                            repository.ref(CONFIGURATION_REF),
-                            access.revision(),
+                    access.publish(repository.ref(CONFIGURATION_REF),
                             access.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "Seed bootstrap configuration")));
@@ -116,9 +114,7 @@ class S3BootstrapRestartIT {
                 FileTestSupport.initialize(repository, MATERIAL_REF);
                 try (GitFileAccess access = repository.files().open(repository.ref(MATERIAL_REF))) {
                     access.write(MATERIAL_PATH, material);
-                    repository.refUpdate(
-                            repository.ref(MATERIAL_REF),
-                            access.revision(),
+                    access.publish(repository.ref(MATERIAL_REF),
                             access.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "Seed bootstrap key material")));

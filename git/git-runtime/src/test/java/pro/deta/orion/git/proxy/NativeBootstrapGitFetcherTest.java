@@ -214,9 +214,7 @@ class NativeBootstrapGitFetcherTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/main"))) {
             fileAccess.write("orion.xml", new byte[] {1});
-            repository.refUpdate(
-                    repository.ref("refs/heads/main"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("refs/heads/main"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "local")));
         }
 
@@ -224,9 +222,7 @@ class NativeBootstrapGitFetcherTest {
         try (GitFileAccess fileAccess =
                 repository.files().open(repository.ref("refs/heads/incoming"))) {
             fileAccess.write("orion.xml", new byte[] {2});
-            repository.refUpdate(
-                    repository.ref("refs/heads/incoming"),
-                    fileAccess.revision(),
+            fileAccess.publish(repository.ref("refs/heads/incoming"),
                     fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "remote")));
         }
 

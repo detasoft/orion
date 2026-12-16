@@ -5,12 +5,16 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
-import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackId;
+import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
@@ -47,10 +51,10 @@ import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
 /**
  * Reads and prepares file changes against one stored commit. Committing publishes objects;
- * updating a ref is a separate repository operation.
+ * publishing a commit updates the ref only if it still matches the opening revision.
  */
 public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
-    private final GitHashAlgorithm hashAlgorithm;
+    private final NativeGitRepository repository;
     private final GitIndexAccess index;
     private final PackId packId;
     private PackHandle bytes;
@@ -64,8 +68,8 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         resource.super(revision);
         this.index = index;
         this.packId = index.packId().orElseThrow(() -> new IllegalArgumentException("Pack access required"));
-        hashAlgorithm = resource.repository.hashAlgorithm();
-        storage = resource.repository.storage().createAccess();
+        repository = resource.repository;
+        storage = repository.storage().createAccess();
         try {
             if (revision instanceof VcRevision.Stored stored) {
                 ObjectId parent = new ObjectId(stored.value());
@@ -173,6 +177,21 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         deleted.add(normalized);
     }
 
+    public void publish(VcRevision.Ref ref, VcRevision.Stored commit)
+            throws GitOperationException, GitRefConflictException {
+        Optional<ObjectId> old = revision() instanceof VcRevision.Stored stored
+                ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
+        RefUpdate update = new RefUpdate(new RefId(ref.value()), old,
+                Optional.of(new ObjectId(commit.value())));
+        List<RefUpdateResult> results = repository.publishRefs(List.of(update), true);
+        if (results.getFirst().status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
+            Optional<ObjectId> actual = Optional.ofNullable(repository.refs().get(ref.value()))
+                    .map(ObjectId::new);
+            throw new GitRefConflictException(update, actual);
+        }
+        GitOperationException.requireSuccess(results);
+    }
+
     @Override
     protected VcRevision.Stored commitChanges(VcChangeDescription description) {
         Objects.requireNonNull(description, "description");
@@ -228,7 +247,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     private ObjectId writeObject(GitObjectType type, long size, BufferedByteInputV2 input) throws IOException {
-        MessageDigest hash = hashAlgorithm.newDigest();
+        MessageDigest hash = repository.hashAlgorithm().newDigest();
         hash.update((type.name().toLowerCase(Locale.ROOT) + " " + size + "\0")
                 .getBytes(StandardCharsets.US_ASCII));
         if (bytes == null) {

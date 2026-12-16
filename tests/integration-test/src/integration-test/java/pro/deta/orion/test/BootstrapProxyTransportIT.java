@@ -73,9 +73,7 @@ class BootstrapProxyTransportIT {
             try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
                 fileAccess.write("orion.xml", originalConfiguration);
                 fileAccess.write("material.p12", materialBytes(configuration, environment));
-                repository.refUpdate(
-                        repository.ref(REF),
-                        fileAccess.revision(),
+                fileAccess.publish(repository.ref(REF),
                         fileAccess.commit(
                                 new VcChangeDescription(VcChangeAuthor.EMPTY, "bootstrap inputs")));
             }
@@ -138,9 +136,7 @@ class BootstrapProxyTransportIT {
                         try (GitFileAccess fileAccess =
                                 repository.files().open(repository.ref(REF))) {
                             fileAccess.write("orion.xml", updatedConfiguration);
-                            repository.refUpdate(
-                                    repository.ref(REF),
-                                    fileAccess.revision(),
+                            fileAccess.publish(repository.ref(REF),
                                     fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "upstream edit")));
@@ -180,9 +176,7 @@ class BootstrapProxyTransportIT {
                         FileTestSupport.initialize(retained, REF);
                         try (GitFileAccess fileAccess = retained.files().open(retained.ref(REF))) {
                             fileAccess.write("marker.txt", bytes("proxy edit"));
-                            retained.refUpdate(
-                                    retained.ref(REF),
-                                    fileAccess.revision(),
+                            fileAccess.publish(retained.ref(REF),
                                     fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "proxy edit")));
@@ -205,9 +199,7 @@ class BootstrapProxyTransportIT {
                         try (GitFileAccess fileAccess =
                                 repository.files().open(repository.ref(REF))) {
                             fileAccess.write("marker.txt", bytes("concurrent upstream edit"));
-                            repository.refUpdate(
-                                    repository.ref(REF),
-                                    fileAccess.revision(),
+                            fileAccess.publish(repository.ref(REF),
                                     fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "concurrent edit")));
