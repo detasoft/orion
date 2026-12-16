@@ -2,7 +2,7 @@ package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitOperationException;
-import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
+import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
@@ -22,7 +22,7 @@ import java.util.Optional;
 
 /**
  * A file bound to one repository, ref and path. Current revisions refresh the source;
- * pinned reads use the retained repository. Writes compare file object IDs, allowing unrelated
+ * pinned reads use the retained repository. Writes compare file kinds and object IDs, allowing unrelated
  * branch changes, then publish against the observed head. GitFileEvents owns change handling.
  */
 public final class GitFile {
@@ -75,19 +75,17 @@ public final class GitFile {
         try (GitFileAccess files = repository.files().open(base)) {
             CommitId current = files.revision() instanceof VcRevision.Stored stored
                     ? new CommitId(stored.value()) : null;
-            ObjectId currentObject;
-            try {
-                currentObject = files.objectId(path);
-            } catch (GitRepositoryFileNotFoundException missing) {
-                currentObject = null;
-            }
-            if (!Objects.equals(current, expectedRevision)
-                    && !Objects.equals(currentObject, objectId(expectedRevision))) {
+            TreeEntry entry = files.fileEntryOrNull(path);
+            if (!Objects.equals(current, expectedRevision) && !sameFile(entry, fileEntry(expectedRevision))) {
                 throw new GitRefConflictException(new RefUpdate(new RefId(ref),
                         Optional.ofNullable(expectedRevision), Optional.ofNullable(current)),
                         Optional.ofNullable(current));
             }
-            files.write(path, bytes);
+            FileMode mode = entry == null ? FileMode.REGULAR_FILE : entry.mode();
+            if (mode == FileMode.SYMLINK) {
+                throw new GitOperationException("Explicit mode required for symlink: " + path);
+            }
+            files.write(path, mode, bytes);
             VcRevision.Stored created = files.commit(metadata);
             repository.updateRef(files.revision(), created);
             return new CommitId(created.value());
@@ -108,13 +106,22 @@ public final class GitFile {
                 && event.repositoryId().equals(provider.retained(repositoryName).repositoryId());
     }
 
+    private static boolean sameFile(TreeEntry current, TreeEntry expected) {
+        if (current == null || expected == null) return current == expected;
+        return (current.mode() == FileMode.SYMLINK) == (expected.mode() == FileMode.SYMLINK)
+                && current.objectId().equals(expected.objectId());
+    }
+
     ObjectId objectId(CommitId revision) throws GitOperationException {
+        TreeEntry entry = fileEntry(revision);
+        return entry == null ? null : entry.objectId();
+    }
+
+    private TreeEntry fileEntry(CommitId revision) throws GitOperationException {
         if (revision == null) return null;
         try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
                 .open(new VcRevision.Stored(revision.toHex()))) {
-            return files.objectId(path);
-        } catch (GitRepositoryFileNotFoundException missing) {
-            return null;
+            return files.fileEntryOrNull(path);
         } catch (GitOperationException failure) {
             throw failure;
         } catch (IOException | UncheckedIOException failure) {

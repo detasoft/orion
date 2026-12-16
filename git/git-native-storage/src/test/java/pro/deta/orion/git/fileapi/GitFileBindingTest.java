@@ -1,6 +1,9 @@
 package pro.deta.orion.git.fileapi;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import pro.deta.orion.git.parser.v2.data.FileMode;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.GitOperationException;
@@ -29,6 +32,49 @@ class GitFileBindingTest {
 
     private static final String REF = "refs/heads/main";
     private static final VcChangeDescription METADATA = new VcChangeDescription(VcChangeAuthor.EMPTY, "update");
+
+    @ParameterizedTest
+    @CsvSource({"EXECUTABLE_FILE, EXECUTABLE_FILE", "EXECUTABLE_FILE, REGULAR_FILE",
+            "REGULAR_FILE, EXECUTABLE_FILE", "REGULAR_FILE, SYMLINK", "SYMLINK, REGULAR_FILE",
+            "SYMLINK, SYMLINK"})
+    void comparesKindsAndPreservesCurrentMode(FileMode before, FileMode after) throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        runtime.own(provider);
+        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        GitFile file = new GitFile(provider, "repository", "main", "material");
+        seed(repository, REF);
+        CommitId first;
+        try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+            files.write("material", before, bytes("target"));
+            VcRevision.Stored commit = files.commit(METADATA);
+            repository.updateRef(files.revision(), commit);
+            first = new CommitId(commit.value());
+        }
+        try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+            files.write("material", after, bytes("target"));
+            files.write("other", bytes("neighbor"));
+            repository.updateRef(files.revision(), files.commit(METADATA));
+        }
+        CommitId current = file.revision().orElseThrow();
+        assertThat(file.read(current)).isEqualTo(bytes("target"));
+        assertThat(file.isCurrent(first)).isTrue();
+        if ((before == FileMode.SYMLINK) != (after == FileMode.SYMLINK)) {
+            assertThatThrownBy(() -> file.write(first, bytes("updated"), METADATA))
+                    .isInstanceOf(GitRefConflictException.class);
+            assertThat(file.revision()).contains(current);
+        } else if (after == FileMode.SYMLINK) {
+            assertThatThrownBy(() -> file.write(first, bytes("updated"), METADATA))
+                    .isInstanceOf(GitOperationException.class).hasMessageContaining("material");
+            assertThat(file.revision()).contains(current);
+        } else {
+            CommitId updated = file.write(first, bytes("updated"), METADATA);
+            assertThat(file.read(updated)).isEqualTo(bytes("updated"));
+            try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+                assertThat(files.list("").getFirst().mode()).isEqualTo(after);
+                assertThat(files.readBytes("other")).isEqualTo(bytes("neighbor"));
+            }
+        }
+    }
 
     @Test
     void reportsBranchCreationUpdateAndDeletionWithExactCommits() throws Exception {

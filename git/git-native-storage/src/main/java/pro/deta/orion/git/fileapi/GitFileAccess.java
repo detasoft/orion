@@ -116,6 +116,12 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     private TreeEntry fileEntry(String path) throws IOException {
+        TreeEntry entry = fileEntryOrNull(path);
+        if (entry == null) throw new GitRepositoryFileNotFoundException("File not found: " + path);
+        return entry;
+    }
+
+    TreeEntry fileEntryOrNull(String path) throws IOException {
         String normalized = gitPath(path);
         TreeEntry pending = entries.get(normalized);
         if (pending != null) return pending;
@@ -123,10 +129,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             throw new GitOperationException("Path is not a file: " + normalized);
         }
         TreeEntry entry = storedEntry(normalized);
-        if (entry == null) {
-            throw new GitRepositoryFileNotFoundException("File not found: " + normalized);
-        }
-        if (entry.mode() == FileMode.TREE || entry.mode() == FileMode.GITLINK) {
+        if (entry != null && (entry.mode() == FileMode.TREE || entry.mode() == FileMode.GITLINK)) {
             throw new GitOperationException("Path is not a file: " + normalized);
         }
         return entry;
