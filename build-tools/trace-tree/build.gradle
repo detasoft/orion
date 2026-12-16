@@ -7,9 +7,19 @@ application {
 }
 
 tasks.named('run') {
+    logging.captureStandardOutput(LogLevel.QUIET)
     workingDir = rootDir
     def trace = providers.environmentVariable('TRACE').orNull
     def directory = trace && trace != '1' ? trace : 'target/test-traces'
-    def journal = providers.environmentVariable('JOURNAL').orNull ?: "${directory}/spans.tsv"
+    def runDirectory = rootProject.testTraceRunDirectory
+    def journal = runDirectory ? new File(runDirectory, 'spans.tsv') :
+            providers.environmentVariable('JOURNAL').orNull ?: "${directory}/spans.tsv"
+    if (runDirectory) {
+        onlyIf {
+            if (journal.isFile()) return true
+            logger.quiet('No test traces recorded.')
+            false
+        }
+    }
     args journal, providers.environmentVariable('SPAN').getOrElse('')
 }

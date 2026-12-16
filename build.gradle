@@ -31,14 +31,16 @@ if (testTmpRoot?.isDirectory() && testTmpRoot.canWrite()) {
 }
 
 def testPattern = providers.gradleProperty('testPattern').orNull
-def testTrace = providers.gradleProperty('testTrace').getOrElse('').trim()
+def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZone('UTC'))
+ext.testTraceRunDirectory = providers.gradleProperty('testTraceTree').isPresent() ?
+        file("target/test-traces/run.$testRunId") : null
+def testTrace = testTraceRunDirectory?.absolutePath ?: providers.gradleProperty('testTrace').getOrElse('').trim()
 def traceRules = providers.gradleProperty('traceRules')
 ext.weave = traceRules.isPresent() || providers.gradleProperty('traceWeave').isPresent() || !testTrace.isEmpty()
 def traceDirectory = providers.systemProperty('orion.trace.directory').orNull
 if (testTrace) {
     traceDirectory = file(testTrace == '1' ? 'target/test-traces' : testTrace).absolutePath
 }
-def testRunId = new Date().format("yyyyMMdd'T'HHmmss.SSS'Z'", TimeZone.getTimeZone('UTC'))
 def analytics = providers.gradleProperty('orionTestAnalyticsDir').map { file(it) }
 def retainedParameters = ['trace-agent', 'git-transport', 'git-native-storage', 'git-runtime']
 def standaloneTools = ['trace-runtime', 'trace-agent', 'trace-tree', 'pmd-rules', 'javac-trace-plugin']
@@ -163,6 +165,9 @@ configure(subprojects.findAll { it.childProjects.isEmpty() && it.path !in [':bom
         }
     }
     tasks.named('test') {
+        if (rootProject.testTraceRunDirectory) {
+            finalizedBy ':build-tools:trace-tree:run'
+        }
         include '**/Test*.class', '**/*Test.class', '**/*Tests.class', '**/*TestCase.class'
         exclude '**/*$*.class'
     }
