@@ -1,6 +1,10 @@
 import java.nio.file.Files
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
+    id 'java-base'
+    id 'orion.publish-github'
     id 'asia.hombre.neorust' version '0.6.2' apply false
     id 'com.github.node-gradle.node' version '7.1.0' apply false
     id 'org.cyclonedx.bom' version '3.6.1' apply false
@@ -186,5 +190,166 @@ subprojects {
                 exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
             }
         }
+    }
+}
+
+def bootstrap = project(':core:bootstrap')
+ext.noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']
+
+repositories {
+    mavenCentral()
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+sourceSets {
+    distributionTest {
+        java.srcDir bootstrap.layout.projectDirectory.dir('src/test/java')
+        java.include '**/DistributionArchiveIT.java'
+    }
+}
+configurations {
+    serverRuntime {
+        canBeConsumed = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+        }
+    }
+}
+dependencies {
+    serverRuntime project(':core:bootstrap')
+    distributionTestImplementation platform(project(':bom'))
+    distributionTestImplementation 'org.junit.jupiter:junit-jupiter'
+    distributionTestImplementation 'org.assertj:assertj-core'
+    distributionTestImplementation 'org.apache.commons:commons-compress'
+    distributionTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+def libraries = configurations.serverRuntime.incoming.artifactView {
+    componentFilter { it instanceof ModuleComponentIdentifier }
+}.artifacts
+def javaNotices = layout.buildDirectory.dir('notices/java')
+tasks.register('collectJavaNotices') {
+    inputs.files(libraries.artifactFiles).withNormalizer(ClasspathNormalizer)
+    outputs.dir(javaNotices)
+    doLast {
+        project.sync {
+            into javaNotices
+            libraries.artifacts.each { library ->
+                def id = library.id.componentIdentifier
+                from(project.zipTree(library.file)) {
+                    into "${id.group.replace('.', '/')}/${id.module}/${id.version}"
+                    caseSensitive = false
+                    include noticePatterns
+                    exclude '**/*.class'
+                }
+            }
+        }
+    }
+}
+
+def nativeCrate = project(':agent:session-host').layout.projectDirectory
+def cargoVendorDirectory = layout.buildDirectory.dir('notices/cargo')
+tasks.register('vendorCargoNotices', Exec) {
+    workingDir = nativeCrate
+    commandLine 'cargo', 'vendor', '--locked', '--versioned-dirs', cargoVendorDirectory.get().asFile
+    inputs.files(nativeCrate.file('Cargo.toml'), nativeCrate.file('Cargo.lock'))
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(cargoVendorDirectory)
+}
+
+def temurin = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(21)
+    vendor = JvmVendorSpec.ADOPTIUM
+}
+def runtimeImage = layout.buildDirectory.dir('temurin-runtime')
+def javaModules = [
+    'java.base', 'java.compiler', 'java.desktop', 'java.instrument', 'java.management', 'java.naming',
+    'java.net.http', 'java.rmi', 'java.security.jgss', 'java.sql',
+    'jdk.charsets', 'jdk.crypto.ec', 'jdk.unsupported', 'jdk.zipfs'
+]
+def linkRuntime = tasks.register('linkTemurin', Exec) {
+    inputs.dir(temurin.map { it.metadata.installationPath.dir('jmods') })
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('javaModules', javaModules)
+    outputs.dir(runtimeImage)
+    doFirst {
+        project.delete(runtimeImage)
+        commandLine temurin.get().metadata.installationPath.file('bin/jlink').asFile,
+                '--add-modules', javaModules.join(','),
+                '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6',
+                '--output', runtimeImage.get().asFile
+    }
+}
+
+def h2Source = "https://github.com/h2database/h2database/tree/version-$h2Version"
+def h2LicenseUrl = "https://raw.githubusercontent.com/h2database/h2database/version-$h2Version/LICENSE.txt"
+def h2Sha256 = '827b84bb8f84dbd60d1a8955cefab142d65cc17d267e32996db400138a1e0fcf'
+def h2Notices = layout.buildDirectory.dir('notices/h2')
+def collectH2Notice = tasks.register('collectH2Notice') {
+    inputs.property('licenseUrl', h2LicenseUrl)
+    inputs.property('sha256', h2Sha256)
+    outputs.dir(h2Notices)
+    doLast {
+        def connection = URI.create(h2LicenseUrl).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 30_000
+        byte[] license = connection.inputStream.withCloseable { it.readAllBytes() }
+        def hash = HexFormat.of().formatHex(MessageDigest.getInstance('SHA-256').digest(license))
+        if (hash != h2Sha256) {
+            throw new GradleException("The upstream H2 license checksum has changed: $hash")
+        }
+        def output = h2Notices.get().asFile
+        output.mkdirs()
+        new File(output, 'LICENSE.txt').bytes = license
+        new File(output, 'SOURCE.txt').text = h2Source + '\n'
+    }
+}
+def image = layout.buildDirectory.dir('orion-dist')
+def distribution = tasks.register('distributionImage', Sync) {
+    group = 'distribution'
+    description = 'Assembles the Orion distribution with an Eclipse Temurin 21 runtime.'
+    dependsOn linkRuntime, collectH2Notice
+    into image
+    doFirst {
+        // jlink emits read-only notices. Recreate the image when an input changes.
+        project.delete(image)
+    }
+    from(bootstrap.layout.projectDirectory.file('src/main/dist/bin/orion')) {
+        into 'bin'
+        filePermissions { unix('rwxr-xr-x') }
+    }
+    from(bootstrap.tasks.named('shadowJar', Jar).flatMap { it.archiveFile }) {
+        into 'lib'
+        rename { 'orion.jar' }
+    }
+    from(runtimeImage) {
+        into 'runtime'
+    }
+    from(h2Notices) {
+        into "licenses/h2-mvstore-$h2Version"
+    }
+}
+def archive = tasks.register('dist', Tar) {
+    group = 'distribution'
+    description = 'Packages the Orion distribution as a gzipped tar archive.'
+    dependsOn distribution
+    destinationDirectory = layout.buildDirectory
+    archiveFileName = 'orion-dist.tar.gz'
+    compression = Compression.GZIP
+    into 'orion'
+    from(image)
+    eachFile {
+        permissions { unix(file.canExecute() ? 'rwxr-xr-x' : 'rw-r--r--') }
+    }
+    dirPermissions { unix('rwxr-xr-x') }
+}
+tasks.register('distributionTest', Test) {
+    group = 'verification'
+    description = 'Verifies the packaged distribution, bundled runtime and third-party notices.'
+    useJUnitPlatform()
+    filter.failOnNoMatchingTests = false
+    testClassesDirs = sourceSets.distributionTest.output.classesDirs
+    classpath = sourceSets.distributionTest.runtimeClasspath
+    inputs.file(archive.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
+    doFirst {
+        systemProperty 'orion.distribution.archive', archive.get().archiveFile.get().asFile
     }
 }

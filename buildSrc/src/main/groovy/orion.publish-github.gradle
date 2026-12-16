@@ -18,8 +18,8 @@ def snapshot = revision?.endsWith('-SNAPSHOT')
 tasks.register('publishGithub') {
     group = 'publishing'
     description = 'Publishes the host distribution to GitHub. Requires -Prevision and RELEASE_NOTES.'
-    def archive = tasks.named('distributionArchive', Tar).flatMap { it.archiveFile }
-    def bom = tasks.named('cyclonedxDirectBom').flatMap { it.jsonOutput }
+    def archive = tasks.named('dist', Tar).flatMap { it.archiveFile }
+    def bom = project(':core:bootstrap').tasks.named('cyclonedxDirectBom').flatMap { it.jsonOutput }
     def output = { String... args ->
         providers.exec { commandLine args }.standardOutput.asText.get().trim()
     }

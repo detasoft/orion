@@ -1,11 +1,9 @@
 import java.security.DigestOutputStream
 import java.security.MessageDigest
-import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     id 'org.cyclonedx.bom'
     id 'com.gradleup.shadow'
-    id 'orion.publish-github'
 }
 
 tasks.named('cyclonedxDirectBom') {
@@ -13,8 +11,6 @@ tasks.named('cyclonedxDirectBom') {
     xmlOutput.unsetConvention()
     jsonOutput.set(layout.buildDirectory.file('bom.json'))
 }
-
-def noticePatterns = ['**/*LICENSE*', '**/*LICENCE*', '**/*NOTICE*', '**/COPYING*', '**/COPYRIGHT*']
 
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
@@ -33,8 +29,8 @@ dependencies {
     testImplementation project(':agent:agentd')
 }
 
+sourceSets.test.java.exclude '**/DistributionArchiveIT.java'
 tasks.named('integrationTest') {
-    exclude '**/DistributionArchiveIT.class'
     def frontend = project(':net:frontend:ui').node
     dependsOn ':net:frontend:ui:npmInstall'
     systemProperty 'orion.node.executable', frontend.resolvedNodeDir.file('bin/node').get().asFile
@@ -43,39 +39,6 @@ tasks.named('integrationTest') {
 }
 tasks.withType(Test).configureEach {
     jvmArgs '--add-exports', 'java.base/jdk.internal.access=ALL-UNNAMED'
-}
-
-def libraries = configurations.runtimeClasspath.incoming.artifactView {
-    componentFilter { it instanceof ModuleComponentIdentifier }
-}.artifacts
-def javaNotices = layout.buildDirectory.dir('notices/java')
-def collectJavaNotices = tasks.register('collectJavaNotices') {
-    inputs.files(libraries.artifactFiles).withNormalizer(ClasspathNormalizer)
-    outputs.dir(javaNotices)
-    doLast {
-        project.sync {
-            into javaNotices
-            libraries.artifacts.each { library ->
-                def id = library.id.componentIdentifier
-                from(project.zipTree(library.file)) {
-                    into "${id.group.replace('.', '/')}/${id.module}/${id.version}"
-                    caseSensitive = false
-                    include noticePatterns
-                    exclude '**/*.class'
-                }
-            }
-        }
-    }
-}
-
-def nativeCrate = project(':agent:session-host').layout.projectDirectory
-def cargoVendorDirectory = layout.buildDirectory.dir('notices/cargo')
-def vendorCargo = tasks.register('vendorCargoNotices', Exec) {
-    workingDir = nativeCrate
-    commandLine 'cargo', 'vendor', '--locked', '--versioned-dirs', cargoVendorDirectory.get().asFile
-    inputs.files(nativeCrate.file('Cargo.toml'), nativeCrate.file('Cargo.lock'))
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(cargoVendorDirectory)
 }
 
 def serverJar = tasks.named('shadowJar') {
@@ -88,14 +51,13 @@ def serverJar = tasks.named('shadowJar') {
         exclude(dependency('org.opentest4j:opentest4j:.*'))
         exclude(dependency('org.apiguardian:apiguardian-api:.*'))
     }
-    dependsOn collectJavaNotices, vendorCargo
-    from(javaNotices) {
+    from(rootProject.tasks.named('collectJavaNotices')) {
         into 'META-INF/orion/licenses/maven'
     }
-    from(cargoVendorDirectory) {
+    from(rootProject.tasks.named('vendorCargoNotices')) {
         into 'META-INF/orion/licenses/rust'
         caseSensitive = false
-        include noticePatterns
+        include rootProject.noticePatterns
         exclude '**/*.class'
     }
 }
@@ -126,103 +88,4 @@ def executableJar = tasks.register('executableJar') {
 }
 tasks.named('assemble') {
     dependsOn executableJar
-}
-
-def temurin = javaToolchains.compilerFor {
-    languageVersion = JavaLanguageVersion.of(21)
-    vendor = JvmVendorSpec.ADOPTIUM
-}
-def runtimeImage = layout.buildDirectory.dir('temurin-runtime')
-def javaModules = [
-    'java.base', 'java.compiler', 'java.desktop', 'java.instrument', 'java.management', 'java.naming',
-    'java.net.http', 'java.rmi', 'java.security.jgss', 'java.sql',
-    'jdk.charsets', 'jdk.crypto.ec', 'jdk.unsupported', 'jdk.zipfs'
-]
-def linkRuntime = tasks.register('linkTemurin', Exec) {
-    inputs.dir(temurin.map { it.metadata.installationPath.dir('jmods') })
-            .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property('javaModules', javaModules)
-    outputs.dir(runtimeImage)
-    doFirst {
-        project.delete(runtimeImage)
-        commandLine temurin.get().metadata.installationPath.file('bin/jlink').asFile,
-                '--add-modules', javaModules.join(','),
-                '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6',
-                '--output', runtimeImage.get().asFile
-    }
-}
-
-def h2Source = "https://github.com/h2database/h2database/tree/version-$h2Version"
-def h2LicenseUrl = "https://raw.githubusercontent.com/h2database/h2database/version-$h2Version/LICENSE.txt"
-def h2Sha256 = '827b84bb8f84dbd60d1a8955cefab142d65cc17d267e32996db400138a1e0fcf'
-def h2Notices = layout.buildDirectory.dir('notices/h2')
-def collectH2Notice = tasks.register('collectH2Notice') {
-    inputs.property('licenseUrl', h2LicenseUrl)
-    inputs.property('sha256', h2Sha256)
-    outputs.dir(h2Notices)
-    doLast {
-        def connection = URI.create(h2LicenseUrl).toURL().openConnection()
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 30_000
-        byte[] license = connection.inputStream.withCloseable { it.readAllBytes() }
-        def hash = HexFormat.of().formatHex(MessageDigest.getInstance('SHA-256').digest(license))
-        if (hash != h2Sha256) {
-            throw new GradleException("The upstream H2 license checksum has changed: $hash")
-        }
-        def output = h2Notices.get().asFile
-        output.mkdirs()
-        new File(output, 'LICENSE.txt').bytes = license
-        new File(output, 'SOURCE.txt').text = h2Source + '\n'
-    }
-}
-def image = layout.buildDirectory.dir('orion-dist')
-def distribution = tasks.register('distributionImage', Sync) {
-    group = 'distribution'
-    description = 'Assembles the Orion distribution with an Eclipse Temurin 21 runtime.'
-    dependsOn linkRuntime, collectH2Notice
-    into image
-    doFirst {
-        // jlink emits read-only notices. Recreate the image when an input changes.
-        project.delete(image)
-    }
-    from('src/main/dist/bin/orion') {
-        into 'bin'
-        filePermissions { unix('rwxr-xr-x') }
-    }
-    from(serverJar.flatMap { it.archiveFile }) {
-        into 'lib'
-        rename { 'orion.jar' }
-    }
-    from(runtimeImage) {
-        into 'runtime'
-    }
-    from(h2Notices) {
-        into "licenses/h2-mvstore-$h2Version"
-    }
-}
-def archive = tasks.register('distributionArchive', Tar) {
-    group = 'distribution'
-    description = 'Packages the Orion distribution as a gzipped tar archive.'
-    dependsOn distribution
-    destinationDirectory = layout.buildDirectory
-    archiveFileName = 'orion-dist.tar.gz'
-    compression = Compression.GZIP
-    into 'orion'
-    from(image)
-    eachFile {
-        permissions { unix(file.canExecute() ? 'rwxr-xr-x' : 'rw-r--r--') }
-    }
-    dirPermissions { unix('rwxr-xr-x') }
-}
-tasks.register('distributionTest', Test) {
-    group = 'verification'
-    description = 'Verifies the packaged distribution, bundled runtime and third-party notices.'
-    dependsOn archive
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    include '**/DistributionArchiveIT.class'
-    inputs.file(archive.flatMap { it.archiveFile }).withPathSensitivity(PathSensitivity.NONE)
-    doFirst {
-        systemProperty 'orion.distribution.archive', archive.get().archiveFile.get().asFile
-    }
 }

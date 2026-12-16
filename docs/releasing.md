@@ -30,9 +30,9 @@ make dist
 
 The distribution build writes an unpacked image and an archive:
 
-- `gradle/build/bootstrap/orion-dist/` - an unpacked Orion installation with
+- `gradle/build/orion-dist/` - an unpacked Orion installation with
   `bin/orion`, `lib/orion.jar`, and a bundled Java runtime under `runtime/`.
-- `gradle/build/bootstrap/orion-dist.tar.gz` - the same installation packaged as
+- `gradle/build/orion-dist.tar.gz` - the same installation packaged as
   a tar archive.
 
 Run the regular artifact directly:
@@ -79,7 +79,7 @@ make publish-github VERSION=0.1.0 RELEASE_NOTES=RELEASE_NOTES.md GPG_KEY="$GPG_K
 ```
 
 Publication requires an explicit `VERSION` on every invocation. When running
-`./gradlew :core:bootstrap:publishGithub` directly, pass `-Prevision=0.1.0` with the
+`./gradlew publishGithub` directly, pass `-Prevision=0.1.0` with the
 release version and supply `RELEASE_NOTES`, `GPG_KEY` and any `GITHUB_REPO` override
 as environment variables. The normal build's default version does not apply.
 

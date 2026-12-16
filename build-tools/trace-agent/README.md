@@ -50,7 +50,7 @@ A null value is rendered as `null`.
 From the repository root, enable the Javac plugin during compilation:
 
 ```sh
-./gradlew :core:bootstrap:distributionArchive -PtraceWeave
+./gradlew dist -PtraceWeave
 ./gradlew :agent:agent-protocol:build -PtraceWeave
 ```
 
@@ -89,7 +89,7 @@ For build-time weaving, pass the same file to Gradle. Use a clean build when cha
 class is instrumented from its original bytecode:
 
 ```sh
-./gradlew :core:bootstrap:distributionArchive -PtraceWeave \
+./gradlew dist -PtraceWeave \
   -PtraceRules="$PWD/build-tools/trace-agent/git.trace"
 ```
 

@@ -10,12 +10,15 @@ class PublishGithubTest {
 
     @Test
     void checksGitBeforeSchedulingReleaseArtifacts() {
-        project.newFile('settings.gradle')
+        project.newFile('settings.gradle').text = "include 'core:bootstrap'"
+        project.newFolder('core', 'bootstrap')
         project.newFile('.gitignore').text = '.gradle/\n'
         project.newFile('build.gradle').text = '''
             plugins { id 'orion.publish-github' }
-            tasks.register('distributionArchive', Tar)
-            tasks.register('cyclonedxDirectBom', Tar) { ext.jsonOutput = archiveFile }
+            tasks.register('dist', Tar)
+            project(':core:bootstrap') {
+                tasks.register('cyclonedxDirectBom', Tar) { ext.jsonOutput = archiveFile }
+            }
         '''
         File notes = project.newFile('notes.md')
         git('init', '-q')
@@ -27,8 +30,8 @@ class PublishGithubTest {
                 .withEnvironment(System.getenv() + [RELEASE_NOTES: notes.absolutePath])
                 .withArguments('publishGithub', '-Prevision=1-SNAPSHOT', '--dry-run')
         String output = runner.build().output
-        assert output.contains(':distributionArchive SKIPPED')
-        assert output.contains(':cyclonedxDirectBom SKIPPED')
+        assert output.contains(':dist SKIPPED')
+        assert output.contains(':core:bootstrap:cyclonedxDirectBom SKIPPED')
 
         notes.text = 'Updated notes'
         assert runner.buildAndFail().output.contains('Commit or stash working-tree changes')

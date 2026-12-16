@@ -29,11 +29,11 @@ help: ## Show available goals and their descriptions
 docker-exec: ## Run CMD in orion-external-services; e.g. make docker-exec CMD='ps -ef'
 	docker exec orion-external-services $(CMD)
 
-dist: ## Package the bootstrap distribution
-	$(GRADLE) :core:bootstrap:distributionArchive
+dist: ## Package the Orion distribution
+	$(GRADLE) dist
 
 publish-github: ## Publish a host-platform archive; set VERSION and RELEASE_NOTES, and GPG_KEY for stable releases
-	$(GRADLE) :core:bootstrap:publishGithub "-Prevision=$$VERSION"
+	$(GRADLE) publishGithub "-Prevision=$$VERSION"
 
 clean: ## Clean Gradle outputs
 	$(GRADLE) clean
@@ -47,8 +47,9 @@ compile-all: ## Compile production and test code without running tests
 moduleProject = $(if $(filter :%,$(MODULE)),$(MODULE),:$(subst /,:,$(patsubst %/,%,$(MODULE))))
 testHash := \#
 testClass = $(firstword $(subst $(testHash), ,$(TEST)))
-integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,integrationTest)
-testTasks = $(if $(MODULE),$(moduleProject):$(if $(filter test-all,$@),$(integrationTask),test),\
+integrationTask = $(if $(filter DistributionArchiveIT %.DistributionArchiveIT,$(testClass)),distributionTest,\
+    $(moduleProject):integrationTest)
+testTasks = $(if $(MODULE),$(if $(filter test-all,$@),$(integrationTask),$(moduleProject):test),\
     test $(if $(filter test-all,$@),integrationTest distributionTest))
 testFilter = $(if $(TEST),--tests '$(subst $(testHash),.,$(TEST))')
 
