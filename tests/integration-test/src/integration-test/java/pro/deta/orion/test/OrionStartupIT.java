@@ -230,8 +230,8 @@ class OrionStartupIT {
     void serverShutdownDoesNotBreakStandaloneJGitPushInSameJvm() throws Exception {
         Path orionRoot = tempDir.resolve("orion");
 
-        try (StartedOrion ignored = startServerWithConfig(serverConfiguration(orionRoot))) {
-            assertInitialConfigurationCreated(orionRoot);
+        try (StartedOrion orion = startServerWithConfig(serverConfiguration(orionRoot))) {
+            assertInitialConfigurationCreated(orion.repositoryProvider());
         }
 
         pushToBareRepository(tempDir.resolve("standalone-jgit"));
