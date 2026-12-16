@@ -49,7 +49,7 @@ class GitFileAccessLifecycleTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         GitFileTestSupport.initialize(repository, "main");
-        GitFileAccess files = repository.files().open(repository.ref("main"));
+        GitFileAccess files = repository.ref("main").open();
         VcRevision original = files.revision();
         try (files) {
             if (edit) files.entry("file").write(new byte[]{1});
@@ -133,11 +133,11 @@ class GitFileAccessLifecycleTest {
         GitFile file = new GitFile(provider, "demo", "main", path);
         GitFileTestSupport.initialize(repository, "main");
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess files = repository.ref("main").open()) {
             files.entry(path).write(FileMode.EXECUTABLE_FILE, new byte[]{1});
             files.entry("docs/api/other").write(new byte[]{2});
             commit = files.commit(VcChangeDescription.EMPTY);
-            repository.updateRef(files.revision(), commit);
+            repository.ref("main").update(files.revision(), commit);
         }
         Range docs;
         Range api;
@@ -149,7 +149,7 @@ class GitFileAccessLifecycleTest {
         assertThat(reads).filteredOn(range -> range.equals(docs) || range.equals(api))
                 .containsExactly(docs, api);
         assertThat(file.read(updated)).containsExactly(3);
-        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess files = repository.ref("main").open()) {
             assertThat(files.entry("docs/api").list().getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
         }
         reads.clear();

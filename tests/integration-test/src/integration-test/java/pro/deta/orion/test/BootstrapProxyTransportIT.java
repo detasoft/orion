@@ -71,12 +71,12 @@ class BootstrapProxyTransportIT {
             byte[] originalConfiguration =
                     TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor());
             FileTestSupport.initialize(repository, REF);
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
+            try (GitFileAccess fileAccess = repository.ref(REF).open()) {
                 fileAccess.entry("orion.xml").write(originalConfiguration);
                 fileAccess.entry("material.p12").write(materialBytes(configuration, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "bootstrap inputs"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref(REF).update(fileAccess.revision(), commit);
             }
 
             var upstreamProvider = NativeGitRepositoryFactory.bootstrap(
@@ -135,19 +135,17 @@ class BootstrapProxyTransportIT {
                         byte[] updatedConfiguration = bytes(xml.toString(StandardCharsets.UTF_8) + "\n");
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess fileAccess =
-                                repository.files().open(repository.ref(REF))) {
+                                repository.ref(REF).open()) {
                             fileAccess.entry("orion.xml").write(updatedConfiguration);
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "upstream edit"));
-                            repository.updateRef(fileAccess.revision(), commit);
+                            repository.ref(REF).update(fileAccess.revision(), commit);
                         }
 
                         provider.openForRead(cache).valueOrFailure("refreshed proxy");
                         assertThat(
-                                        retained.files()
-                                                .<byte[], Exception>read(
-                                                        retained.ref(REF),
+                                        retained.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("orion.xml").readBytes()))
                                 .isEqualTo(updatedConfiguration);
 
@@ -175,19 +173,16 @@ class BootstrapProxyTransportIT {
                         provider.openForRead(cache).valueOrFailure("rotated credential");
 
                         FileTestSupport.initialize(retained, REF);
-                        try (GitFileAccess fileAccess = retained.files().open(retained.ref(REF))) {
+                        try (GitFileAccess fileAccess = retained.ref(REF).open()) {
                             fileAccess.entry("marker.txt").write(bytes("proxy edit"));
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "proxy edit"));
-                            retained.updateRef(fileAccess.revision(), commit);
+                            retained.ref(REF).update(fileAccess.revision(), commit);
                         }
 
                         assertThat(
-                                        repository
-                                                .files()
-                                                .<byte[], Exception>read(
-                                                        repository.ref(REF),
+                                        repository.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("marker.txt").readBytes()))
                                 .isEqualTo(bytes("proxy edit"));
 
@@ -198,12 +193,12 @@ class BootstrapProxyTransportIT {
                         });
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess fileAccess =
-                                repository.files().open(repository.ref(REF))) {
+                                repository.ref(REF).open()) {
                             fileAccess.entry("marker.txt").write(bytes("concurrent upstream edit"));
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "concurrent edit"));
-                            repository.updateRef(fileAccess.revision(), commit);
+                            repository.ref(REF).update(fileAccess.revision(), commit);
                         }
 
                         String upstreamRevision = repository.refs().get(REF);
@@ -213,10 +208,7 @@ class BootstrapProxyTransportIT {
                                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
                         assertThat(repository.refs()).containsEntry(REF, upstreamRevision);
                         assertThat(
-                                        repository
-                                                .files()
-                                                .<byte[], Exception>read(
-                                                        repository.ref(REF),
+                                        repository.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("marker.txt").readBytes()))
                                 .isEqualTo(bytes("concurrent upstream edit"));
                     } finally {

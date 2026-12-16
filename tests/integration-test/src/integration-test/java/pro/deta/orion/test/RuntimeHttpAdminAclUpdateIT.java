@@ -393,14 +393,7 @@ class RuntimeHttpAdminAclUpdateIT {
     private static byte[] readFileFromAclRepository(RuntimeHttpTestSupport.StartedOrion orion) throws Exception {
         pro.deta.orion.git.nativestorage.NativeGitRepository repository = orion.repositoryProvider()
                 .openForRead("orion").valueOrFailure("repository");
-        return repository
-                .files()
-                .read(
-                        repository.ref(
-                                                orion.configuration()
-                                                        .getBootstrap()
-                                                        .getConfiguration()
-                                                        .selectedRef()),
+        return repository.ref(orion.configuration().getBootstrap().getConfiguration().selectedRef()).read(
                         file -> file.entry(ACL_FILE).readBytes());
     }
 }

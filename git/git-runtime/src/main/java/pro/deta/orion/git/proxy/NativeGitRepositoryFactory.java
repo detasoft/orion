@@ -179,14 +179,19 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         String refName = remote ? remoteLocation.refName() : refName(source.selectedRef());
         try {
             NativeGitRepository repository = provider.openBacking(repositoryName, backend);
-            String revision = repository.refs().get(refName);
+            VcRevision.Stored revision;
+            try {
+                revision = repository.ref(refName).head().orElse(null);
+            } catch (IOException failure) {
+                throw new IllegalStateException("Cannot read bootstrap source ref: " + id, failure);
+            }
             if (revision == null) {
                 if (allowMissing) {
                     return Optional.of(repositoryName);
                 }
                 throw new IllegalStateException("Bootstrap source ref is unavailable: " + id);
             }
-            try (GitFileAccess operations = repository.files().open(new VcRevision.Stored(revision))) {
+            try (GitFileAccess operations = repository.files().open(revision)) {
                 try {
                     operations.entry(path).read((type, size, base, input) -> Boolean.TRUE);
                     return Optional.of(repositoryName);

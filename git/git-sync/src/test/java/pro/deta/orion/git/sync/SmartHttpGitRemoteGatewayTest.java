@@ -90,14 +90,14 @@ class SmartHttpGitRemoteGatewayTest {
                         RefUpdate.fromWire("refs/heads/main", NULL_ID, seed.main())).status())
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
-                    try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
+                    try (GitFileAccess fileAccess = local.ref("main").open()) {
                         fileAccess.entry("orion.txt").write("outbound\n".getBytes());
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Orion outbound"));
-                        local.updateRef(fileAccess.revision(), commit);
+                        local.ref("main").update(fileAccess.revision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");
@@ -149,14 +149,14 @@ class SmartHttpGitRemoteGatewayTest {
                         RefUpdate.fromWire("refs/heads/main", NULL_ID, seed.main())).status())
                         .isEqualTo(RefUpdateResult.Status.APPLIED);
                 {
-                    try (GitFileAccess fileAccess = local.files().open(local.ref("main"))) {
+                    try (GitFileAccess fileAccess = local.ref("main").open()) {
                         fileAccess.entry("outbound.txt").write("outbound\n".getBytes());
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Outbound"));
-                        local.updateRef(fileAccess.revision(), commit);
+                        local.ref("main").update(fileAccess.revision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");

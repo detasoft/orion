@@ -186,10 +186,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                 assertThat(first.nativeGitRepositoryProvider().repositoryNames())
                         .containsExactly(REPOSITORY_NAME);
                 byte[] content =
-                        repository(first)
-                                .files()
-                                .read(
-                                        repository(first).ref(CONFIGURATION_REF),
+                        repository(first).ref(CONFIGURATION_REF).read(
                                         file -> file.entry(ACL_PATH).readBytes());
                 firstVersion = repository(first).refs().get(CONFIGURATION_REF);
                 AccessControl acl = OrionDocumentCodec.read(
@@ -370,10 +367,7 @@ class InternalConfigurationRepositoryLifecycleIT {
             assertThat(reset.orionAccessControlService().userExists("alice")).isTrue();
 
             byte[] content =
-                    repository(reset)
-                            .files()
-                            .read(
-                                    repository(reset).ref(CONFIGURATION_REF),
+                    repository(reset).ref(CONFIGURATION_REF).read(
                                     file -> file.entry(ACL_PATH).readBytes());
             assertThat(repository(reset).refs().get(CONFIGURATION_REF)).isNotNull().isNotEqualTo(versionBeforeReset);
             AccessControl acl = OrionDocumentCodec.read(
@@ -568,13 +562,13 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .valueOrFailure("configuration repository");
         FileTestSupport.initialize(repository, CONFIGURATION_REF);
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref(CONFIGURATION_REF))) {
+                repository.ref(CONFIGURATION_REF).open()) {
             fileAccess.entry(ACL_PATH).write(primaryAcl);
             fileAccess.entry(secondaryPath).write(secondaryAcl);
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed configuration and unrelated XML"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(CONFIGURATION_REF).update(fileAccess.revision(), commit);
         }
 
         OrionApplicationLifecycle lifecycle = reset.orionApplicationLifecycle();
@@ -593,16 +587,10 @@ class InternalConfigurationRepositoryLifecycleIT {
             Map<String, byte[]> snapshot =
                     Map.of(
                             ACL_PATH,
-                            repository
-                                    .files()
-                                    .read(
-                                            repository.ref(CONFIGURATION_REF),
+                            repository.ref(CONFIGURATION_REF).read(
                                             file -> file.entry(ACL_PATH).readBytes()),
                             secondaryPath,
-                            repository
-                                    .files()
-                                    .read(
-                                            repository.ref(CONFIGURATION_REF),
+                            repository.ref(CONFIGURATION_REF).read(
                                             file -> file.entry(secondaryPath).readBytes()));
             AccessControl primary = OrionDocumentCodec.read(
                     new ByteArrayInputStream(snapshot.get(ACL_PATH)))
@@ -664,13 +652,13 @@ class InternalConfigurationRepositoryLifecycleIT {
             assertThat(firstLifecycle.runApplication()).isEqualTo(RUNNING);
             FileTestSupport.initialize(repository(first), CONFIGURATION_REF);
             try (GitFileAccess fileAccess =
-                    repository(first).files().open(repository(first).ref(CONFIGURATION_REF))) {
+                    repository(first).ref(CONFIGURATION_REF).open()) {
                 fileAccess.entry(ACL_PATH).write(noncanonicalRootAclBytes());
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
                                 "seed noncanonical root ACL"));
-                repository(first).updateRef(fileAccess.revision(), commit);
+                repository(first).ref(CONFIGURATION_REF).update(fileAccess.revision(), commit);
             }
 
             versionBeforeReset = repository(first).refs().get(CONFIGURATION_REF);
@@ -1050,12 +1038,12 @@ class InternalConfigurationRepositoryLifecycleIT {
             byte[] content) throws Exception {
         String candidateRef = "refs/heads/candidate-" + candidateName;
         FileTestSupport.initialize(repository, candidateRef);
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref(candidateRef))) {
+        try (GitFileAccess fileAccess = repository.ref(candidateRef).open()) {
             fileAccess.entry(ACL_PATH).write(content);
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "candidate " + candidateName));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(candidateRef).update(fileAccess.revision(), commit);
         }
 
         return repository.refs().get(candidateRef);

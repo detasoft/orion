@@ -98,20 +98,20 @@ class NativeGitReceivePackTest {
     void allowAllStillRejectsAStaleOldId() throws Exception {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
+        try (GitFileAccess fileAccess = repository.ref(MAIN).open()) {
             fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(MAIN).update(fileAccess.revision(), commit);
         }
 
         FileTestSupport.Prepared stale = prepare(repository, "stale");
         FileTestSupport.initialize(repository, MAIN);
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
+        try (GitFileAccess fileAccess = repository.ref(MAIN).open()) {
             fileAccess.entry("config.txt").write(bytes("concurrent"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(MAIN).update(fileAccess.revision(), commit);
         }
 
         String current = repository.refs().get(MAIN);
@@ -140,30 +140,30 @@ class NativeGitReceivePackTest {
     void checksAllCommitParentsAndRejectsForcedRewrites() throws Exception {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
+        try (GitFileAccess fileAccess = repository.ref(MAIN).open()) {
             fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(MAIN).update(fileAccess.revision(), commit);
         }
 
         String initial = repository.refs().get(MAIN);
         for (int index = 0; index < 8; index++) {
             String next = "next" + index;
             FileTestSupport.initialize(repository, MAIN);
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
+            try (GitFileAccess fileAccess = repository.ref(MAIN).open()) {
                 fileAccess.entry("config.txt").write(bytes(next));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "next" + index));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref(MAIN).update(fileAccess.revision(), commit);
             }
         }
         String descendant = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
+        try (GitFileAccess fileAccess = repository.ref("side").open()) {
             fileAccess.entry("config.txt").write(bytes("side"));
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "side"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("side").update(fileAccess.revision(), commit);
         }
 
         String side = repository.refs().get("refs/heads/side");
@@ -206,21 +206,21 @@ class NativeGitReceivePackTest {
     void comparesOldIdAgainAfterAuthorization() throws Exception {
         NativeGitRepository repository = repository();
         FileTestSupport.initialize(repository, MAIN);
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref(MAIN))) {
+        try (GitFileAccess fileAccess = repository.ref(MAIN).open()) {
             fileAccess.entry("config.txt").write(bytes("initial"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(MAIN).update(fileAccess.revision(), commit);
         }
 
         FileTestSupport.Prepared prepared = prepare(repository, "prepared");
         String expected = repository.refs().get(MAIN);
         FileTestSupport.initialize(repository, "side");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("side"))) {
+        try (GitFileAccess fileAccess = repository.ref("side").open()) {
             fileAccess.entry("config.txt").write(bytes("concurrent"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "concurrent"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("side").update(fileAccess.revision(), commit);
         }
 
         String concurrent = repository.refs().get("refs/heads/side");

@@ -73,11 +73,11 @@ class NativeSshCredentialPersistenceTest {
         OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), roles);
         byte[] unchanged = roles.toByteArray();
         FileTestSupport.initialize(repository, "refs/heads/main");
-        try (GitFileAccess access = repository.files().open(repository.ref("refs/heads/main"))) {
+        try (GitFileAccess access = repository.ref("refs/heads/main").open()) {
             access.entry("users.xml").write(users.toByteArray());
             access.entry("roles.xml").write(unchanged);
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-            repository.updateRef(access.revision(), commit);
+            repository.ref("refs/heads/main").update(access.revision(), commit);
         }
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
@@ -129,10 +129,7 @@ class NativeSshCredentialPersistenceTest {
             assertThat(reopened.authenticateSshUser("alice", key.getPublic().getEncoded()))
                     .isInstanceOf(AuthenticationResult.Success.class);
             assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            repository.ref("refs/heads/main"),
+                            repository.ref("refs/heads/main").<byte[], Exception>read(
                                             file -> file.entry("roles.xml").readBytes()))
                     .containsExactly(unchanged);
         } finally {

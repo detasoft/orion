@@ -251,7 +251,7 @@ class BootstrapContextTest {
             OrionDocumentCodec.write(updated, output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess access =
-                    repository.files().open(repository.ref("refs/heads/main"))) {
+                    repository.ref("refs/heads/main").open()) {
                 access.entry("configuration".equals(delayedInput) ? "orion.xml" : "material.p12").write(
                         "configuration".equals(delayedInput)
                                 ? output.toByteArray()
@@ -259,7 +259,7 @@ class BootstrapContextTest {
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "advance bootstrap source"));
-                repository.updateRef(access.revision(), commit);
+                repository.ref("refs/heads/main").update(access.revision(), commit);
             }
 
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
@@ -495,16 +495,10 @@ class BootstrapContextTest {
             Map<String, byte[]> backup =
                     Map.of(
                             "orion.xml",
-                            savedRepository
-                                    .files()
-                                    .read(
-                                            savedRepository.ref("refs/heads/main"),
+                            savedRepository.ref("refs/heads/main").read(
                                             file -> file.entry("orion.xml").readBytes()),
                             "material.p12",
-                            savedRepository
-                                    .files()
-                                    .read(
-                                            savedRepository.ref("refs/heads/main"),
+                            savedRepository.ref("refs/heads/main").read(
                                             file -> file.entry("material.p12").readBytes()));
             assertThat(source.find("orion").valueOrFailure("repository").refs()).containsKey("refs/heads/main");
 
@@ -789,10 +783,7 @@ class BootstrapContextTest {
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend, true)) {
             NativeGitRepository repository = backend.find("orion").valueOrFailure("repository");
             byte[] material =
-                    repository
-                            .files()
-                            .read(
-                                    repository.ref("refs/heads/main"),
+                    repository.ref("refs/heads/main").read(
                                     file -> file.entry("material.p12").readBytes());
 
             assertThat(context.signingMaterial().active().alias()).isNotBlank();
@@ -1481,26 +1472,26 @@ class BootstrapContextTest {
                         {
                     FileTestSupport.initialize(repository, "refs/heads/main");
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.ref("refs/heads/main"))) {
+                            repository.ref("refs/heads/main").open()) {
                         fileAccess.entry("orion.xml").write(bytes("<not-valid-xml"));
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY,
                                         "invalid update after bootstrap input load"));
-                        repository.updateRef(fileAccess.revision(), commit);
+                        repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
                     }
         }
                 case "missing-primary" ->
                         {
                     FileTestSupport.initialize(repository, "refs/heads/main");
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.ref("refs/heads/main"))) {
+                            repository.ref("refs/heads/main").open()) {
                         fileAccess.entry("orion.xml").delete();
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY,
                                         "remove primary configuration after bootstrap input load"));
-                        repository.updateRef(fileAccess.revision(), commit);
+                        repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
                     }
         }
                 case "deleted-ref" -> assertThat(repository.updateRefs(List.of(RefUpdate.fromWire(
@@ -1539,13 +1530,13 @@ class BootstrapContextTest {
             OrionDocumentCodec.write(OrionDocument.withAccessControl(acl), output);
             FileTestSupport.initialize(repository, "refs/heads/main");
             try (GitFileAccess fileAccess =
-                    repository.files().open(repository.ref("refs/heads/main"))) {
+                    repository.ref("refs/heads/main").open()) {
                 fileAccess.entry("orion.xml").write(output.toByteArray());
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
                                 "valid update after bootstrap input load"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
             }
 
             OrionComponent component = runtimeComponent(configuration, context);
@@ -1592,12 +1583,12 @@ class BootstrapContextTest {
                 assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
                 FileTestSupport.initialize(source, "refs/heads/main");
                 try (GitFileAccess fileAccess =
-                        source.files().open(source.ref("refs/heads/main"))) {
+                        source.ref("refs/heads/main").open()) {
                     fileAccess.entry("orion.xml").write(bytes("<not-valid-xml"));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "invalid B after activating A"));
-                    source.updateRef(fileAccess.revision(), commit);
+                    source.ref("refs/heads/main").update(fileAccess.revision(), commit);
                 }
 
                 String invalidB = source.refs().get("refs/heads/main");
@@ -1622,12 +1613,12 @@ class BootstrapContextTest {
                 OrionDocumentCodec.write(valid, output);
                 FileTestSupport.initialize(source, "refs/heads/main");
                 try (GitFileAccess fileAccess =
-                        source.files().open(source.ref("refs/heads/main"))) {
+                        source.ref("refs/heads/main").open()) {
                     fileAccess.entry("orion.xml").write(output.toByteArray());
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "valid C after invalid B"));
-                    source.updateRef(fileAccess.revision(), commit);
+                    source.ref("refs/heads/main").update(fileAccess.revision(), commit);
                 }
 
                 String validC = source.refs().get("refs/heads/main");
@@ -1783,24 +1774,16 @@ class BootstrapContextTest {
             Map<String, byte[]> files) throws Exception {
         NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.inMemory(testRuntime.unstartedEvents());
         NativeGitRepository repository = backend.create("orion").valueOrFailure("create repository");
-        FileTestSupport.initialize(
-                repository, configuration.getBootstrap().getConfiguration().selectedRef());
-        try (GitFileAccess fileAccess =
-                repository
-                        .files()
-                        .open(
-                                repository.ref(
-                                        configuration
-                                                .getBootstrap()
-                                                .getConfiguration()
-                                                .selectedRef()))) {
+        String branch = configuration.getBootstrap().getConfiguration().selectedRef();
+        FileTestSupport.initialize(repository, branch);
+        try (GitFileAccess fileAccess = repository.ref(branch).open()) {
             for (Map.Entry<String, byte[]> fileEntry : files.entrySet()) {
                 fileAccess.entry(fileEntry.getKey()).write(fileEntry.getValue());
             }
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed bootstrap inputs"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref(branch).update(fileAccess.revision(), commit);
         }
 
         return backend;
@@ -1842,10 +1825,10 @@ class BootstrapContextTest {
             NativeGitRepository repository = provider.create("orion").valueOrFailure("material repository");
             String branch = configuration.getBootstrap().getKeyMaterial().selectedRef();
             FileTestSupport.initialize(repository, branch);
-            try (GitFileAccess operation = repository.files().open(repository.ref(branch))) {
+            try (GitFileAccess operation = repository.ref(branch).open()) {
                 operation.entry("material.p12").write(materialBytes(configuration));
                 VcRevision.Stored commit = operation.commit(VcChangeDescription.EMPTY);
-                repository.updateRef(operation.revision(), commit);
+                repository.ref(branch).update(operation.revision(), commit);
             }
         }
     }

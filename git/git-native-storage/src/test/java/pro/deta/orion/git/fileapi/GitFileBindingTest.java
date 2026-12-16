@@ -44,16 +44,16 @@ class GitFileBindingTest {
         GitFile file = new GitFile(provider, "repository", "main", "material");
         seed(repository, REF);
         CommitId first;
-        try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+        try (GitFileAccess files = repository.ref(REF).open()) {
             files.entry("material").write(before, bytes("target"));
             VcRevision.Stored commit = files.commit(METADATA);
-            repository.updateRef(files.revision(), commit);
+            repository.ref(REF).update(files.revision(), commit);
             first = new CommitId(commit.value());
         }
-        try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+        try (GitFileAccess files = repository.ref(REF).open()) {
             files.entry("material").write(after, bytes("target"));
             files.entry("other").write(bytes("neighbor"));
-            repository.updateRef(files.revision(), files.commit(METADATA));
+            repository.ref(REF).update(files.revision(), files.commit(METADATA));
         }
         CommitId current = file.revision().orElseThrow();
         assertThat(file.read(current)).isEqualTo(bytes("target"));
@@ -68,7 +68,7 @@ class GitFileBindingTest {
         } else {
             CommitId updated = file.write(first, bytes("updated"), METADATA);
             assertThat(file.read(updated)).isEqualTo(bytes("updated"));
-            try (GitFileAccess files = repository.files().open(repository.ref(REF))) {
+            try (GitFileAccess files = repository.ref(REF).open()) {
                 assertThat(files.root().list().getFirst().mode()).isEqualTo(after);
                 assertThat(files.entry("other").readBytes()).isEqualTo(bytes("neighbor"));
             }
@@ -174,24 +174,24 @@ class GitFileBindingTest {
             if (events.matches(event)) changes.add(event.revision());
         }));
         try {
-            try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
+            try (GitFileAccess access = repository.ref(REF).open()) {
                 access.entry("other").write(bytes("unrelated"));
                 VcRevision.Stored commit = access.commit(METADATA);
-                repository.updateRef(access.revision(), commit);
+                repository.ref(REF).update(access.revision(), commit);
             }
             seed(repository, "refs/heads/other");
             try (GitFileAccess access =
-                    repository.files().open(repository.ref("refs/heads/other"))) {
+                    repository.ref("refs/heads/other").open()) {
                 access.entry("material").write(bytes("other branch"));
                 VcRevision.Stored commit = access.commit(METADATA);
-                repository.updateRef(access.revision(), commit);
+                repository.ref("refs/heads/other").update(access.revision(), commit);
             }
             NativeGitRepository other = provider.create("other").valueOrFailure("create other repository");
             seed(other, REF);
-            try (GitFileAccess access = other.files().open(other.ref(REF))) {
+            try (GitFileAccess access = other.ref(REF).open()) {
                 access.entry("material").write(bytes("other repository"));
                 VcRevision.Stored commit = access.commit(METADATA);
-                other.updateRef(access.revision(), commit);
+                other.ref(REF).update(access.revision(), commit);
             }
             runtime.awaitEvents();
             assertThat(changes).isEmpty();
@@ -199,10 +199,10 @@ class GitFileBindingTest {
             CommitId second = file.write(first, bytes("second"), METADATA);
             assertThat(file.isCurrent(first)).isFalse();
             CommitId deleted;
-            try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
+            try (GitFileAccess access = repository.ref(REF).open()) {
                 access.entry("material").delete();
                 VcRevision.Stored created = access.commit(METADATA);
-                repository.updateRef(access.revision(), created);
+                repository.ref(REF).update(access.revision(), created);
                 deleted = new CommitId(created.value());
             }
             runtime.awaitEvents();

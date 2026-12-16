@@ -63,10 +63,7 @@ class NativeBootstrapGitFetcherTest {
         try {
             fetcher.fetch(location, new GitFileClientTransport(), repository);
             assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            repository.ref(location.refName()),
+                            repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("first".getBytes());
 
@@ -77,10 +74,7 @@ class NativeBootstrapGitFetcherTest {
 
             fetcher.fetch(location, new GitFileClientTransport(), repository);
             assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            repository.ref(location.refName()),
+                            repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("second".getBytes());
         } finally {
@@ -135,10 +129,7 @@ class NativeBootstrapGitFetcherTest {
 
             assertThat(repository.refs()).containsEntry(location.refName(), firstId);
             assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            repository.ref(location.refName()),
+                            repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
                     .isEqualTo("first".getBytes());
         } finally {
@@ -213,20 +204,20 @@ class NativeBootstrapGitFetcherTest {
                 .create("proxy").valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/main"))) {
+                repository.ref("refs/heads/main").open()) {
             fileAccess.entry("orion.xml").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
         }
 
         FileTestSupport.initialize(repository, "refs/heads/incoming");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/incoming"))) {
+                repository.ref("refs/heads/incoming").open()) {
             fileAccess.entry("orion.xml").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/incoming").update(fileAccess.revision(), commit);
         }
 
         Map<String, String> before = repository.refs();

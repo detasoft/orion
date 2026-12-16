@@ -103,21 +103,21 @@ class S3BootstrapRestartIT {
                 NativeGitRepository repository = provider.create("orion").valueOrFailure("seed S3 bootstrap");
                 FileTestSupport.initialize(repository, CONFIGURATION_REF);
                 try (GitFileAccess access =
-                        repository.files().open(repository.ref(CONFIGURATION_REF))) {
+                        repository.ref(CONFIGURATION_REF).open()) {
                     access.entry(CONFIGURATION_PATH).write(xml);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap configuration"));
-                    repository.updateRef(access.revision(), commit);
+                    repository.ref(CONFIGURATION_REF).update(access.revision(), commit);
                 }
 
                 FileTestSupport.initialize(repository, MATERIAL_REF);
-                try (GitFileAccess access = repository.files().open(repository.ref(MATERIAL_REF))) {
+                try (GitFileAccess access = repository.ref(MATERIAL_REF).open()) {
                     access.entry(MATERIAL_PATH).write(material);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap key material"));
-                    repository.updateRef(access.revision(), commit);
+                    repository.ref(MATERIAL_REF).update(access.revision(), commit);
                 }
 
                 refs = Map.copyOf(repository.refs());
@@ -148,10 +148,7 @@ class S3BootstrapRestartIT {
                     NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
                             .valueOrFailure("loaded S3 bootstrap repository");
                     assertThat(
-                                    repository
-                                            .files()
-                                            .<byte[], Exception>read(
-                                                    repository.ref(MATERIAL_REF),
+                                    repository.ref(MATERIAL_REF).<byte[], Exception>read(
                                                     file -> file.entry(MATERIAL_PATH).readBytes()))
                             .isEqualTo(material);
                     assertThat(repository.refs()).containsEntry(MATERIAL_REF, refs.get(MATERIAL_REF));
@@ -208,10 +205,7 @@ class S3BootstrapRestartIT {
                     NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
                             .valueOrFailure("S3 bootstrap repository");
                     savedMaterial =
-                            repository
-                                    .files()
-                                    .read(
-                                            repository.ref(MATERIAL_REF),
+                            repository.ref(MATERIAL_REF).read(
                                             file -> file.entry(MATERIAL_PATH).readBytes());
                     savedRefs = Map.copyOf(repository.refs());
                     assertThat(savedRefs).containsKeys(CONFIGURATION_REF, MATERIAL_REF);
@@ -265,10 +259,7 @@ class S3BootstrapRestartIT {
                     NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
                             .valueOrFailure("reopened S3 bootstrap repository");
                     assertThat(
-                                    repository
-                                            .files()
-                                            .<byte[], Exception>read(
-                                                    repository.ref(MATERIAL_REF),
+                                    repository.ref(MATERIAL_REF).<byte[], Exception>read(
                                                     file -> file.entry(MATERIAL_PATH).readBytes()))
                             .isEqualTo(savedMaterial);
                     assertThat(repository.refs()).isEqualTo(savedRefs);

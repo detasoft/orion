@@ -66,13 +66,13 @@ class NativeGitFileModesTest {
                 "next.sh", script,
                 "link", bytes("run.sh"));
         GitFileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("run.sh").write(EXECUTABLE_FILE, script);
             fileAccess.entry("next.sh").write(script);
             fileAccess.entry("link").write(SYMLINK, bytes("run.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         assertContents(repository, initial);
@@ -82,14 +82,14 @@ class NativeGitFileModesTest {
                 "next.sh", script,
                 "link", bytes("next.sh"));
         GitFileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("run.sh").write(pro.deta.orion.git.parser.v2.data.FileMode.REGULAR_FILE,
                     bytes("updated"));
             fileAccess.entry("next.sh").write(EXECUTABLE_FILE, script);
             fileAccess.entry("link").write(SYMLINK, bytes("next.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
@@ -153,7 +153,7 @@ class NativeGitFileModesTest {
                 RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                 .isEqualTo(RefUpdateResult.Status.APPLIED);
 
-        try (GitFileAccess files = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess files = repository.ref("main").open()) {
             assertThat(files.entry("nested/link").isSymlink()).isTrue();
             assertThat(files.entry("nested/run.sh").isExecutable()).isTrue();
             assertThat(files.entry("nested/run.sh").isFile()).isTrue();
@@ -173,12 +173,12 @@ class NativeGitFileModesTest {
                         () -> {
                             GitFileTestSupport.initialize(repository, "main");
                             try (GitFileAccess fileAccess =
-                                    repository.files().open(repository.ref("main"))) {
+                                    repository.ref("main").open()) {
                                 fileAccess.entry("config.txt").write(bytes("updated"));
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "update"));
-                                repository.updateRef(fileAccess.revision(), commit);
+                                repository.ref("main").update(fileAccess.revision(), commit);
                             }
                         })
                 .doesNotThrowAnyException();
@@ -218,7 +218,7 @@ class NativeGitFileModesTest {
         try (NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+            try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 for (Map.Entry<String, byte[]> fileEntry : files.entrySet()) {
                     pro.deta.orion.git.parser.v2.data.FileMode mode =
                             switch (fileEntry.getKey()) {
@@ -230,18 +230,18 @@ class NativeGitFileModesTest {
                 }
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.revision(), commit);
             }
 
             assertGitTreeOrdering(repository);
             assertContents(repository, files, modes);
 
             GitFileTestSupport.initialize(repository, "main");
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+            try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("a/x").write(updated);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.revision(), commit);
             }
 
             assertGitTreeOrdering(repository);
@@ -288,11 +288,11 @@ class NativeGitFileModesTest {
             assertContents(repository, files, modes);
 
             GitFileTestSupport.initialize(repository, "main");
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+            try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("config.txt").write(configuration);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.revision(), commit);
             }
 
             assertGitTreeOrdering(repository);
@@ -331,10 +331,10 @@ class NativeGitFileModesTest {
                     RefUpdate.fromWire("refs/heads/main", "0".repeat(40), initial.name())).status())
                     .isEqualTo(RefUpdateResult.Status.APPLIED);
             try (GitFileAccess file =
-                    repository.files().open(repository.ref("main"))) {
+                    repository.ref("main").open()) {
                 file.entry(prefix + "config.txt").write(bytes("updated"));
                 VcRevision.Stored commit = file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.updateRef(file.revision(), commit);
+                repository.ref("main").update(file.revision(), commit);
             }
         }
 
@@ -362,7 +362,7 @@ class NativeGitFileModesTest {
                     .containsKey(hex.formatHex(bytes(prefix + "config.txt")))
                     .hasSize(3);
             VcRevision.Stored edited;
-            try (GitFileAccess files = reopened.files().open(reopened.ref("main"))) {
+            try (GitFileAccess files = reopened.ref("main").open()) {
                 List<GitEntry> children = files.entry(prefix).list();
                 GitEntry script = children.get(1);
                 GitEntry symlink = children.get(2);
@@ -388,10 +388,7 @@ class NativeGitFileModesTest {
             throws Exception {
         for (Map.Entry<String, byte[]> entry : expected.entrySet()) {
             assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            repository.ref("main"),
+                            repository.ref("main").<byte[], Exception>read(
                                             file -> file.entry(entry.getKey()).readBytes()))
                     .isEqualTo(entry.getValue());
         }

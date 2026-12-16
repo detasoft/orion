@@ -4,6 +4,7 @@ import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -35,16 +36,19 @@ public final class GitFile {
     public GitFile(NativeGitRepositoryProvider provider, String repositoryName, String ref, String path) {
         this.provider = Objects.requireNonNull(provider, "provider");
         this.repositoryName = Objects.requireNonNull(repositoryName, "repositoryName");
-        this.ref = GitFileApiSupport.branchRefName(ref);
         this.path = GitFileApiSupport.gitPath(path);
-        provider.openForRead(repositoryName).valueOrFailure("Cannot open Git file repository");
+        this.ref = provider.openForRead(repositoryName).valueOrFailure("Cannot open Git file repository")
+                .ref(ref).id().value();
     }
 
     public Optional<CommitId> revision() {
         NativeGitRepository repository = provider.openForRead(repositoryName)
                 .valueOrFailure("Cannot open Git file repository");
-        String revision = repository.refs().get(ref);
-        return revision == null ? Optional.empty() : Optional.of(new CommitId(revision));
+        try {
+            return repository.ref(ref).head().map(revision -> new CommitId(revision.value()));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     public byte[] read(CommitId revision) throws IOException {
@@ -69,11 +73,8 @@ public final class GitFile {
         Objects.requireNonNull(bytes, "bytes");
         NativeGitRepository repository = provider.openForWrite(repositoryName)
                 .valueOrFailure("Cannot open Git file repository");
-        VcRevision.Ref branch = repository.ref(ref);
-        VcRevision.ReadTarget base = repository.index().withAccess(access -> access.findRef(new RefId(branch.value()))
-                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex(), Optional.of(branch)))
-                .orElseGet(() -> new VcRevision.Absent(Optional.of(branch))));
-        try (GitFileAccess files = repository.files().open(base)) {
+        GitRef branch = repository.ref(ref);
+        try (GitFileAccess files = branch.openOrCreate()) {
             CommitId current = files.revision() instanceof VcRevision.Stored stored
                     ? new CommitId(stored.value()) : null;
             GitEntry entry = files.entry(path);
@@ -85,7 +86,7 @@ public final class GitFile {
             }
             entry.writeImplicit(currentFile, bytes);
             VcRevision.Stored created = files.commit(metadata);
-            repository.updateRef(files.revision(), created);
+            branch.update(files.revision(), created);
             return new CommitId(created.value());
         } catch (UncheckedIOException failure) {
             throw failure.getCause();

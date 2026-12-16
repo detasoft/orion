@@ -120,12 +120,12 @@ class BootstrapProxyEndpointIT {
             OrionDocumentCodec.write(document.replaceAccessControl(
                     new AccessControl(users, currentAcl.roles(), currentAcl.grants())), xml);
             FileTestSupport.initialize(repository, REF);
-            try (GitFileAccess fileAccess = repository.files().open(repository.ref(REF))) {
+            try (GitFileAccess fileAccess = repository.ref(REF).open()) {
                 fileAccess.entry("orion.xml").write(xml.toByteArray());
                 fileAccess.entry("material.p12").write(materialBytes(target, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref(REF).update(fileAccess.revision(), commit);
             }
 
             for (int launch = 0; launch < 2; launch++) {
@@ -204,15 +204,13 @@ class BootstrapProxyEndpointIT {
                                                 .valueOrFailure("ordinary repository");
                                 FileTestSupport.initialize(modifiedRepository, REF);
                                 try (GitFileAccess fileAccess =
-                                        modifiedRepository
-                                                .files()
-                                                .open(modifiedRepository.ref(REF))) {
+                                        modifiedRepository.ref(REF).open()) {
                                     fileAccess.entry("file").write(new byte[] {1});
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "ordinary seed"));
-                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(REF).update(fileAccess.revision(), commit);
                                 }
         }
                         }
@@ -270,10 +268,7 @@ class BootstrapProxyEndpointIT {
                                 }
                                 assertThat(repository.refs()).containsEntry(REF, commit.name());
                                 assertThat(
-                                                repository
-                                                        .files()
-                                                        .<byte[], Exception>read(
-                                                                repository.ref(REF),
+                                                repository.ref(REF).<byte[], Exception>read(
                                                                 file ->
                                                                         file.entry("client-marker").readBytes()))
                                         .isEqualTo(

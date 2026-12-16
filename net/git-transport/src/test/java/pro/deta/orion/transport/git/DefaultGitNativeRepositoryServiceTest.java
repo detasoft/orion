@@ -233,11 +233,11 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         backend = NativeGitRepositoryProvider.file(directory, testRuntime.events());
         NativeGitRepository repository = createRepository(backend, "demo");
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("a").write(new byte[] {0});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         String initial = repository.refs().get("refs/heads/main");
@@ -322,11 +322,11 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     void distinguishesFastForwardAndForcedUpdatesForAuthorization() throws Exception {
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         String first = repository.refs().get("refs/heads/main");
@@ -399,19 +399,19 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             throws Exception {
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "allowed"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         FileTestSupport.initialize(repository, "secret");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("secret"))) {
+        try (GitFileAccess fileAccess = repository.ref("secret").open()) {
             fileAccess.entry("a").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "denied"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("secret").update(fileAccess.revision(), commit);
         }
 
         ObjectId allowed = new ObjectId(repository.refs().get("refs/heads/main"));
@@ -477,11 +477,11 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     void authorizesNestedTagByItsTargetAndPreservesAccessDenial(boolean v2) throws Exception {
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         String target = repository.refs().get("refs/heads/main");
@@ -530,11 +530,11 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     void authorizesReachableBlobsAndPreservesAccessDenial(boolean v2, String ref) throws Exception {
         NativeGitRepository repository = backend.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         if (!ref.equals("main")) {

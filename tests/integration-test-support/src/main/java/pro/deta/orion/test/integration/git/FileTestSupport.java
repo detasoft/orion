@@ -1,7 +1,7 @@
 package pro.deta.orion.test.integration.git;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
-import pro.deta.orion.git.nativestorage.GitOperationException;
+import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -35,10 +35,8 @@ public final class FileTestSupport {
 
     public static void initialize(NativeGitRepository repository, String branch) throws Exception {
         NativeGitRepository source = repository.eventSource();
-        String ref = source.ref(branch).value();
-        if (source.refs().containsKey(ref)) return;
-        GitOperationException.requireSuccess(List.of(source.updateRef(
-                RefUpdate.fromWire(ref, "0".repeat(40), seed(source).value()))));
+        GitRef ref = source.ref(branch);
+        if (ref.head().isEmpty()) ref.createAt(seed(source));
     }
 
     private static VcRevision.Stored seed(NativeGitRepository repository) {
@@ -52,7 +50,7 @@ public final class FileTestSupport {
 
     public static Prepared prepared(NativeGitRepository repository, String branch, String message,
             VcChangeAuthor author, CheckedFunction<GitFileAccess, Void> changes) throws Exception {
-        return prepared(repository, branch, repository.refs().get(repository.ref(branch).value()),
+        return prepared(repository, branch, repository.ref(branch).head().map(VcRevision.Stored::value).orElse(null),
                 message, author, changes);
     }
 
@@ -73,7 +71,7 @@ public final class FileTestSupport {
             try (GitFileAccess access = fixture.files().open(base)) {
                 changes.apply(access);
                 ObjectId commit = new ObjectId(access.commit(new VcChangeDescription(author, message)).value());
-                RefUpdate update = new RefUpdate(new RefId(repository.ref(branch).value()),
+                RefUpdate update = new RefUpdate(new RefId(repository.ref(branch).id().value()),
                         Optional.ofNullable(revision).map(ObjectId::new), Optional.of(commit));
                 return new Prepared(pack(fixture), List.of(update));
             }

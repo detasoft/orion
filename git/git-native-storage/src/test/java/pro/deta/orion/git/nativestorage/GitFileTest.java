@@ -28,15 +28,15 @@ class GitFileTest {
         try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
-            try (GitFileAccess access = repository.files().open(repository.ref("main"))) {
+            try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("run").write(FileMode.EXECUTABLE_FILE, content);
                 content[0] = 3;
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.updateRef(access.revision(), commit);
+                repository.ref("main").update(access.revision(), commit);
             }
 
-            byte[] loaded = repository.files().read(repository.ref("main"), file -> file.entry("run").readBytes());
+            byte[] loaded = repository.ref("main").read(file -> file.entry("run").readBytes());
             assertThat(loaded).containsExactly(1, 2);
             loaded[0] = 5;
             ObjectId revision = new ObjectId(repository.refs().get("refs/heads/main"));
@@ -62,12 +62,12 @@ class GitFileTest {
                                 () -> {
                                     GitFileTestSupport.initialize(repository, "main");
                                     try (GitFileAccess access =
-                                            repository.files().open(repository.ref("main"))) {
+                                            repository.ref("main").open()) {
                                         access.entry("file").write(mode, new byte[0]);
                                         VcRevision.Stored commit = access.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "invalid"));
-                                        repository.updateRef(access.revision(), commit);
+                                        repository.ref("main").update(access.revision(), commit);
                                     }
                                 })
                         .isInstanceOf(IllegalArgumentException.class);

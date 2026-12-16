@@ -5,6 +5,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.fileapi.GitFileApi;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.index.GitIndexApi;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -129,6 +130,11 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
                 throw error;
             }
         }
+    }
+
+    @Override
+    public GitIndexApi index() {
+        return repository().index();
     }
 
     @Override

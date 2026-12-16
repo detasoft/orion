@@ -13,6 +13,7 @@ import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.parser.v2.pack.PackIngestor;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
@@ -163,11 +164,8 @@ final class OrionGitWorkTree implements GitWorkTree {
         if (stagedPaths.isEmpty()) {
             throw new IllegalStateException("Orion native commit requires staged files");
         }
-        VcRevision.Ref branch = repository.ref(currentBranch);
-        VcRevision.ReadTarget base = repository.index().withAccess(index -> index.findRef(new RefId(branch.value()))
-                .<VcRevision.ReadTarget>map(id -> new VcRevision.Stored(id.toHex(), Optional.of(branch)))
-                .orElseGet(() -> new VcRevision.Absent(Optional.of(branch))));
-        try (GitFileAccess access = repository.files().open(base)) {
+        GitRef branch = repository.ref(currentBranch);
+        try (GitFileAccess access = branch.openOrCreate()) {
             for (String path : stagedPaths) {
                 GitEntry entry = access.entry(path);
                 Path source = directory.resolve(path);
@@ -203,7 +201,7 @@ final class OrionGitWorkTree implements GitWorkTree {
             }
             VcRevision.Stored commit = access.commit(new VcChangeDescription(
                     new VcChangeAuthor(GitScenarioContext.IDENTITY_NAME, GitScenarioContext.IDENTITY_EMAIL), message));
-            repository.updateRef(access.revision(), commit);
+            branch.update(access.revision(), commit);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }

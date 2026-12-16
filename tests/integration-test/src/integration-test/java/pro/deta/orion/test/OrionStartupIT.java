@@ -384,7 +384,7 @@ class OrionStartupIT {
         try {
             NativeGitRepository repository = provider.openForRead("orion").valueOrFailure("repository");
             try (pro.deta.orion.git.fileapi.GitFileAccess operation =
-                         repository.files().open(repository.ref(Constants.R_HEADS + BRANCH))) {
+                         repository.ref(Constants.R_HEADS + BRANCH).open()) {
                 return operation.entry(ACL_FILE).readBytes();
             }
         } catch (GitOperationException failure) {

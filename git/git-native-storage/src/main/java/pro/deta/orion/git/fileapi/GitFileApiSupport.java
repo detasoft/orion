@@ -46,10 +46,11 @@ final class GitFileApiSupport {
         }
     }
 
-    static ObjectId rootTreeId(ObjectId commitId, LooseObject commit)
+    static ObjectId rootTreeId(VcRevision.Stored revision, LooseObject commit)
             throws GitOperationException {
         if (commit.type() != GitObjectType.COMMIT) {
-            throw new GitOperationException("Branch target is not a commit: " + commitId);
+            String target = revision.ref().map(VcRevision.Ref::value).orElse(revision.value());
+            throw new GitOperationException("Expected a commit for " + target + ", found " + commit.type());
         }
         byte[] data = commit.data();
         int offset = 0;
@@ -68,7 +69,7 @@ final class GitFileApiSupport {
             }
             offset = lineEnd + 1;
         }
-        throw new GitOperationException("Commit is missing root tree: " + commitId);
+        throw new GitOperationException("Commit is missing root tree: " + revision.value());
     }
 
     static ParsedTreeEntry parseTreeEntry(
@@ -119,14 +120,6 @@ final class GitFileApiSupport {
             index++;
         }
         return index;
-    }
-
-    static String branchRefName(String branch) {
-        Objects.requireNonNull(branch, "branch");
-        if (branch.startsWith("refs/")) {
-            return branch;
-        }
-        return "refs/heads/" + branch;
     }
 
     static Path gitPath(String path) {

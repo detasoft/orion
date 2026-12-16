@@ -115,13 +115,13 @@ class S3BootstrapProxyColdStartIT {
                 NativeGitRepository repository = upstream.repositoryProvider().create("bootstrap-inputs")
                         .valueOrFailure("seed remote bootstrap repository");
                 FileTestSupport.initialize(repository, REF);
-                try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
+                try (GitFileAccess access = repository.ref(REF).open()) {
                     access.entry(CONFIGURATION_PATH).write(xml);
                     access.entry(MATERIAL_PATH).write(material);
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs"));
-                    repository.updateRef(access.revision(), commit);
+                    repository.ref(REF).update(access.revision(), commit);
                 }
 
                 try (NativeGitRepositoryProvider empty = S3NativeGitRepositoryFactory.repositories(
@@ -157,29 +157,25 @@ class S3BootstrapProxyColdStartIT {
                         NativeGitRepository cache = bootstrap.repositoryProvider().openForRead(cacheName)
                                 .valueOrFailure("hydrated S3 proxy cache");
                         assertThat(
-                                        cache.files()
-                                                .<byte[], Exception>read(
-                                                        cache.ref(REF),
+                                        cache.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry(MATERIAL_PATH).readBytes()))
                                 .isEqualTo(material);
                         String initialRevision = cache.refs().get(REF);
                         FileTestSupport.initialize(repository, REF);
-                        try (GitFileAccess access = repository.files().open(repository.ref(REF))) {
+                        try (GitFileAccess access = repository.ref(REF).open()) {
                             access.entry("marker.txt").write(marker);
                             VcRevision.Stored commit = access.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY,
                                             "Change upstream after cold start"));
-                            repository.updateRef(access.revision(), commit);
+                            repository.ref(REF).update(access.revision(), commit);
                         }
 
                         refreshedRevision = repository.refs().get(REF);
                         assertThat(refreshedRevision).isNotEqualTo(initialRevision);
                         bootstrap.repositoryProvider().openForRead(cacheName).valueOrFailure("refresh S3 proxy cache");
                         assertThat(
-                                        cache.files()
-                                                .<byte[], Exception>read(
-                                                        cache.ref(REF),
+                                        cache.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("marker.txt").readBytes()))
                                 .isEqualTo(marker);
                         assertThat(cache.refs()).containsEntry(REF, refreshedRevision);
@@ -194,24 +190,15 @@ class S3BootstrapProxyColdStartIT {
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                 NativeGitRepository persisted = reopened.find(cacheName).valueOrFailure("persisted S3 proxy cache");
                 assertThat(
-                                persisted
-                                        .files()
-                                        .<byte[], Exception>read(
-                                                persisted.ref(REF),
+                                persisted.ref(REF).<byte[], Exception>read(
                                                 file -> file.entry(CONFIGURATION_PATH).readBytes()))
                         .isEqualTo(loadedConfiguration);
                 assertThat(
-                                persisted
-                                        .files()
-                                        .<byte[], Exception>read(
-                                                persisted.ref(REF),
+                                persisted.ref(REF).<byte[], Exception>read(
                                                 file -> file.entry(MATERIAL_PATH).readBytes()))
                         .isEqualTo(material);
                 assertThat(
-                                persisted
-                                        .files()
-                                        .<byte[], Exception>read(
-                                                persisted.ref(REF),
+                                persisted.ref(REF).<byte[], Exception>read(
                                                 file -> file.entry("marker.txt").readBytes()))
                         .isEqualTo(marker);
                 assertThat(persisted.refs()).containsEntry(REF, refreshedRevision);

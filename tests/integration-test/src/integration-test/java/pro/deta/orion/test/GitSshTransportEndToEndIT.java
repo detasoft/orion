@@ -1574,15 +1574,13 @@ class GitSshTransportEndToEndIT {
                             .valueOrFailure("ACL repository should be created");
             FileTestSupport.initialize(modifiedRepository, "refs/heads/" + BRANCH);
             try (GitFileAccess fileAccess =
-                    modifiedRepository
-                            .files()
-                            .open(modifiedRepository.ref("refs/heads/" + BRANCH))) {
+                    modifiedRepository.ref("refs/heads/" + BRANCH).open()) {
                 fileAccess.entry("orion.xml").write(output.toByteArray());
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed e2e access control"));
-                modifiedRepository.updateRef(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.revision(), commit);
             }
         }
     }
@@ -1659,15 +1657,13 @@ class GitSshTransportEndToEndIT {
                             .valueOrFailure("Project repository should be created");
             FileTestSupport.initialize(modifiedRepository, "refs/heads/" + BRANCH);
             try (GitFileAccess fileAccess =
-                    modifiedRepository
-                            .files()
-                            .open(modifiedRepository.ref("refs/heads/" + BRANCH))) {
+                    modifiedRepository.ref("refs/heads/" + BRANCH).open()) {
                 fileAccess.entry("README.md").write(content.getBytes(StandardCharsets.UTF_8));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed " + repositoryName));
-                modifiedRepository.updateRef(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.revision(), commit);
             }
         }
     }

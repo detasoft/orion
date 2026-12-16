@@ -120,12 +120,12 @@ class OrionGitHttpInteroperabilityTest {
                 for (int number = 0; number < 64; number++) {
                     String version = "history " + number;
                     try (GitFileAccess fileAccess =
-                            repository.files().open(repository.ref("main"))) {
+                            repository.ref("main").open()) {
                         fileAccess.entry("README.md").write(version.getBytes(StandardCharsets.UTF_8));
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "history " + number));
-                        repository.updateRef(fileAccess.revision(), commit);
+                        repository.ref("main").update(fileAccess.revision(), commit);
                     }
 
                     history.addFirst(repository.refs().get("refs/heads/main"));
@@ -135,11 +135,11 @@ class OrionGitHttpInteroperabilityTest {
             List<String> updates = divergence > 0 ? List.of("base\n", "initial\n", "updated\n")
                     : List.of("initial\n", "updated\n");
             for (String content : updates) {
-                try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+                try (GitFileAccess fileAccess = repository.ref("main").open()) {
                     fileAccess.entry("README.md").write(content.getBytes(StandardCharsets.UTF_8));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                    repository.updateRef(fileAccess.revision(), commit);
+                    repository.ref("main").update(fileAccess.revision(), commit);
                 }
 
                 String commit = repository.refs().get("refs/heads/main");
@@ -206,9 +206,7 @@ class OrionGitHttpInteroperabilityTest {
                 received.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit));
                 assertThat(
                                 new String(
-                                        received.files()
-                                                .read(
-                                                        received.ref("main"),
+                                        received.ref("main").read(
                                                         file -> file.entry("README.md").readBytes()),
                                         StandardCharsets.UTF_8))
                         .isEqualTo(content);

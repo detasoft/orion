@@ -59,15 +59,13 @@ class PlaywrightTransportTest {
                                 .valueOrFailure("test Git repository");
                 FileTestSupport.initialize(modifiedRepository, "refs/heads/main");
                 try (GitFileAccess fileAccess =
-                        modifiedRepository
-                                .files()
-                                .open(modifiedRepository.ref("refs/heads/main"))) {
+                        modifiedRepository.ref("refs/heads/main").open()) {
                     fileAccess.entry("README.md").write("transport check\n".getBytes(StandardCharsets.UTF_8));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     new VcChangeAuthor("Test", "test@orion.test"),
                                     "seed transport check"));
-                    modifiedRepository.updateRef(fileAccess.revision(), commit);
+                    modifiedRepository.ref("refs/heads/main").update(fileAccess.revision(), commit);
                 }
         }
             String gitUrl = "git://127.0.0.1:" + orion.gitPort();

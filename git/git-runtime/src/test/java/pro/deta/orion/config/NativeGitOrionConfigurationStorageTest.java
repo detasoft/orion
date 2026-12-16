@@ -1,5 +1,6 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.util.Subscription;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -69,11 +70,11 @@ class NativeGitOrionConfigurationStorageTest {
                 .valueOrFailure("create proxy alias");
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/main"))) {
+                repository.ref("refs/heads/main").open()) {
             fileAccess.entry(ACL_PATH).write(bytes("resolved acl"));
             fileAccess.entry(secondaryPath).write(bytes("resolved roles"));
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
@@ -91,17 +92,11 @@ class NativeGitOrionConfigurationStorageTest {
                 document("updated ACL"),
                 new ChangeMetadata(UserEmail.EMPTY, "update"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/main"),
+                        repository.ref("refs/heads/main").<byte[], Exception>read(
                                         file -> file.entry(secondaryPath).readBytes()))
                 .isEqualTo(bytes("resolved roles"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/main"),
+                        repository.ref("refs/heads/main").<byte[], Exception>read(
                                         file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("updated ACL"));
     }
@@ -115,10 +110,10 @@ class NativeGitOrionConfigurationStorageTest {
                 .valueOrFailure("selected repository");
         String ref = "refs/heads/configuration";
         FileTestSupport.initialize(selected, ref);
-        try (GitFileAccess fileAccess = selected.files().open(selected.ref(ref))) {
+        try (GitFileAccess fileAccess = selected.ref(ref).open()) {
             fileAccess.entry(ACL_PATH).write(bytes("selected ACL"));
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-            selected.updateRef(fileAccess.revision(), commit);
+            selected.ref(ref).update(fileAccess.revision(), commit);
         }
 
         BootstrapConfigurationSourceConfig configuration = config();
@@ -141,9 +136,7 @@ class NativeGitOrionConfigurationStorageTest {
                 new ChangeMetadata(UserEmail.EMPTY, "versioned update"));
 
         assertThat(
-                        selected.files()
-                                .<byte[], Exception>read(
-                                        selected.ref(ref), file -> file.entry(ACL_PATH).readBytes()))
+                        selected.ref(ref).<byte[], Exception>read(file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("versioned update"));
         assertThat(provider.provider().repositoryNames()).containsExactly("team/repo");
     }
@@ -224,11 +217,11 @@ class NativeGitOrionConfigurationStorageTest {
                 .valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             fileAccess.entry("README.md").write(bytes("not an ACL"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "add readme"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/configuration").update(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
@@ -250,10 +243,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
                 .isEqualTo(document("created ACL"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry("README.md").readBytes()))
                 .isEqualTo(bytes("not an ACL"));
     }
@@ -266,10 +256,10 @@ class NativeGitOrionConfigurationStorageTest {
                 provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess access =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             access.entry("README.md").write(bytes("existing file"));
             VcRevision.Stored commit = access.commit(VcChangeDescription.EMPTY);
-            repository.updateRef(access.revision(), commit);
+            repository.ref("refs/heads/configuration").update(access.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
@@ -289,10 +279,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
                 .isEqualTo(document("winning ACL"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry("README.md").readBytes()))
                 .isEqualTo(bytes("existing file"));
     }
@@ -312,10 +299,10 @@ class NativeGitOrionConfigurationStorageTest {
                 provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess access =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             access.entry(ACL_PATH).write("<broken".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = access.commit(VcChangeDescription.EMPTY);
-            repository.updateRef(access.revision(), commit);
+            repository.ref("refs/heads/configuration").update(access.revision(), commit);
         }
 
         OrionConfigurationEditor editor = editor(preparedStorage(provider));
@@ -342,11 +329,11 @@ class NativeGitOrionConfigurationStorageTest {
                 .valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             fileAccess.entry(ACL_PATH).write(bytes("primary ACL"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "add primary ACL"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/configuration").update(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = resolvedStorage(provider, ACL_PATH);
@@ -386,14 +373,12 @@ class NativeGitOrionConfigurationStorageTest {
                     NativeGitRepository modifiedRepository = provider.find("internal/configuration").valueOrFailure("repository");
                     FileTestSupport.initialize(modifiedRepository, "refs/heads/other");
                     try (GitFileAccess access =
-                            modifiedRepository
-                                    .files()
-                                    .open(modifiedRepository.ref("refs/heads/other"))) {
+                            modifiedRepository.ref("refs/heads/other").open()) {
                         access.entry(ACL_PATH).write(bytes("other"));
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "other branch"));
-                        modifiedRepository.updateRef(access.revision(), commit);
+                        modifiedRepository.ref("refs/heads/other").update(access.revision(), commit);
                     }
         }
                 VcRevision.Stored second = storage.save(first, document("second"),
@@ -477,12 +462,12 @@ class NativeGitOrionConfigurationStorageTest {
         testRuntime.own(editor::onStop);
         editor.onStart();
         NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
-        VcRevision.Ref branch = repository.ref("refs/heads/configuration");
+        GitRef branch = repository.ref("refs/heads/configuration");
         VcRevision.Stored invalid;
-        try (GitFileAccess files = repository.files().open(branch)) {
+        try (GitFileAccess files = branch.open()) {
             files.entry(ACL_PATH).write("<broken".getBytes(StandardCharsets.UTF_8));
             invalid = files.commit(VcChangeDescription.EMPTY);
-            repository.updateRef(files.revision(), invalid);
+            branch.update(files.revision(), invalid);
         }
         testRuntime.awaitEvents();
 
@@ -507,11 +492,11 @@ class NativeGitOrionConfigurationStorageTest {
         editor.onStart();
         VcRevision initial = editor.current().revision();
         NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
-        VcRevision.Ref branch = repository.ref("refs/heads/configuration");
-        try (GitFileAccess files = repository.files().open(branch)) {
+        GitRef branch = repository.ref("refs/heads/configuration");
+        try (GitFileAccess files = branch.open()) {
             files.entry("README.md").write(bytes("independent change"));
             VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
-            repository.updateRef(files.revision(), commit);
+            branch.update(files.revision(), commit);
         }
         testRuntime.awaitEvents();
         assertThat(editor.current().revision()).isEqualTo(initial);
@@ -522,7 +507,7 @@ class NativeGitOrionConfigurationStorageTest {
         stale.modify(document("loser"));
         assertThatThrownBy(stale::apply).isInstanceOf(OrionConfigurationConcurrentUpdateException.class);
         assertThat(storage.load().result().valueOrFailure("stored configuration")).isEqualTo(document("winner"));
-        try (GitFileAccess files = repository.files().open(branch)) {
+        try (GitFileAccess files = branch.open()) {
             assertThat(files.entry("README.md").readBytes()).isEqualTo(bytes("independent change"));
         }
     }
@@ -540,12 +525,12 @@ class NativeGitOrionConfigurationStorageTest {
         NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             fileAccess.entry(ACL_PATH).write(bytes("version two"));
             fileAccess.entry("winner.txt").write(bytes("winner"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/configuration").update(fileAccess.revision(), commit);
         }
 
         String winningVersion = repository.refs().get("refs/heads/configuration");
@@ -560,17 +545,11 @@ class NativeGitOrionConfigurationStorageTest {
 
         assertThat(repository.refs().get("refs/heads/configuration")).isEqualTo(winningVersion);
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("version two"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry("winner.txt").readBytes()))
                 .isEqualTo(bytes("winner"));
     }
@@ -583,11 +562,11 @@ class NativeGitOrionConfigurationStorageTest {
         NativeGitRepository repository = provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess fileAccess =
-                repository.files().open(repository.ref("refs/heads/configuration"))) {
+                repository.ref("refs/heads/configuration").open()) {
             fileAccess.entry("winner.txt").write(bytes("winner"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "winner"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("refs/heads/configuration").update(fileAccess.revision(), commit);
         }
 
         OrionVersionedConfigurationStorage storage = resolvedStorage(provider, ACL_PATH);
@@ -598,17 +577,11 @@ class NativeGitOrionConfigurationStorageTest {
                 new ChangeMetadata(UserEmail.EMPTY, "created"));
 
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("created"));
         assertThat(
-                        repository
-                                .files()
-                                .<byte[], Exception>read(
-                                        repository.ref("refs/heads/configuration"),
+                        repository.ref("refs/heads/configuration").<byte[], Exception>read(
                                         file -> file.entry("winner.txt").readBytes()))
                 .isEqualTo(bytes("winner"));
     }
@@ -635,13 +608,11 @@ class NativeGitOrionConfigurationStorageTest {
             NativeGitRepository modifiedRepository = provider.find("internal/configuration").valueOrFailure("repository");
             FileTestSupport.initialize(modifiedRepository, "refs/heads/configuration");
             try (GitFileAccess fileAccess =
-                    modifiedRepository
-                            .files()
-                            .open(modifiedRepository.ref("refs/heads/configuration"))) {
+                    modifiedRepository.ref("refs/heads/configuration").open()) {
                 fileAccess.entry(ACL_PATH).write(bytes("provider acl"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-                modifiedRepository.updateRef(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/configuration").update(fileAccess.revision(), commit);
             }
         }
 

@@ -76,13 +76,13 @@ class RemoteBootstrapConfigurationIT {
                     .valueOrFailure("native bootstrap repository");
             FileTestSupport.initialize(repository, "refs/heads/bootstrap");
             try (GitFileAccess fileAccess =
-                    repository.files().open(repository.ref("refs/heads/bootstrap"))) {
+                    repository.ref("refs/heads/bootstrap").open()) {
                 fileAccess.entry("config/acl.xml").write(xml);
                 fileAccess.entry("keys/server.p12").write(material);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed remote bootstrap inputs"));
-                repository.updateRef(fileAccess.revision(), commit);
+                repository.ref("refs/heads/bootstrap").update(fileAccess.revision(), commit);
             }
 
             target.getBootstrap().getConfiguration().setRef("refs/heads/bootstrap");
@@ -219,25 +219,23 @@ class RemoteBootstrapConfigurationIT {
                     .valueOrFailure("material upstream");
             FileTestSupport.initialize(configurationRepository, acl.getRef());
             try (GitFileAccess fileAccess =
-                    configurationRepository
-                            .files()
-                            .open(configurationRepository.ref(acl.getRef()))) {
+                    configurationRepository.ref(acl.getRef()).open()) {
                 fileAccess.entry(acl.getPath()).write(
                         TestRuntimeBootstrap.configurationXml(
                                 configurationServer.component().configurationEditor()));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed configuration"));
-                configurationRepository.updateRef(fileAccess.revision(), commit);
+                configurationRepository.ref(acl.getRef()).update(fileAccess.revision(), commit);
             }
 
             FileTestSupport.initialize(materialRepository, material.getRef());
             try (GitFileAccess fileAccess =
-                    materialRepository.files().open(materialRepository.ref(material.getRef()))) {
+                    materialRepository.ref(material.getRef()).open()) {
                 fileAccess.entry(material.getPath()).write(materialBytes(target, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material"));
-                materialRepository.updateRef(fileAccess.revision(), commit);
+                materialRepository.ref(material.getRef()).update(fileAccess.revision(), commit);
             }
 
             String configurationRevision = null;
@@ -287,23 +285,17 @@ class RemoteBootstrapConfigurationIT {
                                                 .valueOrFailure("configuration proxy");
                                 FileTestSupport.initialize(modifiedRepository, acl.getRef());
                                 try (GitFileAccess fileAccess =
-                                        modifiedRepository
-                                                .files()
-                                                .open(modifiedRepository.ref(acl.getRef()))) {
+                                        modifiedRepository.ref(acl.getRef()).open()) {
                                     fileAccess.entry("configuration-marker").write(payload);
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write configuration upstream"));
-                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(acl.getRef()).update(fileAccess.revision(), commit);
                                 }
         }
                             assertThat(
-                                            configurationRepository
-                                                    .files()
-                                                    .<byte[], Exception>read(
-                                                            configurationRepository.ref(
-                                                                    acl.getRef()),
+                                            configurationRepository.ref(acl.getRef()).<byte[], Exception>read(
                                                             file ->
                                                                     file.entry("configuration-marker").readBytes()))
                                     .isEqualTo(payload);
@@ -315,23 +307,17 @@ class RemoteBootstrapConfigurationIT {
                                                 .valueOrFailure("material proxy");
                                 FileTestSupport.initialize(modifiedRepository, material.getRef());
                                 try (GitFileAccess fileAccess =
-                                        modifiedRepository
-                                                .files()
-                                                .open(modifiedRepository.ref(material.getRef()))) {
+                                        modifiedRepository.ref(material.getRef()).open()) {
                                     fileAccess.entry("material-marker").write(payload);
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write material upstream"));
-                                    modifiedRepository.updateRef(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(material.getRef()).update(fileAccess.revision(), commit);
                                 }
         }
                             assertThat(
-                                            materialRepository
-                                                    .files()
-                                                    .<byte[], Exception>read(
-                                                            materialRepository.ref(
-                                                                    material.getRef()),
+                                            materialRepository.ref(material.getRef()).<byte[], Exception>read(
                                                             file ->
                                                                     file.entry("material-marker").readBytes()))
                                     .isEqualTo(payload);

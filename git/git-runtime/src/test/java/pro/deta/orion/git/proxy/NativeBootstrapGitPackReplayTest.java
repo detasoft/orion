@@ -137,11 +137,11 @@ class NativeBootstrapGitPackReplayTest {
         NativeGitRepository repository =
                 NativeGitRepository.createInMemory(RepositoryName.parse("proxy"), testRuntime.events());
         FileTestSupport.initialize(repository, "main");
-        try (GitFileAccess fileAccess = repository.files().open(repository.ref("main"))) {
+        try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("config.txt").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
-            repository.updateRef(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.revision(), commit);
         }
 
         String commit = repository.refs().get("refs/heads/main");

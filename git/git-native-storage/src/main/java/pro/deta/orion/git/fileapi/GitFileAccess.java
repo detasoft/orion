@@ -75,7 +75,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         try {
             if (revision instanceof VcRevision.Stored stored) {
                 ObjectId parent = new ObjectId(stored.value());
-                rootTree = new TreeEntry(FileMode.TREE, "", rootTreeId(parent, readObject(parent)));
+                rootTree = new TreeEntry(FileMode.TREE, "", rootTreeId(stored, readObject(parent)));
                 readTree(rootTree.objectId());
             } else {
                 rootTree = new TreeEntry(FileMode.TREE, "", null);
