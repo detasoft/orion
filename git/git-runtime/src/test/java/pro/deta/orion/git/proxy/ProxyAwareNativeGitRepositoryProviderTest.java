@@ -12,6 +12,8 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.config.ConfigurationSecrets;
@@ -507,58 +509,92 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 .isEqualTo(BootstrapGitLocation.parse(material).proxyName());
     }
 
-    @Test
-    void countsProxyRefreshesAndPushesForFileWritesAndConflicts() throws Exception {
-        AtomicInteger refreshes = new AtomicInteger();
-        AtomicInteger pushes = new AtomicInteger();
-        AtomicBoolean reject = new AtomicBoolean();
-        NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(
-                NativeGitRepositoryBackend.inMemory(testRuntime.events()),
-                new BootstrapSecretResolver(Map.of()),
-                (location, transport, repository) -> refreshes.incrementAndGet(),
-                (location, transport, repository, received, updates, atomic) -> {
-                    pushes.incrementAndGet();
-                    return Collections.nCopies(updates.size(), !reject.get());
-                });
-        String name = provider.prepareProvisional("configuration", remoteSource("orion.xml"));
-        activateAdopted(provider);
-        NativeGitRepository writable = provider.provider().openForWrite(name).valueOrFailure("proxy");
-        GitRef main = writable.ref("main");
-        VcRevision.Stored first;
-        try (GitFileAccess files = main.openOrCreate()) {
-            files.entry("orion.xml").write(new byte[]{1});
-            first = files.commit(VcChangeDescription.EMPTY);
-            assertThat(pushes).hasValue(0);
-            main.update(files.revision(), first);
+    @Nested
+    class ProxyFileOperations {
+        private final AtomicInteger refreshes = new AtomicInteger();
+        private final AtomicInteger pushes = new AtomicInteger();
+        private boolean reject;
+        private GitRef main;
+        private GitRef other;
+        private GitFile file;
+
+        @BeforeEach
+        void openProxy() {
+            NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(
+                    NativeGitRepositoryBackend.inMemory(testRuntime.events()),
+                    new BootstrapSecretResolver(Map.of()),
+                    (location, transport, repository) -> refreshes.incrementAndGet(),
+                    (location, transport, repository, received, updates, atomic) -> {
+                        pushes.incrementAndGet();
+                        return Collections.nCopies(updates.size(), !reject);
+                    });
+            String name = provider.prepareProvisional("configuration", remoteSource("orion.xml"));
+            activateAdopted(provider);
+            NativeGitRepository writable = provider.provider().openForWrite(name).valueOrFailure("proxy");
+            main = writable.ref("main");
+            other = writable.ref("other");
+            file = new GitFile(provider.provider(), name, "main", "orion.xml");
         }
-        assertThat(pushes).hasValue(1);
 
-        GitFile file = new GitFile(provider.provider(), name, "main", "orion.xml");
-        refreshes.set(0);
-        pushes.set(0);
-        CommitId updated = file.write(new CommitId(first.value()), new byte[]{2}, VcChangeDescription.EMPTY);
-        assertThat(refreshes).hasValue(2);
-        assertThat(pushes).hasValue(1);
-        assertThat(file.read(updated)).containsExactly(2);
+        @Test
+        void pushesOnlyWhenPublishingTheCommit() throws Exception {
+            try (GitFileAccess files = main.openOrCreate()) {
+                files.entry("orion.xml").write(new byte[]{1});
+                VcRevision.Stored first = files.commit(VcChangeDescription.EMPTY);
+                assertThat(pushes).hasValue(0);
+                main.update(files.revision(), first);
+            }
+            assertThat(pushes).hasValue(1);
+        }
 
-        VcRevision.Stored current = main.head().orElseThrow();
-        refreshes.set(0);
-        pushes.set(0);
-        assertThatThrownBy(() -> writable.ref("other").update(current, first))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(refreshes).hasValue(0);
-        assertThat(pushes).hasValue(0);
+        @Test
+        void fileWriteRefreshesTwiceAndPushesOnce() throws Exception {
+            VcRevision.Stored first = publish(1);
+            CommitId updated = file.write(new CommitId(first.value()), new byte[]{2}, VcChangeDescription.EMPTY);
+            assertThat(refreshes).hasValue(2);
+            assertThat(pushes).hasValue(1);
+            assertThat(file.read(updated)).containsExactly(2);
+        }
 
-        assertThatThrownBy(() -> main.createAt(first)).isInstanceOf(GitRefConflictException.class);
-        assertThat(refreshes).hasValue(1);
-        assertThat(pushes).hasValue(0);
+        @Test
+        void rejectsAnotherBranchBeforeContactingUpstream() throws Exception {
+            VcRevision.Stored first = publish(1);
+            VcRevision.Stored current = publish(2);
+            assertThatThrownBy(() -> other.update(current, first)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(refreshes).hasValue(0);
+            assertThat(pushes).hasValue(0);
+        }
 
-        reject.set(true);
-        refreshes.set(0);
-        assertThatThrownBy(() -> main.update(current, first)).isInstanceOf(GitRefConflictException.class);
-        assertThat(refreshes).hasValue(1);
-        assertThat(pushes).hasValue(1);
-        assertThat(main.head()).contains(current);
+        @Test
+        void creatingAnExistingBranchRefreshesWithoutPushing() throws Exception {
+            VcRevision.Stored first = publish(1);
+            publish(2);
+            assertThatThrownBy(() -> main.createAt(first)).isInstanceOf(GitRefConflictException.class);
+            assertThat(refreshes).hasValue(1);
+            assertThat(pushes).hasValue(0);
+        }
+
+        @Test
+        void rejectedPushLeavesTheLocalHeadUnchanged() throws Exception {
+            VcRevision.Stored first = publish(1);
+            VcRevision.Stored current = publish(2);
+            reject = true;
+            assertThatThrownBy(() -> main.update(current, first)).isInstanceOf(GitRefConflictException.class);
+            assertThat(refreshes).hasValue(1);
+            assertThat(pushes).hasValue(1);
+            assertThat(main.head()).contains(current);
+        }
+
+        private VcRevision.Stored publish(int value) throws Exception {
+            try (GitFileAccess files = main.openOrCreate()) {
+                files.entry("orion.xml").write(new byte[]{(byte) value});
+                main.update(files.revision(), files.commit(VcChangeDescription.EMPTY));
+            }
+            VcRevision.Stored current = main.head().orElseThrow();
+            refreshes.set(0);
+            pushes.set(0);
+            return current;
+        }
     }
 
     @Test
