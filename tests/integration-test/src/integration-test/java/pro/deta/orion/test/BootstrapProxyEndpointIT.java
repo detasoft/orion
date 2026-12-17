@@ -1,6 +1,8 @@
 package pro.deta.orion.test;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
 
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -18,6 +20,8 @@ import pro.deta.orion.auth.SshCredentialUpdateResult;
 
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.api.TransportConfigCallback;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.transport.RemoteRefUpdate;
@@ -60,6 +64,7 @@ import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -77,6 +82,34 @@ class BootstrapProxyEndpointIT {
 
     @TempDir
     Path tempDir;
+
+    private static ObjectId seedHistory(NativeGitRepository repository, byte[] raw) throws Exception {
+        ObjectId tree = repository.writeObject(GitObjectType.TREE, raw);
+        String history = "tree " + tree.toHex() + "\n"
+                + "author Test <test@example.invalid> 1 +0000\n"
+                + "committer Test <test@example.invalid> 1 +0000\n\nhistorical modes\n";
+        ObjectId parent = repository.writeObject(GitObjectType.COMMIT,
+                history.getBytes(StandardCharsets.US_ASCII));
+        repository.ref(REF).createAt(new VcRevision.Stored(parent.toHex()));
+        return parent;
+    }
+
+    private static void cloneProxy(URL base, Path directory, String token) throws Exception {
+        ProcessBuilder command = new ProcessBuilder("git", "-c", "credential.helper=",
+                "--config-env=http.extraHeader=ORION_TEST_AUTH", "clone", "--quiet", "--branch", "main",
+                base + ENDPOINT + ".git", directory.toString());
+        command.environment().put("GIT_TERMINAL_PROMPT", "0");
+        command.environment().put("ORION_TEST_AUTH", "Authorization: " + TestBearerTokens.bearer(token));
+        Path errors = directory.resolveSibling("clone.err");
+        Process process = command.redirectError(errors.toFile()).start();
+        try {
+            assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("git clone finished").isTrue();
+            assertThat(process.exitValue()).as("git clone: %s", Files.readString(errors).replace(token, "***"))
+                    .isZero();
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"http", "ssh"})
@@ -119,13 +152,23 @@ class BootstrapProxyEndpointIT {
             var xml = new ByteArrayOutputStream();
             OrionDocumentCodec.write(document.replaceAccessControl(
                     new AccessControl(users, currentAcl.roles(), currentAcl.grants())), xml);
-            FileTestSupport.initialize(repository, REF);
+            byte[] first = "first historical blob".getBytes(StandardCharsets.US_ASCII);
+            byte[] second = "second historical blob".getBytes(StandardCharsets.US_ASCII);
+            ByteArrayOutputStream raw = new ByteArrayOutputStream();
+            raw.writeBytes("100664 first\0".getBytes(StandardCharsets.US_ASCII));
+            raw.writeBytes(repository.writeObject(GitObjectType.BLOB, first).toBytes());
+            raw.writeBytes("0100644 second\0".getBytes(StandardCharsets.US_ASCII));
+            raw.writeBytes(repository.writeObject(GitObjectType.BLOB, second).toBytes());
+            ObjectId parent = seedHistory(repository, raw.toByteArray());
+            VcRevision.Stored seed;
             try (GitFileAccess fileAccess = repository.ref(REF).open()) {
+                fileAccess.entry("first").delete();
+                fileAccess.entry("second").delete();
                 fileAccess.entry("orion.xml").write(xml.toByteArray());
                 fileAccess.entry("material.p12").write(materialBytes(target, environment));
-                VcRevision.Stored commit = fileAccess.commit(
+                seed = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs"));
-                repository.ref(REF).update(fileAccess.revision(), commit);
+                repository.ref(REF).update(fileAccess.revision(), seed);
             }
 
             for (int launch = 0; launch < 2; launch++) {
@@ -217,6 +260,29 @@ class BootstrapProxyEndpointIT {
                         String cache = bootstrap.repositoryFactory()
                                 .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE)
                                         .orElseThrow();
+                        if (launch == 0 && "http".equals(transport)) {
+                            URL base = new URL("http", target.getTransport().getHttp().getAddress(),
+                                    port, "/r/");
+                            String token = TestBearerTokens.issueToken(new URL(base, "/api/admin/token"),
+                                    "reader", PASSWORD.toCharArray(), 600);
+                            Path directory = tempDir.resolve("native-clone");
+                            cloneProxy(base, directory, token);
+                            try (Git git = Git.open(directory.toFile());
+                                 RevWalk walk = new RevWalk(git.getRepository())) {
+                                Repository clone = git.getRepository();
+                                assertThat(clone.resolve("HEAD").name()).isEqualTo(repository.refs().get(REF));
+                                assertThat(walk.isMergedInto(walk.parseCommit(clone.resolve(seed.value())),
+                                        walk.parseCommit(clone.resolve("HEAD")))).isTrue();
+                                String ancestor = seed.value() + "^";
+                                assertThat(clone.resolve(ancestor).name()).isEqualTo(parent.toHex());
+                                assertThat(clone.open(clone.resolve(ancestor + "^{tree}")).getBytes())
+                                        .isEqualTo(raw.toByteArray());
+                                assertThat(clone.open(clone.resolve(ancestor + ":first")).getBytes())
+                                        .isEqualTo(first);
+                                assertThat(clone.open(clone.resolve(ancestor + ":second")).getBytes())
+                                        .isEqualTo(second);
+                            }
+                        }
                         char[] rootPassword = PASSWORD.toCharArray();
                         try (var writer = client(target, bootstrap, transport, port,
                                      "writer", writerKey, PASSWORD.toCharArray());
