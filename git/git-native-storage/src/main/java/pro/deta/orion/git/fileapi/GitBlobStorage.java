@@ -65,27 +65,46 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
             VcRevision current = currentRevision();
             if (!absent.equals(current)) throw new VcModificationException(absent, current);
         }
-        byte[] initial = readSnapshot(base);
         return new BlobStorageOperations(base) {
-            private byte[] content = initial;
+            private byte[] content;
+            private State state = State.UNLOADED;
+
+            private void requireOpen() {
+                if (state == State.CLOSED) throw new IllegalStateException("Blob operation is closed");
+            }
+
+            /** Reads the opened revision once; a write makes the original content unnecessary. */
+            private void load() {
+                if (state != State.UNLOADED) return;
+                content = readSnapshot(revision());
+                state = State.LOADED;
+            }
 
             @Override
             public byte[] readContent() {
+                requireOpen();
+                load();
                 if (content == null) throw new UncheckedIOException(new FileNotFoundException("Git blob is absent"));
                 return Arrays.copyOf(content, content.length);
             }
 
             @Override
             public void write(byte[] bytes) {
+                requireOpen();
                 byte[] copy = Arrays.copyOf(bytes, bytes.length);
-                if (content != null && content != initial) Arrays.fill(content, (byte) 0);
+                if (content != null) Arrays.fill(content, (byte) 0);
                 content = copy;
+                state = State.MODIFIED;
             }
 
             @Override
             protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
-                if (content == initial && revision() instanceof VcRevision.Stored stored) return stored;
-                if (content == null) throw new IllegalStateException("No blob content prepared");
+                requireOpen();
+                if (state != State.MODIFIED) {
+                    load();
+                    if (revision() instanceof VcRevision.Stored stored) return stored;
+                    throw new IllegalStateException("No blob content prepared");
+                }
                 CommitId expected = revision() instanceof VcRevision.Stored stored ? new CommitId(stored.value()) : null;
                 try {
                     return new VcRevision.Stored(fileEvents.file().write(expected, content, description).toHex());
@@ -100,11 +119,14 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
 
             @Override
             public void close() {
-                if (initial != null) Arrays.fill(initial, (byte) 0);
-                if (content != null && content != initial) Arrays.fill(content, (byte) 0);
+                if (content != null) Arrays.fill(content, (byte) 0);
+                content = null;
+                state = State.CLOSED;
             }
         };
     }
+
+    private enum State { UNLOADED, LOADED, MODIFIED, CLOSED }
 
     private byte[] readSnapshot(VcRevision revision) {
         if (!(revision instanceof VcRevision.Stored stored)) return null;

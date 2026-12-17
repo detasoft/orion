@@ -72,6 +72,7 @@ import java.util.Set;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -726,6 +727,96 @@ class GitBlobStorageTest {
         }
     }
 
+
+    @Test
+    void writesWithoutReadingTheOriginalBlob() throws Exception {
+        CountingFixture fixture = countingFixture(Map.of(MATERIAL_PATH, bytes("original")));
+        GitBlobStorage store = fixture.store();
+        VcRevision.Stored base = new VcRevision.Stored(fixture.repository().refs().get(REF));
+
+        try (BlobStorageOperations operation = store.open(base)) {
+            operation.write(bytes("replacement"));
+            assertThat(operation.readContent()).isEqualTo(bytes("replacement"));
+            assertThat(fixture.provider().opens).hasValue(0);
+            operation.commit(VcChangeDescription.EMPTY);
+        }
+
+        assertThat(readGit(fixture.repository(), MATERIAL_PATH)).isEqualTo(bytes("replacement"));
+    }
+
+    @Test
+    void readsTheOriginalBlobOncePerOperation() throws Exception {
+        CountingFixture fixture = countingFixture(Map.of(MATERIAL_PATH, bytes("original")));
+        GitBlobStorage store = fixture.store();
+        VcRevision.Stored base = new VcRevision.Stored(fixture.repository().refs().get(REF));
+
+        try (BlobStorageOperations operation = store.open(base)) {
+            assertThat(fixture.provider().opens).hasValue(0);
+            assertThat(operation.readContent()).isEqualTo(bytes("original"));
+            assertThat(operation.readContent()).isEqualTo(bytes("original"));
+        }
+
+        assertThat(fixture.provider().opens).hasValue(1);
+    }
+
+    @Test
+    void readsThePinnedRevisionAndRejectsAStaleWriteAfterAnExternalChange() throws Exception {
+        Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("original")));
+        GitBlobStorage store = fixture.store();
+        BlobStorageOperations operation = open(store);
+
+        writeGit(fixture.repository(), MATERIAL_PATH, bytes("external"));
+        assertThat(operation.readContent()).isEqualTo(bytes("original"));
+        operation.write(bytes("stale"));
+
+        assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY))
+                .isInstanceOf(VcModificationException.class);
+        assertThat(readGit(fixture.repository(), MATERIAL_PATH)).isEqualTo(bytes("external"));
+    }
+
+    @Test
+    void confirmsTheOpenedRevisionWithoutPublishingWhenNothingWasWritten() throws Exception {
+        Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("original"), "orion.xml", bytes("configuration")));
+        GitBlobStorage store = fixture.store();
+        BlobStorageOperations operation = open(store);
+        VcRevision base = operation.revision();
+
+        VcRevision.Stored external = writeGit(fixture.repository(), "orion.xml", bytes("other configuration"));
+        assertThat(operation.readContent()).isEqualTo(bytes("original"));
+
+        assertThat(operation.commit(VcChangeDescription.EMPTY)).isEqualTo(base);
+        assertThat(fixture.repository().refs().get(REF)).isEqualTo(external.value());
+    }
+
+    @Test
+    void rejectsACommitOfAnUnknownStoredRevision() throws Exception {
+        Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("original")));
+        GitBlobStorage store = fixture.store();
+        VcRevision.Stored unknown = new VcRevision.Stored("0123456789abcdef0123456789abcdef01234567");
+
+        try (BlobStorageOperations operation = store.open(unknown)) {
+            assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void rejectsAccessAfterClose() throws Exception {
+        CountingFixture fixture = countingFixture(Map.of(MATERIAL_PATH, bytes("original")));
+        GitBlobStorage store = fixture.store();
+        BlobStorageOperations operation = store.open(new VcRevision.Stored(fixture.repository().refs().get(REF)));
+
+        operation.close();
+
+        assertThatThrownBy(operation::readContent).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Blob operation is closed");
+        assertThatThrownBy(() -> operation.write(bytes("late"))).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Blob operation is closed");
+        assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Blob operation is closed");
+        assertThat(fixture.provider().opens).hasValue(0);
+    }
+
     private Fixture fixture(Map<String, byte[]> initialFiles) throws Exception {
         NativeGitRepositoryFactory factory = new NativeGitRepositoryFactory(
                 pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
@@ -801,6 +892,65 @@ class GitBlobStorageTest {
         private GitBlobStorage store() {
             return new GitBlobStorage(new GitFileEvents(
                     new GitFile(provider, REPOSITORY, REF, MATERIAL_PATH)));
+        }
+    }
+
+    private CountingFixture countingFixture(Map<String, byte[]> initialFiles) throws Exception {
+        CountingProvider provider = new CountingProvider();
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create(REPOSITORY).valueOrFailure("create repository");
+        seedEmptyCommit(repository);
+        try (GitFileAccess fileAccess = repository.ref(REF).open()) {
+            for (Map.Entry<String, byte[]> fileEntry : initialFiles.entrySet()) {
+                fileAccess.entry(fileEntry.getKey()).write(fileEntry.getValue());
+            }
+            VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
+            repository.ref(REF).update(fileAccess.revision(), commit);
+        }
+        testRuntime.awaitEvents();
+        return new CountingFixture(repository, provider);
+    }
+
+    private static VcRevision.Stored writeGit(NativeGitRepository repository, String path, byte[] content)
+            throws Exception {
+        GitRef branch = repository.ref(REF);
+        try (GitFileAccess access = branch.open()) {
+            access.entry(path).write(content);
+            VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "external update"));
+            branch.update(access.revision(), commit);
+            return commit;
+        }
+    }
+
+    private record CountingFixture(NativeGitRepository repository, CountingProvider provider) {
+        private GitBlobStorage store() {
+            return new GitBlobStorage(new GitFileEvents(
+                    new GitFile(provider, REPOSITORY, REF, MATERIAL_PATH)));
+        }
+    }
+
+    /** Counts {@code openFiles} calls on the retained repository, which pinned reads use. */
+    private final class CountingProvider extends NativeGitRepositoryProvider {
+        private final AtomicInteger opens = new AtomicInteger();
+        private NativeGitRepository view;
+
+        private CountingProvider() {
+            super(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+        }
+
+        @Override
+        public synchronized NativeGitRepository retained(String repositoryName) {
+            if (view == null) {
+                NativeGitRepository source = super.retained(repositoryName);
+                view = new NativeGitRepository(repositoryName, source.storage(), source.index(), source.events()) {
+                    @Override
+                    public GitFileAccess openFiles(VcRevision.ReadTarget target) {
+                        opens.incrementAndGet();
+                        return super.openFiles(target);
+                    }
+                };
+            }
+            return view;
         }
     }
 
