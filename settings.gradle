@@ -1,3 +1,32 @@
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+abstract class BuildLock implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private FileChannel channel
+
+    void acquire(File directory) {
+        def path = Files.createDirectories(directory.toPath()).resolve('orion.lock')
+        channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        if (channel.tryLock() == null) {
+            println "Waiting for another Orion build in ${directory.parent}"
+            channel.lock()
+        }
+    }
+
+    void close() {
+        channel?.close()
+    }
+}
+
+def buildLock = gradle.sharedServices.registerIfAbsent('orionBuildLock', BuildLock) {}
+buildLock.get().acquire(new File(settingsDir, '.gradle'))
+gradle.beforeProject { project ->
+    project.tasks.configureEach { usesService(buildLock) }
+}
+
 rootProject.name = 'orion'
 
 def module(String path) {

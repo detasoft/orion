@@ -18,6 +18,7 @@ dependencies {
 }
 
 tasks.test {
+    inputs.file('../settings.gradle')
     environment.keySet().removeAll(['SERVICE', 'SERVICES', 'ORION_SERVER_INIT', 'ORION_BIND_ADDRESS', 'VITE_HOST',
                                     'ORION_SERVER_ARGS', 'ORION_AGENT_ARGS', 'ORION_HTTP_PORT',
                                     'ORION_SSH_PORT', 'ORION_GIT_PORT', 'VITE_PORT'])
