@@ -7,6 +7,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.data.GitTreeFormat;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
@@ -381,24 +382,25 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         if (treeId == null) return Map.of();
         Map<String, TreeEntry> cached = trees.get(treeId);
         if (cached != null) return cached;
-        Map<String, TreeEntry> directory = new HashMap<>();
-        byte[] data = readObject(treeId, (type, size, base, input) -> {
+        Map<String, TreeEntry> result = readObject(treeId, (type, size, base, input) -> {
             if (type != GitObjectType.TREE) {
                 throw new GitOperationException("Tree target is not a tree: " + treeId);
             }
-            if (size < 0 || size > Integer.MAX_VALUE - 8) {
-                throw new GitOperationException("Unsupported tree size " + size + " for " + treeId);
+            Map<String, TreeEntry> directory = new HashMap<>();
+            try {
+                GitTreeFormat.read(treeId, size, input.newInputStream(), (mode, rawName, id) -> {
+                    String name = new String(rawName, StandardCharsets.ISO_8859_1);
+                    if (directory.putIfAbsent(name, new TreeEntry(mode, name, id)) != null) {
+                        throw new GitOperationException("Duplicate tree entry name in " + treeId);
+                    }
+                });
+            } catch (GitOperationException failure) {
+                throw failure;
+            } catch (IOException failure) {
+                throw new GitOperationException(failure.getMessage(), failure);
             }
-            return input.readBytes(Math.toIntExact(size));
+            return Collections.unmodifiableMap(directory);
         });
-        for (int offset = 0; offset < data.length;) {
-            ParsedTreeEntry parsed = parseTreeEntry(treeId, data, offset);
-            if (directory.putIfAbsent(parsed.entry().rawName(), parsed.entry()) != null) {
-                throw new GitOperationException("Duplicate tree entry name in " + treeId);
-            }
-            offset = parsed.nextOffset();
-        }
-        Map<String, TreeEntry> result = Collections.unmodifiableMap(directory);
         trees.put(treeId, result);
         return result;
     }

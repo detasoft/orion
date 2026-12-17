@@ -2,9 +2,7 @@ package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.util.VcResource;
-import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
-import pro.deta.orion.git.parser.v2.data.GitTreeFormat;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.util.VcRevision;
@@ -78,44 +76,6 @@ final class GitFileApiSupport extends VcResource<GitFileAccess> {
         throw new GitOperationException("Commit is missing root tree: " + revision.value());
     }
 
-    static ParsedTreeEntry parseTreeEntry(
-            ObjectId treeId,
-            byte[] data,
-            int offset) throws GitOperationException {
-        int modeStart = offset;
-        while (offset < data.length && data[offset] != ' ') {
-            offset++;
-        }
-        if (offset == data.length || offset == modeStart) {
-            throw new GitOperationException("Malformed tree entry mode in " + treeId);
-        }
-        FileMode mode;
-        try {
-            mode = FileMode.fromTreeMode(data, modeStart, offset);
-        } catch (IllegalArgumentException failure) {
-            throw new GitOperationException("Malformed tree entry mode in " + treeId, failure);
-        }
-        offset++;
-
-        int nameStart = offset;
-        while (offset < data.length && data[offset] != 0) {
-            offset++;
-        }
-        if (data.length - offset < 1 + 20) {
-            throw new GitOperationException("Malformed tree entry in " + treeId);
-        }
-        if (!GitTreeFormat.isValidName(data, nameStart, offset)) {
-            throw new GitOperationException("Invalid tree entry name in " + treeId);
-        }
-        String name = new String(data, nameStart, offset - nameStart, StandardCharsets.ISO_8859_1);
-        offset++;
-
-        byte[] rawObjectId = new byte[20];
-        System.arraycopy(data, offset, rawObjectId, 0, rawObjectId.length);
-        ObjectId objectId = new ObjectId(rawObjectId);
-        return new ParsedTreeEntry(new TreeEntry(mode, name, objectId), offset + 20);
-    }
-
     private static int lineEnd(byte[] data, int offset) {
         int index = offset;
         while (index < data.length && data[index] != '\n') {
@@ -140,14 +100,5 @@ final class GitFileApiSupport extends VcResource<GitFileAccess> {
             throw new IllegalArgumentException("Git file path must not be empty");
         }
         return normalizedPath;
-    }
-
-    record ParsedTreeEntry(
-            TreeEntry entry,
-            int nextOffset) {
-
-        ParsedTreeEntry {
-            Objects.requireNonNull(entry, "entry");
-        }
     }
 }

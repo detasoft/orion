@@ -22,14 +22,6 @@ public enum FileMode {
         return code;
     }
 
-    public static FileMode fromTreeMode(byte[] bytes, int start, int end) {
-        int mode = 0;
-        for (int i = start; i < end; i++) {
-            mode = appendTreeDigit(mode, bytes[i]);
-        }
-        return fromTreeMode(mode);
-    }
-
     public static int appendTreeDigit(int mode, int digit) {
         if (digit < '0' || digit > '7' || mode > (0177777 >>> 3)) {
             throw new IllegalArgumentException("Invalid tree mode");

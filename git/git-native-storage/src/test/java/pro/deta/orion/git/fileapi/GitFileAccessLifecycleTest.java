@@ -100,7 +100,7 @@ class GitFileAccessLifecycleTest {
 
     @ParameterizedTest
     @ValueSource(longs = {Integer.MAX_VALUE, Integer.MAX_VALUE + 1L})
-    void rejectsUnsupportedTreeSizeBeforeAllocating(long size) throws Exception {
+    void reportsTreeIdAndDeclaredSizeWhenObjectReadFails(long size) throws Exception {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
