@@ -23,9 +23,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A file bound to one repository, ref and path. Current revisions refresh the source;
- * pinned reads use the retained repository. Writes compare file kinds and object IDs, allowing unrelated
- * branch changes, then publish against the observed head. GitFileEvents owns change handling.
+ * A file bound to one repository, ref and path. Current revisions refresh the source.
+ * Pinned reads use the retained repository. {@link #isCurrent} accepts equal blob IDs or two absent files.
+ * Changing a file to a symlink without changing its blob passes this check but conflicts with {@link #write}.
+ * Writes allow unrelated branch changes and publish against the observed head.
+ * GitFileEvents owns change handling.
  */
 public final class GitFile {
     private final NativeGitRepositoryProvider provider;

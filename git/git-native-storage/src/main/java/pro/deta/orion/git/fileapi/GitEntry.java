@@ -18,6 +18,7 @@ import java.util.Optional;
 
 /**
  * A live address in one operation. Display names may coincide for different raw Git names.
+ * Each call to {@link #path()} builds the display path from the parent chain without caching it.
  * Navigation validates text immediately but does not check existence. Invalid names, root edits
  * and conflicting save/delete arguments throw IllegalArgumentException. Data access after close
  * and edits after commit throw IllegalStateException. Missing entries and type mismatches are
