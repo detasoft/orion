@@ -19,7 +19,7 @@ public final class GitRefConflictException extends IOException {
         this(update, actual, actual.map(ObjectId::toHex).orElse("<absent>"));
     }
 
-    public GitRefConflictException(RefUpdate update, IOException lookupFailure) {
+    public GitRefConflictException(RefUpdate update, Exception lookupFailure) {
         this(update, Optional.empty(), "<unknown>");
         addSuppressed(lookupFailure);
     }

@@ -46,9 +46,12 @@ class GitFileAccessLifecycleTest {
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
 
-    @Test
-    void failedDiagnosticReadPreservesThePublicationConflict() throws Exception {
-        IOException failure = new IOException("index unavailable");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedDiagnosticReadPreservesThePublicationConflict(boolean revoked) throws Exception {
+        Exception failure = revoked
+                ? new IllegalStateException("Proxy binding is unavailable")
+                : new IOException("index unavailable");
         List<RefUpdate> attempts = new ArrayList<>();
         GitIndexApi index = proxy(GitIndexApi.class, (ignored, method, args) -> {
             throw failure;

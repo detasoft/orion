@@ -76,7 +76,7 @@ public final class GitRef {
             Optional<ObjectId> actual;
             try {
                 actual = target();
-            } catch (IOException failure) {
+            } catch (IOException | RuntimeException failure) {
                 throw new GitRefConflictException(update, failure);
             }
             throw new GitRefConflictException(update, actual);
