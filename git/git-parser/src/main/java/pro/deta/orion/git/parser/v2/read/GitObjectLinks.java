@@ -73,25 +73,19 @@ public record GitObjectLinks(GitObjectType type, List<ObjectId> targets) {
     private static List<ObjectId> readTree(long remaining, BufferedByteInputV2 input) throws IOException {
         List<ObjectId> targets = new ArrayList<>();
         while (remaining > 0) {
-            int mode = 0;
-            int digits = 0;
+            FileMode mode;
             int next;
-            do {
-                if (remaining-- == 0) {
-                    throw new IOException("Truncated tree mode");
+            try {
+                int value = 0;
+                while (true) {
+                    if (remaining-- == 0) throw new IOException("Truncated tree mode");
+                    next = input.readUnsignedByte();
+                    if (next == ' ') break;
+                    value = FileMode.appendTreeDigit(value, next);
                 }
-                next = input.readUnsignedByte();
-                if (next != ' ') {
-                    if (next < '0' || next > '7' || ++digits > 6) {
-                        throw new IOException("Invalid tree mode");
-                    }
-                    mode = (mode << 3) | (next - '0');
-                }
-            } while (next != ' ');
-            if (mode != FileMode.TREE.code() && mode != FileMode.REGULAR_FILE.code()
-                    && mode != FileMode.EXECUTABLE_FILE.code() && mode != FileMode.SYMLINK.code()
-                    && mode != FileMode.GITLINK.code()) {
-                throw new IOException("Unsupported tree mode");
+                mode = FileMode.fromTreeMode(value);
+            } catch (IllegalArgumentException failure) {
+                throw new IOException("Invalid tree mode", failure);
             }
             long nameLength = 0;
             do {
@@ -108,7 +102,7 @@ public record GitObjectLinks(GitObjectType type, List<ObjectId> targets) {
             }
             ObjectId id = new ObjectId(input.readBytes(20));
             remaining -= 20;
-            if (mode != FileMode.GITLINK.code()) {
+            if (mode != FileMode.GITLINK) {
                 targets.add(id);
             }
         }

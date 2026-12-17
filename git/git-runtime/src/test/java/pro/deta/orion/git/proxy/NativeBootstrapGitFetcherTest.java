@@ -11,6 +11,7 @@ import org.eclipse.jgit.lib.ObjectInserter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
@@ -32,6 +33,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -134,6 +136,70 @@ class NativeBootstrapGitFetcherTest {
                     .isEqualTo("first".getBytes());
         } finally {
             upstream.git().close();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100664, true", "100664, false", "300644, true", "150000, true"})
+    void validatesTreeModesInParentBeforePublishingFetchedTip(String mode, boolean includeBlob) throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        testRuntime.own(provider);
+        NativeGitRepository repository = provider.create("proxy").valueOrFailure("create proxy");
+        byte[] content = {42};
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ObjectId blob;
+        ObjectId tree;
+        ObjectId tip;
+        byte[] raw;
+        try (ObjectInserter.Formatter formatter = new ObjectInserter.Formatter();
+             PackWriter writer = new PackWriter(new OutputStreamBufferedByteOutput(bytes), includeBlob ? 5 : 4)) {
+            blob = new ObjectId(formatter.idFor(Constants.OBJ_BLOB, content).name());
+            if (includeBlob) write(writer, GitObjectType.BLOB, content);
+            ByteArrayOutputStream entry = new ByteArrayOutputStream();
+            entry.writeBytes((mode + " unique\0").getBytes(StandardCharsets.US_ASCII));
+            entry.writeBytes(blob.toBytes());
+            raw = entry.toByteArray();
+            tree = new ObjectId(formatter.idFor(Constants.OBJ_TREE, raw).name());
+            write(writer, GitObjectType.TREE, raw);
+            byte[] parent = ("tree " + tree + "\n\nA\n").getBytes(StandardCharsets.US_ASCII);
+            write(writer, GitObjectType.COMMIT, parent);
+            byte[] empty = new byte[0];
+            write(writer, GitObjectType.TREE, empty);
+            byte[] head = ("tree " + formatter.idFor(Constants.OBJ_TREE, empty).name()
+                    + "\nparent " + formatter.idFor(Constants.OBJ_COMMIT, parent).name() + "\n\nB\n")
+                    .getBytes(StandardCharsets.US_ASCII);
+            tip = new ObjectId(formatter.idFor(Constants.OBJ_COMMIT, head).name());
+            write(writer, GitObjectType.COMMIT, head);
+            writer.finish();
+        }
+        GitClientTransport transport = packTransport(tip, bytes.toByteArray());
+        BootstrapGitLocation location = location(tempDir.resolve("upstream.git"));
+        NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
+        if (includeBlob && mode.equals("100664")) {
+            fetcher.fetch(location, transport, repository);
+            assertThat(repository.refs()).containsEntry(location.refName(), tip.toHex());
+            assertThat(repository.readObject(blob).orElseThrow().data()).isEqualTo(content);
+        } else {
+            assertThatThrownBy(() -> fetcher.fetch(location, transport, repository))
+                    .isInstanceOf(BootstrapGitProxyException.class)
+                    .hasMessage("Remote Git bootstrap failed during complete object validation");
+            assertThat(repository.refs()).isEmpty();
+            if (includeBlob) {
+                assertThatThrownBy(() -> repository.hasCompleteObjectClosure(tip))
+                        .isInstanceOf(UncheckedIOException.class)
+                        .cause().isInstanceOf(IOException.class).hasMessageContaining(tree.toHex());
+            } else {
+                assertThat(repository.readObject(blob)).isEmpty();
+                assertThat(repository.hasCompleteObjectClosure(tip)).isFalse();
+            }
+        }
+        assertThat(repository.readObject(tip)).isPresent();
+        assertThat(repository.readObject(tree).orElseThrow().data()).isEqualTo(raw);
+    }
+
+    private static void write(PackWriter writer, GitObjectType type, byte[] bytes) throws IOException {
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes))) {
+            writer.writeObject(type, bytes.length, input);
         }
     }
 

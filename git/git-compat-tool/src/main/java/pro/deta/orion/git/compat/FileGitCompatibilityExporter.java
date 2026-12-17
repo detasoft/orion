@@ -7,6 +7,7 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
@@ -44,8 +45,6 @@ import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 
 final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
     private static final int OBJECT_ID_BYTES = 20;
-    private static final int TREE_MODE = 040000;
-    private static final int GITLINK_MODE = 0160000;
 
     @Override
     public void export(Path sourceStore, String repositoryName, Path bareOutput) throws IOException {
@@ -152,7 +151,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
                     push(source, dependency.id(), dependency.type(), visiting, stack);
                     continue;
                 }
-                byte[] payload = convertedPayload(frame.object, converted);
+                byte[] payload = convertedPayload(frame, converted);
                 org.eclipse.jgit.lib.ObjectId result = inserter.insert(jgitType(frame.object.type()), payload);
                 converted.put(frame.id.toHex(), result.name());
                 visiting.remove(frame.id.toHex());
@@ -171,7 +170,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
         }
         List<Dependency> dependencies = switch (object.type()) {
             case BLOB -> List.of();
-            case TREE -> treeDependencies(parseTree(object.data()));
+            case TREE -> treeDependencies(parseTree(id, object.data()));
             case COMMIT -> commitDependencies(parseHeaders(object.data()));
             case TAG -> tagDependencies(parseHeaders(object.data()));
             default -> throw new IOException("Unsupported object type: " + object.type());
@@ -181,10 +180,11 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
     }
 
     private static byte[] convertedPayload(
-            LooseObject object, Map<String, String> converted) throws IOException {
+            Frame frame, Map<String, String> converted) throws IOException {
+        LooseObject object = frame.object;
         return switch (object.type()) {
             case BLOB -> object.data();
-            case TREE -> convertTree(parseTree(object.data()), converted);
+            case TREE -> convertTree(parseTree(frame.id, object.data()), converted);
             case COMMIT -> convertCommit(parseHeaders(object.data()), converted);
             case TAG -> convertTag(parseHeaders(object.data()), converted);
             default -> throw new IOException("Unsupported object type: " + object.type());
@@ -204,8 +204,8 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
     private static List<Dependency> treeDependencies(List<TreeEntry> entries) {
         List<Dependency> dependencies = new ArrayList<>();
         for (TreeEntry entry : entries) {
-            if (entry.mode != GITLINK_MODE) {
-                dependencies.add(new Dependency(entry.id, entry.mode == TREE_MODE
+            if (entry.mode != FileMode.GITLINK) {
+                dependencies.add(new Dependency(entry.id, entry.mode == FileMode.TREE
                         ? GitObjectType.TREE : GitObjectType.BLOB));
             }
         }
@@ -221,10 +221,10 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
             if (!names.add(new String(entry.name, StandardCharsets.ISO_8859_1))) {
                 throw new IOException("Tree contains duplicate entry names");
             }
-            output.writeBytes((Integer.toOctalString(entry.mode) + " ").getBytes(StandardCharsets.US_ASCII));
+            output.writeBytes((Integer.toOctalString(entry.mode.code()) + " ").getBytes(StandardCharsets.US_ASCII));
             output.writeBytes(entry.name);
             output.write(0);
-            ObjectId child = entry.mode == GITLINK_MODE ? entry.id : mapped(entry.id, converted);
+            ObjectId child = entry.mode == FileMode.GITLINK ? entry.id : mapped(entry.id, converted);
             output.writeBytes(child.toBytes());
         }
         return output.toByteArray();
@@ -249,28 +249,23 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
         if (position < entry.name.length) {
             return Byte.toUnsignedInt(entry.name[position]);
         }
-        return position == entry.name.length && entry.mode == TREE_MODE ? '/' : 0;
+        return position == entry.name.length && entry.mode == FileMode.TREE ? '/' : 0;
     }
 
-    private static List<TreeEntry> parseTree(byte[] payload) throws IOException {
+    private static List<TreeEntry> parseTree(ObjectId treeId, byte[] payload) throws IOException {
         List<TreeEntry> entries = new ArrayList<>();
         int offset = 0;
         while (offset < payload.length) {
             int space = indexOf(payload, (byte) ' ', offset);
             int nul = indexOf(payload, (byte) 0, space + 1);
             if (space <= offset || nul <= space + 1 || nul + 1 + OBJECT_ID_BYTES > payload.length) {
-                throw new IOException("Malformed tree entry");
+                throw new IOException("Malformed tree entry in " + treeId);
             }
-            int mode;
+            FileMode mode;
             try {
-                String value = new String(payload, offset, space - offset, StandardCharsets.US_ASCII);
-                mode = Integer.parseInt(value, 8);
-            } catch (NumberFormatException failure) {
-                throw new IOException("Malformed tree mode", failure);
-            }
-            if (mode != TREE_MODE && mode != GITLINK_MODE
-                    && mode != 0100644 && mode != 0100755 && mode != 0120000) {
-                throw new IOException("Unsupported tree mode: " + Integer.toOctalString(mode));
+                mode = FileMode.fromTreeMode(payload, offset, space);
+            } catch (IllegalArgumentException failure) {
+                throw new IOException("Malformed tree mode in " + treeId, failure);
             }
             byte[] name = Arrays.copyOfRange(payload, space + 1, nul);
             for (byte value : name) {
@@ -487,7 +482,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
 
     private record Dependency(ObjectId id, GitObjectType type) {}
 
-    private record TreeEntry(int mode, byte[] name, ObjectId id) {}
+    private record TreeEntry(FileMode mode, byte[] name, ObjectId id) {}
 
     private record Headers(List<String> lines, String body) {
         private byte[] render(List<String> replacement) {

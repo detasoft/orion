@@ -125,6 +125,11 @@ public final class GitObjectGraph {
     }
 
     private Optional<GitObjectLinks> links(ObjectId id) throws IOException {
-        return GitObjectRead.read(storage, index, id, new ResolvedGitObjectRead<>(storage, index, GitObjectLinks::read));
+        try {
+            return GitObjectRead.read(storage, index, id,
+                    new ResolvedGitObjectRead<>(storage, index, GitObjectLinks::read));
+        } catch (IOException failure) {
+            throw new IOException("Cannot read links of " + id + ": " + failure.getMessage(), failure);
+        }
     }
 }

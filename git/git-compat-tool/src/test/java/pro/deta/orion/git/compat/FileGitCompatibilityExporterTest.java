@@ -8,7 +8,16 @@ import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.fileapi.GitEntry;
+import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.nativestorage.GitOperationException;
+import pro.deta.orion.git.parser.v2.data.FileMode;
+import pro.deta.orion.git.parser.v2.read.GitObjectLinks;
+import pro.deta.orion.net.io.BufferedByteInputV2;
+import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -17,7 +26,10 @@ import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Optional;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -33,6 +45,87 @@ class FileGitCompatibilityExporterTest {
 
     @TempDir
     Path root;
+
+    @ParameterizedTest
+    @CsvSource({"040000, TREE", "0040000, TREE", "0100644, REGULAR_FILE", "000100644, REGULAR_FILE",
+            "100600, REGULAR_FILE", "100655, REGULAR_FILE", "100664, REGULAR_FILE",
+            "100744, EXECUTABLE_FILE", "100777, EXECUTABLE_FILE", "120777, SYMLINK", "167777, GITLINK"})
+    void normalizesHistoricalModesOnlyWhenRewritingTrees(String mode, FileMode expected) throws Exception {
+        Path store = root.resolve("store");
+        ObjectId original;
+        ObjectId canonical;
+        try (NativeGitRepository source = NativeGitRepositoryProvider.file(store, testRuntime.events())
+                .create("demo").valueOrFailure("source repository")) {
+            ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
+            ObjectId child = expected == FileMode.TREE
+                    ? source.writeObject(GitObjectType.TREE, entry("file", blob)) : blob;
+            byte[] raw = entry("a", mode, child);
+            byte[] normalized = entry("a", expected.code(), child);
+            original = source.writeObject(GitObjectType.TREE, raw);
+            canonical = source.writeObject(GitObjectType.TREE, normalized);
+            ObjectId parent = source.writeObject(GitObjectType.COMMIT, commit(original, null, "first"));
+            ObjectId tip = source.writeObject(GitObjectType.COMMIT, commit(canonical, parent, "second"));
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), tip.toHex()));
+
+            GitObjectLinks links = links(raw);
+            if (expected == FileMode.GITLINK) assertThat(links.targets()).isEmpty();
+            else assertThat(links.targets()).containsExactly(child);
+            try (GitFileAccess files = source.openFiles(new VcRevision.Stored(parent.toHex()))) {
+                GitEntry a = files.entry("a");
+                assertThat(a.mode()).isEqualTo(expected);
+                assertThat(a.isSymlink()).isEqualTo(expected == FileMode.SYMLINK);
+                assertThat(a.isExecutable()).isEqualTo(expected == FileMode.EXECUTABLE_FILE);
+                assertThat(files.root().objectId()).isEqualTo(original);
+                files.entry("b").write(new byte[]{1});
+                ObjectId preview = files.root().objectId();
+                VcRevision.Stored edited = files.commit(VcChangeDescription.EMPTY);
+                try (GitFileAccess reopened = source.openFiles(edited)) {
+                    assertThat(reopened.root().objectId()).isEqualTo(preview);
+                    assertThat(source.readObject(preview).orElseThrow().data())
+                            .isEqualTo(tree(normalized, entry("b", blob)));
+                }
+            }
+            assertThat(source.readObject(original).orElseThrow().data()).isEqualTo(raw);
+        }
+        Path output = root.resolve("demo.git");
+        new FileGitCompatibilityExporter().export(store, "demo", output);
+        assertThat(Files.readAllLines(output.resolve("orion-export/object-map.tsv")))
+                .contains(original.toHex() + "\t" + canonical.toHex(), canonical.toHex() + "\t" + canonical.toHex());
+        try (Repository git = new FileRepositoryBuilder().setGitDir(output.toFile()).build();
+             RevWalk walk = new RevWalk(git)) {
+            RevCommit tip = walk.parseCommit(git.resolve("refs/heads/main"));
+            assertThat(tip.getTree().name()).isEqualTo(canonical.toHex());
+            assertThat(walk.parseCommit(tip.getParent(0)).getTree().name()).isEqualTo(canonical.toHex());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "000", "+100644", "100648", "150000", "177777", "300644", "400000100644"})
+    void rejectsMalformedTreeModesAcrossReaders(String mode) throws Exception {
+        Path store = root.resolve("store");
+        ObjectId tree;
+        try (NativeGitRepository source = NativeGitRepositoryProvider.file(store, testRuntime.events())
+                .create("demo").valueOrFailure("source repository")) {
+            ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
+            byte[] raw = entry("a", mode, blob);
+            tree = source.writeObject(GitObjectType.TREE, raw);
+            ObjectId parent = source.writeObject(GitObjectType.COMMIT, commit(tree, null, "bad"));
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), parent.toHex()));
+            assertThatThrownBy(() -> links(raw)).isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> source.ref("main").open()).cause()
+                    .isInstanceOf(GitOperationException.class).hasMessageContaining(tree.toHex());
+        }
+        Path output = root.resolve("demo.git");
+        assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))
+                .isInstanceOf(IOException.class).hasMessageContaining(tree.toHex());
+        assertThat(output).doesNotExist();
+    }
+
+    private static GitObjectLinks links(byte[] raw) throws IOException {
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(raw))) {
+            return GitObjectLinks.read(GitObjectType.TREE, raw.length, Optional.empty(), input);
+        }
+    }
 
     @Test
     void exportsDetachedHeadWithoutAListedBranch() throws Exception {
@@ -278,8 +371,12 @@ class FileGitCompatibilityExporterTest {
     }
 
     private static byte[] entry(String name, int mode, ObjectId objectId) {
+        return entry(name, Integer.toOctalString(mode), objectId);
+    }
+
+    private static byte[] entry(String name, String mode, ObjectId objectId) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        output.writeBytes((Integer.toOctalString(mode) + " " + name + "\0").getBytes(StandardCharsets.UTF_8));
+        output.writeBytes((mode + " " + name + "\0").getBytes(StandardCharsets.UTF_8));
         output.writeBytes(objectId.toBytes());
         return output.toByteArray();
     }

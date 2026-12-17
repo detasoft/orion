@@ -90,8 +90,7 @@ final class GitFileApiSupport extends VcResource<GitFileAccess> {
         }
         FileMode mode;
         try {
-            mode = FileMode.fromCode(Integer.parseInt(
-                    new String(data, modeStart, offset - modeStart, StandardCharsets.US_ASCII), 8));
+            mode = FileMode.fromTreeMode(data, modeStart, offset);
         } catch (IllegalArgumentException failure) {
             throw new GitOperationException("Malformed tree entry mode in " + treeId, failure);
         }
