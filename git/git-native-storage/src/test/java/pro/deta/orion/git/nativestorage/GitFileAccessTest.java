@@ -62,7 +62,7 @@ class GitFileAccessTest {
         ObjectId initial = repository.writeObject(GitObjectType.COMMIT,
                 ("tree " + root + "\n\n").getBytes(StandardCharsets.US_ASCII));
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(initial.toHex()))) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Stored(initial.toHex()))) {
             GitEntry directory = files.entry("empty");
             assertThat(directory.objectId()).isEqualTo(empty);
             directory.child("missing").delete();
@@ -71,7 +71,7 @@ class GitFileAccessTest {
             assertThat(files.root().objectId()).isEqualTo(root);
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.entry("empty").objectId()).isEqualTo(empty);
             assertThat(files.entry("empty").list()).isEmpty();
         }
@@ -84,7 +84,7 @@ class GitFileAccessTest {
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         String pair = Character.toString(0x1F680);
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             GitEntry root = files.root();
             root.child("?").write(new byte[]{1});
             for (char unpaired : new char[]{0xD800, 0xDC00}) {
@@ -94,7 +94,7 @@ class GitFileAccessTest {
             root.child(pair).write(new byte[]{2});
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.entry("?").readBytes()).containsExactly(1);
             assertThat(files.entry(pair).readBytes()).containsExactly(2);
             assertThat(files.root().list()).extracting(GitEntry::name).containsExactly("?", pair);
@@ -110,7 +110,7 @@ class GitFileAccessTest {
         ObjectId empty;
         ObjectId preview;
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             GitEntry root = files.root();
             assertThat(root.isRoot()).isTrue();
             assertThat(root.parent()).isEmpty();
@@ -155,7 +155,7 @@ class GitFileAccessTest {
         assertThat(listed.name()).isEqualTo("README.md");
         assertThatThrownBy(listed::exists).isInstanceOf(IllegalStateException.class);
         assertThat(repository.readObject(empty)).isEmpty();
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.root().objectId()).isEqualTo(preview);
             GitEntry api = files.entry("docs/api");
             GitEntry old = api.list().getFirst();
@@ -174,14 +174,14 @@ class GitFileAccessTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry("left/file").write(new byte[]{1});
             files.entry("right/file").write(new byte[]{1});
             commit = files.commit(VcChangeDescription.EMPTY);
         }
         ObjectId shared;
         ObjectId left;
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             shared = files.entry("right").objectId();
             assertThat(files.entry("left").objectId()).isEqualTo(shared);
             GitEntry entry = files.entry("left/file");
@@ -194,7 +194,7 @@ class GitFileAccessTest {
             assertThat(left).isNotEqualTo(shared);
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.entry("right").objectId()).isEqualTo(shared);
             assertThat(files.entry("left").objectId()).isEqualTo(left);
             assertThat(files.entry("right/file").readBytes()).containsExactly(1);
@@ -248,11 +248,11 @@ class GitFileAccessTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry(".gitignore").write(new byte[]{1});
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.entry(".gitignore").readBytes()).containsExactly(1);
         }
     }
@@ -284,7 +284,7 @@ class GitFileAccessTest {
         ObjectId root = repository.writeObject(GitObjectType.TREE, tree("40000 a", child));
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
                 ("tree " + root + "\n\n").getBytes(StandardCharsets.US_ASCII));
-        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(commit.toHex()))) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Stored(commit.toHex()))) {
             assertThat(files.entry("a/b").readBytes()).containsExactly(1);
         }
     }
@@ -303,7 +303,7 @@ class GitFileAccessTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         VcRevision.Stored commit;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             assertThat(files.root().exists()).isTrue();
             assertThat(files.entry("docs").exists()).isFalse();
             files.entry("docs/sub/café").write(new byte[] {1});
@@ -312,7 +312,7 @@ class GitFileAccessTest {
             assertThat(files.entry("doc").exists()).isFalse();
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             assertThat(files.entry("docs").exists()).isTrue();
             assertThat(files.entry("docs/sub/café").exists()).isTrue();
             assertThat(files.entry("docs/sub/café/child").exists()).isFalse();
@@ -335,7 +335,7 @@ class GitFileAccessTest {
         ObjectId root = repository.writeObject(GitObjectType.TREE, Arrays.copyOf(entry, entry.length + 20));
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
                 ("tree " + root.toHex() + "\n\n").getBytes(StandardCharsets.US_ASCII));
-        try (GitFileAccess files = repository.files().open(new VcRevision.Stored(commit.toHex()))) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Stored(commit.toHex()))) {
             assertThatThrownBy(() -> files.entry("docs/file").exists())
                     .isInstanceOf(IOException.class).hasMessageContaining("Object not found");
         }
@@ -347,7 +347,7 @@ class GitFileAccessTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         ObjectId intermediate;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry("docs/file").write(new byte[] {1});
             intermediate = files.root().list().getFirst().objectId();
             files.entry("docs/file").write(new byte[] {2});
@@ -365,7 +365,7 @@ class GitFileAccessTest {
         List<GitEntry> root;
         ObjectId docsId;
         ObjectId textId;
-        try (GitFileAccess files = repository.files().open(new VcRevision.Absent())) {
+        try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             assertThat(files.root().list()).isEmpty();
             files.entry("docs/café.md").write(new byte[] {1});
             files.entry("docs.txt").write(new byte[] {2});
@@ -378,7 +378,7 @@ class GitFileAccessTest {
             assertThat(files.entry("docs").list()).extracting(GitEntry::name).containsExactly("café.md");
             commit = files.commit(VcChangeDescription.EMPTY);
         }
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             List<GitEntry> reopened = files.root().list();
             assertThat(reopened).extracting(GitEntry::name).containsExactly("docs.txt", "docs");
             assertThat(reopened.getFirst().mode()).isEqualTo(FileMode.REGULAR_FILE);
@@ -423,7 +423,10 @@ class GitFileAccessTest {
             assertThat(pinned.ref()).contains(topic.id());
             assertThat(pinned).isEqualTo(first);
             assertThat(snapshot.entry("file").readBytes()).containsExactly(1);
-            byte[] original = repository.files().read(pinned, files -> files.entry("file").readBytes());
+            byte[] original = repository.readFiles(pinned, files -> {
+                assertThat(files.revision().ref()).contains(topic.id());
+                return files.entry("file").readBytes();
+            });
             assertThat(original).containsExactly(1);
             byte[] updated = topic.read(files -> files.entry("file").readBytes());
             assertThat(updated).containsExactly(2);
@@ -437,8 +440,16 @@ class GitFileAccessTest {
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         initialize(repository, "main");
         String head = repository.refs().get("refs/heads/main");
-        for (VcRevision.ReadTarget target : List.of(new VcRevision.Absent(), new VcRevision.Stored(head))) {
-            try (GitFileAccess files = repository.files().open(target)) {
+        for (VcRevision.ReadTarget target : List.of(
+                new VcRevision.Absent(), new VcRevision.Stored(head), new VcRevision.Latest())) {
+            try (GitFileAccess files = repository.openFiles(target)) {
+                assertThat(files.revision().ref()).isEmpty();
+                if (target instanceof VcRevision.Absent) {
+                    assertThat(files.root().list()).isEmpty();
+                    assertThat(files.revision()).isInstanceOf(VcRevision.Absent.class);
+                } else {
+                    assertThat(files.revision()).isEqualTo(new VcRevision.Stored(head));
+                }
                 files.entry("file").write(new byte[] {1});
                 VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
                 assertThatThrownBy(() -> repository.ref("main").update(files.revision(), commit))
@@ -711,7 +722,7 @@ class GitFileAccessTest {
                 repository.ref(branch).createAt(created);
             }
             assertThat(repository.refs()).containsEntry("refs/heads/" + branch, created.value());
-            byte[] bytes = repository.files().read(created, access -> access.entry("material.p12").read(
+            byte[] bytes = repository.readFiles(created, access -> access.entry("material.p12").read(
                     (type, size, base, input) -> input.readBytes(Math.toIntExact(size))));
             assertThat(bytes).containsExactly(1);
         }
@@ -738,19 +749,20 @@ class GitFileAccessTest {
                 repository.ref("main").update(access.revision(), commit);
             }
 
-            byte[] previous = repository.files().read(new VcRevision.Stored(first.toHex()), access -> access.entry("orion.xml").read(
-                    (type, size, base, input) -> input.readBytes(Math.toIntExact(size))));
+            byte[] previous = repository.readFiles(new VcRevision.Stored(first.toHex()),
+                    access -> access.entry("orion.xml").read(
+                            (type, size, base, input) -> input.readBytes(Math.toIntExact(size))));
             assertThat(previous).containsExactly(1, 2, 3);
             ObjectId current = new ObjectId(repository.refs().get("refs/heads/main"));
-            byte[] latest = repository.files().read(new VcRevision.Stored(current.toHex()), access -> access.entry("orion.xml").read(
-                    (type, size, base, input) -> input.readBytes(Math.toIntExact(size))));
+            byte[] latest = repository.readFiles(new VcRevision.Stored(current.toHex()),
+                    access -> access.entry("orion.xml").read(
+                            (type, size, base, input) -> input.readBytes(Math.toIntExact(size))));
             assertThat(latest).containsExactly(4);
             IOException failure = new IOException("reader failed");
             assertThatThrownBy(
                             () ->
                                     repository
-                                            .files()
-                                            .read(
+                                            .readFiles(
                                                     new VcRevision.Stored(current.toHex()),
                                                     access ->
                                                             access.entry("orion.xml").read(

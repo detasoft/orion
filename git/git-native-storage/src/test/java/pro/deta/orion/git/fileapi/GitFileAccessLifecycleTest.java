@@ -118,7 +118,7 @@ class GitFileAccessLifecycleTest {
                 }
                 return invoke(delegate, method, args);
             });
-            assertThatThrownBy(() -> new GitFileAccess(repository.files(), index,
+            assertThatThrownBy(() -> new GitFileAccess(new GitFileApiSupport(repository), index,
                     new VcRevision.Stored(commit.toHex())))
                     .isInstanceOf(GitOperationException.class)
                     .hasMessageContaining(Long.toString(size)).hasMessageContaining(tree.toHex());
@@ -170,7 +170,7 @@ class GitFileAccessLifecycleTest {
         }
         Range docs;
         Range api;
-        try (GitFileAccess files = repository.files().open(commit)) {
+        try (GitFileAccess files = repository.openFiles(commit)) {
             docs = range(repository, files.root().list().getFirst().objectId());
             api = range(repository, files.entry("docs").list().getFirst().objectId());
         }
@@ -183,7 +183,7 @@ class GitFileAccessLifecycleTest {
         }
         reads.clear();
         NativeGitRepository observed = provider.openForWrite("demo").valueOrFailure("repository");
-        try (GitFileAccess files = observed.files().open(commit)) {
+        try (GitFileAccess files = observed.openFiles(commit)) {
             assertThat(files.entry("docs/api").list()).hasSize(2);
             assertThat(files.entry(path).readBytes()).containsExactly(1);
             assertThat(files.entry("docs/api/other").readBytes()).containsExactly(2);
@@ -233,7 +233,7 @@ class GitFileAccessLifecycleTest {
                 });
             });
             NativeGitRepository repository = new NativeGitRepository("demo", observed, owner, testRuntime.events());
-            GitFileAccess access = new GitFileAccess(repository.files(), index,
+            GitFileAccess access = new GitFileAccess(new GitFileApiSupport(repository), index,
                     new pro.deta.orion.util.VcRevision.Stored(commit.toHex()));
             try {
                 if (failPack || failIndex) {

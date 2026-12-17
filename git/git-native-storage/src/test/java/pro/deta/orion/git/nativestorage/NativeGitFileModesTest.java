@@ -374,7 +374,7 @@ class NativeGitFileModesTest {
                 assertThat(symlink.readBytes()).isEqualTo(bytes("target"));
                 edited = files.commit(VcChangeDescription.EMPTY);
             }
-            try (GitFileAccess files = reopened.files().open(edited)) {
+            try (GitFileAccess files = reopened.openFiles(edited)) {
                 List<GitEntry> children = files.entry(prefix).list();
                 assertThat(children.get(1).isExecutable()).isTrue();
                 assertThat(children.get(1).readBytes()).isEqualTo(bytes("changed"));

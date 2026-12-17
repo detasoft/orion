@@ -43,13 +43,13 @@ public final class GitRef {
     }
 
     public GitFileAccess open() throws IOException {
-        return repository.files().open(head().orElseThrow(() -> new FileNotFoundException(
+        return repository.openFiles(head().orElseThrow(() -> new FileNotFoundException(
                 "Ref not found: " + id.value())));
     }
 
     public GitFileAccess openOrCreate() throws IOException {
         Optional<VcRevision.Stored> head = head();
-        return repository.files().open(head.isPresent() ? head.get() : new VcRevision.Absent(Optional.of(id)));
+        return repository.openFiles(head.isPresent() ? head.get() : new VcRevision.Absent(Optional.of(id)));
     }
 
     public <T, E extends Exception> T read(CheckedFunction<GitFileAccess, T, E> action) throws IOException, E {

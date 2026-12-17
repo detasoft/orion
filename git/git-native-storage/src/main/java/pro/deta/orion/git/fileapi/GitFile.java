@@ -53,8 +53,8 @@ public final class GitFile {
 
     public byte[] read(CommitId revision) throws IOException {
         Objects.requireNonNull(revision, "revision");
-        try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
-                .open(new VcRevision.Stored(revision.toHex()))) {
+        try (GitFileAccess files = provider.retained(repositoryName).eventSource()
+                .openFiles(new VcRevision.Stored(revision.toHex()))) {
             return files.entry(path).readBytes();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
@@ -118,8 +118,8 @@ public final class GitFile {
 
     private TreeEntry fileEntry(CommitId revision) throws GitOperationException {
         if (revision == null) return null;
-        try (GitFileAccess files = provider.retained(repositoryName).eventSource().files()
-                .open(new VcRevision.Stored(revision.toHex()))) {
+        try (GitFileAccess files = provider.retained(repositoryName).eventSource()
+                .openFiles(new VcRevision.Stored(revision.toHex()))) {
             return files.entry(path).fileOrNull();
         } catch (GitOperationException failure) {
             throw failure;

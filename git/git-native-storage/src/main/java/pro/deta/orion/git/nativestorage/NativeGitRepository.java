@@ -55,11 +55,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Native Git objects and ref publication. File operations are exposed separately through GitFileApi.
+ * Native Git objects and ref publication. File operations use the selected revision.
  * Ref changes are dispatched asynchronously while the event manager is running. Bootstrap changes are
  * observed through the initial configuration load before runtime event processing starts.
  */
-public class NativeGitRepository implements AutoCloseable {
+public class NativeGitRepository implements GitFileApi, AutoCloseable {
     private final RepositoryId id;
     private final GitStorageApi storage;
     private final GitIndexApi index;
@@ -142,10 +142,6 @@ public class NativeGitRepository implements AutoCloseable {
 
     public RepositoryId repositoryId() {
         return eventSource().id;
-    }
-
-    public GitFileApi files() {
-        return new GitFileApi(this);
     }
 
     public GitRef ref(String name) {

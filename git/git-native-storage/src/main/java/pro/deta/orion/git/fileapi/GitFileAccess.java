@@ -5,7 +5,6 @@ import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
-import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -50,7 +49,7 @@ import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
  * Listing includes pending changes. An empty path selects the root. Only commit stores the resulting trees.
  */
 public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
-    private final NativeGitRepository repository;
+    private final GitFileApi repository;
     private final GitIndexAccess index;
     private final PackId packId;
     private PackHandle bytes;
@@ -73,7 +72,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    GitFileAccess(GitFileApi resource, GitIndexAccess index, VcRevision revision)
+    GitFileAccess(GitFileApiSupport resource, GitIndexAccess index, VcRevision revision)
             throws IOException {
         resource.super(revision);
         this.index = index;

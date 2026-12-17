@@ -40,14 +40,9 @@ class GitFileTest {
             assertThat(loaded).containsExactly(1, 2);
             loaded[0] = 5;
             ObjectId revision = new ObjectId(repository.refs().get("refs/heads/main"));
-            assertThat(
-                            repository
-                                    .files()
-                                    .<byte[], Exception>read(
-                                            new pro.deta.orion.util.VcRevision.Stored(
-                                                    revision.toHex()),
-                                            file -> file.entry("run").readBytes()))
-                    .containsExactly(1, 2);
+            byte[] pinned = repository.readFiles(new VcRevision.Stored(revision.toHex()),
+                    files -> files.entry("run").readBytes());
+            assertThat(pinned).containsExactly(1, 2);
         }
     }
 

@@ -2,7 +2,6 @@ package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.fileapi.GitFileApi;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
@@ -145,12 +144,6 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     @Override
     public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
         return publishReceivedPack(Optional.empty(), updates, atomic);
-    }
-
-    @Override
-    public GitFileApi files() {
-        repository();
-        return super.files();
     }
 
     @Override

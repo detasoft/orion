@@ -191,7 +191,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
                 }
                 throw new IllegalStateException("Bootstrap source ref is unavailable: " + id);
             }
-            try (GitFileAccess operations = repository.files().open(revision)) {
+            try (GitFileAccess operations = repository.openFiles(revision)) {
                 try {
                     operations.entry(path).read((type, size, base, input) -> Boolean.TRUE);
                     return Optional.of(repositoryName);

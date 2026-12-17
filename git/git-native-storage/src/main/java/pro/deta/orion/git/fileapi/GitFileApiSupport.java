@@ -1,7 +1,7 @@
 package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.nativestorage.GitOperationException;
-import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.PackId;
@@ -17,11 +17,16 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-final class GitFileApiSupport {
-    private GitFileApiSupport() {}
+final class GitFileApiSupport extends VcResource<GitFileAccess> {
+    final GitFileApi repository;
 
-    static GitFileAccess open(GitFileApi resource, VcRevision.ReadTarget target) {
-        NativeGitRepository repository = resource.repository;
+    GitFileApiSupport(GitFileApi repository) {
+        super(repository.events());
+        this.repository = repository;
+    }
+
+    @Override
+    protected GitFileAccess createOperation(VcRevision.ReadTarget target) {
         try {
             VcRevision revision = switch (target) {
                 case VcRevision.Latest latest -> repository.index().resolve(latest);
@@ -30,7 +35,7 @@ final class GitFileApiSupport {
             };
             GitIndexAccess index = repository.index().createAccess(Optional.of(PackId.create()));
             try {
-                return new GitFileAccess(resource, index, revision);
+                return new GitFileAccess(this, index, revision);
             } catch (IOException | RuntimeException | Error failure) {
                 try {
                     index.discard();

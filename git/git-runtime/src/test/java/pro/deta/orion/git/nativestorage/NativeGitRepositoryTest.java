@@ -304,7 +304,7 @@ class NativeGitRepositoryTest {
 
         private static CommitId commit(NativeGitRepository repository, CommitId parent, String message)
                 throws Exception {
-            try (GitFileAccess files = repository.files().open(new VcRevision.Stored(parent.toHex()))) {
+            try (GitFileAccess files = repository.openFiles(new VcRevision.Stored(parent.toHex()))) {
                 files.entry("file").write(message.getBytes(StandardCharsets.UTF_8));
                 return new CommitId(files.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, message)).value());
             }

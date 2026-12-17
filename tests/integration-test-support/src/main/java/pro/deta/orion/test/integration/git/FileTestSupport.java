@@ -68,7 +68,7 @@ public final class FileTestSupport {
                 }
                 base = new VcRevision.Stored(revision);
             }
-            try (GitFileAccess access = fixture.files().open(base)) {
+            try (GitFileAccess access = fixture.openFiles(base)) {
                 changes.apply(access);
                 ObjectId commit = new ObjectId(access.commit(new VcChangeDescription(author, message)).value());
                 RefUpdate update = new RefUpdate(new RefId(repository.ref(branch).id().value()),

@@ -581,7 +581,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             VcRevision.Stored first = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initialize configuration"));
             VcRevision.Stored tip;
-            try (GitFileAccess next = writable.files().open(first)) {
+            try (GitFileAccess next = writable.openFiles(first)) {
                 next.entry("README.md").write(new byte[] {1});
                 tip = next.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "add readme"));
             }
@@ -801,10 +801,18 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         String name = provider.prepareProvisional("material", remoteSource("orion.xml"));
         NativeGitRepository retained = provider.provider().openForWrite(name).valueOrFailure("proxy handle");
         activateAdopted(provider);
+        IllegalArgumentException failure = new IllegalArgumentException("reader failed");
+        assertThatThrownBy(() -> retained.readFiles(new VcRevision.Absent(), files -> {
+            throw failure;
+        })).isSameAs(failure);
+        assertThat(retained.index().activeAccesses()).isEmpty();
         OrionDocument empty = OrionDocument.withAccessControl(new AccessControl());
         provider.activate(() -> empty, secrets(empty));
 
         assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> retained.readFiles(new VcRevision.Absent(), files -> {
+            throw new AssertionError("Reader invoked after revocation");
+        })).isInstanceOf(IllegalStateException.class).hasMessage("Proxy binding is unavailable");
         assertThatThrownBy(retained.ref("main")::head).isInstanceOf(IllegalStateException.class);
         VcRevision.Stored commitId = new VcRevision.Stored("1".repeat(40));
         for (VcRevision unbound : List.of(new VcRevision.Absent(), commitId)) {
