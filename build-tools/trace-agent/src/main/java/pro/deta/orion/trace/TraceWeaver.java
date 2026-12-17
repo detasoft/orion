@@ -1,12 +1,15 @@
 package pro.deta.orion.trace;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Method;
+import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.bytebuddy.asm.Advice;
@@ -31,8 +34,20 @@ public final class TraceWeaver implements Plugin {
     private static final Map<String, Method> SUBMISSIONS = new HashMap<>();
 
     private final Map<String, Map<String, String>> rules = new HashMap<>();
+    private final ClassFileLocator advice;
 
     public TraceWeaver(String file) throws IOException {
+        // Closing a parallel javac class loader can close a shared JarURLConnection mid-read.
+        Map<String, byte[]> classes = new HashMap<>();
+        for (Class<?> type : List.of(Entry.class, AttributedEntry.class, Exit.class)) {
+            String resource = "/" + type.getName().replace('.', '/') + ".class";
+            URLConnection connection = type.getResource(resource).openConnection();
+            connection.setUseCaches(false);
+            try (InputStream input = connection.getInputStream()) {
+                classes.put(type.getName(), input.readAllBytes());
+            }
+        }
+        advice = new ClassFileLocator.Simple(classes);
         if (file == null || file.isBlank()) return;
         int lineNumber = 0;
         for (String line : Files.readAllLines(Path.of(file))) {
@@ -119,7 +134,8 @@ public final class TraceWeaver implements Plugin {
             }
             Advice.WithCustomMapping mapping = Advice.withCustomMapping().bind(TestRoot.class, root.matches(method));
             Class<?> entry = args.isEmpty() && !attributes.matches(method) ? Entry.class : AttributedEntry.class;
-            builder = builder.visit(mapping.bind(RuleArgs.class, args).to(entry, Exit.class).on(is(method)));
+            builder = builder.visit(mapping.bind(RuleArgs.class, args)
+                    .to(entry, Exit.class, advice).on(is(method)));
         }
         ElementMatcher<MethodDescription> fromFile = method -> configured.containsKey(method.getName());
         root = root.and(not(fromFile));
@@ -128,10 +144,10 @@ public final class TraceWeaver implements Plugin {
         Advice.WithCustomMapping forTests = annotations.bind(TestRoot.class, true);
         Advice.WithCustomMapping forChildren = annotations.bind(TestRoot.class, false);
         return builder
-                .visit(forTests.to(Entry.class, Exit.class).on(root.and(not(attributes))))
-                .visit(forChildren.to(Entry.class, Exit.class).on(child.and(not(attributes))))
-                .visit(forTests.to(AttributedEntry.class, Exit.class).on(root.and(attributes)))
-                .visit(forChildren.to(AttributedEntry.class, Exit.class).on(child.and(attributes)))
+                .visit(forTests.to(Entry.class, Exit.class, advice).on(root.and(not(attributes))))
+                .visit(forChildren.to(Entry.class, Exit.class, advice).on(child.and(not(attributes))))
+                .visit(forTests.to(AttributedEntry.class, Exit.class, advice).on(root.and(attributes)))
+                .visit(forChildren.to(AttributedEntry.class, Exit.class, advice).on(child.and(attributes)))
                 .visit(new AsmVisitorWrapper.ForDeclaredMethods().invokable(any(),
                         (owner, method, visitor, context, pool, writerFlags, readerFlags) ->
                                 new SubmissionVisitor(visitor, pool)));
