@@ -29,6 +29,7 @@ import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
@@ -119,6 +120,60 @@ class FileGitCompatibilityExporterTest {
         assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))
                 .isInstanceOf(IOException.class).hasMessageContaining(tree.toHex());
         assertThat(output).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", ".", "..", "a/b"})
+    void rejectsInvalidNamesWhenOpeningOrExportingDirectories(String name) throws Exception {
+        Path store = root.resolve("store");
+        ObjectId tree;
+        try (NativeGitRepository source = NativeGitRepositoryProvider.file(store, testRuntime.events())
+                .create("demo").valueOrFailure("source repository")) {
+            ObjectId first = source.writeObject(GitObjectType.BLOB, new byte[]{1});
+            ObjectId second = source.writeObject(GitObjectType.BLOB, new byte[]{2});
+            byte[] raw = tree(entry(name, first), entry("z", second));
+            if (name.isEmpty()) {
+                assertThatThrownBy(() -> links(raw)).isInstanceOf(IOException.class);
+            } else {
+                assertThat(links(raw).targets()).containsExactly(first, second);
+            }
+            tree = source.writeObject(GitObjectType.TREE, raw);
+            ObjectId tip = source.writeObject(GitObjectType.COMMIT, commit(tree, null, "bad name"));
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), tip.toHex()));
+            assertThatThrownBy(() -> source.ref("main").open()).cause()
+                    .isInstanceOf(GitOperationException.class).hasMessageContaining(tree.toHex());
+        }
+        Path output = root.resolve("demo.git");
+        assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, "demo", output))
+                .isInstanceOf(IOException.class).hasMessageContaining(tree.toHex());
+        assertThat(output).doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {".gitignore", "...", "\u0080"})
+    void preservesRawNamesWhenOpeningAndExportingDirectories(String name) throws Exception {
+        Path store = root.resolve("store");
+        byte[] raw;
+        try (NativeGitRepository source = NativeGitRepositoryProvider.file(store, testRuntime.events())
+                .create("demo").valueOrFailure("source repository")) {
+            ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
+            raw = tree(("100644 " + name + "\0").getBytes(StandardCharsets.ISO_8859_1), blob.toBytes());
+            assertThat(links(raw).targets()).containsExactly(blob);
+            ObjectId tree = source.writeObject(GitObjectType.TREE, raw);
+            ObjectId tip = source.writeObject(GitObjectType.COMMIT, commit(tree, null, "raw name"));
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), tip.toHex()));
+            try (GitFileAccess files = source.openFiles(new VcRevision.Stored(tip.toHex()))) {
+                List<GitEntry> entries = files.root().list();
+                assertThat(entries).hasSize(1);
+                assertThat(entries.getFirst().objectId()).isEqualTo(blob);
+            }
+        }
+        Path output = root.resolve("demo.git");
+        new FileGitCompatibilityExporter().export(store, "demo", output);
+        try (Repository git = new FileRepositoryBuilder().setGitDir(output.toFile()).build()) {
+            assertThat(git.open(git.resolve("refs/heads/main^{tree}"), Constants.OBJ_TREE).getBytes())
+                    .isEqualTo(raw);
+        }
     }
 
     private static GitObjectLinks links(byte[] raw) throws IOException {

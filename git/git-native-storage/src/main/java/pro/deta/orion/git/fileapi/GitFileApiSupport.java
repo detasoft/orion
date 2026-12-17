@@ -4,6 +4,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.data.GitTreeFormat;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.util.VcRevision;
@@ -100,18 +101,15 @@ final class GitFileApiSupport extends VcResource<GitFileAccess> {
         while (offset < data.length && data[offset] != 0) {
             offset++;
         }
-        if (offset == data.length || offset == nameStart) {
-            throw new GitOperationException("Malformed tree entry name in " + treeId);
+        if (data.length - offset < 1 + 20) {
+            throw new GitOperationException("Malformed tree entry in " + treeId);
         }
-        String name = new String(data, nameStart, offset - nameStart, StandardCharsets.ISO_8859_1);
-        if (name.indexOf('/') >= 0 || name.equals(".") || name.equals("..")) {
+        if (!GitTreeFormat.isValidName(data, nameStart, offset)) {
             throw new GitOperationException("Invalid tree entry name in " + treeId);
         }
+        String name = new String(data, nameStart, offset - nameStart, StandardCharsets.ISO_8859_1);
         offset++;
 
-        if (offset + 20 > data.length) {
-            throw new GitOperationException("Malformed tree entry object id in " + treeId);
-        }
         byte[] rawObjectId = new byte[20];
         System.arraycopy(data, offset, rawObjectId, 0, rawObjectId.length);
         ObjectId objectId = new ObjectId(rawObjectId);

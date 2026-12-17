@@ -10,6 +10,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.data.GitTreeFormat;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
@@ -258,7 +259,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
         while (offset < payload.length) {
             int space = indexOf(payload, (byte) ' ', offset);
             int nul = indexOf(payload, (byte) 0, space + 1);
-            if (space <= offset || nul <= space + 1 || nul + 1 + OBJECT_ID_BYTES > payload.length) {
+            if (space <= offset || nul < 0 || nul + 1 + OBJECT_ID_BYTES > payload.length) {
                 throw new IOException("Malformed tree entry in " + treeId);
             }
             FileMode mode;
@@ -267,12 +268,10 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
             } catch (IllegalArgumentException failure) {
                 throw new IOException("Malformed tree mode in " + treeId, failure);
             }
-            byte[] name = Arrays.copyOfRange(payload, space + 1, nul);
-            for (byte value : name) {
-                if (value == '/') {
-                    throw new IOException("Tree entry name contains '/'");
-                }
+            if (!GitTreeFormat.isValidName(payload, space + 1, nul)) {
+                throw new IOException("Invalid tree entry name in " + treeId);
             }
+            byte[] name = Arrays.copyOfRange(payload, space + 1, nul);
             ObjectId id = new ObjectId(Arrays.copyOfRange(payload, nul + 1, nul + 1 + OBJECT_ID_BYTES));
             entries.add(new TreeEntry(mode, name, id));
             offset = nul + 1 + OBJECT_ID_BYTES;
