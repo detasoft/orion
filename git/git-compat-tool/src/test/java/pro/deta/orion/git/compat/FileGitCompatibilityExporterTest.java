@@ -1,6 +1,7 @@
 package pro.deta.orion.git.compat;
 
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
@@ -29,6 +30,7 @@ import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.nio.charset.StandardCharsets;
@@ -173,6 +175,56 @@ class FileGitCompatibilityExporterTest {
         try (Repository git = new FileRepositoryBuilder().setGitDir(output.toFile()).build()) {
             assertThat(git.open(git.resolve("refs/heads/main^{tree}"), Constants.OBJ_TREE).getBytes())
                     .isEqualTo(raw);
+        }
+    }
+
+    @Test
+    void listsCommitsAndExportsTheSameGitTreeOrder() throws Exception {
+        Path store = root.resolve("store");
+        byte[] expectedParent;
+        byte[] expected;
+        ObjectId preview;
+        try (NativeGitRepository source = NativeGitRepositoryProvider.file(store, testRuntime.events())
+                .create("demo").valueOrFailure("source repository");
+             ObjectInserter.Formatter formatter = new ObjectInserter.Formatter()) {
+            ObjectId low = source.writeObject(GitObjectType.BLOB, new byte[]{1});
+            ObjectId high = source.writeObject(GitObjectType.BLOB, new byte[]{2});
+            byte[] first = tree("100644 \u0080\0".getBytes(StandardCharsets.ISO_8859_1), low.toBytes());
+            byte[] last = tree("100644 \u00ff\0".getBytes(StandardCharsets.ISO_8859_1), high.toBytes());
+            expectedParent = tree(first, last);
+            ObjectId rootTree = source.writeObject(GitObjectType.TREE, tree(last, first));
+            ObjectId parent = source.writeObject(GitObjectType.COMMIT, commit(rootTree, null, "unsorted"));
+            ObjectId before = source.writeObject(GitObjectType.BLOB, new byte[]{3});
+            ObjectId after = source.writeObject(GitObjectType.BLOB, new byte[]{4});
+            ObjectId directory = new ObjectId(formatter.idFor(Constants.OBJ_TREE, entry("file", low)).name());
+            expected = tree(entry("a.c", before), entry("a", 040000, directory),
+                    entry("a0", after), first, last);
+            VcRevision.Stored edited;
+            try (GitFileAccess files = source.openFiles(new VcRevision.Stored(parent.toHex()))) {
+                files.entry("a0").write(new byte[]{4});
+                files.entry("a/file").write(new byte[]{1});
+                files.entry("a.c").write(new byte[]{3});
+                List<ObjectId> ids = new ArrayList<>();
+                for (GitEntry child : files.root().list()) ids.add(child.objectId());
+                assertThat(ids).containsExactly(before, directory, after, low, high);
+                preview = files.root().objectId();
+                assertThat(preview.toHex()).isEqualTo(formatter.idFor(Constants.OBJ_TREE, expected).name());
+                edited = files.commit(VcChangeDescription.EMPTY);
+            }
+            try (GitFileAccess reopened = source.openFiles(edited)) {
+                assertThat(reopened.root().objectId()).isEqualTo(preview);
+                assertThat(source.readObject(preview).orElseThrow().data()).isEqualTo(expected);
+            }
+            source.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), edited.value()));
+        }
+        Path output = root.resolve("demo.git");
+        new FileGitCompatibilityExporter().export(store, "demo", output);
+        try (Repository git = new FileRepositoryBuilder().setGitDir(output.toFile()).build()) {
+            org.eclipse.jgit.lib.ObjectId tree = git.resolve("refs/heads/main^{tree}");
+            assertThat(tree.name()).isEqualTo(preview.toHex());
+            assertThat(git.open(tree, Constants.OBJ_TREE).getBytes()).isEqualTo(expected);
+            assertThat(git.open(git.resolve("refs/heads/main~1^{tree}"), Constants.OBJ_TREE).getBytes())
+                    .isEqualTo(expectedParent);
         }
     }
 

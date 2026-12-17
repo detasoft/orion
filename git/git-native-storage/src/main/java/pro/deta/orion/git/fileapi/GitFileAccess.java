@@ -35,7 +35,6 @@ import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -354,7 +353,8 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             else directory.put(name, entry);
         }
         List<TreeEntry> sorted = new ArrayList<>(directory.values());
-        sorted.sort(Comparator.comparing(GitFileAccess::treeSortName));
+        sorted.sort((left, right) -> GitTreeFormat.compare(
+                left.rawName(), left.mode(), right.rawName(), right.mode()));
         return sorted;
     }
 
@@ -371,7 +371,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
             if (child.mode() == FileMode.TREE) {
                 id = objectId(node.children.get(child.rawName()), child, persist);
             }
-            writeTreeEntry(output, child.mode(), child.rawName(), id);
+            GitTreeFormat.writeEntry(output, child.mode(), child.rawName(), id);
         }
         byte[] content = output.toByteArray();
         if (persist) return writeObject(GitObjectType.TREE, content);
@@ -403,10 +403,6 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         });
         trees.put(treeId, result);
         return result;
-    }
-
-    private static String treeSortName(TreeEntry entry) {
-        return entry.mode() == FileMode.TREE ? entry.rawName() + "/" : entry.rawName();
     }
 
     private ObjectId writeCommit(
@@ -447,16 +443,6 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
         return GitObjectRead.read(storage, index, objectId, reader)
                 .orElseThrow(() -> new GitOperationException("Object not found: " + objectId));
-    }
-
-    private static void writeTreeEntry(
-            ByteArrayOutputStream output,
-            FileMode mode,
-            String name,
-            ObjectId objectId) {
-        output.writeBytes((Integer.toOctalString(mode.code()) + " " + name + "\0")
-                .getBytes(StandardCharsets.ISO_8859_1));
-        output.writeBytes(objectId.toBytes());
     }
 
     private static String commitMessage(String message) {

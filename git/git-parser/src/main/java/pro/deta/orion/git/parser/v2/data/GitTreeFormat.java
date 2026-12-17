@@ -5,10 +5,45 @@ import pro.deta.orion.git.parser.v2.id.ObjectId;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
-/** Reads exactly one tree without closing the stream. Each complete entry owns its raw name bytes. */
+/**
+ * Reads one tree without closing the stream. Each complete entry owns its raw name bytes.
+ * Comparison and writing use ISO-8859-1 strings to represent those bytes one-to-one.
+ */
 public final class GitTreeFormat {
     private GitTreeFormat() {}
+
+    public static int compare(String left, FileMode leftMode, String right, FileMode rightMode) {
+        int common = Math.min(left.length(), right.length());
+        for (int i = 0; i < common; i++) {
+            int difference = left.charAt(i) - right.charAt(i);
+            if (difference != 0) return difference;
+        }
+        return nextByte(left, leftMode, common) - nextByte(right, rightMode, common);
+    }
+
+    private static int nextByte(String name, FileMode mode, int position) {
+        if (position < name.length()) return name.charAt(position);
+        return mode == FileMode.TREE ? '/' : 0;
+    }
+
+    public static void writeEntry(ByteArrayOutputStream output, FileMode mode, String rawName, ObjectId id) {
+        byte[] name = new byte[rawName.length()];
+        for (int i = 0; i < name.length; i++) {
+            char value = rawName.charAt(i);
+            if (value > 255) throw new IllegalArgumentException("Tree name must contain only raw bytes");
+            name[i] = (byte) value;
+        }
+        if (!isValidName(name, 0, name.length)) {
+            throw new IllegalArgumentException("Invalid tree entry name");
+        }
+        output.writeBytes(Integer.toOctalString(mode.code()).getBytes(StandardCharsets.US_ASCII));
+        output.write(' ');
+        output.writeBytes(name);
+        output.write(0);
+        output.writeBytes(id.toBytes());
+    }
 
     @FunctionalInterface
     public interface EntryConsumer {

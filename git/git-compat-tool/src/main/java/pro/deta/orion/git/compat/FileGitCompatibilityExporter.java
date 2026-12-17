@@ -215,48 +215,25 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
 
     private static byte[] convertTree(
             List<TreeEntry> entries, Map<String, String> converted) throws IOException {
-        entries.sort(FileGitCompatibilityExporter::compareTreeEntries);
+        entries.sort((left, right) -> GitTreeFormat.compare(
+                left.rawName, left.mode, right.rawName, right.mode));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Set<String> names = new HashSet<>();
         for (TreeEntry entry : entries) {
-            if (!names.add(new String(entry.name, StandardCharsets.ISO_8859_1))) {
+            if (!names.add(entry.rawName)) {
                 throw new IOException("Tree contains duplicate entry names");
             }
-            output.writeBytes((Integer.toOctalString(entry.mode.code()) + " ").getBytes(StandardCharsets.US_ASCII));
-            output.writeBytes(entry.name);
-            output.write(0);
             ObjectId child = entry.mode == FileMode.GITLINK ? entry.id : mapped(entry.id, converted);
-            output.writeBytes(child.toBytes());
+            GitTreeFormat.writeEntry(output, entry.mode, entry.rawName, child);
         }
         return output.toByteArray();
-    }
-
-    private static int compareTreeEntries(TreeEntry left, TreeEntry right) {
-        int position = 0;
-        while (true) {
-            int first = treeNameByte(left, position);
-            int second = treeNameByte(right, position);
-            if (first != second) {
-                return Integer.compare(first, second);
-            }
-            if (first == 0) {
-                return 0;
-            }
-            position++;
-        }
-    }
-
-    private static int treeNameByte(TreeEntry entry, int position) {
-        if (position < entry.name.length) {
-            return Byte.toUnsignedInt(entry.name[position]);
-        }
-        return position == entry.name.length && entry.mode == FileMode.TREE ? '/' : 0;
     }
 
     private static List<TreeEntry> parseTree(ObjectId treeId, byte[] payload) throws IOException {
         List<TreeEntry> entries = new ArrayList<>();
         GitTreeFormat.read(treeId, payload.length, new ByteArrayInputStream(payload),
-                (mode, name, id) -> entries.add(new TreeEntry(mode, name, id)));
+                (mode, name, id) -> entries.add(new TreeEntry(
+                        mode, new String(name, StandardCharsets.ISO_8859_1), id)));
         return entries;
     }
 
@@ -453,7 +430,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
 
     private record Dependency(ObjectId id, GitObjectType type) {}
 
-    private record TreeEntry(FileMode mode, byte[] name, ObjectId id) {}
+    private record TreeEntry(FileMode mode, String rawName, ObjectId id) {}
 
     private record Headers(List<String> lines, String body) {
         private byte[] render(List<String> replacement) {
