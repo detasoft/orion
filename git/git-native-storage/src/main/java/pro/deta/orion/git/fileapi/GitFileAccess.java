@@ -32,17 +32,16 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.zip.Deflater;
 import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
@@ -61,9 +60,18 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private final TreeEntry rootTree;
     private boolean committed;
     private boolean closed;
-    // A null edit deletes the address. Index changed children by address, never by shared tree ID.
-    private final Map<GitEntry, TreeEntry> edits = new HashMap<>();
-    private final Map<GitEntry, Set<GitEntry>> changedChildren = new HashMap<>();
+    private final Change changes = new Change(root);
+
+    private static final class Change {
+        final GitEntry address;
+        final Map<String, Change> children = new HashMap<>();
+        boolean edited;
+        TreeEntry replacement; // Null on an edited node means deletion.
+
+        Change(GitEntry address) {
+            this.address = address;
+        }
+    }
 
     GitFileAccess(GitFileApi resource, GitIndexAccess index, VcRevision revision)
             throws IOException {
@@ -117,18 +125,29 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
 
     TreeEntry resolve(GitEntry address) throws IOException {
         requireOpen();
-        if (address.isRoot()) return rootTree;
-        TreeEntry parent = resolve(address.parent);
-        if (parent == null || parent.mode() != FileMode.TREE) return null;
-        return child(address, readTree(parent.objectId()).get(address.rawName));
+        ArrayDeque<String> names = new ArrayDeque<>();
+        for (GitEntry node = address; !node.isRoot(); node = node.parent) {
+            names.push(node.rawName);
+        }
+        TreeEntry entry = rootTree;
+        Change change = changes;
+        for (String name : names) {
+            if (entry == null || entry.mode() != FileMode.TREE) return null;
+            entry = readTree(entry.objectId()).get(name);
+            if (change != null) {
+                change = change.children.get(name);
+                if (change != null) entry = child(change, entry);
+            }
+        }
+        return entry;
     }
 
-    private TreeEntry child(GitEntry address, TreeEntry stored) throws IOException {
-        boolean edited = edits.containsKey(address);
-        TreeEntry replacement = edits.get(address);
+    private TreeEntry child(Change change, TreeEntry stored) throws IOException {
+        GitEntry address = change.address;
+        boolean edited = change.edited;
+        TreeEntry replacement = change.replacement;
         boolean directory = stored != null && stored.mode() == FileMode.TREE;
-        Set<GitEntry> children = changedChildren.get(address);
-        if (children != null) {
+        if (!change.children.isEmpty()) {
             if (stored != null && !directory && !edited) {
                 throw new GitOperationException("Git path is not a directory: " + address.path());
             }
@@ -136,7 +155,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
                 throw new GitOperationException("Git path is a directory: " + address.path());
             }
             Map<String, TreeEntry> original = directory ? readTree(stored.objectId()) : Map.of();
-            if ((directory && original.isEmpty()) || hasChildren(original, children)) {
+            if ((directory && original.isEmpty()) || hasChildren(original, change.children)) {
                 if (replacement != null) {
                     throw new GitOperationException("Git file conflicts with a changed directory: " + address.path());
                 }
@@ -150,12 +169,12 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         return edited ? replacement : stored;
     }
 
-    private boolean hasChildren(Map<String, TreeEntry> original, Set<GitEntry> changes) throws IOException {
-        if (original.size() > changes.size()) return true;
+    private boolean hasChildren(Map<String, TreeEntry> original, Map<String, Change> children) throws IOException {
+        if (original.size() > children.size()) return true;
         int removed = 0;
-        for (GitEntry address : changes) {
-            TreeEntry stored = original.get(address.rawName);
-            if (child(address, stored) != null) return true;
+        for (Change changed : children.values()) {
+            TreeEntry stored = original.get(changed.address.rawName);
+            if (child(changed, stored) != null) return true;
             if (stored != null) removed++;
         }
         return removed < original.size();
@@ -163,7 +182,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
 
     List<GitEntry> list(GitEntry address, TreeEntry directory) throws IOException {
         List<GitEntry> result = new ArrayList<>();
-        for (TreeEntry entry : treeEntries(address, directory)) {
+        for (TreeEntry entry : treeEntries(change(address, false), directory)) {
             result.add(new GitEntry(this, address, entry.rawName()));
         }
         return List.copyOf(result);
@@ -180,16 +199,24 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     private void checkEdit(GitEntry address, boolean deleting) {
         requireWritable();
         if (address.isRoot()) throw new IllegalArgumentException("Cannot change the Git root");
-        if (edits.containsKey(address) && (edits.get(address) == null) != deleting) {
+        Change current = change(address, false);
+        if (current != null && current.edited && (current.replacement == null) != deleting) {
             throw new IllegalArgumentException("Git file is both saved and deleted: " + address.path());
         }
     }
 
+    private Change change(GitEntry address, boolean create) {
+        if (address.isRoot()) return changes;
+        Change parent = change(address.parent, create);
+        if (parent == null) return null;
+        return create ? parent.children.computeIfAbsent(address.rawName, ignored -> new Change(address))
+                : parent.children.get(address.rawName);
+    }
+
     private void edit(GitEntry address, TreeEntry replacement) {
-        edits.put(address, replacement);
-        for (GitEntry child = address; !child.isRoot(); child = child.parent) {
-            if (!changedChildren.computeIfAbsent(child.parent, ignored -> new HashSet<>()).add(child)) break;
-        }
+        Change node = change(address, true);
+        node.edited = true;
+        node.replacement = replacement;
     }
 
     void write(GitEntry address, FileMode mode, long size, BufferedByteInputV2 input) throws IOException {
@@ -212,11 +239,11 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
         requireWritable();
         Objects.requireNonNull(description, "description");
-        if (edits.isEmpty() && revision() instanceof VcRevision.Stored stored) {
+        if (changes.children.isEmpty() && revision() instanceof VcRevision.Stored stored) {
             committed = true;
             return stored;
         }
-        ObjectId tree = objectId(root, rootTree, true);
+        ObjectId tree = objectId(changes, rootTree, true);
         ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
         ObjectId commit = writeCommit(tree, parent, description);
         bytes.flush();
@@ -238,8 +265,7 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         if (closed) return;
         closed = true;
         trees.clear();
-        edits.clear();
-        changedChildren.clear();
+        changes.children.clear();
         try {
             Throwable primary = null;
             try {
@@ -317,14 +343,15 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    private List<TreeEntry> treeEntries(GitEntry address, TreeEntry tree) throws IOException {
+    private List<TreeEntry> treeEntries(Change node, TreeEntry tree) throws IOException {
         Map<String, TreeEntry> original = readTree(tree.objectId());
-        Set<GitEntry> changes = changedChildren.getOrDefault(address, Set.of());
-        Map<String, TreeEntry> directory = changes.isEmpty() ? original : new HashMap<>(original);
-        for (GitEntry changed : changes) {
-            TreeEntry entry = child(changed, original.get(changed.rawName));
-            if (entry == null) directory.remove(changed.rawName);
-            else directory.put(changed.rawName, entry);
+        Map<String, Change> children = node == null ? Map.of() : node.children;
+        Map<String, TreeEntry> directory = children.isEmpty() ? original : new HashMap<>(original);
+        for (Change changed : children.values()) {
+            String name = changed.address.rawName;
+            TreeEntry entry = child(changed, original.get(name));
+            if (entry == null) directory.remove(name);
+            else directory.put(name, entry);
         }
         List<TreeEntry> sorted = new ArrayList<>(directory.values());
         sorted.sort(Comparator.comparing(GitFileAccess::treeSortName));
@@ -332,14 +359,17 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
     }
 
     ObjectId objectId(GitEntry address, TreeEntry entry, boolean persist) throws IOException {
-        if (entry.mode() != FileMode.TREE || (entry.objectId() != null && !changedChildren.containsKey(address))) {
-            return entry.objectId();
-        }
+        if (entry.mode() != FileMode.TREE) return entry.objectId();
+        return objectId(change(address, false), entry, persist);
+    }
+
+    private ObjectId objectId(Change node, TreeEntry entry, boolean persist) throws IOException {
+        if (entry.objectId() != null && (node == null || node.children.isEmpty())) return entry.objectId();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        for (TreeEntry child : treeEntries(address, entry)) {
+        for (TreeEntry child : treeEntries(node, entry)) {
             ObjectId id = child.objectId();
             if (child.mode() == FileMode.TREE) {
-                id = objectId(new GitEntry(this, address, child.rawName()), child, persist);
+                id = objectId(node.children.get(child.rawName()), child, persist);
             }
             writeTreeEntry(output, child.mode(), child.rawName(), id);
         }
