@@ -1,0 +1,11 @@
+# freeze rc
+
+Original daily plan: 2026-12-09
+
+## Request
+Use proposed 45c96b10 for release/0.1.0; keep development independent.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Record candidate SHA and supported preview platforms.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

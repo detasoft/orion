@@ -1,0 +1,11 @@
+# release artifact
+
+Original daily plan: 2026-12-17
+
+## Request
+Build archive; check PublishGithubTest, licenses, checksum and inventory completeness.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Installable archive matches tested revision; GitHub API failure prevents publication attempt.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

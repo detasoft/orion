@@ -1,0 +1,11 @@
+# reproducible rc
+
+Original daily plan: 2026-12-24
+
+## Request
+Record current SHA; check full Gradle matrix evidence; if absent run tests and build distribution.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Zero failures/errors; skips explained; archive SHA-256 and test evidence tied to same revision.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

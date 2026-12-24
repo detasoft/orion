@@ -1,0 +1,11 @@
+# build infrastructure
+
+Original daily plan: 2026-12-17
+
+## Request
+Run full matrix and Gradle plugin tests; ensure Rust, npm and distribution tests run.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Exit 0; zero failures/errors; report with exact SHA.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# go no go
+
+Original daily plan: 2026-12-21
+
+## Request
+Collect Gradle, integration, installation, security and recovery evidence for selected candidate.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Every gate PASS, FAIL or NOT TESTED with evidence; historical tests not counted for current revision.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

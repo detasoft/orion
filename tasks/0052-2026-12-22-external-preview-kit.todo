@@ -1,0 +1,11 @@
+# external preview kit
+
+Original daily plan: 2026-12-22
+
+## Request
+Prepare Linux ARM64 distribution, checksum, installation guide, preview limitations and 10–15 minute scenario.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Independent user can install without source, clone, push, fetch and verify read-only restrictions.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# dispatcher integration
+
+Original daily plan: 2026-12-15
+
+## Request
+Check Git configuration ordering, handler exception recovery, stripe independence and shutdown under load.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- No lost accepted events, ordering violations or shutdown hangs.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

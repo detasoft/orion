@@ -1,0 +1,11 @@
+# signing infra
+
+Original daily plan: 2026-12-10
+
+## Request
+Check gh auth status, gpg --list-secret-keys --keyid-format LONG and public key at https://www.deta-it.com/.well-known/orion/release.asc.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- GitHub authorization works; signing key available; public fingerprint matches.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# publication order
+
+Original daily plan: 2026-12-16
+
+## Request
+Run OrionEventManagerTest, EventDispatcherTest and NativeGitRepositoryTest; check unbounded queues with slow consumer.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Events follow ref update order; rejected updates emit none; independent refs do not block each other; no deadlocks.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

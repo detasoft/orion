@@ -1,0 +1,11 @@
+# git file api
+
+Original daily plan: 2026-12-17
+
+## Request
+Run GitFileAccessTest, NativeGitFileUpdateTest and NativeGitOrionConfigurationStorageTest; focus on concurrent refs, detached HEAD, cancellation and commit/publication separation.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- No lost updates or unintended publication.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

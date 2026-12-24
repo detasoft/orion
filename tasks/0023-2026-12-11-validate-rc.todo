@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-11
+
+## Request
+Freeze historical candidate 45c96b10 in clean checkout and run full integration matrix without build cache.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Exit 0; zero failures/errors; log and exact SHA recorded.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

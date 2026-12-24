@@ -1,0 +1,11 @@
+# release archive
+
+Original daily plan: 2026-12-12
+
+## Request
+Run make dist, three DistributionArchiveIT checks, checksum and dependency inventory.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Archive built from tested revision; security scan and license evidence saved.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

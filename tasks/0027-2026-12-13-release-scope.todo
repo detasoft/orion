@@ -1,0 +1,11 @@
+# release scope
+
+Original daily plan: 2026-12-13
+
+## Request
+Approve first preview scope, proposed Linux ARM64, local storage and SSH-to-GitHub proxy.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Platform, final SHA and publication conditions agreed.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

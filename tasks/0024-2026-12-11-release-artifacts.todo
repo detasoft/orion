@@ -1,0 +1,11 @@
+# release artifacts
+
+Original daily plan: 2026-12-11
+
+## Request
+Build Linux ARM64 distribution; verify checksum, licenses, SBOM and signature; supplement Maven SBOM with Rust, npm and bundled JDK.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Publication-ready artifacts verified on selected revision.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

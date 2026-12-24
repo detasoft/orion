@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-19
+
+## Request
+Use proposed aed066ee; run build infrastructure tests, full integration matrix and distribution build.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Exit 0; zero failures/errors; documented skips, log and archive SHA-256.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# publication infra
+
+Original daily plan: 2026-12-09
+
+## Request
+Check gh authorization, GPG signing key, public key, release notes and artifacts.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Publication can run after approval without infrastructure changes.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

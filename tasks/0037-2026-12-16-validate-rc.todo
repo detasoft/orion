@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-16
+
+## Request
+Run full Gradle matrix and distribution build from clean checkout; include integration, Rust and frontend tests.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Zero failures/errors; archive and evidence tied to one SHA.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

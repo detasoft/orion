@@ -1,0 +1,11 @@
+# independent install
+
+Original daily plan: 2026-12-20
+
+## Request
+Run Quick Start on clean Linux without source access; prepare 10–15 minute external scenario.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Installation, enrollment, clone, push, fetch, read-only check and restart pass; internal test not counted as external validation.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

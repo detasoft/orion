@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-13
+
+## Request
+Run full matrix without build cache, archive build, security scan and license checks.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- All evidence tied to one SHA; archive SHA-256 recorded.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# linux archive
+
+Original daily plan: 2026-12-10
+
+## Request
+Build Linux ARM64 archive; verify DistributionArchiveIT, SHA-256, SBOM and licenses including Commons Lang, H2 MVStore and Rust Zstandard.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Verified archive and current security inventory tied to candidate.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

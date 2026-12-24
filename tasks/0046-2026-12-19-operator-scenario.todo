@@ -1,0 +1,11 @@
+# operator scenario
+
+Original daily plan: 2026-12-19
+
+## Request
+Install from archive; SSH enrollment, clone, push, fetch, read-only denial, restart and recovery.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- All scenarios pass without manual installation fixes or source build.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# prepare publication
+
+Original daily plan: 2026-12-08
+
+## Request
+Follow docs/releasing.md; prepare signed archive, checksum, SBOM and release notes. Publish only after owner approval; download and run Quick Start.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Public release signature verified; GitHub clone/push/fetch works.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

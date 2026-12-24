@@ -1,0 +1,11 @@
+# release distribution
+
+Original daily plan: 2026-12-15
+
+## Request
+Build archive; verify licenses, dependencies and SHA-256; repeat security scan after SSHD OSGi exclusion and dependency changes.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Verified artifacts ready for signing and publication.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

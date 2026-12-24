@@ -1,0 +1,11 @@
+# gradle matrix
+
+Original daily plan: 2026-12-15
+
+## Request
+Freeze RC; run JVM, Rust, frontend and integration tests in clean checkout.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Exit 0; zero failures/errors; evidence tied to one SHA.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# configuration order
+
+Original daily plan: 2026-12-14
+
+## Request
+Exercise rapid configuration updates A to B to C and delayed events.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Handler loads event revision; stale events do not roll back active configuration.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

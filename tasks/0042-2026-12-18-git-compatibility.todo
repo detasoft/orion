@@ -1,0 +1,11 @@
+# git compatibility
+
+Original daily plan: 2026-12-18
+
+## Request
+Run FileGitCompatibilityExporterTest, GitTreeFormatTest and NativeBootstrapGitFetcherTest.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Historical modes handled; malformed trees rejected; failed import leaves refs unchanged.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

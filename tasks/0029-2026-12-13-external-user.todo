@@ -1,0 +1,11 @@
+# external user
+
+Original daily plan: 2026-12-13
+
+## Request
+Select first external tester for 06_external-preview-validation.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Tester selected; independent installation scenario and feedback format agreed.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# complete sbom
+
+Original daily plan: 2026-12-21
+
+## Request
+Supplement JVM inventory with Rust and npm; reconcile licenses with distribution contents.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- All shipped dependencies accounted for; vulnerability report saved and tied to archive SHA-256.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-20
+
+## Request
+Delegate full validation of proposed aed066ee, build and JVM/Rust/npm dependency audit to arch-vm agent.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Exit 0; zero test errors; archive SHA-256 and saved security report.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

@@ -1,0 +1,11 @@
+# gradle release pipeline
+
+Original daily plan: 2026-12-14
+
+## Request
+Build Gradle distribution; verify archive, SBOM, licenses and clean-system startup.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- v0.1.0 archive with SHA-256, DistributionArchiveIT success and installation evidence.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.

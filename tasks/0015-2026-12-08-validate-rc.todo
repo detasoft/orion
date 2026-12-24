@@ -1,0 +1,11 @@
+# validate rc
+
+Original daily plan: 2026-12-08
+
+## Request
+Run full integration matrix, distribution build, license and security inventory; focus on concurrent configuration, snapshots and recovery.
+Historical plan: validate referenced revisions and commands against the selected release candidate before execution; do not silently use obsolete build instructions.
+
+## Acceptance
+- Zero failures/errors; archive SHA-256 and all evidence refer to same candidate.
+- Record progress, candidate SHA and relevant evidence in release-gates.md.
