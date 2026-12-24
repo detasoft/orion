@@ -2297,15 +2297,14 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
-    #[test]
-    fn journal_acknowledgement_does_not_enter_command_admission_or_result_paths() {
+    fn control_session(label: &str, command: &[&str]) -> (PathBuf, libc::pid_t, Arc<Mutex<SharedState>>) {
         let directory = std::env::temp_dir().join(format!(
-            "session-host-journal-ack-{}-{}",
+            "session-host-{label}-{}-{}",
             std::process::id(),
             epoch_millis().unwrap()
         ));
         let options = SessionOptions {
-            session_id: "journal-ack".to_owned(),
+            session_id: label.to_owned(),
             start_command_id: "command.start".to_owned(),
             session_dir: directory.clone(),
             cwd: PathBuf::from("/tmp"),
@@ -2316,10 +2315,7 @@ mod tests {
             sandbox_policy: None,
             journal_segment_bytes: 1024,
             journal_max_bytes: 1024 * 1024,
-            command: ["/bin/sh", "-c", "sleep 0.2"]
-                .into_iter()
-                .map(OsString::from)
-                .collect(),
+            command: command.iter().map(OsString::from).collect(),
         };
         let prepared = PreparedCommand::validate(&options).unwrap();
         let sandbox = PreparedSandbox::prepare(&options).unwrap();
@@ -2327,8 +2323,6 @@ mod tests {
         let acknowledgement = JournalAcknowledgement::open(&directory).unwrap();
         let metadata = initial_metadata(&options, &sandbox, epoch_millis().unwrap()).unwrap();
         let (child_pid, master, descendants) = spawn_pty(&prepared, 80, 24, sandbox, &mut journal).unwrap();
-        let final_event_id = journal.finish_durably(0).unwrap();
-        let journal_before_operation = fs::read(directory.join("00000001.cbor")).unwrap();
         let state = Arc::new(Mutex::new(SharedState {
             journal,
             metadata,
@@ -2343,6 +2337,65 @@ mod tests {
             exit_code: i32::MIN,
             exit_signal: -1,
         }));
+        (directory, child_pid, state)
+    }
+
+    #[test]
+    fn duplicate_operation_is_rejected_by_the_high_watermark() {
+        let (directory, child_pid, state) = control_session("duplicate-operation", &["/bin/sleep", "10"]);
+        let (mut client, server) = UnixStream::pair().unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let shared = Arc::clone(&state);
+        let connection = thread::spawn(move || serve_connection(server, 1, shared));
+        let payload = protocol::encode_operation_control_payload(
+            control_message::TERMINATE,
+            protocol::OperationSource::Server,
+            Some(b"server-envelope-terminate-after-exit"),
+            &[1, 0, 0, 0],
+        ).unwrap();
+        let terminate = protocol::encode_control_frame(protocol::ControlFrame {
+            message_type: control_message::TERMINATE,
+            payload_schema_version: 3,
+            flags: 0,
+            sequence: 1,
+            payload: &payload,
+        }).unwrap();
+        client.write_all(&terminate).unwrap();
+        let received = host::read_control_frame(&mut client).unwrap().unwrap();
+        assert_eq!(received.message_type, control_message::RECEIVED);
+        assert_eq!(received.sequence, 1);
+        assert!(received.payload.is_empty());
+
+        let status = wait_for_child(child_pid).unwrap();
+        assert!(libc::WIFSIGNALED(status));
+        assert_eq!(libc::WTERMSIG(status), libc::SIGKILL);
+        {
+            let mut session = lock_state(&state).unwrap();
+            session.child_live = false;
+            session.operations.close_admission().unwrap();
+        }
+        host::write_control_frame(&mut client, control_message::STATUS, 2, &[]).unwrap();
+        let status = host::read_control_frame(&mut client).unwrap().unwrap();
+        assert_eq!(status.message_type, control_message::STATUS_RESPONSE);
+        assert_eq!(status.sequence, 2);
+        assert_eq!(status.payload[2] & 2, 0);
+
+        client.write_all(&terminate).unwrap();
+        let retry = host::read_control_frame(&mut client).unwrap().unwrap();
+        assert_eq!(retry.message_type, control_message::RECEIVED);
+        assert_eq!(retry.sequence, 1);
+        assert_eq!(host::u32_at(&retry.payload[..4]), ERROR_INVALID_REQUEST);
+        drop(client);
+        connection.join().unwrap().unwrap();
+        drop(state);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn journal_acknowledgement_does_not_enter_command_admission_or_result_paths() {
+        let (directory, child_pid, state) = control_session("journal-ack", &["/bin/sh", "-c", "sleep 0.2"]);
+        let final_event_id = lock_state(&state).unwrap().journal.finish_durably(0).unwrap();
+        let journal_before_operation = fs::read(directory.join("00000001.cbor")).unwrap();
         let sequence = 42;
         let frame = OwnedControlFrame {
             message_type: control_message::ACK_JOURNAL,

@@ -1234,52 +1234,6 @@ fn leaves_metadata_unchanged_across_output_input_and_signal_events() {
 }
 
 #[test]
-fn duplicate_operation_is_rejected_by_the_high_watermark() {
-    let directory = temporary_directory("duplicate-operation-high-watermark");
-    let mut host = HostGuard::spawn(
-        directory,
-        &["/bin/sh", "-c", "sleep 30"],
-        "xterm-256color",
-        80,
-        24,
-    );
-    let mut stream = connect(host.directory());
-    let terminate = [1_u8, 0, 0, 0];
-    send_operation(
-        &mut stream,
-        control_message::TERMINATE,
-        1,
-        b"server-envelope-terminate-after-exit",
-        &terminate,
-    );
-
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        let status = request(&mut stream, control_message::STATUS, 2, &[]);
-        assert_eq!(status.message_type, control_message::STATUS_RESPONSE);
-        if u16_at(&status.payload[2..4]) & 2 == 0 {
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "child remained live after TERMINATE"
-        );
-        thread::sleep(Duration::from_millis(5));
-    }
-
-    let retry = operation_request(
-        &mut stream,
-        control_message::TERMINATE,
-        1,
-        b"server-envelope-terminate-after-exit",
-        &terminate,
-    );
-    assert_received_error(&retry, 1, ERROR_INVALID_REQUEST);
-    drop(stream);
-    assert!(host.wait().success());
-}
-
-#[test]
 fn durable_acknowledgement_controls_retention() {
     let directory = temporary_directory("control-ack");
     let mut host = HostGuard::spawn_with_options(

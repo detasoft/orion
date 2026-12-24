@@ -413,6 +413,9 @@ impl SessionCgroup {
     }
 
     fn process_ids(&self) -> io::Result<Vec<libc::pid_t>> {
+        if self.removed {
+            return Ok(Vec::new());
+        }
         let mut processes = Vec::new();
         collect_process_ids(&self.path, &mut processes)?;
         processes.sort_unstable();
@@ -2172,6 +2175,22 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), directory.path().join("escape")).unwrap();
         let error = cgroup.process_ids().unwrap_err();
         assert!(error.to_string().contains("symlink"));
+    }
+
+    #[test]
+    fn listing_distinguishes_a_missing_process_file_from_a_removed_session() {
+        let directory = DirectoryGuard::new("removed-session");
+        for name in ["cgroup.procs", "cgroup.events", "cgroup.kill"] {
+            fs::write(directory.path().join(name), "").unwrap();
+        }
+        let mut cgroup = SessionCgroup::open_existing(directory.path().to_path_buf()).unwrap();
+        for name in ["cgroup.procs", "cgroup.events", "cgroup.kill"] {
+            fs::remove_file(directory.path().join(name)).unwrap();
+        }
+        assert_eq!(cgroup.process_ids().unwrap_err().kind(), io::ErrorKind::NotFound);
+
+        cgroup.remove_created_directory().unwrap();
+        assert!(cgroup.process_ids().unwrap().is_empty());
     }
 
     #[test]
