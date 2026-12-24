@@ -11,7 +11,7 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 
 .DEFAULT_GOAL := help
 
-.PHONY: publish-github pmd test-infra arm64-test
+.PHONY: publish-github pmd test-infra arm64-test arm64-image arm64-image-test dist-arm64
 .PHONY: help dist clean compile-only compile-all test test-all integration-test test-jfr test-jfr-report xml-schema \
 	skill-check skills-check docker-exec \
 	cargo-init rust-install session-host session-host-test session-host-linux-test
@@ -103,6 +103,38 @@ session-host-test: rust-install ## Run session-host Rust tests
 	$(GRADLE) cargoTest
 
 COMMAND ?= $(SHELL)
+
+arm64-image: ## Prepare or reuse the local Ubuntu ARM64 build disk
+	@make/arm64-run.sh --prepare
+
+arm64-image-test: ## Check the cached ARM64 tools and discard changes between builds
+	@set -e; image=$$(make/arm64-run.sh --prepare); \
+	before=$$(sha256sum "$$image"); \
+	make/arm64-run.sh --builder bash -ec 'test "$$(uname -m)" = aarch64; \
+		java -version; ~/.cargo/bin/rustc --version; make --version; gcc -dumpmachine; touch ~/marker'; \
+	make/arm64-run.sh --builder test ! -e marker; \
+	test "$$before" = "$$(sha256sum "$$image")"
+
+dist-arm64: SHELL := /bin/bash
+dist-arm64: ## Build HEAD on a disposable ARM64 guest and retrieve the Linux archive
+	@set -euo pipefail; \
+	mkdir -p gradle/build/arm64; \
+	archive=gradle/build/arm64/orion-dist.tar.gz; \
+	part=$$(mktemp "$$archive.XXXXXXXX"); \
+	trap 'rm -f -- "$$part"' EXIT; \
+	revision=$$(git rev-parse HEAD); \
+	echo "Building $$revision on Linux ARM64"; \
+	git archive "$$revision" | make/arm64-run.sh --builder bash -ec '\
+		mkdir source && cd source; \
+		tar -xf -; \
+		export JAVA_HOME=/opt/temurin PATH="$$HOME/.cargo/bin:$$PATH"; \
+		export JAVA_TOOL_OPTIONS="-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=4"; \
+		make dist GRADLE="./gradlew --no-daemon --console=plain --max-workers=3" >&2; \
+		gradle/build/orion-dist/runtime/bin/java -version; \
+		cat gradle/build/orion-dist.tar.gz' > "$$part"; \
+	tar -tzf "$$part" orion/runtime/bin/java orion/lib/orion.jar; \
+	mv -T "$$part" "$$archive"; \
+	sha256sum "$$archive"
 
 arm64-test: ## Check ARM64 guest architecture, command status and disk isolation across two boots
 	@status=0; make/arm64-run.sh bash -ec 'test "$$(uname -m)" = aarch64; touch ~/orion-marker; exit 37' \

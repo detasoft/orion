@@ -58,7 +58,7 @@ Each launch uses QEMU software emulation, four virtual CPUs, 4 GiB RAM and a 32 
 Set `ARM64_EFI` if the firmware is outside `/usr/share/AAVMF/AAVMF_CODE.fd`.
 SSH listens on host loopback only. Set `ARM64_PORT` to change port 2222 or run guests concurrently.
 
-The guest starts without a checkout or build tools. Pass data over stdin and collect results on stdout
+The default guest starts without a checkout or build tools. Pass data over stdin and collect results on stdout
 before disconnecting. For example, to check a Linux ARM64 archive with its bundled Java, run
 
 ```bash
@@ -67,6 +67,31 @@ make/arm64-run.sh bash -ec 'tar xzf -; ./orion/runtime/bin/java -version' < orio
 
 On exit or a handled interruption the launcher stops QEMU and deletes the overlay, seed and SSH keys.
 A forced kill or host crash can leave a private `orion-arm64.*` directory under `$TMPDIR` or `/tmp`.
+
+### Build an ARM64 distribution
+
+Use the same QEMU prerequisites as above. The first run downloads build tools and provisions
+a second disk under the same local cache. Later builds reuse it.
+
+```bash
+make arm64-image                    # Optional. Prints the cached builder path.
+make/arm64-run.sh --builder         # Inspect a disposable copy of the builder.
+make arm64-image-test               # Check the tools and disk isolation across two launches.
+make dist-arm64                     # Build the current Git commit.
+```
+
+The builder contains GNU Make, GCC, G++, Temurin 21 and the Rust toolchain pinned in
+`agent/session-host/rust-toolchain.toml`. A change to that pin or either ARM64 script selects a
+new cache entry. Keep the Ubuntu base alongside the builder. Both are backing files for the
+temporary build disk. Run `make arm64-image` to find the current builder before removing an
+unused cache entry. Never remove a backing file while QEMU is using it.
+
+`make dist-arm64` streams a Git archive of `HEAD` into a fresh guest. Uncommitted changes,
+host credentials and host build caches are excluded. The build needs network access for the
+Gradle wrapper, Node.js and dependencies. It runs `make dist`, starts the bundled Java runtime
+and checks archive contents before replacing `gradle/build/arm64/orion-dist.tar.gz` on the host.
+The command prints the source revision and archive SHA-256. A failed build leaves an existing
+archive untouched.
 
 ## First start
 
