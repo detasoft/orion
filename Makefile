@@ -11,7 +11,7 @@ SKILL_DIRS := $(sort $(dir $(wildcard .agents/skills/*/SKILL.md)))
 
 .DEFAULT_GOAL := help
 
-.PHONY: publish-github pmd test-infra
+.PHONY: publish-github pmd test-infra arm64-test
 .PHONY: help dist clean compile-only compile-all test test-all integration-test test-jfr test-jfr-report xml-schema \
 	skill-check skills-check docker-exec \
 	cargo-init rust-install session-host session-host-test session-host-linux-test
@@ -103,6 +103,11 @@ session-host-test: rust-install ## Run session-host Rust tests
 	$(GRADLE) cargoTest
 
 COMMAND ?= $(SHELL)
+
+arm64-test: ## Check ARM64 guest architecture, command status and disk isolation across two boots
+	@status=0; make/arm64-run.sh bash -ec 'test "$$(uname -m)" = aarch64; touch ~/orion-marker; exit 37' \
+		|| status=$$?; test "$$status" = 37
+	@make/arm64-run.sh test ! -e orion-marker
 
 session-host-linux-test: ## Run session-host tests on the configured Linux host
 	@sh make/session-host-linux-test.sh

@@ -39,6 +39,35 @@ Python remains a tool for optional maintenance scripts; it is
 not required to start the server, agent, Vite, or Gradle unit tests. Docker is needed
 for the external integration-test fixture, not for the basic local environment.
 
+## Disposable Linux ARM64 guest
+
+On an x86_64 Arch Linux host, install `qemu-system-aarch64`, `qemu-img`, `edk2-aarch64`,
+`libslirp`, `cdrtools`, `openssh` and `curl`. Run the following as a regular user with Bash and GNU coreutils.
+
+```bash
+make/arm64-download.sh                 # Optional prefetch. Prints the verified image path.
+make/arm64-run.sh                      # Interactive SSH as ubuntu. Exit to discard the guest.
+make/arm64-run.sh uname -m             # Run one command and return its exit status.
+make/arm64-run.sh bash -s < check.sh   # Stream a local script into a new guest.
+make arm64-test                        # Check two independent boots.
+```
+
+The launcher checks the pinned Ubuntu 24.04 image against its SHA-256 on every run.
+Only the base image is reused, under `$XDG_CACHE_HOME/orion/arm64` (default `~/.cache/orion/arm64`).
+Each launch uses QEMU software emulation, four virtual CPUs, 4 GiB RAM and a 32 GiB sparse disk.
+Set `ARM64_EFI` if the firmware is outside `/usr/share/AAVMF/AAVMF_CODE.fd`.
+SSH listens on host loopback only. Set `ARM64_PORT` to change port 2222 or run guests concurrently.
+
+The guest starts without a checkout or build tools. Pass data over stdin and collect results on stdout
+before disconnecting. For example, to check a Linux ARM64 archive with its bundled Java, run
+
+```bash
+make/arm64-run.sh bash -ec 'tar xzf -; ./orion/runtime/bin/java -version' < orion-arm64.tar.gz
+```
+
+On exit or a handled interruption the launcher stops QEMU and deletes the overlay, seed and SSH keys.
+A forced kill or host crash can leave a private `orion-arm64.*` directory under `$TMPDIR` or `/tmp`.
+
 ## First start
 
 Set the password for the protected key-material store in each server terminal:
