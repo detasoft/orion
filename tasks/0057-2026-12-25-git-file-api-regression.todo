@@ -1,0 +1,11 @@
+# Verify Git file API regressions after lazy blob reads
+
+Original daily plan: 2026-12-25 (Europe/Amsterdam)
+
+## Request
+On main candidate 1c6ff6e689cbb8503eccc9693ab71e839cd5a903, verify the new lazy Git blob reads, shared tree parser and ordering, historical file modes, and publication conflicts when a proxy is revoked. Use the existing focused tests GitBlobStorageTest, GitFileAccessLifecycleTest, GitTreeFormatTest, FileGitCompatibilityExporterTest, ProxyAwareNativeGitRepositoryProviderTest and BootstrapProxyEndpointIT via the documented test commands (including integration verification).
+
+## Acceptance
+- Focused tests and integration scenario finish without failures or errors.
+- Native Git clone through Orion preserves historical tree modes and blob contents; revoked proxy publication preserves the original conflict and does not change refs.
+- Record actual commands, results, candidate SHA and evidence in the release gates; if blocked, record the blocker instead of claiming success.

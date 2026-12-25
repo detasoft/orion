@@ -1,0 +1,11 @@
+# Validate disposable ARM64 release build and installation
+
+Original daily plan: 2026-12-25 (Europe/Amsterdam)
+
+## Request
+Use the new disposable Ubuntu ARM64 workflow documented in DEVELOPMENT.md on the selected main candidate 1c6ff6e689cbb8503eccc9693ab71e839cd5a903. Run make arm64-test, make arm64-image-test and make dist-arm64; use a fresh non-builder guest to check the archive and Quick Start. Do not publish.
+
+## Acceptance
+- Independent guest boots and builder isolation checks pass; dist-arm64 exits successfully and records the source SHA and archive SHA-256.
+- In a fresh guest without build tools, verify the archive checksum, bundled Java and server startup, and run clone, push and fetch using the documented Quick Start.
+- Record commands, results and any blockers in the release gates; do not treat this smoke test as a complete integration matrix or independent external-user validation.
