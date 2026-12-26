@@ -50,7 +50,7 @@ class NativeGitFileUpdateTest {
                 access.entry("folder").write(bytes("original"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             String initial = repository.refs().get("refs/heads/main");
@@ -79,7 +79,7 @@ class NativeGitFileUpdateTest {
                 access.entry("folder/keep.txt").write(bytes("original"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             String initial = repository.refs().get("refs/heads/main");
@@ -110,7 +110,7 @@ class NativeGitFileUpdateTest {
                 access.entry("right/keep.txt").write(bytes("keep"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             FileTestSupport.initialize(repository, "main");
@@ -118,7 +118,7 @@ class NativeGitFileUpdateTest {
                 access.entry("left/config.txt").write(bytes("after"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
                 pro.deta.orion.git.parser.v2.id.ObjectId created =
                         new pro.deta.orion.git.parser.v2.id.ObjectId(
                                 repository.refs().get("refs/heads/main"));
@@ -156,7 +156,7 @@ class NativeGitFileUpdateTest {
                 access.entry("entry").write(bytes("file"));
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             FileTestSupport.initialize(repository, "main");
@@ -166,7 +166,7 @@ class NativeGitFileUpdateTest {
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "file to directory"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             assertThat(
@@ -181,7 +181,7 @@ class NativeGitFileUpdateTest {
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "directory to file"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             assertThat(
@@ -202,7 +202,7 @@ class NativeGitFileUpdateTest {
                 fileAccess.entry("change.txt").write(new byte[] {3});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             String initial = repository.refs().get("refs/heads/main");
@@ -236,7 +236,7 @@ class NativeGitFileUpdateTest {
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "delete remaining files"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             for (String path : List.of("keep.txt", "change.txt")) {
@@ -258,7 +258,7 @@ class NativeGitFileUpdateTest {
                 fileAccess.entry("config.txt").write(bytes("initial"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             Map<String, String> refs = repository.refs();
@@ -281,7 +281,8 @@ class NativeGitFileUpdateTest {
                                                                             VcChangeAuthor
                                                                                     .EMPTY,
                                                                             "invalid"));
-                                                            repository.ref("main").update(fileAccess.revision(), commit);
+                                                            repository.ref("main").update(
+                                                                    fileAccess.baseRevision(), commit);
                                                         }
                                                     })
                                             .isInstanceOf(IllegalArgumentException.class);
@@ -304,7 +305,7 @@ class NativeGitFileUpdateTest {
                 fileAccess.entry("config.txt").write(bytes("first"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             repository.index().withAccess(access -> {
@@ -336,7 +337,7 @@ class NativeGitFileUpdateTest {
             fileAccess.entry("config.txt").write(bytes("first"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String expected = repository.refs().get("refs/heads/main");
@@ -350,7 +351,7 @@ class NativeGitFileUpdateTest {
             fileAccess.entry("config.txt").write(bytes("second"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "second"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String current = repository.refs().get("refs/heads/main");

@@ -65,7 +65,7 @@ class PlaywrightTransportTest {
                             new VcChangeDescription(
                                     new VcChangeAuthor("Test", "test@orion.test"),
                                     "seed transport check"));
-                    modifiedRepository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                    modifiedRepository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                 }
         }
             String gitUrl = "git://127.0.0.1:" + orion.gitPort();

@@ -72,7 +72,7 @@ class NativeGitFileModesTest {
             fileAccess.entry("link").write(SYMLINK, bytes("run.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         assertContents(repository, initial);
@@ -89,7 +89,7 @@ class NativeGitFileModesTest {
             fileAccess.entry("link").write(SYMLINK, bytes("next.sh"));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
@@ -178,7 +178,7 @@ class NativeGitFileModesTest {
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "update"));
-                                repository.ref("main").update(fileAccess.revision(), commit);
+                                repository.ref("main").update(fileAccess.baseRevision(), commit);
                             }
                         })
                 .doesNotThrowAnyException();
@@ -230,7 +230,7 @@ class NativeGitFileModesTest {
                 }
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertGitTreeOrdering(repository);
@@ -241,7 +241,7 @@ class NativeGitFileModesTest {
                 fileAccess.entry("a/x").write(updated);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertGitTreeOrdering(repository);
@@ -292,7 +292,7 @@ class NativeGitFileModesTest {
                 fileAccess.entry("config.txt").write(configuration);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertGitTreeOrdering(repository);
@@ -334,7 +334,7 @@ class NativeGitFileModesTest {
                     repository.ref("main").open()) {
                 file.entry(prefix + "config.txt").write(bytes("updated"));
                 VcRevision.Stored commit = file.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                repository.ref("main").update(file.revision(), commit);
+                repository.ref("main").update(file.baseRevision(), commit);
             }
         }
 

@@ -568,7 +568,7 @@ class InternalConfigurationRepositoryLifecycleIT {
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed configuration and unrelated XML"));
-            repository.ref(CONFIGURATION_REF).update(fileAccess.revision(), commit);
+            repository.ref(CONFIGURATION_REF).update(fileAccess.baseRevision(), commit);
         }
 
         OrionApplicationLifecycle lifecycle = reset.orionApplicationLifecycle();
@@ -658,7 +658,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
                                 "seed noncanonical root ACL"));
-                repository(first).ref(CONFIGURATION_REF).update(fileAccess.revision(), commit);
+                repository(first).ref(CONFIGURATION_REF).update(fileAccess.baseRevision(), commit);
             }
 
             versionBeforeReset = repository(first).refs().get(CONFIGURATION_REF);
@@ -1043,7 +1043,7 @@ class InternalConfigurationRepositoryLifecycleIT {
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "candidate " + candidateName));
-            repository.ref(candidateRef).update(fileAccess.revision(), commit);
+            repository.ref(candidateRef).update(fileAccess.baseRevision(), commit);
         }
 
         return repository.refs().get(candidateRef);

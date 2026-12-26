@@ -237,7 +237,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {0});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String initial = repository.refs().get("refs/heads/main");
@@ -326,7 +326,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String first = repository.refs().get("refs/heads/main");
@@ -403,7 +403,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "allowed"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         FileTestSupport.initialize(repository, "secret");
@@ -411,7 +411,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "denied"));
-            repository.ref("secret").update(fileAccess.revision(), commit);
+            repository.ref("secret").update(fileAccess.baseRevision(), commit);
         }
 
         ObjectId allowed = new ObjectId(repository.refs().get("refs/heads/main"));
@@ -481,7 +481,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String target = repository.refs().get("refs/heads/main");
@@ -534,7 +534,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             fileAccess.entry("a").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         if (!ref.equals("main")) {

@@ -165,7 +165,7 @@ final class OrionGitWorkTree implements GitWorkTree {
             throw new IllegalStateException("Orion native commit requires staged files");
         }
         GitRef branch = repository.ref(currentBranch);
-        try (GitFileAccess access = branch.openOrCreate()) {
+        try (GitFileAccess access = branch.openOrEmpty()) {
             List<String> writes = new ArrayList<>();
             for (String path : stagedPaths) {
                 Path source = directory.resolve(path);
@@ -208,7 +208,7 @@ final class OrionGitWorkTree implements GitWorkTree {
             }
             VcRevision.Stored commit = access.commit(new VcChangeDescription(
                     new VcChangeAuthor(GitScenarioContext.IDENTITY_NAME, GitScenarioContext.IDENTITY_EMAIL), message));
-            branch.update(access.revision(), commit);
+            branch.update(access.baseRevision(), commit);
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }

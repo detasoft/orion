@@ -33,7 +33,7 @@ class GitFileTest {
                 content[0] = 3;
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-                repository.ref("main").update(access.revision(), commit);
+                repository.ref("main").update(access.baseRevision(), commit);
             }
 
             byte[] loaded = repository.ref("main").read(file -> file.entry("run").readBytes());
@@ -62,7 +62,7 @@ class GitFileTest {
                                         VcRevision.Stored commit = access.commit(
                                                 new VcChangeDescription(
                                                         VcChangeAuthor.EMPTY, "invalid"));
-                                        repository.ref("main").update(access.revision(), commit);
+                                        repository.ref("main").update(access.baseRevision(), commit);
                                     }
                                 })
                         .isInstanceOf(IllegalArgumentException.class);

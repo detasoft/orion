@@ -82,7 +82,7 @@ class RemoteBootstrapConfigurationIT {
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed remote bootstrap inputs"));
-                repository.ref("refs/heads/bootstrap").update(fileAccess.revision(), commit);
+                repository.ref("refs/heads/bootstrap").update(fileAccess.baseRevision(), commit);
             }
 
             target.getBootstrap().getConfiguration().setRef("refs/heads/bootstrap");
@@ -226,7 +226,7 @@ class RemoteBootstrapConfigurationIT {
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "seed configuration"));
-                configurationRepository.ref(acl.getRef()).update(fileAccess.revision(), commit);
+                configurationRepository.ref(acl.getRef()).update(fileAccess.baseRevision(), commit);
             }
 
             FileTestSupport.initialize(materialRepository, material.getRef());
@@ -235,7 +235,7 @@ class RemoteBootstrapConfigurationIT {
                 fileAccess.entry(material.getPath()).write(materialBytes(target, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed material"));
-                materialRepository.ref(material.getRef()).update(fileAccess.revision(), commit);
+                materialRepository.ref(material.getRef()).update(fileAccess.baseRevision(), commit);
             }
 
             String configurationRevision = null;
@@ -291,7 +291,8 @@ class RemoteBootstrapConfigurationIT {
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write configuration upstream"));
-                                    modifiedRepository.ref(acl.getRef()).update(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(acl.getRef()).update(
+                                            fileAccess.baseRevision(), commit);
                                 }
         }
                             assertThat(
@@ -313,7 +314,8 @@ class RemoteBootstrapConfigurationIT {
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "write material upstream"));
-                                    modifiedRepository.ref(material.getRef()).update(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(material.getRef()).update(
+                                            fileAccess.baseRevision(), commit);
                                 }
         }
                             assertThat(

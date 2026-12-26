@@ -259,7 +259,7 @@ class BootstrapContextTest {
                 VcRevision.Stored commit = access.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "advance bootstrap source"));
-                repository.ref("refs/heads/main").update(access.revision(), commit);
+                repository.ref("refs/heads/main").update(access.baseRevision(), commit);
             }
 
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
@@ -1478,7 +1478,7 @@ class BootstrapContextTest {
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY,
                                         "invalid update after bootstrap input load"));
-                        repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                        repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                     }
         }
                 case "missing-primary" ->
@@ -1491,7 +1491,7 @@ class BootstrapContextTest {
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY,
                                         "remove primary configuration after bootstrap input load"));
-                        repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                        repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                     }
         }
                 case "deleted-ref" -> assertThat(repository.updateRefs(List.of(RefUpdate.fromWire(
@@ -1536,7 +1536,7 @@ class BootstrapContextTest {
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY,
                                 "valid update after bootstrap input load"));
-                repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
             }
 
             OrionComponent component = runtimeComponent(configuration, context);
@@ -1588,7 +1588,7 @@ class BootstrapContextTest {
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "invalid B after activating A"));
-                    source.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                    source.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                 }
 
                 String invalidB = source.refs().get("refs/heads/main");
@@ -1618,7 +1618,7 @@ class BootstrapContextTest {
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "valid C after invalid B"));
-                    source.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                    source.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                 }
 
                 String validC = source.refs().get("refs/heads/main");
@@ -1783,7 +1783,7 @@ class BootstrapContextTest {
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(
                             VcChangeAuthor.EMPTY, "seed bootstrap inputs"));
-            repository.ref(branch).update(fileAccess.revision(), commit);
+            repository.ref(branch).update(fileAccess.baseRevision(), commit);
         }
 
         return backend;
@@ -1828,7 +1828,7 @@ class BootstrapContextTest {
             try (GitFileAccess operation = repository.ref(branch).open()) {
                 operation.entry("material.p12").write(materialBytes(configuration));
                 VcRevision.Stored commit = operation.commit(VcChangeDescription.EMPTY);
-                repository.ref(branch).update(operation.revision(), commit);
+                repository.ref(branch).update(operation.baseRevision(), commit);
             }
         }
     }

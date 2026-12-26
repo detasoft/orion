@@ -121,7 +121,7 @@ class S3BootstrapProxyColdStartIT {
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed remote bootstrap inputs"));
-                    repository.ref(REF).update(access.revision(), commit);
+                    repository.ref(REF).update(access.baseRevision(), commit);
                 }
 
                 try (NativeGitRepositoryProvider empty = S3NativeGitRepositoryFactory.repositories(
@@ -168,7 +168,7 @@ class S3BootstrapProxyColdStartIT {
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY,
                                             "Change upstream after cold start"));
-                            repository.ref(REF).update(access.revision(), commit);
+                            repository.ref(REF).update(access.baseRevision(), commit);
                         }
 
                         refreshedRevision = repository.refs().get(REF);

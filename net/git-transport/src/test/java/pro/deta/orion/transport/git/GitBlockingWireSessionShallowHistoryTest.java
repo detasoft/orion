@@ -164,7 +164,7 @@ class GitBlockingWireSessionShallowHistoryTest {
             fileAccess.entry("file").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String tip = repository.refs().get("refs/heads/main");

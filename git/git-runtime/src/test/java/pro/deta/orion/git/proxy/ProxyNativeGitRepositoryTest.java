@@ -57,7 +57,7 @@ class ProxyNativeGitRepositoryTest {
             fileAccess.entry("orion.xml").write("first".getBytes());
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-            repository.ref(location.refName()).update(fileAccess.revision(), commit);
+            repository.ref(location.refName()).update(fileAccess.baseRevision(), commit);
         }
 
         String oldId = repository.refs().get(location.refName());
@@ -98,7 +98,7 @@ class ProxyNativeGitRepositoryTest {
             fileAccess.entry("file").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "first"));
-            repository.ref(location.refName()).update(fileAccess.revision(), commit);
+            repository.ref(location.refName()).update(fileAccess.baseRevision(), commit);
         }
 
         String previous = repository.refs().get(location.refName());

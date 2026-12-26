@@ -116,7 +116,7 @@ class PersistentProxyActivationTest {
                 fileAccess.entry("orion.xml").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
-                retained.ref("main").update(fileAccess.revision(), commit);
+                retained.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertThat(fixture.authorization).containsExactly("Bearer stored-token", "Bearer stored-token");
@@ -282,7 +282,7 @@ class PersistentProxyActivationTest {
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "save"));
-                                    retained.ref("main").update(fileAccess.revision(), commit);
+                                    retained.ref("main").update(fileAccess.baseRevision(), commit);
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class);

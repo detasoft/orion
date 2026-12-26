@@ -2,7 +2,9 @@ package pro.deta.orion.git.nativestorage;
 
 import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.fileapi.GitFileApi;
+import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.local.LocalGitIndex;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.nativestorage.receive.NativeGitReceivePack;
@@ -142,6 +144,11 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
 
     public RepositoryId repositoryId() {
         return eventSource().id;
+    }
+
+    @Override
+    public GitFileAccess openFiles(VcRevision.ReadTarget target) {
+        return GitFileAccess.open(this, target);
     }
 
     public GitRef ref(String name) {

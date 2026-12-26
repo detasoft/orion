@@ -97,7 +97,7 @@ class SmartHttpGitRemoteGatewayTest {
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Orion outbound"));
-                        local.ref("main").update(fileAccess.revision(), commit);
+                        local.ref("main").update(fileAccess.baseRevision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");
@@ -156,7 +156,7 @@ class SmartHttpGitRemoteGatewayTest {
                                         new VcChangeAuthor(
                                                 "Orion", "orion@example.invalid"),
                                         "Outbound"));
-                        local.ref("main").update(fileAccess.revision(), commit);
+                        local.ref("main").update(fileAccess.baseRevision(), commit);
                     }
         }
                 String desired = local.refs().get("refs/heads/main");

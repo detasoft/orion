@@ -44,21 +44,21 @@ class GitRefTest {
                 .hasMessage("name");
         assertThatThrownBy(main::open).isInstanceOf(FileNotFoundException.class);
         VcRevision.Stored first;
-        try (GitFileAccess files = main.openOrCreate()) {
-            assertThat(files.revision()).isInstanceOf(VcRevision.Absent.class);
-            assertThat(files.revision().ref()).contains(main.id());
+        try (GitFileAccess files = main.openOrEmpty()) {
+            assertThat(files.baseRevision()).isInstanceOf(VcRevision.Absent.class);
+            assertThat(files.baseRevision().ref()).contains(main.id());
             files.entry("file").write(new byte[]{1});
             first = files.commit(VcChangeDescription.EMPTY);
-            assertThatThrownBy(() -> other.update(files.revision(), first))
+            assertThatThrownBy(() -> other.update(files.baseRevision(), first))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(main.head()).isEmpty();
         assertThat(other.head()).isEmpty();
-        try (GitFileAccess files = main.openOrCreate()) {
+        try (GitFileAccess files = main.openOrEmpty()) {
             files.entry("file").write(new byte[]{2});
             VcRevision.Stored loser = files.commit(VcChangeDescription.EMPTY);
             main.createAt(first);
-            assertThatThrownBy(() -> main.update(files.revision(), loser))
+            assertThatThrownBy(() -> main.update(files.baseRevision(), loser))
                     .isInstanceOf(GitRefConflictException.class);
             assertThatThrownBy(() -> main.createAt(loser)).isInstanceOf(GitRefConflictException.class);
             other.createAt(first);
@@ -73,13 +73,17 @@ class GitRefTest {
     void opensOnlyDirectCommitsAndAlwaysClosesReadOperations() throws Exception {
         NativeGitRepository repository = repository();
         GitRef light = repository.ref("refs/tags/light");
-        try (GitFileAccess files = light.openOrCreate()) {
+        try (GitFileAccess files = light.openOrEmpty()) {
             light.createAt(files.commit(VcChangeDescription.EMPTY));
         }
         VcRevision.Stored commit = light.head().orElseThrow();
         assertThat(commit.ref()).contains(new VcRevision.Ref("refs/tags/light"));
+        try (GitFileAccess files = light.openOrEmpty()) {
+            assertThat(files.baseRevision()).isEqualTo(commit);
+            assertThat(files.baseRevision().ref()).contains(light.id());
+        }
         assertThatThrownBy(() -> light.read(files -> {
-            assertThat(files.revision()).isEqualTo(commit);
+            assertThat(files.baseRevision()).isEqualTo(commit);
             throw new IOException("callback");
         })).isInstanceOf(IOException.class).hasMessage("callback");
         assertThat(repository.index().activeAccesses()).isEmpty();
@@ -92,7 +96,7 @@ class GitRefTest {
             assertThat(ref.head().orElseThrow().value()).isEqualTo(target.toHex());
             assertThatThrownBy(ref::open).cause().isInstanceOf(GitOperationException.class)
                     .hasMessageContaining(ref.id().value()).hasMessageContaining(type.name());
-            assertThatThrownBy(ref::openOrCreate).cause().isInstanceOf(GitOperationException.class)
+            assertThatThrownBy(ref::openOrEmpty).cause().isInstanceOf(GitOperationException.class)
                     .hasMessageContaining(ref.id().value()).hasMessageContaining(type.name());
         }
         GitRef broken = repository.ref("broken");
@@ -102,7 +106,7 @@ class GitRefTest {
             access.apply();
             return null;
         });
-        assertThatThrownBy(broken::openOrCreate).cause().isInstanceOf(GitOperationException.class)
+        assertThatThrownBy(broken::openOrEmpty).cause().isInstanceOf(GitOperationException.class)
                 .hasMessageContaining("Object not found");
     }
 
@@ -110,18 +114,18 @@ class GitRefTest {
     void missingCommitDoesNotFallBackToTheSelectedRepositoryHead() throws Exception {
         NativeGitRepository source = repository();
         VcRevision.Stored foreign;
-        try (GitFileAccess files = source.ref("main").openOrCreate()) {
+        try (GitFileAccess files = source.ref("main").openOrEmpty()) {
             files.entry("foreign").write(new byte[]{1});
             foreign = files.commit(VcChangeDescription.EMPTY);
         }
         NativeGitRepository selected = repository();
         GitRef main = selected.ref("main");
-        try (GitFileAccess files = main.openOrCreate()) {
+        try (GitFileAccess files = main.openOrEmpty()) {
             files.entry("local").write(new byte[]{2});
-            main.update(files.revision(), files.commit(VcChangeDescription.EMPTY));
+            main.update(files.baseRevision(), files.commit(VcChangeDescription.EMPTY));
         }
         try (GitFileAccess latest = selected.openFiles(new VcRevision.Latest())) {
-            assertThat(latest.revision().ref()).isEmpty();
+            assertThat(latest.baseRevision().ref()).isEmpty();
             assertThat(latest.entry("local").readBytes()).containsExactly(2);
         }
         assertThatThrownBy(() -> selected.openFiles(foreign))
@@ -134,14 +138,14 @@ class GitRefTest {
     void opensUnpublishedCommitAfterItsSourceBranchMoves() throws Exception {
         NativeGitRepository repository = repository();
         GitRef main = repository.ref("main");
-        try (GitFileAccess files = main.openOrCreate()) {
+        try (GitFileAccess files = main.openOrEmpty()) {
             files.entry("file").write(new byte[]{1});
-            main.update(files.revision(), files.commit(VcChangeDescription.EMPTY));
+            main.update(files.baseRevision(), files.commit(VcChangeDescription.EMPTY));
         }
         VcRevision expected;
         VcRevision.Stored middle;
         try (GitFileAccess files = main.open()) {
-            expected = files.revision();
+            expected = files.baseRevision();
             files.entry("file").write(new byte[]{2});
             middle = files.commit(VcChangeDescription.EMPTY);
         }
@@ -149,7 +153,7 @@ class GitRefTest {
         try (GitFileAccess files = main.open()) {
             files.entry("file").write(new byte[]{4});
             winner = files.commit(VcChangeDescription.EMPTY);
-            main.update(files.revision(), winner);
+            main.update(files.baseRevision(), winner);
         }
         VcRevision.Stored tip;
         try (GitFileAccess next = repository.openFiles(middle)) {
@@ -173,10 +177,10 @@ class GitRefTest {
         NativeGitRepository repository = repository();
         GitRef main = repository.ref("main");
         VcRevision.Stored initial;
-        try (GitFileAccess files = main.openOrCreate()) {
+        try (GitFileAccess files = main.openOrEmpty()) {
             files.entry("docs/api/README.md").write(new byte[]{1});
             initial = files.commit(VcChangeDescription.EMPTY);
-            main.update(files.revision(), initial);
+            main.update(files.baseRevision(), initial);
         }
         runtime.awaitEvents();
         List<RepositoryRefChanged> events = new CopyOnWriteArrayList<>();
@@ -198,7 +202,7 @@ class GitRefTest {
                 tip = next.commit(VcChangeDescription.EMPTY);
             }
             assertThat(main.head()).contains(initial);
-            main.update(files.revision(), tip);
+            main.update(files.baseRevision(), tip);
         }
         runtime.awaitEvents();
         assertThat(main.head()).contains(tip);

@@ -274,7 +274,7 @@ class NativeBootstrapGitFetcherTest {
             fileAccess.entry("orion.xml").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
-            repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+            repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
         }
 
         FileTestSupport.initialize(repository, "refs/heads/incoming");
@@ -283,7 +283,7 @@ class NativeBootstrapGitFetcherTest {
             fileAccess.entry("orion.xml").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "remote"));
-            repository.ref("refs/heads/incoming").update(fileAccess.revision(), commit);
+            repository.ref("refs/heads/incoming").update(fileAccess.baseRevision(), commit);
         }
 
         Map<String, String> before = repository.refs();

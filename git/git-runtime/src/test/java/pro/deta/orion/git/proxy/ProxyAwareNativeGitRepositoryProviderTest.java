@@ -86,7 +86,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         try (GitFileAccess access = bootstrap.ref("main").open()) {
             access.entry("orion.xml").write(new byte[] {1});
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
-            bootstrap.ref("main").update(access.revision(), commit);
+            bootstrap.ref("main").update(access.baseRevision(), commit);
         }
 
         assertThat(pushes).hasValue(1);
@@ -151,7 +151,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "stale handle"));
-                                retained.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                                retained.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                             }
                         })
                 .isInstanceOf(IllegalStateException.class);
@@ -180,7 +180,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.entry("local").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local content"));
-            local.ref("refs/heads/main").update(fileAccess.revision(), commit);
+            local.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
         }
 
         var collision = proxyDocument("occupied", "file:///other.git");
@@ -392,7 +392,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             assertThat(publishes).hasValue(0);
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "save through proxy"));
-            writable.ref("refs/heads/main").update(fileAccess.revision(), commit);
+            writable.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(repository.name()).isEqualTo(name);
@@ -538,11 +538,11 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
         @Test
         void pushesOnlyWhenPublishingTheCommit() throws Exception {
-            try (GitFileAccess files = main.openOrCreate()) {
+            try (GitFileAccess files = main.openOrEmpty()) {
                 files.entry("orion.xml").write(new byte[]{1});
                 VcRevision.Stored first = files.commit(VcChangeDescription.EMPTY);
                 assertThat(pushes).hasValue(0);
-                main.update(files.revision(), first);
+                main.update(files.baseRevision(), first);
             }
             assertThat(pushes).hasValue(1);
         }
@@ -586,9 +586,9 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         }
 
         private VcRevision.Stored publish(int value) throws Exception {
-            try (GitFileAccess files = main.openOrCreate()) {
+            try (GitFileAccess files = main.openOrEmpty()) {
                 files.entry("orion.xml").write(new byte[]{(byte) value});
-                main.update(files.revision(), files.commit(VcChangeDescription.EMPTY));
+                main.update(files.baseRevision(), files.commit(VcChangeDescription.EMPTY));
             }
             VcRevision.Stored current = main.head().orElseThrow();
             refreshes.set(0);
@@ -624,8 +624,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             assertThat(refreshes).hasValue(2);
             assertThat(pushes).hasValue(0);
             assertThat(writable.refs().get("refs/heads/main"))
-                    .isEqualTo(((VcRevision.Stored) fileAccess.revision()).value());
-            writable.ref("refs/heads/main").update(fileAccess.revision(), tip);
+                    .isEqualTo(((VcRevision.Stored) fileAccess.baseRevision()).value());
+            writable.ref("refs/heads/main").update(fileAccess.baseRevision(), tip);
             assertThat(writable.refs()).containsEntry("refs/heads/main", tip.value());
         }
 
@@ -649,7 +649,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "delete configuration"));
-                modifiedRepository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
             }
         }
         assertThat(pushes).hasValue(2);
@@ -707,7 +707,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.entry("orion.xml").write("updated".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "update configuration"));
-            repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+            repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(pushes).hasValue(1);
@@ -717,7 +717,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.entry("orion.xml").delete();
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "delete configuration"));
-            repository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+            repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(pushes).hasValue(2);
@@ -746,7 +746,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 fileAccess.entry("file.txt").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "direct"));
-                modifiedRepository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
             }
         }
 
@@ -864,7 +864,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                 VcRevision.Stored commit = fileAccess.commit(
                                         new VcChangeDescription(
                                                 VcChangeAuthor.EMPTY, "save"));
-                                retained.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                                retained.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
                             }
                         })
                 .isInstanceOf(IllegalStateException.class);
@@ -976,7 +976,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("other.xml").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThatThrownBy(() -> provider.resolveProvisional("configuration", source, false))
@@ -994,7 +994,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             fileAccess.entry("orion.xml").write(new byte[] {2});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "repair"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         provider.resolveProvisional("configuration", source, false);
@@ -1015,7 +1015,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 fileAccess.entry("orion.xml").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-                modifiedRepository.ref("main").update(fileAccess.revision(), commit);
+                modifiedRepository.ref("main").update(fileAccess.baseRevision(), commit);
             }
         }
         Optional<String> resolved = provider.resolveProvisional("configuration", configuration, false);
@@ -1058,7 +1058,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "save"));
-                                    modifiedRepository.ref("refs/heads/main").update(fileAccess.revision(), commit);
+                                    modifiedRepository.ref("refs/heads/main").update(
+                                            fileAccess.baseRevision(), commit);
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class);

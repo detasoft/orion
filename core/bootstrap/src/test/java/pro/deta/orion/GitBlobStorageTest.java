@@ -365,7 +365,7 @@ class GitBlobStorageTest {
             try (GitFileAccess files = branch.open()) {
                 files.entry("orion.xml").write(bytes("updated configuration"));
                 VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
-                branch.update(files.revision(), commit);
+                branch.update(files.baseRevision(), commit);
             }
             testRuntime.awaitEvents();
             VcRevision current = source.read(new VcRevision.Latest(), operation -> operation.revision());
@@ -422,7 +422,7 @@ class GitBlobStorageTest {
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(
                                 VcChangeAuthor.EMPTY, "configuration update"));
-                branch.update(fileAccess.revision(), commit);
+                branch.update(fileAccess.baseRevision(), commit);
             }
         }
 
@@ -464,7 +464,7 @@ class GitBlobStorageTest {
                 fileAccess.entry(MATERIAL_PATH).write(bytes("initial"));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
-                branch.update(fileAccess.revision(), commit);
+                branch.update(fileAccess.baseRevision(), commit);
             }
         }
         InterleavingProvider provider =
@@ -484,7 +484,7 @@ class GitBlobStorageTest {
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "concurrent update"));
-                                    branch.update(fileAccess.revision(), commit);
+                                    branch.update(fileAccess.baseRevision(), commit);
                                 }
                             } catch (Exception failure) {
                                 throw new IllegalStateException(failure);
@@ -583,7 +583,7 @@ class GitBlobStorageTest {
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "unrelated file"));
-                    branch.update(access.revision(), commit);
+                    branch.update(access.baseRevision(), commit);
                 }
             }
             {
@@ -595,7 +595,7 @@ class GitBlobStorageTest {
                     access.entry(MATERIAL_PATH).write(bytes("other branch"));
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "other branch"));
-                    branch.update(access.revision(), commit);
+                    branch.update(access.baseRevision(), commit);
                 }
             }
             testRuntime.awaitEvents();
@@ -648,7 +648,7 @@ class GitBlobStorageTest {
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "external KMS update"));
-                        branch.update(access.revision(), commit);
+                        branch.update(access.baseRevision(), commit);
                     }
                 }
                 testRuntime.awaitEvents();
@@ -697,7 +697,7 @@ class GitBlobStorageTest {
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "append material"));
-                        branch.update(access.revision(), commit);
+                        branch.update(access.baseRevision(), commit);
                     }
                 }
                 testRuntime.awaitEvents();
@@ -715,7 +715,7 @@ class GitBlobStorageTest {
                         VcRevision.Stored commit = access.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "corrupt material"));
-                        branch.update(access.revision(), commit);
+                        branch.update(access.baseRevision(), commit);
                     }
                 }
                 testRuntime.awaitEvents();
@@ -831,7 +831,7 @@ class GitBlobStorageTest {
                 }
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
-                branch.update(fileAccess.revision(), commit);
+                branch.update(fileAccess.baseRevision(), commit);
             }
         }
         testRuntime.own(factory.provider());
@@ -905,7 +905,7 @@ class GitBlobStorageTest {
                 fileAccess.entry(fileEntry.getKey()).write(fileEntry.getValue());
             }
             VcRevision.Stored commit = fileAccess.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
-            repository.ref(REF).update(fileAccess.revision(), commit);
+            repository.ref(REF).update(fileAccess.baseRevision(), commit);
         }
         testRuntime.awaitEvents();
         return new CountingFixture(repository, provider);
@@ -917,7 +917,7 @@ class GitBlobStorageTest {
         try (GitFileAccess access = branch.open()) {
             access.entry(path).write(content);
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "external update"));
-            branch.update(access.revision(), commit);
+            branch.update(access.baseRevision(), commit);
             return commit;
         }
     }

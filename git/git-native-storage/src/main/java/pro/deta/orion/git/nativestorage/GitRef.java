@@ -17,6 +17,7 @@ import java.util.Optional;
 
 /**
  * A repository-bound ref. Opening pins its direct target, and publication checks that exact expectation.
+ * openOrEmpty starts from an absent base only when the ref is missing. Only publication creates the ref.
  * Handles use object identity. Compare id() for the logical ref name within a repository.
  */
 public final class GitRef {
@@ -47,7 +48,7 @@ public final class GitRef {
                 "Ref not found: " + id.value())));
     }
 
-    public GitFileAccess openOrCreate() throws IOException {
+    public GitFileAccess openOrEmpty() throws IOException {
         Optional<VcRevision.Stored> head = head();
         return repository.openFiles(head.isPresent() ? head.get() : new VcRevision.Absent(Optional.of(id)));
     }

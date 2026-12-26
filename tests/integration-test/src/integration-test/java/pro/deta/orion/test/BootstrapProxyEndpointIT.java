@@ -168,7 +168,7 @@ class BootstrapProxyEndpointIT {
                 fileAccess.entry("material.p12").write(materialBytes(target, environment));
                 seed = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "seed inputs"));
-                repository.ref(REF).update(fileAccess.revision(), seed);
+                repository.ref(REF).update(fileAccess.baseRevision(), seed);
             }
 
             for (int launch = 0; launch < 2; launch++) {
@@ -253,7 +253,7 @@ class BootstrapProxyEndpointIT {
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY,
                                                     "ordinary seed"));
-                                    modifiedRepository.ref(REF).update(fileAccess.revision(), commit);
+                                    modifiedRepository.ref(REF).update(fileAccess.baseRevision(), commit);
                                 }
         }
                         }

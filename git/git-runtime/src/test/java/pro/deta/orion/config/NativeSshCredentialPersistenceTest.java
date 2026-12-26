@@ -77,7 +77,7 @@ class NativeSshCredentialPersistenceTest {
             access.entry("users.xml").write(users.toByteArray());
             access.entry("roles.xml").write(unchanged);
             VcRevision.Stored commit = access.commit(new VcChangeDescription(VcChangeAuthor.EMPTY, "seed"));
-            repository.ref("refs/heads/main").update(access.revision(), commit);
+            repository.ref("refs/heads/main").update(access.baseRevision(), commit);
         }
 
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");

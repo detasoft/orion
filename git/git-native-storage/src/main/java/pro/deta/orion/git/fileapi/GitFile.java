@@ -76,8 +76,8 @@ public final class GitFile {
         NativeGitRepository repository = provider.openForWrite(repositoryName)
                 .valueOrFailure("Cannot open Git file repository");
         GitRef branch = repository.ref(ref);
-        try (GitFileAccess files = branch.openOrCreate()) {
-            CommitId current = files.revision() instanceof VcRevision.Stored stored
+        try (GitFileAccess files = branch.openOrEmpty()) {
+            CommitId current = files.baseRevision() instanceof VcRevision.Stored stored
                     ? new CommitId(stored.value()) : null;
             GitEntry entry = files.entry(path);
             TreeEntry currentFile = entry.fileOrNull();
@@ -88,7 +88,7 @@ public final class GitFile {
             }
             entry.writeImplicit(currentFile, bytes);
             VcRevision.Stored created = files.commit(metadata);
-            branch.update(files.revision(), created);
+            branch.update(files.baseRevision(), created);
             return new CommitId(created.value());
         } catch (UncheckedIOException failure) {
             throw failure.getCause();

@@ -2,7 +2,7 @@ package pro.deta.orion.git.fileapi;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.util.VcResource;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.parser.v2.data.FileMode;
@@ -45,11 +45,12 @@ import java.util.zip.Deflater;
 import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
 /**
- * Reads and prepares file changes against a pinned revision. Commit writes objects.
+ * Reads and edits files against a fixed base revision. Commit stores objects and leaves the base and ref intact.
  * Listing includes pending changes. An empty path selects the root. Only commit stores the resulting trees.
  */
-public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
-    private final GitFileApi repository;
+public final class GitFileAccess implements AutoCloseable {
+    private final NativeGitRepository repository;
+    private final VcRevision baseRevision;
     private final GitIndexAccess index;
     private final PackId packId;
     private PackHandle bytes;
@@ -72,12 +73,41 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         }
     }
 
-    GitFileAccess(GitFileApiSupport resource, GitIndexAccess index, VcRevision revision)
+    public static GitFileAccess open(NativeGitRepository repository, VcRevision.ReadTarget target) {
+        try {
+            VcRevision revision = switch (Objects.requireNonNull(target, "revision")) {
+                case VcRevision.Latest latest -> repository.index().resolve(latest);
+                case VcRevision.Stored stored -> stored;
+                case VcRevision.Absent absent -> absent;
+            };
+            GitIndexAccess index = repository.index().createAccess(Optional.of(PackId.create()));
+            try {
+                return new GitFileAccess(repository, index, revision);
+            } catch (IOException | RuntimeException | Error failure) {
+                try {
+                    index.discard();
+                } catch (IOException | RuntimeException | Error cleanup) {
+                    if (failure != cleanup) failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+        } catch (GitOperationException failure) {
+            throw new IllegalStateException("Cannot open Git revision", failure);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    public VcRevision baseRevision() {
+        return baseRevision;
+    }
+
+    GitFileAccess(NativeGitRepository repository, GitIndexAccess index, VcRevision revision)
             throws IOException {
-        resource.super(revision);
+        this.repository = repository;
+        baseRevision = Objects.requireNonNull(revision, "revision");
         this.index = index;
         this.packId = index.packId().orElseThrow(() -> new IllegalArgumentException("Pack access required"));
-        repository = resource.repository;
         storage = repository.storage().createAccess();
         try {
             if (revision instanceof VcRevision.Stored stored) {
@@ -234,16 +264,16 @@ public final class GitFileAccess extends VcResource<GitFileAccess>.VcOperation {
         edit(address, null);
     }
 
-    @Override
-    protected VcRevision.Stored commitChanges(VcChangeDescription description) throws IOException {
-        requireWritable();
+    public VcRevision.Stored commit(VcChangeDescription description) throws IOException {
         Objects.requireNonNull(description, "description");
-        if (changes.children.isEmpty() && revision() instanceof VcRevision.Stored stored) {
+        requireWritable();
+        if (changes.children.isEmpty() && baseRevision instanceof VcRevision.Stored stored) {
             committed = true;
             return stored;
         }
         ObjectId tree = objectId(changes, rootTree, true);
-        ObjectId parent = revision() instanceof VcRevision.Stored stored ? new ObjectId(stored.value()) : null;
+        ObjectId parent = baseRevision instanceof VcRevision.Stored stored
+                ? new ObjectId(stored.value()) : null;
         ObjectId commit = writeCommit(tree, parent, description);
         bytes.flush();
         List<IndexedObject> indexed = index.objects(packId);

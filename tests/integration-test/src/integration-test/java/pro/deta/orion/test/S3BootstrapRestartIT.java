@@ -108,7 +108,7 @@ class S3BootstrapRestartIT {
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap configuration"));
-                    repository.ref(CONFIGURATION_REF).update(access.revision(), commit);
+                    repository.ref(CONFIGURATION_REF).update(access.baseRevision(), commit);
                 }
 
                 FileTestSupport.initialize(repository, MATERIAL_REF);
@@ -117,7 +117,7 @@ class S3BootstrapRestartIT {
                     VcRevision.Stored commit = access.commit(
                             new VcChangeDescription(
                                     VcChangeAuthor.EMPTY, "Seed bootstrap key material"));
-                    repository.ref(MATERIAL_REF).update(access.revision(), commit);
+                    repository.ref(MATERIAL_REF).update(access.baseRevision(), commit);
                 }
 
                 refs = Map.copyOf(repository.refs());

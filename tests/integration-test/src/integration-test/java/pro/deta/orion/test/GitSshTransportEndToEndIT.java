@@ -1580,7 +1580,7 @@ class GitSshTransportEndToEndIT {
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed e2e access control"));
-                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.baseRevision(), commit);
             }
         }
     }
@@ -1663,7 +1663,7 @@ class GitSshTransportEndToEndIT {
                         new VcChangeDescription(
                                 new VcChangeAuthor("E2E Test", "e2e@example.test"),
                                 "seed " + repositoryName));
-                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.revision(), commit);
+                modifiedRepository.ref("refs/heads/" + BRANCH).update(fileAccess.baseRevision(), commit);
             }
         }
     }

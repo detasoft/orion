@@ -82,12 +82,12 @@ class GitFileAccessLifecycleTest {
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         GitFileTestSupport.initialize(repository, "main");
         GitFileAccess files = repository.ref("main").open();
-        VcRevision original = files.revision();
+        VcRevision original = files.baseRevision();
         try (files) {
             if (edit) files.entry("file").write(new byte[]{1});
             VcRevision.Stored result = files.commit(VcChangeDescription.EMPTY);
             assertThat(result.equals(original)).isEqualTo(!edit);
-            assertThat(files.revision()).isSameAs(original);
+            assertThat(files.baseRevision()).isSameAs(original);
             assertThatThrownBy(() -> files.commit(VcChangeDescription.EMPTY))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("committed");
             assertThatThrownBy(() -> files.entry("other").write(new byte[]{2}))
@@ -121,7 +121,7 @@ class GitFileAccessLifecycleTest {
                 }
                 return invoke(delegate, method, args);
             });
-            assertThatThrownBy(() -> new GitFileAccess(new GitFileApiSupport(repository), index,
+            assertThatThrownBy(() -> new GitFileAccess(repository, index,
                     new VcRevision.Stored(commit.toHex())))
                     .isInstanceOf(GitOperationException.class)
                     .hasMessageContaining(Long.toString(size)).hasMessageContaining(tree.toHex());
@@ -169,7 +169,7 @@ class GitFileAccessLifecycleTest {
             files.entry(path).write(FileMode.EXECUTABLE_FILE, new byte[]{1});
             files.entry("docs/api/other").write(new byte[]{2});
             commit = files.commit(VcChangeDescription.EMPTY);
-            repository.ref("main").update(files.revision(), commit);
+            repository.ref("main").update(files.baseRevision(), commit);
         }
         Range docs;
         Range api;
@@ -236,7 +236,7 @@ class GitFileAccessLifecycleTest {
                 });
             });
             NativeGitRepository repository = new NativeGitRepository("demo", observed, owner, testRuntime.events());
-            GitFileAccess access = new GitFileAccess(new GitFileApiSupport(repository), index,
+            GitFileAccess access = new GitFileAccess(repository, index,
                     new pro.deta.orion.util.VcRevision.Stored(commit.toHex()));
             try {
                 if (failPack || failIndex) {

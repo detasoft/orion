@@ -141,7 +141,7 @@ class NativeBootstrapGitPackReplayTest {
             fileAccess.entry("config.txt").write(new byte[] {1});
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "local"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String commit = repository.refs().get("refs/heads/main");

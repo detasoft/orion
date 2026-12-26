@@ -125,7 +125,7 @@ class OrionGitHttpInteroperabilityTest {
                         VcRevision.Stored commit = fileAccess.commit(
                                 new VcChangeDescription(
                                         VcChangeAuthor.EMPTY, "history " + number));
-                        repository.ref("main").update(fileAccess.revision(), commit);
+                        repository.ref("main").update(fileAccess.baseRevision(), commit);
                     }
 
                     history.addFirst(repository.refs().get("refs/heads/main"));
@@ -139,7 +139,7 @@ class OrionGitHttpInteroperabilityTest {
                     fileAccess.entry("README.md").write(content.getBytes(StandardCharsets.UTF_8));
                     VcRevision.Stored commit = fileAccess.commit(
                             new VcChangeDescription(VcChangeAuthor.EMPTY, "update"));
-                    repository.ref("main").update(fileAccess.revision(), commit);
+                    repository.ref("main").update(fileAccess.baseRevision(), commit);
                 }
 
                 String commit = repository.refs().get("refs/heads/main");

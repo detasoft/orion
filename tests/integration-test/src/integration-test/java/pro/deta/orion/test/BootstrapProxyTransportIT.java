@@ -76,7 +76,7 @@ class BootstrapProxyTransportIT {
                 fileAccess.entry("material.p12").write(materialBytes(configuration, environment));
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "bootstrap inputs"));
-                repository.ref(REF).update(fileAccess.revision(), commit);
+                repository.ref(REF).update(fileAccess.baseRevision(), commit);
             }
 
             var upstreamProvider = NativeGitRepositoryFactory.bootstrap(
@@ -140,7 +140,7 @@ class BootstrapProxyTransportIT {
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "upstream edit"));
-                            repository.ref(REF).update(fileAccess.revision(), commit);
+                            repository.ref(REF).update(fileAccess.baseRevision(), commit);
                         }
 
                         provider.openForRead(cache).valueOrFailure("refreshed proxy");
@@ -178,7 +178,7 @@ class BootstrapProxyTransportIT {
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "proxy edit"));
-                            retained.ref(REF).update(fileAccess.revision(), commit);
+                            retained.ref(REF).update(fileAccess.baseRevision(), commit);
                         }
 
                         assertThat(
@@ -198,7 +198,7 @@ class BootstrapProxyTransportIT {
                             VcRevision.Stored commit = fileAccess.commit(
                                     new VcChangeDescription(
                                             VcChangeAuthor.EMPTY, "concurrent edit"));
-                            repository.ref(REF).update(fileAccess.revision(), commit);
+                            repository.ref(REF).update(fileAccess.baseRevision(), commit);
                         }
 
                         String upstreamRevision = repository.refs().get(REF);

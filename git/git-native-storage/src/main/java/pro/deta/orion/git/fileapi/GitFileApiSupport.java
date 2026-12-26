@@ -1,54 +1,17 @@
 package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.nativestorage.GitOperationException;
-import pro.deta.orion.util.VcResource;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
-import pro.deta.orion.git.parser.v2.id.PackId;
-import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
 
-final class GitFileApiSupport extends VcResource<GitFileAccess> {
-    final GitFileApi repository;
-
-    GitFileApiSupport(GitFileApi repository) {
-        super(repository.events());
-        this.repository = repository;
-    }
-
-    @Override
-    protected GitFileAccess createOperation(VcRevision.ReadTarget target) {
-        try {
-            VcRevision revision = switch (target) {
-                case VcRevision.Latest latest -> repository.index().resolve(latest);
-                case VcRevision.Stored stored -> stored;
-                case VcRevision.Absent absent -> absent;
-            };
-            GitIndexAccess index = repository.index().createAccess(Optional.of(PackId.create()));
-            try {
-                return new GitFileAccess(this, index, revision);
-            } catch (IOException | RuntimeException | Error failure) {
-                try {
-                    index.discard();
-                } catch (IOException | RuntimeException | Error cleanup) {
-                    if (failure != cleanup) failure.addSuppressed(cleanup);
-                }
-                throw failure;
-            }
-        } catch (GitOperationException failure) {
-            throw new IllegalStateException("Cannot open Git revision", failure);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
+final class GitFileApiSupport {
+    private GitFileApiSupport() {}
 
     static ObjectId rootTreeId(VcRevision.Stored revision, LooseObject commit)
             throws GitOperationException {

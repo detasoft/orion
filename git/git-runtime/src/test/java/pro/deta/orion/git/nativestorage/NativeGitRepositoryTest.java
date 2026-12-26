@@ -58,7 +58,7 @@ class NativeGitRepositoryTest {
                 fileAccess.entry("./café//résumé.txt").write(file);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-                repository.ref("topic").update(fileAccess.revision(), commit);
+                repository.ref("topic").update(fileAccess.baseRevision(), commit);
             }
 
             assertThat(
@@ -86,7 +86,7 @@ class NativeGitRepositoryTest {
                 fileAccess.entry("file").write(file);
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "create"));
-                repository.ref("main").update(fileAccess.revision(), commit);
+                repository.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertThatThrownBy(
@@ -103,7 +103,7 @@ class NativeGitRepositoryTest {
                                     VcRevision.Stored commit = fileAccess.commit(
                                             new VcChangeDescription(
                                                     VcChangeAuthor.EMPTY, "invalid"));
-                                    repository.ref("main").update(fileAccess.revision(), commit);
+                                    repository.ref("main").update(fileAccess.baseRevision(), commit);
                                 }
                             })
                     .isInstanceOf(IllegalArgumentException.class);
@@ -380,7 +380,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("orion.xml").write("initial acl".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(
@@ -425,7 +425,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("nested/acl.xml").write("nested acl".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         FileTestSupport.initialize(repository, "main");
@@ -433,7 +433,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("orion.xml").write("updated acl".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "updated acl"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(
@@ -456,7 +456,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("orion.xml").write("version one".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String versionOne = repository.refs().get("refs/heads/main");
@@ -471,7 +471,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("winner.txt").write("winner".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String versionTwo = repository.refs().get("refs/heads/main");
@@ -505,7 +505,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("orion.xml").write("version one".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
-            first.ref("main").update(fileAccess.revision(), commit);
+            first.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         NativeGitRepositoryProvider secondProvider =
@@ -523,7 +523,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("winner.txt").write("winner".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version two"));
-            first.ref("main").update(fileAccess.revision(), commit);
+            first.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String versionTwo = first.refs().get("refs/heads/main");
@@ -558,7 +558,7 @@ class NativeGitRepositoryTest {
             fileAccess.entry("preserved.txt").write("preserved".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "version one"));
-            repository.ref("main").update(fileAccess.revision(), commit);
+            repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
         String expectedVersion = repository.refs().get("refs/heads/main");
@@ -589,12 +589,12 @@ class NativeGitRepositoryTest {
         NativeGitRepository repository = new NativeGitRepository(
                 "demo.git", storage, new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
 
-        try (GitFileAccess fileAccess = repository.ref("master").openOrCreate()) {
-            assertThat(fileAccess.revision()).isEqualTo(new VcRevision.Absent());
+        try (GitFileAccess fileAccess = repository.ref("master").openOrEmpty()) {
+            assertThat(fileAccess.baseRevision()).isEqualTo(new VcRevision.Absent());
             fileAccess.entry("orion.xml").write("initial acl".getBytes(StandardCharsets.UTF_8));
             VcRevision.Stored commit = fileAccess.commit(
                     new VcChangeDescription(VcChangeAuthor.EMPTY, "initial acl"));
-            repository.ref("master").update(fileAccess.revision(), commit);
+            repository.ref("master").update(fileAccess.baseRevision(), commit);
         }
 
         assertThat(repository.refs()).containsOnlyKeys("refs/heads/master");
