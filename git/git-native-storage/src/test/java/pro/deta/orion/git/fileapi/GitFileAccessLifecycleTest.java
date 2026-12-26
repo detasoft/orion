@@ -121,13 +121,20 @@ class GitFileAccessLifecycleTest {
                 }
                 return invoke(delegate, method, args);
             });
-            assertThatThrownBy(() -> new GitFileAccess(repository, index,
-                    new VcRevision.Stored(commit.toHex())))
-                    .isInstanceOf(GitOperationException.class)
+            NativeGitRepository observed = new NativeGitRepository("demo", repository.storage(),
+                    observing(repository.index(), index), testRuntime.events());
+            assertThatThrownBy(() -> observed.openFiles(new VcRevision.Stored(commit.toHex())))
+                    .isInstanceOf(IllegalStateException.class)
+                    .cause().isInstanceOf(GitOperationException.class)
                     .hasMessageContaining(Long.toString(size)).hasMessageContaining(tree.toHex());
         } finally {
             delegate.discard();
         }
+    }
+
+    private static GitIndexApi observing(GitIndexApi owner, GitIndexAccess access) {
+        return proxy(GitIndexApi.class, (ignored, method, args) ->
+                method.getName().equals("createAccess") ? access : invoke(owner, method, args));
     }
 
     private record Range(PackId pack, long offset, long length) {}
@@ -235,9 +242,9 @@ class GitFileAccessLifecycleTest {
                     return invoke(delegateStorage, accessMethod, accessArgs);
                 });
             });
-            NativeGitRepository repository = new NativeGitRepository("demo", observed, owner, testRuntime.events());
-            GitFileAccess access = new GitFileAccess(repository, index,
-                    new pro.deta.orion.util.VcRevision.Stored(commit.toHex()));
+            NativeGitRepository repository = new NativeGitRepository("demo", observed,
+                    observing(owner, index), testRuntime.events());
+            GitFileAccess access = repository.openFiles(new VcRevision.Stored(commit.toHex()));
             try {
                 if (failPack || failIndex) {
                     IOException expected = failPack ? packFailure : indexFailure;

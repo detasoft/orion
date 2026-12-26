@@ -201,6 +201,10 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         return new GitPackWriter(source.storage, source.index);
     }
 
+    Optional<ObjectId> findRef(RefId ref) throws IOException {
+        return backing().index.withAccess(access -> access.findRef(ref));
+    }
+
     public Head head() throws IOException {
         return backing().index.getHEAD();
     }

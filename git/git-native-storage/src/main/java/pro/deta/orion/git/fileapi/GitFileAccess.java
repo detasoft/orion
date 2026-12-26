@@ -1,47 +1,31 @@
 package pro.deta.orion.git.fileapi;
-import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.util.VcChangeDescription;
-import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitOperationException;
-import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.GitTreeFormat;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.id.PackId;
-import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
-import pro.deta.orion.git.parser.v2.index.IndexedObject;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
-import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
-import pro.deta.orion.git.parser.v2.read.ResolvedGitObjectRead;
-import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
-import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
+import pro.deta.orion.util.VcChangeAuthor;
+import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcRevision;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.zip.Deflater;
+
 import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
 
 /**
@@ -49,12 +33,8 @@ import static pro.deta.orion.git.fileapi.GitFileApiSupport.*;
  * Listing includes pending changes. An empty path selects the root. Only commit stores the resulting trees.
  */
 public final class GitFileAccess implements AutoCloseable {
-    private final NativeGitRepository repository;
     private final VcRevision baseRevision;
-    private final GitIndexAccess index;
-    private final PackId packId;
-    private PackHandle bytes;
-    private final GitStorageAccess storage;
+    private final GitPackWriter pack;
     private final Map<ObjectId, Map<String, TreeEntry>> trees = new HashMap<>();
     private final GitEntry root = new GitEntry(this, null, "");
     private final TreeEntry rootTree;
@@ -76,16 +56,16 @@ public final class GitFileAccess implements AutoCloseable {
     public static GitFileAccess open(NativeGitRepository repository, VcRevision.ReadTarget target) {
         try {
             VcRevision revision = switch (Objects.requireNonNull(target, "revision")) {
-                case VcRevision.Latest latest -> repository.index().resolve(latest);
+                case VcRevision.Latest latest -> repository.resolve(latest);
                 case VcRevision.Stored stored -> stored;
                 case VcRevision.Absent absent -> absent;
             };
-            GitIndexAccess index = repository.index().createAccess(Optional.of(PackId.create()));
+            GitPackWriter pack = repository.newPack();
             try {
-                return new GitFileAccess(repository, index, revision);
+                return new GitFileAccess(pack, revision);
             } catch (IOException | RuntimeException | Error failure) {
                 try {
-                    index.discard();
+                    pack.close();
                 } catch (IOException | RuntimeException | Error cleanup) {
                     if (failure != cleanup) failure.addSuppressed(cleanup);
                 }
@@ -102,28 +82,15 @@ public final class GitFileAccess implements AutoCloseable {
         return baseRevision;
     }
 
-    GitFileAccess(NativeGitRepository repository, GitIndexAccess index, VcRevision revision)
-            throws IOException {
-        this.repository = repository;
-        baseRevision = Objects.requireNonNull(revision, "revision");
-        this.index = index;
-        this.packId = index.packId().orElseThrow(() -> new IllegalArgumentException("Pack access required"));
-        storage = repository.storage().createAccess();
-        try {
-            if (revision instanceof VcRevision.Stored stored) {
-                ObjectId parent = new ObjectId(stored.value());
-                rootTree = new TreeEntry(FileMode.TREE, "", rootTreeId(stored, readObject(parent)));
-                readTree(rootTree.objectId());
-            } else {
-                rootTree = new TreeEntry(FileMode.TREE, "", null);
-            }
-        } catch (IOException | RuntimeException | Error failure) {
-            try {
-                storage.discard();
-            } catch (Exception cleanup) {
-                failure.addSuppressed(cleanup);
-            }
-            throw failure;
+    private GitFileAccess(GitPackWriter pack, VcRevision revision) throws IOException {
+        this.pack = pack;
+        baseRevision = revision;
+        if (revision instanceof VcRevision.Stored stored) {
+            ObjectId parent = new ObjectId(stored.value());
+            rootTree = new TreeEntry(FileMode.TREE, "", rootTreeId(stored, readObject(parent)));
+            readTree(rootTree.objectId());
+        } else {
+            rootTree = new TreeEntry(FileMode.TREE, "", null);
         }
     }
 
@@ -255,7 +222,7 @@ public final class GitFileAccess implements AutoCloseable {
         if (mode == FileMode.TREE || mode == FileMode.GITLINK || size < 0) {
             throw new IllegalArgumentException("Invalid file mode or size");
         }
-        ObjectId id = writeObject(GitObjectType.BLOB, size, input);
+        ObjectId id = pack.add(GitObjectType.BLOB, size, input);
         edit(address, new TreeEntry(mode, address.rawName, id));
     }
 
@@ -275,16 +242,7 @@ public final class GitFileAccess implements AutoCloseable {
         ObjectId parent = baseRevision instanceof VcRevision.Stored stored
                 ? new ObjectId(stored.value()) : null;
         ObjectId commit = writeCommit(tree, parent, description);
-        bytes.flush();
-        List<IndexedObject> indexed = index.objects(packId);
-        PackMetadata pack;
-        try (PackWriter writer = new PackWriter(
-                new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream()), indexed.size())) {
-            writer.writeObjects(storage, indexed);
-            pack = new PackMetadata(packId, writer.finish(), packId.toString(), indexed.size(), writer.size());
-        }
-        storage.apply();
-        index.publishIndex(pack);
+        pack.publish();
         committed = true;
         return new VcRevision.Stored(commit.toHex());
     }
@@ -296,79 +254,9 @@ public final class GitFileAccess implements AutoCloseable {
         trees.clear();
         changes.children.clear();
         try {
-            Throwable primary = null;
-            try {
-                storage.discard();
-            } catch (IOException | RuntimeException | Error failure) {
-                primary = failure;
-                throw failure;
-            } finally {
-                try {
-                    index.discard();
-                } catch (IOException | RuntimeException | Error cleanup) {
-                    if (primary == null) throw cleanup;
-                    if (primary != cleanup) primary.addSuppressed(cleanup);
-                }
-            }
+            pack.close();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
-        }
-    }
-
-    private ObjectId writeObject(GitObjectType type, byte[] content) throws IOException {
-        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(content))) {
-            return writeObject(type, content.length, input);
-        }
-    }
-
-    private MessageDigest objectHash(GitObjectType type, long size) {
-        MessageDigest hash = repository.hashAlgorithm().newDigest();
-        hash.update((type.name().toLowerCase(Locale.ROOT) + " " + size + "\0")
-                .getBytes(StandardCharsets.US_ASCII));
-        return hash;
-    }
-
-    private ObjectId writeObject(GitObjectType type, long size, BufferedByteInputV2 input) throws IOException {
-        MessageDigest hash = objectHash(type, size);
-        if (bytes == null) {
-            bytes = storage.newPack(packId);
-            bytes.write(0, ByteBuffer.allocate(8).putInt(0x4f52504b).putInt(1).flip());
-        }
-        long start = bytes.size();
-        Deflater deflater = new Deflater();
-        byte[] compressed = new byte[8192];
-        try {
-            long remaining = size;
-            while (remaining > 0) {
-                ByteBuffer source = input.buffer();
-                if (source == null) {
-                    throw new EOFException("File content is shorter than declared size");
-                }
-                int count = (int) Math.min(remaining, source.remaining());
-                ByteBuffer part = source.slice(source.position(), count);
-                hash.update(part.duplicate());
-                deflater.setInput(part);
-                while (!deflater.needsInput()) {
-                    int length = deflater.deflate(compressed);
-                    bytes.write(bytes.size(), ByteBuffer.wrap(compressed, 0, length));
-                }
-                source.position(source.position() + count);
-                remaining -= count;
-            }
-            deflater.finish();
-            while (!deflater.finished()) {
-                int length = deflater.deflate(compressed);
-                bytes.write(bytes.size(), ByteBuffer.wrap(compressed, 0, length));
-            }
-            ObjectId id = new ObjectId(hash.digest());
-            if (index.findObject(packId, id).isPresent() || !index.locations(id).isEmpty()) {
-                bytes.truncate(start);
-            } else {
-                index.addObject(new IndexedObject(packId, id, type, size, start, bytes.size() - start, Optional.empty()));
-            }
-            return id;
-        } finally {
-            deflater.end();
         }
     }
 
@@ -404,8 +292,8 @@ public final class GitFileAccess implements AutoCloseable {
             GitTreeFormat.writeEntry(output, child.mode(), child.rawName(), id);
         }
         byte[] content = output.toByteArray();
-        if (persist) return writeObject(GitObjectType.TREE, content);
-        return new ObjectId(objectHash(GitObjectType.TREE, content.length).digest(content));
+        if (persist) return pack.add(GitObjectType.TREE, content);
+        return pack.idOf(GitObjectType.TREE, content);
     }
 
     private Map<String, TreeEntry> readTree(ObjectId treeId) throws IOException {
@@ -453,7 +341,7 @@ public final class GitFileAccess implements AutoCloseable {
                 .append('\n')
                 .append(commitMessage(metadata.message()))
                 .append('\n');
-        return writeObject(
+        return pack.add(
                 GitObjectType.COMMIT,
                 data.toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -465,13 +353,7 @@ public final class GitFileAccess implements AutoCloseable {
 
     private <T> T readObject(ObjectId objectId, GitObjectRead<T> consumer)
             throws IOException {
-        ResolvedGitObjectRead<T> reader = new ResolvedGitObjectRead<>(storage, index,
-                Optional.of(packId), consumer);
-        Optional<IndexedObject> pendingObject = index.findObject(packId, objectId);
-        if (pendingObject.isPresent()) {
-            return GitObjectRead.read(storage, pendingObject.orElseThrow(), reader);
-        }
-        return GitObjectRead.read(storage, index, objectId, reader)
+        return pack.read(objectId, consumer)
                 .orElseThrow(() -> new GitOperationException("Object not found: " + objectId));
     }
 

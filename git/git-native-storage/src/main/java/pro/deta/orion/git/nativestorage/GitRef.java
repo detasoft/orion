@@ -36,7 +36,7 @@ public final class GitRef {
     }
 
     private Optional<ObjectId> target() throws IOException {
-        return repository.index().withAccess(access -> access.findRef(new RefId(id.value())));
+        return repository.findRef(new RefId(id.value()));
     }
 
     public Optional<VcRevision.Stored> head() throws IOException {
