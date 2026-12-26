@@ -164,25 +164,27 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
             closed = true;
             RuntimeException failure = null;
             for (RepositoryEntry entry : repositories.values()) {
-                try {
-                    if (entry.view != null && entry.view != entry.backing) entry.view.close();
-                    if (entry.backing != null) entry.backing.close();
-                } catch (RuntimeException error) {
-                    if (failure == null) failure = error;
-                    else failure.addSuppressed(error);
+                if (entry.view != null && entry.view != entry.backing) {
+                    failure = closeResource(entry.view::close, failure);
                 }
+                if (entry.backing != null) failure = closeResource(entry.backing::close, failure);
             }
             repositories.clear();
-            try {
-                factory.close();
-            } catch (RuntimeException error) {
-                if (failure == null) failure = error;
-                else failure.addSuppressed(error);
-            }
+            failure = closeResource(factory::close, failure);
             if (failure != null) throw failure;
         } finally {
             lifecycle.writeLock().unlock();
         }
+    }
+
+    private static RuntimeException closeResource(Runnable close, RuntimeException failure) {
+        try {
+            close.run();
+        } catch (RuntimeException error) {
+            if (failure == null) return error;
+            if (failure != error) failure.addSuppressed(error);
+        }
+        return failure;
     }
 
     private void requireOpen() {
