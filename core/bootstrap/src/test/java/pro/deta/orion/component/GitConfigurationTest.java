@@ -12,6 +12,7 @@ import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.GitBootstrap;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -75,17 +76,22 @@ class GitConfigurationTest {
             String alias = binding.publicRepositoryName();
             NativeGitRepository handle = router.provider().openForWrite(alias).valueOrFailure("public alias");
             GitFile publicFile = new GitFile(router.provider(), handle.ref("main"), "orion.xml");
+            CommitId firstId = new CommitId(first.value());
+            byte[] original = publicFile.read(firstId);
             VcRevision.Stored second;
             try (BlobOrionConfigurationStorage external = ConfigurationBootstrap.storage(publicFile)) {
                 second = external.save(first, OrionDocument.withAccessControl(new AccessControl()),
                         ChangeMetadata.EMPTY);
                 assertThat(OrionUtils.waitForCondition(() -> router.applied(second))).isTrue();
+                assertThatThrownBy(() -> publicFile.read(firstId)).isInstanceOf(IllegalStateException.class);
+                assertThat(file.read(firstId)).isEqualTo(original);
             }
             assertThat(router.provider().openForRead(alias).isFailure()).isTrue();
             assertThatThrownBy(handle::refs).isInstanceOf(IllegalStateException.class);
             VcRevision.Stored third = storage.save(second, published, ChangeMetadata.EMPTY);
             assertThat(OrionUtils.waitForCondition(() -> router.applied(third))).isTrue();
             assertThat(editor.current().revision()).isEqualTo(third);
+            assertThat(publicFile.read(firstId)).isEqualTo(original);
             assertThat(router.provider().openForRead(alias).isFailure()).isFalse();
         }
     }
