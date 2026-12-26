@@ -31,11 +31,11 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
     }
 
     public static NativeGitRepositoryProvider file(Path rootDirectory, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(new FileNativeGitRepositoryFactory(rootDirectory, events));
+        return new NativeGitRepositoryProvider(NativeGitRepositoryBackend.file(rootDirectory, events));
     }
 
     public static NativeGitRepositoryProvider inMemory(OrionEventManager events) {
-        return new NativeGitRepositoryProvider(new InMemoryNativeGitRepositoryFactory(events));
+        return new NativeGitRepositoryProvider(NativeGitRepositoryBackend.inMemory(events));
     }
 
     public List<String> repositoryNames() {
