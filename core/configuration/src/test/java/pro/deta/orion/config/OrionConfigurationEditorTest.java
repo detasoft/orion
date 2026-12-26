@@ -10,13 +10,34 @@ import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Result;
+import pro.deta.orion.util.Subscription;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OrionConfigurationEditorTest {
+    @Test
+    void signalsOnlyAcceptedChangesOutsideTheEditorLock() {
+        try (Fixture fixture = new Fixture()) {
+            fixture.editor.onStart();
+            List<VcRevision> accepted = new ArrayList<>();
+            OrionDocumentRevision updated = snapshot("updated");
+            try (Subscription ignored = fixture.editor.onRevision(() -> {
+                assertThat(Thread.holdsLock(fixture.editor)).isFalse();
+                accepted.add(fixture.editor.current().revision());
+            })) {
+                fixture.events.publishAndWait(fixture.storage, new ConfigurationChanged(fixture.storage, updated));
+                fixture.events.publishAndWait(fixture.storage, new ConfigurationChanged(fixture.storage, updated));
+            }
+            fixture.events.publishAndWait(fixture.storage,
+                    new ConfigurationChanged(fixture.storage, snapshot("later")));
+            assertThat(accepted).containsExactly(updated.revision());
+        }
+    }
+
     @Test
     void loadsAndObservesConfigurationWithoutAnAclService() {
         try (Fixture fixture = new Fixture()) {

@@ -12,6 +12,7 @@ import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.util.Subscription;
+import pro.deta.orion.util.EventListeners;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Result;
 import java.security.GeneralSecurityException;
@@ -28,6 +29,7 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
     private final OrionKeyMaterial configurationMaterial;
     private volatile OrionDocumentRevision activeConfiguration;
     private volatile Subscription changeSubscription;
+    private final EventListeners<VcRevision> revisions = new EventListeners<>();
 
     @Inject
     public OrionConfigurationEditor(OrionVersionedConfigurationStorage storage,
@@ -115,19 +117,26 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
     public record ConfigurationStatus(
             Optional<String> storedRevision, Optional<String> activeRevision, String validation) {}
 
-    private synchronized void onConfigurationChange(ConfigurationChanged event) {
-        if (changeSubscription == null || event.storage() != storage) {
-            return;
-        }
+    public Subscription onRevision(Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        return revisions.subscribe(ignored -> listener.run());
+    }
+
+    private void onConfigurationChange(ConfigurationChanged event) {
         OrionDocumentRevision snapshot = event.snapshot();
-        if (activeConfiguration != null && snapshot.revision().equals(activeConfiguration.revision())) {
-            return;
+        synchronized (this) {
+            if (changeSubscription == null || event.storage() != storage) return;
+            if (activeConfiguration != null && snapshot.revision().equals(activeConfiguration.revision())) {
+                return;
+            }
+            try {
+                activate(snapshot);
+            } catch (RuntimeException failure) {
+                log.warn("Retaining the last valid configuration after reload failure", failure);
+                return;
+            }
         }
-        try {
-            activate(snapshot);
-        } catch (RuntimeException failure) {
-            log.warn("Retaining the last valid configuration after reload failure", failure);
-        }
+        revisions.publish(snapshot.revision());
     }
 
     private void activate(OrionDocumentRevision snapshot) {
