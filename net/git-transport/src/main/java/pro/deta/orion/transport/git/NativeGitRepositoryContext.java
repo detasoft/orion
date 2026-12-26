@@ -15,6 +15,7 @@ import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.read.GitObjectGraph;
+import pro.deta.orion.net.io.BufferedByteInputV2;
 
 import java.io.IOException;
 import java.net.URI;
@@ -44,12 +45,17 @@ final class NativeGitRepositoryContext extends GitRepositoryContext {
     NativeGitRepositoryContext(String name, NativeGitRepository repository,
             NativeGitRepositoryProvider provider, GitNativeRepositoryAccessHook accessHook,
             Optional<String> packUriBase) throws IOException {
-        super(repository.storage(), repository.index());
+        super(repository.openReader());
         this.name = name;
         this.packUriBase = packUriBase;
         this.repository = repository;
         this.provider = provider;
         this.accessHook = accessHook;
+    }
+
+    @Override
+    public PackChecksum receivePack(BufferedByteInputV2 input) throws IOException {
+        return repository.ingestAndPublish(input).packChecksum();
     }
 
     @Override

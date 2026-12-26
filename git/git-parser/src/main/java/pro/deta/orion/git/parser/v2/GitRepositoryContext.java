@@ -5,13 +5,13 @@ import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.data.RefsSnapshot;
 import pro.deta.orion.git.parser.v2.fetch.NegotiationContext;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
-import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
+import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
+import pro.deta.orion.net.io.BufferedByteInputV2;
 
 import java.io.IOException;
 import java.net.URI;
@@ -31,54 +31,37 @@ import java.util.Set;
  * or reloading that snapshot. Commands use the same selection for refs, symrefs, and peeled metadata.
  */
 public class GitRepositoryContext implements AutoCloseable {
-    private final GitStorageAccess storage;
+    private final GitReader reader;
     private final GitStorageApi storageApi;
-    private final GitIndexAccess index;
     private final GitIndexApi indexApi;
 
     public GitRepositoryContext(GitStorageAccess storage, GitIndexAccess index) {
-        this.storage = Objects.requireNonNull(storage, "storage");
-        this.storageApi = null;
-        this.index = Objects.requireNonNull(index, "index");
-        this.indexApi = null;
+        this(new GitReader(storage, index));
+    }
+
+    protected GitRepositoryContext(GitReader reader) {
+        this.reader = reader;
+        storageApi = null;
+        indexApi = null;
     }
 
     public GitRepositoryContext(GitStorageApi storage, GitIndexApi index) throws IOException {
-        this.indexApi = Objects.requireNonNull(index, "index");
         this.storageApi = Objects.requireNonNull(storage, "storage");
-        this.storage = storage.createAccess();
-        try {
-            this.index = index.createAccess();
-        } catch (IOException | RuntimeException | Error failure) {
-            try { this.storage.discard(); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
-            throw failure;
-        }
+        this.indexApi = Objects.requireNonNull(index, "index");
+        reader = new GitReader(storage, index);
     }
 
     public final GitStorageAccess storage() {
-        return storage;
+        return reader.storage;
     }
 
     public final GitIndexAccess index() {
-        return index;
+        return reader.index;
     }
 
     @Override
     public void close() throws IOException {
-        Throwable primary = null;
-        try {
-            storage.discard();
-        } catch (IOException | RuntimeException | Error failure) {
-            primary = failure;
-            throw failure;
-        } finally {
-            try {
-                index.discard();
-            } catch (IOException | RuntimeException | Error cleanup) {
-                if (primary == null) throw cleanup;
-                primary.addSuppressed(cleanup);
-            }
-        }
+        reader.close();
     }
 
     public Optional<URI> packUri(PackChecksum id) {
@@ -98,11 +81,12 @@ public class GitRepositoryContext implements AutoCloseable {
     public void checkFetchAccess(NegotiationContext context, RefsSnapshot snapshot) throws IOException {
     }
 
-    public <T> T withPackAccess(GitIndexApi.Operation<T, IOException> operation) throws IOException {
-        if (indexApi == null) {
-            throw new IllegalStateException("Pack ingestion requires an index factory");
+    public PackChecksum receivePack(BufferedByteInputV2 input) throws IOException {
+        if (indexApi == null) throw new IllegalStateException("Pack ingestion requires a writable repository");
+        try (GitPackWriter pack = new GitPackWriter(storageApi, indexApi)) {
+            pack.ingest(input);
+            return pack.publish().packChecksum();
         }
-        return indexApi.withAccess(Optional.of(PackId.create()), operation);
     }
 
     public List<RefUpdateResult> publish(Optional<PackChecksum> received, List<RefUpdate> updates, boolean atomic)
@@ -110,10 +94,7 @@ public class GitRepositoryContext implements AutoCloseable {
         if (indexApi == null) {
             throw new IllegalStateException("Ref publication requires an index factory");
         }
-        if (received.isPresent()) {
-            return storageApi.withAccess(reader -> updateRefs(reader, indexApi, updates, atomic));
-        }
-        return updateRefs(storage, indexApi, updates, atomic);
+        return updateRefs(reader.storage, indexApi, updates, atomic);
     }
 
     public static List<RefUpdateResult> updateRefs(GitStorageAccess storage, GitIndexApi index,
