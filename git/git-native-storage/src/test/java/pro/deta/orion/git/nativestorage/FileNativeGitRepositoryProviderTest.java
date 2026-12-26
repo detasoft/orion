@@ -37,7 +37,6 @@ import java.util.zip.DeflaterOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertAll;
 
 class FileNativeGitRepositoryProviderTest {
     @org.junit.jupiter.api.extension.RegisterExtension
@@ -104,7 +103,7 @@ class FileNativeGitRepositoryProviderTest {
     }
 
     @Test
-    void listsPersistedRepositoriesInStableOrder(@TempDir Path rootDirectory) {
+    void listsOnlyRegisteredProjectsWithoutScanningStorage(@TempDir Path rootDirectory) {
         NativeGitRepositoryProvider first =
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
         first.create("team/zeta").valueOrFailure("repository");
@@ -113,7 +112,8 @@ class FileNativeGitRepositoryProviderTest {
         NativeGitRepositoryProvider reopened =
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
 
-        assertThat(reopened.repositoryNames()).containsExactly("alpha", "team/zeta");
+        assertThat(first.registeredProjects()).containsExactly("alpha", "team/zeta");
+        assertThat(reopened.registeredProjects()).isEmpty();
     }
 
     @Test
@@ -158,7 +158,7 @@ class FileNativeGitRepositoryProviderTest {
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
         assertThat(reopened.find("team/repo").valueOrFailure("repository").name())
                 .isEqualTo("team/repo");
-        assertThat(reopened.repositoryNames()).containsExactly("team/repo");
+        assertThat(reopened.registeredProjects()).containsExactly("team/repo");
     }
 
     @Test
@@ -178,8 +178,7 @@ class FileNativeGitRepositoryProviderTest {
         NativeGitRepositoryProvider reopened =
                 NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
 
-        assertThatThrownBy(reopened::repositoryNames)
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(reopened.registeredProjects()).isEmpty();
         assertThatThrownBy(() -> reopened.find("team/repo"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -203,13 +202,10 @@ class FileNativeGitRepositoryProviderTest {
 
         try (NativeGitRepositoryProvider reopened =
                      NativeGitRepositoryProvider.file(destinationRoot, testRuntime.events())) {
-            assertAll(
-                    () -> assertThatThrownBy(reopened::repositoryNames)
-                            .isInstanceOf(IllegalArgumentException.class)
-                            .hasMessageContaining("does not match its directory"),
-                    () -> assertThatThrownBy(() -> reopened.find("team/destination"))
-                            .isInstanceOf(IllegalArgumentException.class)
-                            .hasMessageContaining("does not match its directory"));
+            assertThat(reopened.registeredProjects()).isEmpty();
+            assertThatThrownBy(() -> reopened.find("team/destination"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("does not match its directory");
         }
     }
 

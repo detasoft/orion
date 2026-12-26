@@ -59,7 +59,7 @@ class OrionAdminProxiesRouteTest {
                 {"scope":"system","alias":"config","upstream":"configuration","transport":"bootstrap",
                  "ref":null,"endpoint":"/r/proxy/system/config.git","status":"not-checked","observedAt":null}
                 """));
-        assertThat(backend.repositoryNames()).isEmpty();
+        assertThat(backend.registeredProjects()).isEmpty();
     }
 
     @Test
@@ -86,7 +86,7 @@ class OrionAdminProxiesRouteTest {
                  "status":"not-checked","observedAt":null}
                 """));
         assertThat(response.body.toString()).doesNotContain("private-", "ssh-ed25519", "ciphertext", "cache");
-        assertThat(backend.repositoryNames()).isEmpty();
+        assertThat(backend.registeredProjects()).isEmpty();
     }
 
     @Test
@@ -102,7 +102,7 @@ class OrionAdminProxiesRouteTest {
 
         JsonNode body = mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString());
         assertThat(body.get("aliases").get(0).get("alias").asText()).isEqualTo("archive");
-        assertThat(backend.repositoryNames()).containsExactly("team/repository");
+        assertThat(backend.registeredProjects()).containsExactly("team/repository");
     }
 
     @Test

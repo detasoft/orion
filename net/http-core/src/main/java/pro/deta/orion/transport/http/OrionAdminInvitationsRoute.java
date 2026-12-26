@@ -115,7 +115,7 @@ public final class OrionAdminInvitationsRoute extends BaseAdminRoute {
 
     private List<String> availableRepositories() {
         List<String> available = new ArrayList<>();
-        for (String name : repositories.provider().repositoryNames()) {
+        for (String name : repositories.provider().registeredProjects()) {
             if (!repositories.referencesBootstrapRepository(name)) available.add(name);
         }
         return available;

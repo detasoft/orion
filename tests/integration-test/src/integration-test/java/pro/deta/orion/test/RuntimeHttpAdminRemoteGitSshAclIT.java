@@ -114,7 +114,7 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
                         String cache = bootstrap.git().router()
                                 .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
                                         .orElseThrow();
-                        assertThat(bootstrap.repositoryProvider().repositoryNames()).doesNotContain(cache);
+                        assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cache);
 
                         if (launch == 0) {
                             var current = OrionDocumentCodec.read(new ByteArrayInputStream(

@@ -475,7 +475,7 @@ class LegacySshCommandCatalogTest {
         }
 
         @Override
-        public List<String> repositoryNames() {
+        public List<String> registeredProjects() {
             return List.of("zeta", "alpha");
         }
 

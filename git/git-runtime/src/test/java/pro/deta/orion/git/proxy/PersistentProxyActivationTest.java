@@ -105,7 +105,7 @@ class PersistentProxyActivationTest {
 
             assertThat(fixture.authorization).containsExactly("Bearer rotated-token", "Bearer rotated-token");
             assertThat(retained.name()).isEqualTo(name);
-            assertThat(provider.provider().repositoryNames()).doesNotContain(name);
+            assertThat(provider.provider().registeredProjects()).doesNotContain(name);
             assertThat(provider.provider().isPublicRepositoryName(name)).isTrue();
         }
     }
@@ -209,7 +209,7 @@ class PersistentProxyActivationTest {
             String failedCache = BootstrapGitLocation.persistent(unavailable, fixture.current.get().system()).proxyName();
             assertThat(provider.provider().openForRead(failedCache)).isInstanceOf(Result.Failure.class);
             assertThat(provider.provider().isPublicRepositoryName(failedCache)).isFalse();
-            assertThat(provider.provider().repositoryNames()).isEmpty();
+            assertThat(provider.provider().registeredProjects()).isEmpty();
         }
     }
 
@@ -308,7 +308,7 @@ class PersistentProxyActivationTest {
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(provider.provider().repositoryNames()).doesNotContain(name);
+            assertThat(provider.provider().registeredProjects()).doesNotContain(name);
             assertThat(provider.provider().isPublicRepositoryName(name)).isFalse();
         }
     }

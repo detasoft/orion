@@ -235,7 +235,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 .valueOrFailure("retry").status()).isEqualTo(SUCCESS);
         assertThat(visited).containsExactly("/other.git", "/other.git");
         assertThat(provider.syncObservation(initial.system().proxies().getFirst()).status()).isEqualTo(SUCCESS);
-        assertThat(provider.provider().repositoryNames()).isEmpty();
+        assertThat(provider.provider().registeredProjects()).isEmpty();
     }
 
     @Test
@@ -803,7 +803,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         provider.activate(() -> revision(incomplete), secrets(incomplete));
         assertThat(provider.provider().openForRead(first)).isInstanceOf(Result.Success.class);
         assertThat(provider.provider().openForRead(second)).isInstanceOf(Result.Success.class);
-        assertThat(provider.provider().repositoryNames()).isEmpty();
+        assertThat(provider.provider().registeredProjects()).isEmpty();
     }
 
     @Test
@@ -820,7 +820,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.provider().openForRead(source)).isInstanceOf(Result.Success.class);
         provider.activate(() -> revision(document), secrets(document));
         assertThat(provider.provider().openForRead(source)).isInstanceOf(Result.Success.class);
-        assertThat(provider.provider().repositoryNames()).doesNotContain(source);
+        assertThat(provider.provider().registeredProjects()).doesNotContain(source);
         assertThat(provider.provider().isPublicRepositoryName(source)).isFalse();
     }
 
@@ -878,7 +878,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertUnavailableCache(restarted, name);
         assertThat(prepare(restarted, "configuration", remoteSource("orion.xml"))).isEqualTo(name);
         assertThat(restarted.provider().openForRead(name)).isInstanceOf(Result.Success.class);
-        assertThat(restarted.provider().repositoryNames()).doesNotContain(name);
+        assertThat(restarted.provider().registeredProjects()).doesNotContain(name);
     }
 
     @Test
@@ -1063,7 +1063,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             assertThatThrownBy(() -> provider.resolveBootstrap("local", localSource(spelling), true))
                     .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class);
         }
-        assertThat(provider.provider().repositoryNames()).doesNotContain(name);
+        assertThat(provider.provider().registeredProjects()).doesNotContain(name);
     }
 
     private static GitRepositoryRouter provider(GitRepositorySource backend) {

@@ -434,17 +434,6 @@ public final class GitRepositoryRouter implements GitRepositorySource {
     }
 
     @Override
-    public List<String> repositoryNames() {
-        java.util.ArrayList<String> visible = new java.util.ArrayList<>();
-        for (String repositoryName : storage.repositoryNames()) {
-            if (!isBootstrapCache(repositoryName) && !isProxyEndpoint(repositoryName)) {
-                visible.add(repositoryName);
-            }
-        }
-        return List.copyOf(visible);
-    }
-
-    @Override
     public boolean visible(RepositoryName repositoryName) {
         return !isBootstrapCache(repositoryName.value()) && !isProxyEndpoint(repositoryName.value());
     }

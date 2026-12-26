@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -76,26 +75,6 @@ public final class GitStorageRoutes implements GitRepositorySource {
                 runtime = configured;
             }
             return null;
-        });
-    }
-
-    @Override
-    public List<String> repositoryNames() {
-        return client.operation(() -> {
-            requireOpen();
-            RuntimeConfiguration configured = runtime;
-            OrionDocument document = configured == null ? null : configured.current().get();
-            Map<String, Binding> bindings = document == null ? Map.of()
-                    : bindings(document, configured.bootstrapRepository());
-            TreeSet<String> names = new TreeSet<>(defaultSource.repositoryNames());
-            for (Map.Entry<String, Binding> entry : bindings.entrySet()) {
-                names.remove(entry.getKey());
-                if (source(document, configured.secrets(), entry.getKey(), entry.getValue())
-                        .exists(RepositoryName.parse(entry.getKey()))) {
-                    names.add(entry.getKey());
-                }
-            }
-            return List.copyOf(names);
         });
     }
 

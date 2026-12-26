@@ -80,7 +80,7 @@ class ConfiguredS3StorageTest {
         }
         operation.get(5, TimeUnit.SECONDS);
         close.get(5, TimeUnit.SECONDS);
-        assertThatThrownBy(routes::repositoryNames).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> routes.exists(RepositoryName.parse("repo"))).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -136,7 +136,7 @@ class ConfiguredS3StorageTest {
                 assertThat(repository.index().getHEAD()).isEqualTo(created.index().getHEAD());
                 assertThat(repository.refs()).isEmpty();
             }
-            assertThat(fixture.local.repositoryNames()).isEmpty();
+            assertThat(fixture.local.registeredProjects()).isEmpty();
         }
     }
     @Test
@@ -208,7 +208,7 @@ class ConfiguredS3StorageTest {
                 NativeGitRepository repository = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
                 OrionDocument bound = fixture.current.get();
                 fixture.current.set(new OrionDocument(bound.system(), List.of()));
-                if (listing) assertThat(fixture.provider.repositoryNames()).isEmpty();
+                if (listing) assertThat(fixture.provider.registeredProjects()).isEmpty();
                 else assertThat(fixture.provider.exists("acme/dev/repo")).isFalse();
                 assertThat(fixture.provider.find("acme/dev/repo").isFailure()).isTrue();
                 fixture.current.set(bound);
@@ -259,12 +259,12 @@ class ConfiguredS3StorageTest {
             assertThat(xml.toString(java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("system-key", "changed-key");
             fixture.current.set(OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray())));
             fixture.local.create("acme/dev/system").valueOrFailure("local data");
-            fixture.local.create("local-repo").valueOrFailure("unbound data");
+            fixture.provider.create("local-repo").valueOrFailure("unbound data");
             assertThat(fixture.provider.exists("acme%2Fdev%2Fsystem")).isFalse();
             assertThat(fixture.provider.exists("acme/dev/organization")).isFalse();
             assertThat(server.requests.get(0).authorization()).contains("Credential=system-id/");
             assertThat(server.requests.get(1).authorization()).contains("Credential=organization-id/", "/eu-west-1/s3/");
-            assertThat(fixture.provider.repositoryNames()).containsExactly("local-repo");
+            assertThat(fixture.provider.registeredProjects()).containsExactly("local-repo");
             assertThat(fixture.provider.find("acme/dev/system").isFailure()).isTrue();
         }
     }

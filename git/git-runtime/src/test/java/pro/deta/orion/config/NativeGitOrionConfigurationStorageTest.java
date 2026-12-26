@@ -126,7 +126,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(
                         selected.ref(ref).<byte[], Exception>read(file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("versioned update"));
-        assertThat(provider.provider().repositoryNames()).containsExactly("team/repo");
+        assertThat(provider.provider().registeredProjects()).containsExactly("team/repo");
     }
 
     @Test
@@ -135,7 +135,7 @@ class NativeGitOrionConfigurationStorageTest {
 
         assertThatThrownBy(() -> resolvedStorage(provider, ACL_PATH))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(provider.repositoryNames()).isEmpty();
+        assertThat(provider.registeredProjects()).isEmpty();
     }
 
     @ParameterizedTest
@@ -160,7 +160,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(snapshot.result()
                 .valueOrFailure("Cannot read configuration document")).isEqualTo(document("initial acl"));
         assertThat(snapshot.revision()).isEqualTo(saved);
-        assertThat(provider.repositoryNames()).containsExactly("internal/configuration");
+        assertThat(provider.registeredProjects()).containsExactly("internal/configuration");
         NativeGitRepository repository = provider.find("internal/configuration").valueOrFailure("repository");
         byte[] commit =
                 repository

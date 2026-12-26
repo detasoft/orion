@@ -128,7 +128,7 @@ class RuntimeHttpAdminApiIT {
             orion.accessControlService().onStop();
             orion.accessControlService().onStart();
             assertThat(adminAcl(orion, token).body()).contains("archive");
-            assertThat(orion.repositoryProvider().repositoryNames())
+            assertThat(orion.repositoryProvider().registeredProjects())
                     .noneMatch(name -> name.startsWith("bootstrap/proxy-"));
         }
         try (var restarted = RuntimeHttpTestSupport.start(configuration)) {

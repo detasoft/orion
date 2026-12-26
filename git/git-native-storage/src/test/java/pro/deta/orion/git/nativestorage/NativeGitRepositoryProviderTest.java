@@ -25,7 +25,7 @@ class NativeGitRepositoryProviderTest {
                         new FileRepositorySource(directory, testRuntime.events()))) {
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.repositoryNames()).containsExactly("team/repo");
+            assertThat(provider.registeredProjects()).containsExactly("team/repo");
             assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
         }
         try (NativeGitRepositoryProvider reopened =
@@ -42,10 +42,9 @@ class NativeGitRepositoryProviderTest {
         try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(source)) {
             assertThat(provider.find("team/repo")).isInstanceOf(Result.Failure.class);
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
-            assertThat(source.repositoryNames()).isEmpty();
             assertThat(source.exists(RepositoryName.parse("team/repo"))).isFalse();
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.repositoryNames()).containsExactly("team/repo");
+            assertThat(provider.registeredProjects()).containsExactly("team/repo");
         }
     }
 
@@ -55,11 +54,6 @@ class NativeGitRepositoryProviderTest {
         RuntimeException handleFailure = new IllegalStateException("handle");
         RuntimeException sourceFailure = new IllegalStateException("source");
         GitRepositorySource source = new GitRepositorySource() {
-            @Override
-            public List<String> repositoryNames() {
-                return List.of("repo");
-            }
-
             @Override
             public boolean exists(RepositoryName name) {
                 return true;
@@ -116,11 +110,6 @@ class NativeGitRepositoryProviderTest {
             public GitRepositorySource sourceFor(RepositoryName name) {
                 selections.incrementAndGet();
                 return this;
-            }
-
-            @Override
-            public List<String> repositoryNames() {
-                return List.of();
             }
 
             @Override

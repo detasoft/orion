@@ -126,11 +126,6 @@ class BootstrapContextTest {
             }
 
             @Override
-            public List<String> repositoryNames() {
-                return owner.repositoryNames();
-            }
-
-            @Override
             public boolean exists(pro.deta.orion.schema.orion.v2.RepositoryName name) {
                 return owner.exists(name.value());
             }
@@ -204,9 +199,11 @@ class BootstrapContextTest {
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
             OrionComponent component = runtimeComponent(configuration, context);
             assertThat(component.s3Transport()).isSameAs(context.git().storage().transport());
-            context.git().storage().repositoryNames();
+            pro.deta.orion.schema.orion.v2.RepositoryName name =
+                    pro.deta.orion.schema.orion.v2.RepositoryName.parse("orion");
+            context.git().storage().exists(name);
             component.s3Transport().close();
-            assertThatThrownBy(() -> context.git().storage().repositoryNames())
+            assertThatThrownBy(() -> context.git().storage().exists(name))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
         }
     }
@@ -232,7 +229,7 @@ class BootstrapContextTest {
 
             assertThat(configurationRepository).isEqualTo("orion");
             assertThat(materialRepository).isEqualTo(configurationRepository);
-            assertThat(context.repositoryProvider().repositoryNames()).containsExactly("orion");
+            assertThat(context.repositoryProvider().registeredProjects()).containsExactly("orion");
             assertThat(context.repositoryProvider().find(configurationRepository)
                     .valueOrFailure("configuration repository").refs().get("refs/heads/main"))
                     .isEqualTo(initialRevision);
@@ -539,8 +536,8 @@ class BootstrapContextTest {
                         .orElseThrow();
 
                 assertThat(materialRepository).isEqualTo(configurationRepository);
-                assertThat(backend.repositoryNames()).containsExactly(configurationRepository);
-                assertThat(context.repositoryProvider().repositoryNames()).doesNotContain(configurationRepository);
+                assertThat(backend.registeredProjects()).containsExactly(configurationRepository);
+                assertThat(context.repositoryProvider().registeredProjects()).doesNotContain(configurationRepository);
             }
         } finally {
             upstream.git().close();
@@ -571,9 +568,9 @@ class BootstrapContextTest {
                         .orElseThrow();
 
                 assertThat(materialRepository).isNotEqualTo(configurationRepository);
-                assertThat(backend.repositoryNames())
+                assertThat(backend.registeredProjects())
                         .containsExactlyInAnyOrder(configurationRepository, materialRepository);
-                assertThat(context.repositoryProvider().repositoryNames()).isEmpty();
+                assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
             }
         } finally {
             configurationUpstream.git().close();
@@ -588,7 +585,7 @@ class BootstrapContextTest {
         assertThat(new BootstrapConfiguration().getStorage().getEndpoint()).isNull();
         GitBootstrap local = GitBootstrap.open(configuration, ENVIRONMENT, testRuntime.unstartedEvents());
         try (NativeGitRepositoryProvider provider = local.router().provider()) {
-            assertThat(provider.repositoryNames()).isEmpty();
+            assertThat(provider.registeredProjects()).isEmpty();
         }
         configuration.getStorage().setLocation("s3://bucket/repositories");
         configuration.getStorage().setAuth(Map.of("accessKeyId", "test", "secretAccessKey", "env:S3_SECRET"));
@@ -675,7 +672,7 @@ class BootstrapContextTest {
         assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, backend))
                 .isInstanceOf(IllegalStateException.class)
                 .hasRootCauseMessage("Bootstrap source path must not be blank");
-        assertThatThrownBy(backend::repositoryNames).hasMessageContaining("closed");
+        assertThatThrownBy(backend::registeredProjects).hasMessageContaining("closed");
         backend.close();
     }
 

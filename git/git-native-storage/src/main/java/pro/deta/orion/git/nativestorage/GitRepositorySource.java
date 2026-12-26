@@ -5,7 +5,6 @@ import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
 import java.nio.file.Path;
-import java.util.List;
 
 /** Opens repositories without retaining them; ownership of successful results passes to the caller. */
 public interface GitRepositorySource extends AutoCloseable {
@@ -16,8 +15,6 @@ public interface GitRepositorySource extends AutoCloseable {
     static GitRepositorySource inMemory(OrionEventManager events) {
         return new InMemoryRepositorySource(events);
     }
-
-    List<String> repositoryNames();
 
     boolean exists(RepositoryName name);
 

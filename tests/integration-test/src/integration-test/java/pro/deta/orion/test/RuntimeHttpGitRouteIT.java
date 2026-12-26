@@ -281,8 +281,10 @@ class RuntimeHttpGitRouteIT {
             }
         }
 
-        assertThat(NativeGitRepositoryProvider.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager()).repositoryNames())
-                .contains(repositoryName);
+        try (NativeGitRepositoryProvider reopened = NativeGitRepositoryProvider.file(
+                repositoryRoot, new pro.deta.orion.event.OrionEventManager())) {
+            assertThat(reopened.exists(repositoryName)).isTrue();
+        }
     }
 
     @Test

@@ -15,9 +15,7 @@ import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.S3Exception;
-import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -27,9 +25,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
@@ -121,36 +117,6 @@ public final class S3RepositorySource implements GitRepositorySource {
 
     void configure(AwsRequestOverrideConfiguration overrides) {
         this.overrides = Objects.requireNonNull(overrides, "request configuration");
-    }
-
-    @Override
-    public List<String> repositoryNames() {
-        return operation(this::listRepositoryNames);
-    }
-
-    private List<String> listRepositoryNames() {
-        List<String> names = new ArrayList<>();
-        try {
-            for (ListObjectsV2Response page : transport.client().listObjectsV2Paginator(
-                    request -> request.overrideConfiguration(overrides).bucket(bucket).prefix(prefix))) {
-                for (S3Object object : page.contents()) {
-                    String key = object.key();
-                    String relative = key.substring(prefix.length());
-                    if (!relative.matches("[0-9a-f]{64}/" + METADATA_FILE.replace(".", "\\."))) {
-                        continue;
-                    }
-                    String name = readName(key);
-                    if (name != null) {
-                        names.add(name);
-                    }
-                }
-            }
-            names.sort(String::compareTo);
-            return List.copyOf(names);
-        } catch (IOException | SdkException failure) {
-            throw storageFailure("Cannot list S3 repositories", failure);
-        }
-
     }
 
     @Override

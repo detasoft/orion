@@ -10,12 +10,9 @@ import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
 
@@ -33,22 +30,6 @@ final class FileRepositorySource implements GitRepositorySource {
         this.rootDirectory = Objects.requireNonNull(rootDirectory, "rootDirectory").toAbsolutePath().normalize();
         this.events = Objects.requireNonNull(events, "events");
         createDirectories(this.rootDirectory);
-    }
-
-    @Override
-    public List<String> repositoryNames() {
-        List<String> names = new ArrayList<>();
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(rootDirectory)) {
-            for (Path entry : entries) {
-                if (Files.isRegularFile(entry.resolve(METADATA_FILE))) {
-                    names.add(readMetadata(entry).name().value());
-                }
-            }
-        } catch (IOException error) {
-            throw new UncheckedIOException("Failed to list native repositories", error);
-        }
-        names.sort(String::compareTo);
-        return List.copyOf(names);
     }
 
     @Override

@@ -395,8 +395,8 @@ class ConfiguredStorageManagementTest {
                     }
 
                     @Override
-                    public List<String> repositoryNames() {
-                        return repositories.repositoryNames();
+                    public List<String> registeredProjects() {
+                        return repositories.registeredProjects();
                     }
 
                     @Override
@@ -468,7 +468,7 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.INVALID);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.repositoryNames()).isEmpty();
+        assertThat(repositories.registeredProjects()).isEmpty();
     }
 
     @Test
@@ -522,7 +522,7 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.DENIED);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.repositoryNames()).isEmpty();
+        assertThat(repositories.registeredProjects()).isEmpty();
         StorageManagement.Connections view = ((StorageManagement.Success<StorageManagement.Connections>)
                 management.connections(actor, Optional.of(organization))).value();
         assertThat(view.connections().getFirst().canUse()).isFalse();

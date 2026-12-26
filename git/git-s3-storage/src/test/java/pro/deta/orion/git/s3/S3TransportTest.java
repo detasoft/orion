@@ -65,18 +65,17 @@ class S3TransportTest {
     }
 
     @Test
-    void everyPaginatorPageAndPutCarryRequestOverrides() throws Exception {
+    void listingRegisteredProjectsDoesNotIssueStorageRequests() throws Exception {
         try (Server server = new Server(new CountDownLatch(0), new CountDownLatch(0));
              S3Transport transport = new S3Transport()) {
             NativeGitRepositoryProvider provider = provider(transport, server, "pager", "eu-central-1");
             provider.create("new").valueOrFailure("create metadata");
-            assertThat(provider.repositoryNames()).containsExactly("new");
-            assertThat(server.requests).hasSize(5);
+            assertThat(provider.registeredProjects()).containsExactly("new");
+            assertThat(server.requests).hasSize(3);
             for (Request request : server.requests) assertRequest(request, "pager", "eu-central-1");
             assertThat(server.requests.get(0).method()).isEqualTo("PUT");
             assertThat(server.requests.get(1).path()).endsWith("/refs");
             assertThat(server.requests.get(2).method()).isEqualTo("PUT");
-            assertThat(server.requests.get(4).query()).contains("continuation-token=next");
         }
     }
 

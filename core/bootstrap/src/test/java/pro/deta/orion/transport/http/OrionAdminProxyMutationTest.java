@@ -636,7 +636,7 @@ class OrionAdminProxyMutationTest {
             assertThat(f.post(f.command("retry", "archive", null, null)).json.at("/alias/status").asText())
                     .isEqualTo("success");
             assertThat(f.storage.saves).isEqualTo(saves);
-            assertThat(f.provider.repositoryNames()).isEmpty();
+            assertThat(f.provider.provider().registeredProjects()).isEmpty();
         }
     }
 

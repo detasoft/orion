@@ -33,7 +33,7 @@ class InMemoryNativeGitRepositoryProviderTest {
         assertThat(provider.find("team\\repo").valueOrFailure("repository"))
                 .isSameAs(created);
         assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
-        assertThat(provider.repositoryNames()).containsExactly("team/repo");
+        assertThat(provider.registeredProjects()).containsExactly("team/repo");
     }
 
     @Test

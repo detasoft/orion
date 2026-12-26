@@ -92,7 +92,7 @@ class OrionAdminCreateRepositoryRouteTest {
         OrionHttpResponse response = route.doPost(request("team%2Frepo"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
-        assertThat(provider.repositoryNames()).containsExactly("team/repo");
+        assertThat(provider.registeredProjects()).containsExactly("team/repo");
         assertThat(route.doGet(request("")).body()).isEqualTo(Map.of(
                 "repositories",
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("team/repo"))));
@@ -107,7 +107,7 @@ class OrionAdminCreateRepositoryRouteTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
-        assertThat(provider.repositoryNames()).isEmpty();
+        assertThat(provider.registeredProjects()).isEmpty();
     }
 
     @Test
@@ -121,7 +121,7 @@ class OrionAdminCreateRepositoryRouteTest {
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("acme/team/visible"))));
         assertThat(route.doPost(request("other/team/new", identity)).status()).isEqualTo(403);
         assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(201);
-        assertThat(provider.repositoryNames()).doesNotContain("other/team/new");
+        assertThat(provider.registeredProjects()).doesNotContain("other/team/new");
     }
 
     @Test
@@ -138,7 +138,7 @@ class OrionAdminCreateRepositoryRouteTest {
         assertThat(response.body()).isEqualTo(Map.of("repositories", List.of(
                 new OrionAdminCreateRepositoryRoute.RepositoryResponse("visible"))));
         assertThat(route.doPost(request("new", reader)).status()).isEqualTo(403);
-        assertThat(provider.repositoryNames()).containsExactly("hidden", "visible");
+        assertThat(provider.registeredProjects()).containsExactly("hidden", "visible");
     }
 
     @Test
@@ -152,7 +152,7 @@ class OrionAdminCreateRepositoryRouteTest {
         for (UserIdentity identity : List.of(SecurityContext.ANONYMOUS, reader)) {
             assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(403);
         }
-        assertThat(provider.repositoryNames()).containsExactly("hidden");
+        assertThat(provider.registeredProjects()).containsExactly("hidden");
     }
 
     private static HttpServletRequest request(String name) {

@@ -127,7 +127,7 @@ class S3BootstrapProxyColdStartIT {
                 try (NativeGitRepositoryProvider empty = S3RepositorySource.repositories(
                         configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                         configuration.getStorage().getAuth(), environment, testRuntime.events())) {
-                    assertThat(empty.repositoryNames()).isEmpty();
+                    assertThat(empty.registeredProjects()).isEmpty();
                 }
                 assertThat(localRoot).isEmptyDirectory();
                 pro.deta.orion.event.OrionEventManager bootstrapEvents1 =
@@ -153,7 +153,7 @@ class S3BootstrapProxyColdStartIT {
                         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                                 bootstrap.keyMaterial());
                         assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
-                        assertThat(bootstrap.repositoryProvider().repositoryNames()).doesNotContain(cacheName);
+                        assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cacheName);
                         NativeGitRepository cache = bootstrap.repositoryProvider().openForRead(cacheName)
                                 .valueOrFailure("hydrated S3 proxy cache");
                         assertThat(

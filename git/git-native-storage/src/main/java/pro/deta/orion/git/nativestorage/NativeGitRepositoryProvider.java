@@ -38,9 +38,9 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
         return new NativeGitRepositoryProvider(GitRepositorySource.inMemory(events));
     }
 
-    public List<String> repositoryNames() {
+    public List<String> registeredProjects() {
         return operation(() -> {
-            TreeSet<String> names = new TreeSet<>(source.repositoryNames());
+            TreeSet<String> names = new TreeSet<>();
             for (Map.Entry<RepositoryKey, RepositoryEntry> entry : repositories.entrySet()) {
                 RepositoryName name = RepositoryName.parse(entry.getKey().name());
                 if (entry.getValue().view != null && source.visible(name)

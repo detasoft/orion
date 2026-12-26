@@ -347,7 +347,7 @@ class OrionRuntimeModuleTest {
                 new ChangeMetadata(UserEmail.EMPTY, "versioned acl"));
 
         assertInstanceOf(BlobOrionConfigurationStorage.class, storage);
-        assertEquals(List.of("internal/settings"), router.provider().repositoryNames());
+        assertEquals(List.of("internal/settings"), router.provider().registeredProjects());
         assertEquals(
                 "versioned-user",
                 storage.load()

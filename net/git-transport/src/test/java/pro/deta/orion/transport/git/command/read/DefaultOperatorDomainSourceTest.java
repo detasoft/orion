@@ -75,7 +75,7 @@ class DefaultOperatorDomainSourceTest {
             }
 
             @Override
-            public List<String> repositoryNames() {
+            public List<String> registeredProjects() {
                 return List.of("available", "broken");
             }
 

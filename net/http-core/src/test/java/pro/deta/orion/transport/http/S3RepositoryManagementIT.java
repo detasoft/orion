@@ -73,7 +73,7 @@ class S3RepositoryManagementIT {
             String json = "{\"name\":\"acme/team/archive\",\"connectionScope\":\"system\","
                     + "\"connection\":\"minio\",\"location\":\"" + binding.location() + "\"}";
             assertThat(http.doPost(StorageManagementFixture.request(json, actor, null)).status()).isEqualTo(201);
-            assertThat(local.repositoryNames()).isEmpty();
+            assertThat(local.registeredProjects()).isEmpty();
             assertThat(
                             fixture.desired()
                                     .editor().current()
