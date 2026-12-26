@@ -14,19 +14,17 @@ import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.zip.Deflater;
 
 /**
  * Resolves pending deltas after checksum validation and adds required external bases to the same pack.
@@ -82,7 +80,7 @@ final class GitPackObjectResolver {
                     (length, input) -> new ContentGitObjectRead<>((type, size, unused, instructions) -> {
                         DeltaByteSource delta = new DeltaByteSource(instructions, base.content());
                         try (BufferedByteInputV2 restored = new BufferedByteInputV2(delta)) {
-                            MessageDigest hash = objectHash(base.type(), delta.size());
+                            MessageDigest hash = GitHashAlgorithm.SHA1.objectHash(base.type(), delta.size());
                             byte[] content = delta.size() <= CACHE_BYTES ? new byte[(int) delta.size()] : null;
                             int position = 0;
                             ByteBuffer buffer;
@@ -163,35 +161,16 @@ final class GitPackObjectResolver {
     }
 
     private void appendBase(ObjectId expected, Base base) throws IOException {
-        if (!MessageDigest.isEqual(objectHash(base.type(), base.content().length).digest(base.content()),
-                expected.toBytes())) {
-            throw new IOException("External base ObjectId does not match its content");
-        }
         long offset = bytes.size();
-        Deflater deflater = new Deflater();
-        try {
-            deflater.setInput(base.content());
-            deflater.finish();
-            byte[] compressed = new byte[8192];
-            while (!deflater.finished()) {
-                int count = deflater.deflate(compressed);
-                if (count == 0) {
-                    throw new IOException("Base compression made no progress");
-                }
-                bytes.write(bytes.size(), ByteBuffer.wrap(compressed, 0, count));
-            }
-        } finally {
-            deflater.end();
+        MessageDigest hash = GitHashAlgorithm.SHA1.objectHash(base.type(), base.content().length);
+        try (BufferedByteInputV2 content = new BufferedByteInputV2(new ByteArrayInputStream(base.content()))) {
+            PackWriter.appendCompressed(bytes, base.content().length, content, hash);
+        }
+        if (!MessageDigest.isEqual(hash.digest(), expected.toBytes())) {
+            throw new IOException("External base ObjectId does not match its content");
         }
         index.addObject(new IndexedObject(packId, expected, base.type(), base.content().length,
                 offset, bytes.size() - offset, Optional.empty()));
-    }
-
-    private static MessageDigest objectHash(GitObjectType type, long size) {
-        MessageDigest hash = GitHashAlgorithm.SHA1.newDigest();
-        hash.update((type.name().toLowerCase(Locale.ROOT) + " " + size + "\0")
-                .getBytes(StandardCharsets.US_ASCII));
-        return hash;
     }
 
     private static Base readBase(GitObjectType type, long size, Optional<ObjectId> unused,

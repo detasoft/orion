@@ -6,14 +6,19 @@ import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
+import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
+import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
+import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
+import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.util.List;
@@ -32,6 +37,27 @@ public final class PackWriter implements AutoCloseable {
     private boolean failed;
     private boolean finished;
     private boolean closed;
+
+    public static void appendCompressed(PackHandle pack, long size, BufferedByteInputV2 content,
+                                        MessageDigest hash) throws IOException {
+        PackEntryWriter writer = (bytes, offset, length) ->
+                pack.write(pack.size(), ByteBuffer.wrap(bytes, offset, length));
+        Deflater compressor = new Deflater();
+        try {
+            writer.compress(size, content, compressor, new byte[8192], hash::update);
+        } finally {
+            compressor.end();
+        }
+    }
+
+    public static PackMetadata metadata(GitStorageAccess storage, PackId id, List<IndexedObject> objects)
+            throws IOException {
+        try (PackWriter writer = new PackWriter(
+                new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream()), objects.size())) {
+            writer.writeObjects(storage, objects);
+            return new PackMetadata(id, writer.finish(), id.toString(), objects.size(), writer.size());
+        }
+    }
 
     public PackWriter(BufferedByteOutput output, long objectCount) throws IOException {
         this.output = Objects.requireNonNull(output, "output");

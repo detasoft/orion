@@ -23,29 +23,32 @@ interface PackEntryWriter {
         }
         byte[] header = objectHeader(type, size);
         write(header, 0, header.length);
+        compress(size, content, deflater, compressed, observer);
+        if (content.buffer() != null) throw new IOException("Object content exceeds its declared size");
+        return header.length;
+    }
+
+    default void compress(long size, BufferedByteInputV2 content, Deflater deflater, byte[] compressed,
+                          Consumer<ByteBuffer> observer) throws IOException {
         deflater.reset();
         long remaining = size;
-        ByteBuffer buffer;
-        while ((buffer = content.buffer()) != null) {
-            int count = buffer.remaining();
-            if (count > remaining) {
-                throw new IOException("Object content exceeds its declared size");
-            }
-            observer.accept(buffer.asReadOnlyBuffer());
-            deflater.setInput(buffer);
+        while (remaining > 0) {
+            ByteBuffer source = content.buffer();
+            if (source == null) throw new EOFException("Truncated object content");
+            int count = (int) Math.min(remaining, source.remaining());
+            ByteBuffer part = source.slice(source.position(), count);
+            observer.accept(part.asReadOnlyBuffer());
+            deflater.setInput(part);
             while (!deflater.needsInput()) {
                 deflate(deflater, compressed);
             }
+            source.position(source.position() + count);
             remaining -= count;
-        }
-        if (remaining != 0) {
-            throw new EOFException("Truncated object content");
         }
         deflater.finish();
         while (!deflater.finished()) {
             deflate(deflater, compressed);
         }
-        return header.length;
     }
 
     private void deflate(Deflater deflater, byte[] compressed) throws IOException {

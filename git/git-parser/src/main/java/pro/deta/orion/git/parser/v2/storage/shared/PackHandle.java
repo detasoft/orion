@@ -9,6 +9,10 @@ import java.nio.ByteBuffer;
  * or deleted. It publishes neither the index nor refs.
  */
 public interface PackHandle extends AutoCloseable {
+    default void writeHeader() throws IOException {
+        write(0, ByteBuffer.allocate(8).putInt(0x4f52504b).putInt(1).flip());
+    }
+
     int read(long offset, ByteBuffer target) throws IOException;
 
     void write(long offset, ByteBuffer source) throws IOException;

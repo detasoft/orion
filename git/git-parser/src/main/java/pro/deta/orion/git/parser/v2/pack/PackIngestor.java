@@ -2,7 +2,6 @@ package pro.deta.orion.git.parser.v2.pack;
 
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
@@ -11,11 +10,8 @@ import pro.deta.orion.git.parser.v2.read.HashedGitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,7 +51,7 @@ public final class PackIngestor implements AutoCloseable {
         Map<Long, ObjectId> offsets = new HashMap<>();
         List<Pending> pending = new ArrayList<>();
         try (PackHandle bytes = storage.newPack(packId); PackReader reader = new PackReader(input)) {
-            bytes.write(0, ByteBuffer.allocate(8).putInt(0x4f52504b).putInt(1).flip());
+            bytes.writeHeader();
             boolean ended = false;
             long start = 8;
             while (!ended) {
@@ -84,16 +80,8 @@ public final class PackIngestor implements AutoCloseable {
             new GitPackObjectResolver(packId, bytes, storage, index).resolve(pending, offsets);
             List<IndexedObject> objects = index.objects(packId);
             validateExport(objects);
-            PackChecksum checksum;
-            long size;
-            try (PackWriter writer = new PackWriter(
-                    new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream()), objects.size())) {
-                writer.writeObjects(storage, objects);
-                checksum = writer.finish();
-                size = writer.size();
-            }
             bytes.flush();
-            return new PackMetadata(packId, checksum, packId.toString(), objects.size(), size);
+            return PackWriter.metadata(storage, packId, objects);
         }
     }
 
