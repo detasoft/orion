@@ -85,8 +85,8 @@ class KeyMaterialVersionTest {
             assertThat(material.read(other).id()).isEqualTo(other);
             assertThat(material.verify(signing, payload, oldSignature)).isTrue();
             assertThat(material.verify(active, payload, oldSignature)).isFalse();
-            assertThat(new SigningMaterialSet(active, java.util.List.of(signing)).verification())
-                    .containsExactly(signing);
+            assertThat(material.selectSigningKeys(java.util.List.of(active, signing)).verificationKeys())
+                    .containsExactly(active, signing);
         }
         try (OrionKeyMaterial material = open(source)) {
             assertThat(material.read(next).purposes()).isEqualTo(Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST));

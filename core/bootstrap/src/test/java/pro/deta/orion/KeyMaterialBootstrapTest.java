@@ -25,7 +25,6 @@ import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import java.util.Set;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 
@@ -68,7 +67,7 @@ class KeyMaterialBootstrapTest {
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
                 new KeyMaterialCreation(true))) {
-            KeyMaterialId active = signing(configuration).active();
+            KeyMaterialId active = signing(configuration).getFirst();
             signature = material.sign(active, payload);
             assertThat(active.alias()).isEqualTo("cluster-signing-v2");
             VcRevision localRevision = new LocalBlobStorage(tempDir.resolve("security/orion.p12"), events)
@@ -79,7 +78,7 @@ class KeyMaterialBootstrapTest {
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
                 new KeyMaterialCreation(false))) {
-            assertThat(material.verify(signing(configuration).active(), payload, signature)).isTrue();
+            assertThat(material.verify(signing(configuration).getFirst(), payload, signature)).isTrue();
         }
 
         assertThat(Files.isRegularFile(tempDir.resolve("security/orion.p12"))).isTrue();
@@ -142,12 +141,12 @@ class KeyMaterialBootstrapTest {
 
         try (OrionKeyMaterial material = openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true))) {
-            assertThat(material.contains(signing(configuration).active())).isTrue();
+            assertThat(material.contains(signing(configuration).getFirst())).isTrue();
         }
 
         try (OrionKeyMaterial material = openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(false))) {
-            assertThat(material.contains(signing(configuration).active())).isTrue();
+            assertThat(material.contains(signing(configuration).getFirst())).isTrue();
         }
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
     }
@@ -243,11 +242,11 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             KeyMaterialCreation creation) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                repositories, signing(configuration), creation, events);
+                repositories, creation, events);
     }
 
-    private static SigningMaterialSet signing(BootstrapConfiguration configuration) {
-        return KeyMaterialBootstrap.signingMaterial(configuration.getBootstrap().getKeyMaterial());
+    private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {
+        return KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial());
     }
 
     private BootstrapConfiguration configuration() {

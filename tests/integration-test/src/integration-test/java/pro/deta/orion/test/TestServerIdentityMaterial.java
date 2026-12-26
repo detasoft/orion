@@ -77,12 +77,11 @@ final class TestServerIdentityMaterial implements AutoCloseable {
         OrionKeyMaterial material = openMaterial(configuration, Map.of(PASSWORD_ENV, PASSWORD), store);
         try {
             if (!material.contains(
-                    KeyMaterialBootstrap.signingMaterial(
-                                    configuration.getBootstrap().getKeyMaterial())
-                            .active())) {
+                    KeyMaterialBootstrap.signingKeys(
+                                    configuration.getBootstrap().getKeyMaterial()).getFirst())) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey(KeyMaterialBootstrap.signingMaterial(
-                            configuration.getBootstrap().getKeyMaterial()).active().alias(),
+                    modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                            configuration.getBootstrap().getKeyMaterial()).getFirst().alias(),
                             Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
@@ -90,8 +89,8 @@ final class TestServerIdentityMaterial implements AutoCloseable {
             return new TestServerIdentityMaterial(
                     runtime,
                     material,
-                    material.read(KeyMaterialBootstrap.signingMaterial(
-                            configuration.getBootstrap().getKeyMaterial()).active()).keyPair(),
+                    material.read(KeyMaterialBootstrap.signingKeys(
+                            configuration.getBootstrap().getKeyMaterial()).getFirst()).keyPair(),
                     hostKeys(material));
         } catch (Exception failure) {
             material.close();

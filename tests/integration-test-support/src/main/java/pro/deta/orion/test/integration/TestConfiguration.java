@@ -25,7 +25,6 @@ import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.test.util.OrionTestRuntime;
@@ -47,10 +46,9 @@ public final class TestConfiguration implements AutoCloseable {
         this.events = events;
         this.material = material;
         editor = new OrionConfigurationEditor(storage, material, events.events());
-        SigningMaterialSet signing = new SigningMaterialSet(
-                new KeyMaterialId("signing", 1), List.of());
+        material.selectSigningKeys(List.of(new KeyMaterialId("signing", 1)));
         acl = new OrionAccessControlServiceImpl(new OrionPasswordHashingService(), new RootPasswordReset(false),
-                material, signing, bootstrap, editor);
+                material, bootstrap, editor);
         events.own(this);
         editor.onStart();
         acl.onStart();

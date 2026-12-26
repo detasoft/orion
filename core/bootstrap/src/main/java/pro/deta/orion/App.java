@@ -89,7 +89,6 @@ public class App {
                 OrionComponent orionComponent = DaggerOrionComponent.builder()
                         .bootstrapConfiguration(configuration)
                         .rootPasswordReset(options.rootPasswordReset())
-                        .signingMaterial(bootstrap.signingMaterial())
                         .keyMaterial(bootstrap.keyMaterial())
                         .sshHostKeyProvider(sshHostKeys)
                         .configurationStorage(bootstrap.configurationStorage())

@@ -83,8 +83,8 @@ class S3BootstrapRestartIT {
             byte[] xml;
             try (OrionKeyMaterial material = TestServerIdentityMaterial.openMaterial(
                     configuration, environment, materialStore)) {
-                KeyMaterialId active = KeyMaterialBootstrap.signingMaterial(
-                        configuration.getBootstrap().getKeyMaterial()).active();
+                KeyMaterialId active = KeyMaterialBootstrap.signingKeys(
+                        configuration.getBootstrap().getKeyMaterial()).getFirst();
                 signingKeyId = active.alias();
                 signature = material.sign(active, payload);
                 OrionDocument document = OrionDocument.withAccessControl(
@@ -129,8 +129,8 @@ class S3BootstrapRestartIT {
             try (BootstrapContext bootstrap = BootstrapContext.open(configuration, environment,
                     new KeyMaterialCreation(false), bootstrapEvents1)) {
 
-                assertThat(bootstrap.signingMaterial().active().alias()).isEqualTo(signingKeyId);
-                assertThat(bootstrap.keyMaterial().verify(bootstrap.signingMaterial().active(),
+                assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
+                assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                         payload, signature)).isTrue();
                 OrionComponent component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                 OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
@@ -209,8 +209,8 @@ class S3BootstrapRestartIT {
                                             file -> file.entry(MATERIAL_PATH).readBytes());
                     savedRefs = Map.copyOf(repository.refs());
                     assertThat(savedRefs).containsKeys(CONFIGURATION_REF, MATERIAL_REF);
-                    signingKeyId = bootstrap.signingMaterial().active().alias();
-                    signature = bootstrap.keyMaterial().sign(bootstrap.signingMaterial().active(), payload);
+                    signingKeyId = bootstrap.keyMaterial().signingKey().alias();
+                    signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
                     for (KeyPair pair : bootstrap.sshHostKeys(List.of()).loadKeys(null)) {
                         hostKeys.add(PublicKeyEntry.toString(pair.getPublic()));
                     }
@@ -236,8 +236,8 @@ class S3BootstrapRestartIT {
             try (BootstrapContext bootstrap = BootstrapContext.open(restarted, environment,
                     new KeyMaterialCreation(false), bootstrapEvents3)) {
 
-                assertThat(bootstrap.signingMaterial().active().alias()).isEqualTo(signingKeyId);
-                assertThat(bootstrap.keyMaterial().verify(bootstrap.signingMaterial().active(),
+                assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
+                assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                         payload, signature)).isTrue();
                 assertThat(bootstrap.sshHostKeys(List.of()).loadKeys(null))
                         .extracting(pair -> PublicKeyEntry.toString(pair.getPublic()))

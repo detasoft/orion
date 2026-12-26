@@ -15,7 +15,6 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
@@ -232,11 +231,10 @@ class JwtAccessTokenServiceTest {
         String old = original.issue("alice", 600, null).value();
         KeyMaterialOperation rotation =
                 identity.material.open(new VcRevision.Stored(identity.material.revision()));
-        KeyMaterialId next = rotation.importKey(identity.signing.active(), rsaKeyPair());
+        KeyMaterialId next = rotation.importKey(identity.active, rsaKeyPair());
         rotation.commit(VcChangeDescription.EMPTY);
-        JwtAccessTokenService current = new JwtAccessTokenService(identity.material,
-                new SigningMaterialSet(identity.material.read(next).id(),
-                        List.of(identity.signing.active())), CLOCK);
+        JwtAccessTokenService current = new JwtAccessTokenService(
+                identity.material.selectSigningKeys(List.of(identity.material.read(next).id(), identity.active)), CLOCK);
         assertThat(header(current.issue("alice", 600, null).value())).contains("\"kid\":\"signing:2\"");
         assertVerified(current, old, "alice", null);
         assertThat(current.verify(signedToken(identity, validPayload(), "signing")))
@@ -281,8 +279,8 @@ class JwtAccessTokenServiceTest {
         String stagedToken = oldService.issue("alice", 600, null).value();
         assertThat(header(stagedToken)).contains("\"kid\":\"server-signing-v1:1\"");
         assertVerified(oldService, stagedToken, "alice", null);
-        JwtAccessTokenService rotatedService = new JwtAccessTokenService(identity.material,
-                new SigningMaterialSet(next, List.of(identity.signing.active())), CLOCK);
+        JwtAccessTokenService rotatedService = new JwtAccessTokenService(
+                identity.material.selectSigningKeys(List.of(next, identity.active)), CLOCK);
         String newToken = rotatedService.issue("alice", 600, null).value();
 
         assertVerified(rotatedService, oldToken, "alice", null);
@@ -291,12 +289,12 @@ class JwtAccessTokenServiceTest {
         assertThat(oldService.verify(newToken)).isEqualTo(
                 JwtAccessTokenService.VerificationResult.failure("JWT signing key is unknown"));
 
-        JwtAccessTokenService retired = new JwtAccessTokenService(identity.material,
-                new SigningMaterialSet(next, List.of()), CLOCK);
+        JwtAccessTokenService retired = new JwtAccessTokenService(
+                identity.material.selectSigningKeys(List.of(next)), CLOCK);
         assertThat(retired.verify(oldToken)).isEqualTo(
                 JwtAccessTokenService.VerificationResult.failure("JWT signing key is unknown"));
         assertVerified(retired, newToken, "alice", null);
-        assertThat(identity.material.contains(identity.signing.active())).isTrue();
+        assertThat(identity.material.contains(identity.active)).isTrue();
     }
 
     @Test
@@ -458,7 +456,7 @@ class JwtAccessTokenServiceTest {
     }
 
     private static JwtAccessTokenService service(TestIdentity identity, Clock clock) {
-        return new JwtAccessTokenService(identity.material, identity.signing, clock);
+        return new JwtAccessTokenService(identity.material, clock);
     }
 
     private TestIdentity single(String alias) throws Exception {
@@ -467,7 +465,7 @@ class JwtAccessTokenServiceTest {
 
     private final class TestIdentity {
         private final OrionKeyMaterial material;
-        private final SigningMaterialSet signing;
+        private final KeyMaterialId active;
 
         private TestIdentity(String activeKeyId, Map<String, KeyPair> keys) throws Exception {
             try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray())) {
@@ -478,7 +476,7 @@ class JwtAccessTokenServiceTest {
             }
             materials.add(material);
             List<KeyMaterialId> retained = new ArrayList<>();
-            KeyMaterialId active = new KeyMaterialId(activeKeyId, 1);
+            active = new KeyMaterialId(activeKeyId, 1);
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
                 for (Map.Entry<String, KeyPair> entry : keys.entrySet()) {
                     KeyMaterialId descriptor = entry.getKey().equals(activeKeyId)
@@ -488,15 +486,16 @@ class JwtAccessTokenServiceTest {
                 }
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            signing = new SigningMaterialSet(active, retained);
+            retained.addFirst(active);
+            material.selectSigningKeys(retained);
         }
 
         private String activeKeyId() {
-            return signing.active().alias() + ":" + signing.active().version();
+            return active.alias() + ":" + active.version();
         }
 
         private byte[] sign(byte[] payload) throws GeneralSecurityException {
-            return material.sign(signing.active(), payload);
+            return material.sign(active, payload);
         }
     }
 

@@ -9,7 +9,6 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -27,17 +26,14 @@ public final class BootstrapContext implements AutoCloseable {
 
     private final GitBootstrap git;
     private final OrionKeyMaterial keyMaterial;
-    private final SigningMaterialSet signingMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
     private BootstrapContext(
             GitBootstrap git,
             OrionKeyMaterial keyMaterial,
-            SigningMaterialSet signingMaterial,
             BlobOrionConfigurationStorage configurationStorage) {
         this.git = git;
         this.keyMaterial = keyMaterial;
-        this.signingMaterial = signingMaterial;
         this.configurationStorage = configurationStorage;
     }
 
@@ -65,11 +61,9 @@ public final class BootstrapContext implements AutoCloseable {
         OrionKeyMaterial keyMaterial = null;
         try {
             GitFile file = ConfigurationBootstrap.prepare(configuration, environment, git.router());
-            SigningMaterialSet signing = KeyMaterialBootstrap.signingMaterial(
-                    configuration.getBootstrap().getKeyMaterial());
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, git.router(), signing,
+            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, git.router(),
                     creation, events);
-            return new BootstrapContext(git, keyMaterial, signing, ConfigurationBootstrap.storage(file));
+            return new BootstrapContext(git, keyMaterial, ConfigurationBootstrap.storage(file));
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             try {
                 closeResources(git.router().provider(), keyMaterial, null);
@@ -94,10 +88,6 @@ public final class BootstrapContext implements AutoCloseable {
 
     public OrionKeyMaterial keyMaterial() {
         return keyMaterial;
-    }
-
-    public SigningMaterialSet signingMaterial() {
-        return signingMaterial;
     }
 
     public synchronized KeyPairProvider sshHostKeys(List<String> references)

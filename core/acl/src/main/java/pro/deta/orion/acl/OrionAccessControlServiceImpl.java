@@ -37,7 +37,6 @@ import pro.deta.orion.auth.UserIdentity;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
@@ -78,7 +77,6 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
             OrionPasswordHashingService orionPasswordHashingService,
             RootPasswordReset rootPasswordReset,
             OrionKeyMaterial keyMaterial,
-            SigningMaterialSet signingMaterial,
             BootstrapConfiguration bootstrapConfiguration,
             OrionConfigurationEditor editor) {
         this.orionPasswordHashingService = orionPasswordHashingService;
@@ -86,7 +84,7 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
         this.createDefaultIfMissing = bootstrapConfiguration.getBootstrap().getConfiguration()
                 .isCreateDefaultIfMissing();
         this.editor = editor;
-        this.jwtAccessTokenService = new JwtAccessTokenService(keyMaterial, signingMaterial);
+        this.jwtAccessTokenService = new JwtAccessTokenService(keyMaterial);
     }
 
     @Override

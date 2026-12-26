@@ -233,8 +233,8 @@ class BootstrapContextTest {
             assertThat(context.repositoryProvider().find(configurationRepository)
                     .valueOrFailure("configuration repository").refs().get("refs/heads/main"))
                     .isEqualTo(initialRevision);
-            assertThat(context.signingMaterial().active().alias()).isNotBlank();
-            assertThat(context.keyMaterial().contains(context.signingMaterial().active())).isTrue();
+            assertThat(context.keyMaterial().signingKey().alias()).isNotBlank();
+            assertThat(context.keyMaterial().contains(context.keyMaterial().signingKey())).isTrue();
             context.sshHostKeys(List.of());
 
         }
@@ -276,8 +276,8 @@ class BootstrapContextTest {
             assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
                     .isEqualTo("configuration".equals(delayedInput) ? updated : first);
             byte[] payload = bytes("already loaded material");
-            assertThat(context.keyMaterial().verify(context.signingMaterial().active(), payload,
-                    context.keyMaterial().sign(context.signingMaterial().active(), payload))).isTrue();
+            assertThat(context.keyMaterial().verify(context.keyMaterial().signingKey(), payload,
+                    context.keyMaterial().sign(context.keyMaterial().signingKey(), payload))).isTrue();
         }
     }
 
@@ -414,13 +414,13 @@ class BootstrapContextTest {
             byte[] oldSignature;
 
             try (BootstrapContext current = openContext(initial, ENVIRONMENT, borrow(backend))) {
-                oldSignature = current.keyMaterial().sign(current.signingMaterial().active(), payload);
+                oldSignature = current.keyMaterial().sign(current.keyMaterial().signingKey(), payload);
                 assertThatThrownBy(() -> openContext(next, ENVIRONMENT, borrow(backend)))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("Bootstrap inputs are unavailable or invalid")
                         .rootCause()
                         .hasMessageContaining("server-signing-v2");
-                assertThat(current.keyMaterial().verify(current.signingMaterial().active(),
+                assertThat(current.keyMaterial().verify(current.keyMaterial().signingKey(),
                         payload, oldSignature)).isTrue();
 
                 KeyMaterialId staged = new KeyMaterialId("server-signing-v2", 1);
@@ -437,16 +437,16 @@ class BootstrapContextTest {
                 }
 
                 try (BootstrapContext activated = openContext(next, ENVIRONMENT, borrow(backend))) {
-                    assertThat(activated.signingMaterial().active().alias())
+                    assertThat(activated.keyMaterial().signingKey().alias())
                             .isEqualTo("server-signing-v2");
-                    assertThat(activated.keyMaterial().verify(activated.signingMaterial().verification().getFirst(),
+                    assertThat(activated.keyMaterial().verify(activated.keyMaterial().verificationKeys().get(1),
                             payload, oldSignature)).isTrue();
                 }
             }
 
             try (BootstrapContext restored = openContext(initial, ENVIRONMENT, borrow(backend))) {
-                assertThat(restored.signingMaterial().active().alias()).isEqualTo("server-signing-v1");
-                assertThat(restored.keyMaterial().verify(restored.signingMaterial().active(),
+                assertThat(restored.keyMaterial().signingKey().alias()).isEqualTo("server-signing-v1");
+                assertThat(restored.keyMaterial().verify(restored.keyMaterial().signingKey(),
                         payload, oldSignature)).isTrue();
             }
         }
@@ -482,7 +482,7 @@ class BootstrapContextTest {
             byte[] payload = bytes("restored-identity");
             byte[] signature;
             try (BootstrapContext original = openContext(configuration, ENVIRONMENT, borrow(source))) {
-                signature = original.keyMaterial().sign(original.signingMaterial().active(), payload);
+                signature = original.keyMaterial().sign(original.keyMaterial().signingKey(), payload);
             }
             NativeGitRepository savedRepository = source.find("orion").valueOrFailure("repository");
             Map<String, byte[]> backup =
@@ -506,9 +506,9 @@ class BootstrapContextTest {
 
                 try (NativeGitRepositoryProvider restored = repositoryWith(configuration, backup)) {
                     try (BootstrapContext runtime = openContext(configuration, ENVIRONMENT, borrow(restored))) {
-                        assertThat(runtime.signingMaterial().active().alias())
+                        assertThat(runtime.keyMaterial().signingKey().alias())
                                 .isEqualTo("server-signing-v1");
-                        assertThat(runtime.keyMaterial().verify(runtime.signingMaterial().active(),
+                        assertThat(runtime.keyMaterial().verify(runtime.keyMaterial().signingKey(),
                                 payload, signature)).isTrue();
                     }
                 }
@@ -723,8 +723,8 @@ class BootstrapContextTest {
                 .hasMessage("Bootstrap source ref is unavailable: material");
 
         try (BootstrapContext initialized = openContext(configuration, ENVIRONMENT, true)) {
-            keyId = initialized.signingMaterial().active().alias();
-            signature = initialized.keyMaterial().sign(initialized.signingMaterial().active(), payload);
+            keyId = initialized.keyMaterial().signingKey().alias();
+            signature = initialized.keyMaterial().sign(initialized.keyMaterial().signingKey(), payload);
             OrionComponent component = runtimeComponent(configuration, initialized);
             try {
                 assertThat(component.orionApplicationLifecycle().runApplication()).isEqualTo(RUNNING);
@@ -735,8 +735,8 @@ class BootstrapContextTest {
         }
 
         try (BootstrapContext restarted = openContext(configuration, ENVIRONMENT)) {
-            assertThat(restarted.signingMaterial().active().alias()).isEqualTo(keyId);
-            assertThat(restarted.keyMaterial().verify(restarted.signingMaterial().active(),
+            assertThat(restarted.keyMaterial().signingKey().alias()).isEqualTo(keyId);
+            assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                     payload, signature)).isTrue();
             OrionComponent component = runtimeComponent(configuration, restarted);
             try {
@@ -761,7 +761,7 @@ class BootstrapContextTest {
                     repository.ref("refs/heads/main").read(
                                     file -> file.entry("material.p12").readBytes());
 
-            assertThat(context.signingMaterial().active().alias()).isNotBlank();
+            assertThat(context.keyMaterial().signingKey().alias()).isNotBlank();
             assertThat(material).isNotEmpty();
         }
     }
@@ -984,10 +984,10 @@ class BootstrapContextTest {
 
             String activeKeyId;
             try (BootstrapContext context = openContext(configuration, environment, borrow(backend))) {
-                activeKeyId = context.signingMaterial().active().alias();
+                activeKeyId = context.keyMaterial().signingKey().alias();
             }
             try (BootstrapContext context = openContext(configuration, environment, borrow(backend))) {
-                assertThat(context.signingMaterial().active().alias()).isEqualTo(activeKeyId);
+                assertThat(context.keyMaterial().signingKey().alias()).isEqualTo(activeKeyId);
             }
         }
     }
@@ -1441,7 +1441,6 @@ class BootstrapContextTest {
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
-                .signingMaterial(context.signingMaterial())
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
@@ -1497,8 +1496,8 @@ class BootstrapContextTest {
                  OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                          store, new KeyMaterialCodec(options), fixtureRuntime.events()))) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey(KeyMaterialBootstrap.signingMaterial(
-                            configuration.getBootstrap().getKeyMaterial()).active().alias(),
+                    modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                            configuration.getBootstrap().getKeyMaterial()).getFirst().alias(),
                             Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
                     for (KeyMaterialId descriptor : descriptors) {
                         modification.generateKey(descriptor.alias(), Set.of(KeyMaterialPurpose.SSH_HOST),

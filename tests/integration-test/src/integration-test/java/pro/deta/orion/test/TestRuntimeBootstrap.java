@@ -89,9 +89,8 @@ final class TestRuntimeBootstrap {
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
                 .rootPasswordReset(rootPasswordReset)
-                .signingMaterial(KeyMaterialBootstrap.signingMaterial(
-                        configuration.getBootstrap().getKeyMaterial()))
-                .keyMaterial(material)
+                .keyMaterial(material.selectSigningKeys(
+                        KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
                 .gitRepositoryRouter(git.router())

@@ -48,7 +48,6 @@ final class RemoteBootstrapTestSupport {
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
-                .signingMaterial(context.signingMaterial())
                 .keyMaterial(context.keyMaterial())
                 .eventManager(events)
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
@@ -127,8 +126,8 @@ final class RemoteBootstrapTestSupport {
         try (OrionKeyMaterial material = TestServerIdentityMaterial.openMaterial(
                 configuration, environment, store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey(KeyMaterialBootstrap.signingMaterial(
-                        configuration.getBootstrap().getKeyMaterial()).active()
+                modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                        configuration.getBootstrap().getKeyMaterial()).getFirst()
                                     .alias(),
                             java.util.Set.of(
                                     pro.deta.orion.keymaterial.KeyMaterialPurpose.SERVER_SIGNING),

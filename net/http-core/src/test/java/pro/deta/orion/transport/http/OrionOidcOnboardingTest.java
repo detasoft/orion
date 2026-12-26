@@ -1492,7 +1492,7 @@ class OrionOidcOnboardingTest {
                     new OrionAccessControlServiceImpl(
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
-                            material, new SigningMaterialSet(descriptor, List.of()),
+                            material.selectSigningKeys(List.of(descriptor)),
                             new pro.deta.orion.bootstrap.config.BootstrapConfiguration(),
                             editor);
             editor.onStart();

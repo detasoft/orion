@@ -82,8 +82,7 @@ class ConfiguredStorageManagementTest {
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(false),
-                        OrionKeyMaterial.unavailable(),
-                        new SigningMaterialSet(new KeyMaterialId("signing", 1), List.of()),
+                        OrionKeyMaterial.unavailable().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
                         new BootstrapConfiguration(),
                         editor);
         editor.onStart();

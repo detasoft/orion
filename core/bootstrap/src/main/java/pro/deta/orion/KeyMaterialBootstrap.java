@@ -26,7 +26,6 @@ import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
 import pro.deta.orion.util.ResourceScheme;
@@ -50,14 +49,13 @@ public final class KeyMaterialBootstrap {
             BootstrapConfiguration configuration,
             Map<String, String> environment,
             GitRepositoryRouter repositories,
-            SigningMaterialSet signingMaterial,
             KeyMaterialCreation creation,
             OrionEventManager events) throws IOException, GeneralSecurityException {
         if (configuration == null) {
             throw new IllegalArgumentException("Orion configuration must not be null");
         }
         KeyMaterialConfig material = configuration.getBootstrap().getKeyMaterial();
-        requireMaterialConfig(material);
+        List<KeyMaterialId> signingKeys = signingKeys(material);
         Path baseDirectory = ConfigurationContext.baseDirectory(configuration, environment);
         KeyMaterialResourceResolver resolver = KeyMaterialResourceResolver.standard(environment);
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
@@ -71,28 +69,28 @@ public final class KeyMaterialBootstrap {
             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
                     store,
                     new KeyMaterialCodec(options),
-                    events));
+                    events)).selectSigningKeys(signingKeys);
             try {
                 if (!keys.hasDurableSnapshot()) {
                     if (!creation.allowed()) {
                         throw new GeneralSecurityException(
                                 "Key material store is missing and creation was not requested");
                     }
-                    if (!signingMaterial.verification().isEmpty()) {
+                    if (keys.verificationKeys().size() > 1) {
                         throw new GeneralSecurityException(
                                 "A new material store cannot contain retained server identities");
                     }
                     try (KeyMaterialOperation modification = keys.open(new VcRevision.Latest())) {
-                        if (signingMaterial.active().version() != 1) {
+                        if (keys.signingKey().version() != 1) {
                             throw new GeneralSecurityException("New signing material must start at version 1");
                         }
-                        modification.generateKey(signingMaterial.active().alias(),
+                        modification.generateKey(keys.signingKey().alias(),
                                 Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
                                 KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                         modification.commit(VcChangeDescription.EMPTY);
                     }
                 }
-                for (KeyMaterialId descriptor : signingMaterial.verificationIncludingActive()) {
+                for (KeyMaterialId descriptor : keys.verificationKeys()) {
                     keys.require(descriptor, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);
                 }
                 return keys;
@@ -103,7 +101,7 @@ public final class KeyMaterialBootstrap {
         }
     }
 
-    public static SigningMaterialSet signingMaterial(KeyMaterialConfig material) {
+    public static List<KeyMaterialId> signingKeys(KeyMaterialConfig material) {
         requireMaterialConfig(material);
         ServerSigningConfig signing = material.getServerSigning();
         if (signing == null) {
@@ -122,12 +120,13 @@ public final class KeyMaterialBootstrap {
         }
         KeyMaterialId active = reference(signing.getActive(), "active");
         List<KeyMaterialId> verification = new ArrayList<>();
+        verification.add(active);
         if (signing.getVerification() != null) {
             for (SigningKeyReferenceConfig reference : signing.getVerification()) {
                 verification.add(reference(reference, "verification"));
             }
         }
-        return new SigningMaterialSet(active, verification);
+        return List.copyOf(verification);
     }
 
     private static KeyMaterialId reference(

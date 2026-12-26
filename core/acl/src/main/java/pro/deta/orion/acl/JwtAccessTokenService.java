@@ -1,7 +1,6 @@
 package pro.deta.orion.acl;
 
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 
@@ -30,16 +29,16 @@ final class JwtAccessTokenService {
     private static final Pattern LONG_CLAIM = Pattern.compile("\"%s\"\\s*:\\s*(\\d+)");
 
     private final OrionKeyMaterial keyMaterial;
-    private final SigningMaterialSet signing;
+    private final java.util.List<KeyMaterialId> verificationKeys;
     private final Clock clock;
 
-    JwtAccessTokenService(OrionKeyMaterial keyMaterial, SigningMaterialSet signing) {
-        this(keyMaterial, signing, Clock.systemUTC());
+    JwtAccessTokenService(OrionKeyMaterial keyMaterial) {
+        this(keyMaterial, Clock.systemUTC());
     }
 
-    JwtAccessTokenService(OrionKeyMaterial keyMaterial, SigningMaterialSet signing, Clock clock) {
+    JwtAccessTokenService(OrionKeyMaterial keyMaterial, Clock clock) {
         this.keyMaterial = Objects.requireNonNull(keyMaterial, "key material");
-        this.signing = Objects.requireNonNull(signing, "signing material");
+        this.verificationKeys = keyMaterial.verificationKeys();
         this.clock = clock;
     }
 
@@ -74,7 +73,7 @@ final class JwtAccessTokenService {
         String header = "{\"alg\":\"%s\",\"typ\":\"%s\",\"kid\":%s}".formatted(
                 HEADER_ALGORITHM,
                 JWT_TYPE,
-                jsonString(keyId(signing.active())));
+                jsonString(keyId(verificationKeys.getFirst())));
         String generationClaim = authenticationGeneration == null
                 ? ""
                 : ",\"%s\":%s".formatted(
@@ -98,7 +97,7 @@ final class JwtAccessTokenService {
         String signingInput = base64Url(header.getBytes(StandardCharsets.UTF_8))
                 + "."
                 + base64Url(payload.getBytes(StandardCharsets.UTF_8));
-        byte[] signature = keyMaterial.sign(signing.active(), signingInput.getBytes(StandardCharsets.US_ASCII));
+        byte[] signature = keyMaterial.sign(verificationKeys.getFirst(), signingInput.getBytes(StandardCharsets.US_ASCII));
         String token = signingInput + "." + base64Url(signature);
         return new IssuedToken(token, expiresAt);
     }
@@ -219,8 +218,7 @@ final class JwtAccessTokenService {
     }
 
     private KeyMaterialId verificationKey(String keyId) {
-        if (keyId(signing.active()).equals(keyId)) return signing.active();
-        for (KeyMaterialId descriptor : signing.verification()) {
+        for (KeyMaterialId descriptor : verificationKeys) {
             if (keyId(descriptor).equals(keyId)) return descriptor;
         }
         return null;

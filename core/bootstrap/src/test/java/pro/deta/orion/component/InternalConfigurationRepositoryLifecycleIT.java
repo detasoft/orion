@@ -999,9 +999,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .configurationStorage(ConfigurationBootstrap.storage(
                         ConfigurationBootstrap.prepare(configuration, Map.of(), git.router())))
                 .rootPasswordReset(rootPasswordReset)
-                .signingMaterial(KeyMaterialBootstrap.signingMaterial(
-                        configuration.getBootstrap().getKeyMaterial()))
-                .keyMaterial(serverIdentity)
+                .keyMaterial(serverIdentity.selectSigningKeys(
+                        KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");

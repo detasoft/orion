@@ -100,8 +100,8 @@ class S3BootstrapProxyColdStartIT {
                 byte[] xml;
                 try (OrionKeyMaterial seeded = TestServerIdentityMaterial.openMaterial(
                         configuration, environment, materialStore)) {
-                    KeyMaterialId active = KeyMaterialBootstrap.signingMaterial(
-                            configuration.getBootstrap().getKeyMaterial()).active();
+                    KeyMaterialId active = KeyMaterialBootstrap.signingKeys(
+                            configuration.getBootstrap().getKeyMaterial()).getFirst();
                     signingKeyId = active.alias();
                     signature = seeded.sign(active, payload);
                     OrionDocument document = OrionDocument.withAccessControl(
@@ -134,8 +134,8 @@ class S3BootstrapProxyColdStartIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext bootstrap = BootstrapContext.open(configuration, environment,
                         new KeyMaterialCreation(false), bootstrapEvents1)) {
-                    assertThat(bootstrap.signingMaterial().active().alias()).isEqualTo(signingKeyId);
-                    assertThat(bootstrap.keyMaterial().verify(bootstrap.signingMaterial().active(),
+                    assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
+                    assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
                     cacheName = bootstrap.git().router()
                             .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();

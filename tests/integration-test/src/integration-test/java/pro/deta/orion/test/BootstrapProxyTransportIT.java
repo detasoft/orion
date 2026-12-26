@@ -99,7 +99,7 @@ class BootstrapProxyTransportIT {
                     assertThat(bootstrap.git().router()
                             .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)).contains(cache);
                     assertThat(provider.registeredProjects()).doesNotContain(cache);
-                    signature = bootstrap.keyMaterial().sign(bootstrap.signingMaterial().active(), payload);
+                    signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
 
                     NativeGitRepository retained = provider.openForRead(cache).valueOrFailure("bootstrap handle");
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
@@ -205,7 +205,7 @@ class BootstrapProxyTransportIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext restarted =
                         BootstrapContext.open(configuration, environment, bootstrapEvents2)) {
-                    assertThat(restarted.keyMaterial().verify(restarted.signingMaterial().active(),
+                    assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
                     String cache = restarted.git().router()
                             .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();

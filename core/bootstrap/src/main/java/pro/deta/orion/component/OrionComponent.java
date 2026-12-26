@@ -18,7 +18,6 @@ import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.TestOnly;
-import pro.deta.orion.keymaterial.SigningMaterialSet;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
@@ -60,7 +59,6 @@ public interface OrionComponent {
         OrionComponent build();
         @BindsInstance Builder bootstrapConfiguration(BootstrapConfiguration configuration);
         @BindsInstance Builder rootPasswordReset(RootPasswordReset rootPasswordReset);
-        @BindsInstance Builder signingMaterial(SigningMaterialSet material);
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder sshHostKeyProvider(KeyPairProvider provider);

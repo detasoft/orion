@@ -56,6 +56,21 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final KeyMaterialService owner;
+    private volatile List<KeyMaterialId> signingKeys = List.of();
+
+    public OrionKeyMaterial selectSigningKeys(List<KeyMaterialId> keys) {
+        if (keys.isEmpty()) throw new IllegalArgumentException("A signing key is required");
+        signingKeys = List.copyOf(new java.util.LinkedHashSet<>(keys));
+        return this;
+    }
+
+    public KeyMaterialId signingKey() {
+        return signingKeys.getFirst();
+    }
+
+    public List<KeyMaterialId> verificationKeys() {
+        return signingKeys;
+    }
 
     private OrionKeyMaterial(KeyMaterialService owner) {
         this.owner = owner;
