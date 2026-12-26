@@ -1,5 +1,7 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.util.*;
+
 import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.util.Subscription;
 import pro.deta.orion.test.integration.git.FileTestSupport;
@@ -12,7 +14,6 @@ import pro.deta.orion.git.fileapi.GitFile;
 
 import pro.deta.orion.git.fileapi.GitFileEvents;
 
-import pro.deta.orion.util.*;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,16 +54,6 @@ class NativeGitOrionConfigurationStorageTest {
     private static final String ACL_PATH = "config/orion.xml";
 
     @Test
-    void requiresConfigurationRepositoryBootstrap() {
-        NativeGitRepositoryFactory factory = new NativeGitRepositoryFactory(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
-        assertThatThrownBy(() -> factory.fileEvents(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, new BootstrapConfigurationSourceConfig()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("resolved repository").hasMessageContaining("configuration");
-    }
-
-    @Test
     void resolverUsesRepositoryBackedSourceAlias() throws Exception {
         String secondaryPath = "config/roles.xml";
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
@@ -81,8 +72,7 @@ class NativeGitOrionConfigurationStorageTest {
                 new GitFileEvents(
                 new GitFile(
                     provider,
-                    "bootstrap/proxy-alias",
-                    "refs/heads/main",
+                    repository.ref("main"),
                     ACL_PATH))), testRuntime.unstartedEvents());
 
         assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
@@ -120,12 +110,13 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setLocation("local:team%2Frepo");
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
-        provider.resolveProvisional(NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false);
+        GitFile configurationFile = provider.resolveBootstrap(
+                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
         assertThat(provider.bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE))
                 .contains("team/repo");
         OrionVersionedConfigurationStorage storage =
-                new BlobOrionConfigurationStorage(new GitBlobStorage(provider.fileEvents(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration)), testRuntime.unstartedEvents());
+                new BlobOrionConfigurationStorage(new GitBlobStorage(new GitFileEvents(configurationFile)),
+                        testRuntime.unstartedEvents());
 
         OrionDocumentRevision loaded = storage.load();
         assertThat(loaded.result()
@@ -668,8 +659,8 @@ class NativeGitOrionConfigurationStorageTest {
                 new GitFileEvents(
                 new GitFile(
                     provider,
-                    "internal/configuration",
-                    "refs/heads/configuration",
+                    provider.openForRead("internal/configuration").valueOrFailure("configuration")
+                            .ref("configuration"),
                     path))), testRuntime.unstartedEvents());
         testRuntime.own(storage);
         return storage;

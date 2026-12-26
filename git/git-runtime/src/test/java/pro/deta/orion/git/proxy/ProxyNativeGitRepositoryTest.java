@@ -89,7 +89,14 @@ class ProxyNativeGitRepositoryTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void fetchAndPushFailuresReachTheSameDecisionHandlerWithoutChangingRefs(boolean failFetch) throws Exception {
-        BootstrapGitLocation location = fileLocation();
+        BootstrapGitLocation source = fileLocation();
+        GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("upstream"),
+                new GitProxyBinding.Direct(source.remoteUri(), source.credentialKind(), Optional.empty(),
+                        Optional.empty()), source.refName());
+        OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
+                Optional.empty(), List.of(), List.of(binding), List.of(),
+                List.of(), List.of()), List.of());
+        BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, document.system());
         NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
                 .create(location.proxyName()).valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, location.refName());
@@ -107,12 +114,6 @@ class ProxyNativeGitRepositoryTest {
             fileAccess.entry("file").write(new byte[]{2});
             return null;
         });
-        GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("upstream"),
-                new GitProxyBinding.Direct(location.remoteUri(), location.credentialKind(), Optional.empty(),
-                        Optional.empty()), location.refName());
-        OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
-                Optional.empty(), List.of(), List.of(binding), List.of(),
-                List.of(), List.of()), List.of());
         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
         IOException origin = new IOException("connection rejected");
         PrincipalAddress actor = PrincipalAddress.parse("system/operator");

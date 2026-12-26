@@ -23,6 +23,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.config.ConfigurationSecrets;
+import pro.deta.orion.config.OrionDocumentRevision;
+import pro.deta.orion.util.Result;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientTransportSession;
@@ -34,9 +36,6 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
-import pro.deta.orion.schema.orion.v2.GitProxyBinding;
-import pro.deta.orion.schema.orion.v2.Connection;
-import java.net.URI;
 import java.util.Set;
 
 import java.security.KeyPair;
@@ -59,7 +58,7 @@ class BootstrapSshTrustTest {
     void acceptsUnconfiguredKeyAndPrintsYamlForItsSource(String sourceId, String section) throws Exception {
         try (Fixture fixture = new Fixture()) {
             BootstrapSourceConfig source = fixture.source("");
-            fixture.provider.prepareProvisional(sourceId, source);
+            fixture.provider.resolveBootstrap(sourceId, source, true);
             assertThat(fixture.authentications.get()).isPositive();
             assertThat(fixture.messages()).contains("not verified", "bootstrap:\n  " + section + ":",
                     "    auth:\n      knownHosts: |\n        " + fixture.key(), "SHA256:");
@@ -73,7 +72,8 @@ class BootstrapSshTrustTest {
         try (Fixture fixture = new Fixture()) {
             String previous = PublicKeyEntry.toString(KeyPairGenerator.getInstance("EC")
                     .generateKeyPair().getPublic());
-            assertThatThrownBy(() -> fixture.provider.prepareProvisional("configuration", fixture.source(previous)))
+            assertThatThrownBy(() -> fixture.provider.resolveBootstrap(
+                    "configuration", fixture.source(previous), true))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(0);
             assertThat(fixture.messages()).contains("rejected", "configuration:", previous, fixture.key(),
@@ -84,7 +84,7 @@ class BootstrapSshTrustTest {
     @Test
     void acceptsConfiguredKeyWithoutTrustWarning() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            fixture.provider.prepareProvisional("configuration", fixture.source(fixture.key()));
+            fixture.provider.resolveBootstrap("configuration", fixture.source(fixture.key()), true);
             assertThat(fixture.authentications.get()).isPositive();
             assertThat(fixture.messages()).isEmpty();
         }
@@ -94,67 +94,21 @@ class BootstrapSshTrustTest {
     @CsvSource({"configuration", "material"})
     void keepsAcceptedKeyInMemoryAfterActivation(String sourceId) throws Exception {
         try (Fixture fixture = new Fixture(); OrionKeyMaterial material = material()) {
-            String repository = fixture.provider.prepareProvisional(sourceId, fixture.source(""));
+            fixture.provider.resolveBootstrap(sourceId, fixture.source(""), true);
+            String repository = fixture.provider.bootstrapRepositoryName(sourceId).orElseThrow();
             AtomicReference<OrionDocument> current = new AtomicReference<>(
                     OrionDocument.withAccessControl(new AccessControl()));
             ConfigurationSecrets secrets = new ConfigurationSecrets(current::get, material);
-            current.set(fixture.provider.adoptProvisional(current.get(), secrets));
-            if (sourceId.equals("configuration")) {
-                assertThat(repository).isEqualTo("bootstrap");
-                assertThat(current.get().system().proxies()).isEmpty();
-            } else {
-                assertThat(current.get().system().proxies().getFirst().knownHosts(current.get().system())).isEmpty();
-            }
             fixture.events.list.clear();
-            fixture.provider.activate(current::get, secrets);
-            if (sourceId.equals("configuration")) {
-                assertThat(fixture.provider.bootstrapChanges(current.get())).isEmpty();
-            } else {
-                assertThat(fixture.provider.bootstrapChanges(current.get())).singleElement()
-                        .satisfies(binding -> assertThat(binding.replacementConnection().orElseThrow().knownHosts())
-                                .containsExactly(fixture.key()));
-            }
+            fixture.provider.activate(() -> new OrionDocumentRevision(Result.of(current.get()),
+                    new VcRevision.Stored("r1")), secrets);
+            assertThat(current.get().system().proxies()).isEmpty();
             fixture.keyPair.set(KeyPairGenerator.getInstance("EC").generateKeyPair());
             int authenticated = fixture.authentications.get();
             assertThatThrownBy(() -> fixture.provider.provider().openForRead(repository))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(authenticated);
             assertThat(fixture.messages()).contains("rejected");
-        }
-    }
-
-    @Test
-    void materialUrlAndKeyTakePrecedenceOverAnOlderXmlConnection() throws Exception {
-        try (Fixture fixture = new Fixture(); OrionKeyMaterial material = material()) {
-            String repository = fixture.provider.prepareProvisional("material", fixture.source(fixture.key()));
-            AtomicReference<OrionDocument> current = new AtomicReference<>(
-                    OrionDocument.withAccessControl(new AccessControl()));
-            ConfigurationSecrets secrets = new ConfigurationSecrets(current::get, material);
-            current.set(fixture.provider.adoptProvisional(current.get(), secrets));
-            GitProxyBinding actual = current.get().system().proxies().getFirst();
-            String oldKey = PublicKeyEntry.toString(KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic());
-            OrionDocument.SystemConfiguration system = current.get().system();
-            Connection.Ssh actualConnection = actual.sshConnection(system);
-            Connection.Ssh previousConnection = Connection.Ssh.fromUpstream(actualConnection.name(),
-                    URI.create("ssh://git@127.0.0.1:1/old.git"), actualConnection.credentialKind(),
-                    actualConnection.secret(), Set.of(oldKey));
-            GitProxyBinding previous = new GitProxyBinding(actual.alias(),
-                    new GitProxyBinding.Ssh(((GitProxyBinding.Ssh) actual.source()).connection(), "/old.git"), actual.ref());
-            current.set(new OrionDocument(new OrionDocument.SystemConfiguration(system.accessControl(),
-                    system.https(), system.secrets(), List.of(previous), List.of(previousConnection),
-                    system.oidcProviders(), system.invitations()),
-                    current.get().organizations()));
-            assertThat(fixture.provider.adoptProvisional(current.get(), secrets)).isSameAs(current.get());
-            fixture.provider.activate(current::get, secrets);
-            assertThat(fixture.provider.provider().openForRead(repository).isFailure()).isFalse();
-            assertThat(fixture.provider.retry(previous.alias(), current::get, secrets).isFailure()).isFalse();
-            assertThat(fixture.provider.bootstrapChanges(current.get())).singleElement().satisfies(change -> {
-                assertThat(change.previous()).isEqualTo(previous);
-                assertThat(change.replacement()).isEqualTo(actual);
-                assertThat(change.replacementConnection()).contains(actualConnection);
-            });
-            assertThat(current.get().system().proxies()).containsExactly(previous);
-            assertThat(fixture.messages()).isEmpty();
         }
     }
 

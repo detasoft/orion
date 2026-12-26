@@ -61,8 +61,7 @@ class NativeSshCredentialPersistenceTest {
                 new GitFileEvents(
                 new GitFile(
                     provider,
-                    "acl",
-                    "refs/heads/main",
+                    repository.ref("main"),
                     "users.xml"))), testRuntime.unstartedEvents());
         User alice = new User("alice", null, null, "alice@example.test",
                 List.of(), List.of(), List.of());
@@ -113,12 +112,12 @@ class NativeSshCredentialPersistenceTest {
             service.onStop();
             editor.onStop();
         }
+        NativeGitRepositoryProvider reopenedProvider = NativeGitRepositoryProvider.file(root, testRuntime.events());
         OrionConfigurationEditor reopenedEditor = new OrionConfigurationEditor(
                         new BlobOrionConfigurationStorage(new GitBlobStorage(new GitFileEvents(
                                 new GitFile(
-                                    NativeGitRepositoryProvider.file(root, testRuntime.events()),
-                                    "acl",
-                                    "refs/heads/main",
+                                    reopenedProvider,
+                                    reopenedProvider.openForRead("acl").valueOrFailure("acl").ref("main"),
                                     "users.xml"))), testRuntime.unstartedEvents()),
                         pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable(),
                         testRuntime.events());

@@ -77,7 +77,8 @@ final class BootstrapGitTransportFactory {
         Objects.requireNonNull(secrets, "configuration secrets");
         return new BootstrapGitTransportFactory(original -> {
             OrionDocument snapshot = current.get();
-            for (var binding : snapshot.system().proxies()) {
+            for (GitProxyBinding binding : snapshot.system().proxies()) {
+                if (binding.source() instanceof GitProxyBinding.Bootstrap) continue;
                 BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, snapshot.system());
                 if (location.proxyName().equals(original.proxyName())) {
                     char[] credential = binding.secret(snapshot.system()).isPresent()

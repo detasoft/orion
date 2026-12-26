@@ -110,18 +110,18 @@ record BootstrapGitLocation(
                 credential,
                 credentialUsername,
                 knownHosts,
-                cacheName(remote, refName));
+                cacheName(remote, refName, "yaml-"));
     }
 
     static BootstrapGitLocation persistent(GitProxyBinding binding, OrionDocument.SystemConfiguration system) {
         return new BootstrapGitLocation(binding.upstream(system), binding.ref(), binding.credentialKind(system),
                 binding.secret(system).orElse(null), binding.username(system).orElse(null),
                 binding.knownHosts(system),
-                cacheName(binding.upstream(system), binding.ref()));
+                cacheName(binding.upstream(system), binding.ref(), ""));
     }
 
-    private static String cacheName(URI upstream, String ref) {
-        return CACHE_PREFIX + sha256(canonicalIdentity(upstream) + "#" + ref);
+    private static String cacheName(URI upstream, String ref, String prefix) {
+        return CACHE_PREFIX + prefix + sha256(canonicalIdentity(upstream) + "#" + ref);
     }
 
     private static String canonicalIdentity(URI remote) {

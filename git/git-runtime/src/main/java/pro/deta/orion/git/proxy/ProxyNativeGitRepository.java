@@ -20,9 +20,9 @@ import java.util.concurrent.atomic.AtomicReference;
 /** A remote Git repository backed by a local cache and the native Git client. */
 final class ProxyNativeGitRepository extends NativeGitRepository {
 
-    private volatile BootstrapGitLocation location;
+    private final BootstrapGitLocation location;
     private final NativeGitRepository repository;
-    private BootstrapGitTransportFactory transportFactory;
+    private final BootstrapGitTransportFactory transportFactory;
     private final BootstrapGitFetcher fetcher;
     private final BootstrapGitPusher pusher;
     private volatile AtomicReference<SyncObservation> observation =
@@ -49,14 +49,6 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
                 name, location, repository, transportFactory, fetcher, pusher);
         result.observation = observation;
         return result;
-    }
-
-    void reconfigure(ProxyNativeGitRepository replacement) {
-        synchronized (repository) {
-            location = replacement.location;
-            transportFactory = replacement.transportFactory;
-            observation = replacement.observation;
-        }
     }
 
     void revoke() {
