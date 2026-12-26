@@ -8,7 +8,6 @@ import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.fileapi.GitFileEvents;
 
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
@@ -66,7 +65,7 @@ public final class KeyMaterialBootstrap {
             Optional<GitFile> gitSource = repositories.resolveBootstrap(
                     NativeGitRepositoryFactory.MATERIAL_SOURCE, material, creation.allowed());
             BlobStorage store = gitSource.isPresent()
-                    ? new GitBlobStorage(new GitFileEvents(gitSource.orElseThrow()))
+                    ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
                             material.getLocation(), baseDirectory, "location"), events);
             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(

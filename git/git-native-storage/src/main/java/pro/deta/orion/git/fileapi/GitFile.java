@@ -8,13 +8,11 @@ import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
-import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
-
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,7 +25,7 @@ import java.util.Optional;
  * Pinned reads use the retained repository. {@link #isCurrent} accepts equal blob IDs or two absent files.
  * Changing a file to a symlink without changing its blob passes this check but conflicts with {@link #write}.
  * Writes allow unrelated branch changes and publish against the observed head.
- * GitFileEvents owns change handling.
+ * Change detection compares pinned commits on a single repository without refreshing the ref.
  */
 public final class GitFile {
     private final NativeGitRepositoryProvider provider;
@@ -66,7 +64,8 @@ public final class GitFile {
     }
 
     public boolean exists(CommitId revision) throws GitOperationException {
-        return objectId(Objects.requireNonNull(revision, "revision")) != null;
+        Objects.requireNonNull(revision, "revision");
+        return fileEntry(provider.retained(repositoryName).eventSource(), revision) != null;
     }
 
     public CommitId write(CommitId expectedRevision, byte[] bytes, VcChangeDescription metadata)
@@ -80,7 +79,8 @@ public final class GitFile {
                     ? new CommitId(stored.value()) : null;
             GitEntry entry = files.entry(path);
             TreeEntry currentFile = entry.fileOrNull();
-            if (!Objects.equals(current, expectedRevision) && !sameFile(currentFile, fileEntry(expectedRevision))) {
+            if (!Objects.equals(current, expectedRevision)
+                    && !sameFile(currentFile, fileEntry(repository.eventSource(), expectedRevision))) {
                 throw new GitRefConflictException(new RefUpdate(new RefId(ref),
                         Optional.ofNullable(expectedRevision), Optional.ofNullable(current)),
                         Optional.ofNullable(current));
@@ -101,9 +101,13 @@ public final class GitFile {
         return provider.retained(repositoryName).events();
     }
 
-    boolean matches(RepositoryRefChanged event) {
-        return ref.equals(event.ref().value())
-                && event.repositoryId().equals(provider.retained(repositoryName).repositoryId());
+    boolean contentChanged(RepositoryRefChanged change) throws GitOperationException {
+        if (!ref.equals(change.ref().value()) || change.type() == RepositoryRefChanged.Type.DELETED) {
+            return false;
+        }
+        NativeGitRepository source = provider.retained(repositoryName).eventSource();
+        return source.repositoryId().equals(change.repositoryId())
+                && !sameContent(source, change.previousCommit().orElse(null), change.commit());
     }
 
     private static boolean sameFile(TreeEntry current, TreeEntry expected) {
@@ -112,15 +116,18 @@ public final class GitFile {
                 && current.objectId().equals(expected.objectId());
     }
 
-    ObjectId objectId(CommitId revision) throws GitOperationException {
-        TreeEntry entry = fileEntry(revision);
-        return entry == null ? null : entry.objectId();
+    private boolean sameContent(NativeGitRepository source, CommitId before, CommitId after)
+            throws GitOperationException {
+        if (Objects.equals(before, after)) return true;
+        TreeEntry previous = fileEntry(source, before);
+        TreeEntry current = fileEntry(source, after);
+        if (previous == null || current == null) return previous == current;
+        return previous.objectId().equals(current.objectId());
     }
 
-    private TreeEntry fileEntry(CommitId revision) throws GitOperationException {
+    private TreeEntry fileEntry(NativeGitRepository source, CommitId revision) throws GitOperationException {
         if (revision == null) return null;
-        try (GitFileAccess files = provider.retained(repositoryName).eventSource()
-                .openFiles(new VcRevision.Stored(revision.toHex()))) {
+        try (GitFileAccess files = source.openFiles(new VcRevision.Stored(revision.toHex()))) {
             return files.entry(path).fileOrNull();
         } catch (GitOperationException failure) {
             throw failure;
@@ -134,7 +141,7 @@ public final class GitFile {
 
     public boolean isCurrent(CommitId revision) throws GitOperationException {
         CommitId current = revision().orElse(null);
-        return Objects.equals(revision, current) || Objects.equals(objectId(revision), objectId(current));
+        return sameContent(provider.retained(repositoryName).eventSource(), revision, current);
     }
 
     @Override

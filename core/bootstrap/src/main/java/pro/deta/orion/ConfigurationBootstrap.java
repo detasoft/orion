@@ -5,7 +5,6 @@ import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.fileapi.GitFileEvents;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
@@ -30,8 +29,7 @@ public final class ConfigurationBootstrap {
     }
 
     public static BlobOrionConfigurationStorage storage(GitFile file) {
-        GitFileEvents events = new GitFileEvents(file);
-        return new BlobOrionConfigurationStorage(new GitBlobStorage(events), events.events());
+        return new BlobOrionConfigurationStorage(new GitBlobStorage(file), file.events());
     }
 
     private static BootstrapConfigurationSourceConfig repositoryConfiguration(

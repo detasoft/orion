@@ -61,8 +61,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.fileapi.GitFileEvents;
-import pro.deta.orion.git.fileapi.GitFileChanged;
+import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -73,6 +72,7 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -109,8 +109,8 @@ class GitBlobStorageTest {
         OrionDocumentCodec.write(OrionDocument.withAccessControl(new AccessControl()), xml);
         Fixture fixture = fixture(Map.of("orion.xml", xml.toByteArray()));
         try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(
-                new GitBlobStorage(new GitFileEvents(
-                        new GitFile(fixture.provider(), fixture.repository().ref(REF), "orion.xml"))),
+                new GitBlobStorage(
+                        new GitFile(fixture.provider(), fixture.repository().ref(REF), "orion.xml")),
                 testRuntime.events());
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
             OrionConfigurationEditor editor = new OrionConfigurationEditor(
@@ -158,7 +158,7 @@ class GitBlobStorageTest {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("<orion/>"), MATERIAL_PATH, bytes("material")));
         try (NativeGitRepositoryProvider provider = fixture.provider();
              GitBlobStorage configuration = new GitBlobStorage(
-                     new GitFileEvents(new GitFile(provider, fixture.repository().ref(REF), "orion.xml")));
+                     new GitFile(provider, fixture.repository().ref(REF), "orion.xml"));
              GitBlobStorage material = fixture.store()) {
             List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
             Subscription subscription = testRuntime.events().subscribe(VcResourceModified.class, event -> {
@@ -196,22 +196,15 @@ class GitBlobStorageTest {
     void reportsNoOldRevisionWhenCreatingANewBranch() throws Exception {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("<orion/>")));
         try (NativeGitRepositoryProvider provider = fixture.provider();
-             GitBlobStorage storage = new GitBlobStorage(new GitFileEvents(
-                     new GitFile(provider, fixture.repository().ref("refs/heads/new"), "orion.xml")))) {
-            List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
-            Subscription subscription = testRuntime.events().subscribe(VcResourceModified.class, event -> {
-                if (storage.id().equals(event.resourceId())) changes.add(event);
-            });
-            try {
-                VcRevision.Stored saved = new VcRevision.Stored(fixture.repository().refs().get(REF));
-                fixture.repository().updateRef(
-                        RefUpdate.fromWire("refs/heads/new", "0".repeat(40), saved.value()));
-                testRuntime.awaitEvents();
-                assertThat(changes).extracting(VcResourceModified::revision).containsExactly(saved);
-                assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
-            } finally {
-                subscription.close();
-            }
+             GitBlobStorage storage = new GitBlobStorage(
+                     new GitFile(provider, fixture.repository().ref("refs/heads/new"), "orion.xml"))) {
+            List<VcResourceModified> changes = observe(storage);
+            VcRevision.Stored saved = new VcRevision.Stored(fixture.repository().refs().get(REF));
+            fixture.repository().updateRef(
+                    RefUpdate.fromWire("refs/heads/new", "0".repeat(40), saved.value()));
+            testRuntime.awaitEvents();
+            assertThat(changes).extracting(VcResourceModified::revision).containsExactly(saved);
+            assertThat(changes.getFirst().oldRevision()).isEqualTo(new VcRevision.Absent());
         }
     }
 
@@ -222,7 +215,7 @@ class GitBlobStorageTest {
                 new VcChangeAuthor("Configuration editor", "editor@example.test"), "Update configuration");
         try (NativeGitRepositoryProvider provider = fixture.provider();
              GitBlobStorage storage = new GitBlobStorage(
-                     new GitFileEvents(new GitFile(provider, fixture.repository().ref(REF), "orion.xml")))) {
+                     new GitFile(provider, fixture.repository().ref(REF), "orion.xml"))) {
             BlobStorageOperations initial = open(storage);
             VcRevision.Stored saved = save(storage, initial.revision(), bytes("<orion />"), metadata);
             assertThat(storage.readBytes(saved)).isEqualTo(bytes("<orion />"));
@@ -257,8 +250,8 @@ class GitBlobStorageTest {
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(fixture.store(),
                      new KeyMaterialCodec(options), testRuntime.events()));
              BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(
-                     new GitBlobStorage(new GitFileEvents(
-                             new GitFile(provider, fixture.repository().ref(REF), "orion.xml"))),
+                     new GitBlobStorage(
+                             new GitFile(provider, fixture.repository().ref(REF), "orion.xml")),
                      testRuntime.unstartedEvents())) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
                 modification.generateKey("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048);
@@ -316,7 +309,7 @@ class GitBlobStorageTest {
             pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager() {
                 @Override
                 public void publish(Object key, pro.deta.orion.event.type.OrionEvent event) {
-                    if (event instanceof pro.deta.orion.git.nativestorage.RepositoryRefChanged change
+                    if (event instanceof RepositoryRefChanged change
                             && activeStore.get() != null) {
                         try {
                             VcRevision observed = executor.submit(() -> {
@@ -337,8 +330,8 @@ class GitBlobStorageTest {
             try (NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(events)) {
                 NativeGitRepository repository = provider.create(REPOSITORY).valueOrFailure("create repository");
                 seedEmptyCommit(repository);
-                try (GitBlobStorage store = new GitBlobStorage(new GitFileEvents(
-                        new GitFile(provider, repository.ref(REF), MATERIAL_PATH)))) {
+                try (GitBlobStorage store = new GitBlobStorage(
+                        new GitFile(provider, repository.ref(REF), MATERIAL_PATH))) {
                     activeStore.set(store);
                     VcRevision.Stored saved = save(store, open(store).revision(), bytes("material"));
                     assertThat(open(store).revision()).isEqualTo(saved);
@@ -489,8 +482,8 @@ class GitBlobStorageTest {
                                 throw new IllegalStateException(failure);
                             }
                         });
-        GitBlobStorage store = new GitBlobStorage(new GitFileEvents(
-                new GitFile(provider, repository.ref(REF), MATERIAL_PATH)));
+        GitBlobStorage store = new GitBlobStorage(
+                new GitFile(provider, repository.ref(REF), MATERIAL_PATH));
         VcRevision observedVersion = open(store).revision();
 
         assertThatThrownBy(() -> save(store, observedVersion,
@@ -524,7 +517,7 @@ class GitBlobStorageTest {
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
         GitFile file = factory.resolveBootstrap("material", source, true).orElseThrow();
-        GitBlobStorage store = new GitBlobStorage(new GitFileEvents(file));
+        GitBlobStorage store = new GitBlobStorage(file);
 
         VcRevision base = open(store).revision();
         assertThatThrownBy(() -> store.readBytes(new VcRevision.Latest()))
@@ -554,17 +547,10 @@ class GitBlobStorageTest {
     }
 
     @Test
-    void reportsOnlyFileChangesAndReadsTheirExactCommits() throws Exception {
+    void ignoresChangesToOtherFilesAndBranches() throws Exception {
         Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("initial")));
         try (GitBlobStorage store = fixture.store()) {
-            testRuntime.awaitEvents();
-            List<VcRevision.Stored> revisions = new CopyOnWriteArrayList<>();
-            GitFile file = new GitFile(fixture.provider(), fixture.repository().ref(REF), MATERIAL_PATH);
-            GitFileEvents source = new GitFileEvents(file);
-            testRuntime.own(source);
-            testRuntime.own(source.events().subscribe(GitFileChanged.class, event -> {
-                if (source.matches(event)) revisions.add(new VcRevision.Stored(event.revision().toHex()));
-            }));
+            List<VcResourceModified> changes = observe(store);
             {
                 NativeGitRepository targetRepository = fixture.repository();
                 GitRef branch = targetRepository.ref(REF);
@@ -589,14 +575,39 @@ class GitBlobStorageTest {
                 }
             }
             testRuntime.awaitEvents();
-            assertThat(revisions).isEmpty();
-            VcRevision.Stored first = save(store, open(store).revision(), bytes("first"));
-            VcRevision.Stored second = save(store, first, bytes("second"));
-            testRuntime.awaitEvents();
-            assertThat(revisions).containsExactly(first, second);
-            assertThat(store.readBytes(first)).isEqualTo(bytes("first"));
-            assertThat(store.readBytes(second)).isEqualTo(bytes("second"));
+            assertThat(changes).isEmpty();
         }
+    }
+
+    @Test
+    void reportsBothChangesWhenContentIsRestoredBeforeDelivery() throws Exception {
+        Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("initial")));
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        try (Subscription gate = testRuntime.events().subscribe(RepositoryRefChanged.class,
+                     event -> release.orTimeout(5, TimeUnit.SECONDS).join());
+             GitBlobStorage store = fixture.store()) {
+            List<VcResourceModified> changes = observe(store);
+            VcRevision initial = open(store).revision();
+            VcRevision.Stored first = save(store, initial, bytes("changed"));
+            VcRevision.Stored second = save(store, first, bytes("initial"));
+            assertThat(release.complete(null)).isTrue();
+            testRuntime.awaitEvents();
+
+            assertThat(changes).extracting(VcResourceModified::oldRevision).containsExactly(initial, first);
+            assertThat(changes).extracting(VcResourceModified::revision).containsExactly(first, second);
+            assertThat(store.readBytes(first)).isEqualTo(bytes("changed"));
+            assertThat(store.readBytes(second)).isEqualTo(bytes("initial"));
+        } finally {
+            release.complete(null);
+        }
+    }
+
+    private List<VcResourceModified> observe(GitBlobStorage store) {
+        List<VcResourceModified> changes = new CopyOnWriteArrayList<>();
+        testRuntime.own(testRuntime.events().subscribe(VcResourceModified.class, event -> {
+            if (store.id().equals(event.resourceId())) changes.add(event);
+        }));
+        return changes;
     }
 
     @Test
@@ -880,8 +891,7 @@ class GitBlobStorageTest {
             NativeGitRepository repository,
             NativeGitRepositoryProvider provider) {
         private GitBlobStorage store() {
-            return new GitBlobStorage(new GitFileEvents(
-                    new GitFile(provider, repository.ref(REF), MATERIAL_PATH)));
+            return new GitBlobStorage(new GitFile(provider, repository.ref(REF), MATERIAL_PATH));
         }
     }
 
@@ -914,8 +924,7 @@ class GitBlobStorageTest {
 
     private record CountingFixture(NativeGitRepository repository, CountingProvider provider) {
         private GitBlobStorage store() {
-            return new GitBlobStorage(new GitFileEvents(
-                    new GitFile(provider, repository.ref(REF), MATERIAL_PATH)));
+            return new GitBlobStorage(new GitFile(provider, repository.ref(REF), MATERIAL_PATH));
         }
     }
 

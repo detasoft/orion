@@ -17,6 +17,7 @@ import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
+import pro.deta.orion.util.VcResourceModified;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -84,6 +85,9 @@ class GitFileBindingTest {
         List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
         runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
 
+        GitBlobStorage store = new GitBlobStorage(file);
+        runtime.own(store);
+        List<VcRevision> notifications = observe(store);
         CommitId first = seed(repository, REF);
         CommitId second = file.write(first, bytes("second"), METADATA);
         GitOperationException.requireSuccess(
@@ -102,28 +106,33 @@ class GitFileBindingTest {
         assertThat(changes.get(1).commit()).isEqualTo(second);
         assertThat(changes.getLast().previousCommit()).contains(second);
         assertThatThrownBy(changes.getLast()::commit).isInstanceOf(IllegalStateException.class);
+        assertThat(file.contentChanged(changes.getLast())).isFalse();
+        assertThat(notifications).containsExactly(new VcRevision.Stored(second.toHex()));
     }
 
     @Test
-    void isolatesSameNamedRepositoriesOnOneEventManager() throws Exception {
+    void ignoresLateEventsAfterRebindingToAnotherRepositoryWithTheSameName() throws Exception {
         NativeGitRepositoryProvider left = NativeGitRepositoryProvider.inMemory(runtime.events());
         NativeGitRepositoryProvider right = NativeGitRepositoryProvider.inMemory(runtime.events());
         runtime.own(left);
         runtime.own(right);
-        NativeGitRepository local = left.create("same").valueOrFailure("create local");
-        NativeGitRepository other = right.create("same").valueOrFailure("create other");
-        GitFile file = new GitFile(left, local.ref(REF), "material");
-        List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
-        runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
-
-        seed(other, REF);
-        seed(local, REF);
+        NativeGitRepository original = left.create("same").valueOrFailure("create original");
+        NativeGitRepository replacement = right.create("same").valueOrFailure("create replacement");
+        GitFile file = new GitFile(left, original.ref(REF), "material");
+        CommitId first = seed(replacement, REF);
+        CommitId second = new GitFile(right, replacement.ref(REF), "material")
+                .write(first, bytes("second"), METADATA);
         runtime.awaitEvents();
 
-        assertThat(changes).hasSize(2);
-        assertThat(changes).filteredOn(file::matches).extracting(RepositoryRefChanged::repositoryId)
-                .containsExactly(local.repositoryId());
-        assertThat(left.retained(local.repositoryId().name())).isSameAs(local);
+        try (GitBlobStorage store = new GitBlobStorage(file)) {
+            List<VcRevision> revisions = observe(store);
+            left.bind("same", replacement);
+            RefUpdate update = RefUpdate.fromWire(REF, first.toHex(), second.toHex());
+            runtime.events().publishAndWait(REF, new RepositoryRefChanged(original.repositoryId(), update));
+            assertThat(revisions).isEmpty();
+            runtime.events().publishAndWait(REF, new RepositoryRefChanged(replacement.repositoryId(), update));
+            assertThat(revisions).containsExactly(new VcRevision.Stored(second.toHex()));
+        }
     }
 
     @Test
@@ -169,13 +178,10 @@ class GitFileBindingTest {
         GitFile file = new GitFile(provider, repository.ref("main"), "material");
         CommitId first = file.write(seed(repository, REF), bytes("first"), METADATA);
         runtime.awaitEvents();
-        List<CommitId> changes = new CopyOnWriteArrayList<>();
-        GitFileEvents events = new GitFileEvents(file);
-        runtime.own(events);
-        runtime.own(runtime.events().subscribe(GitFileChanged.class, event -> {
-            if (events.matches(event)) changes.add(event.revision());
-        }));
-        try {
+        List<VcRevision> changes;
+        CommitId deleted;
+        try (GitBlobStorage store = new GitBlobStorage(file)) {
+            changes = observe(store);
             try (GitFileAccess access = repository.ref(REF).open()) {
                 access.entry("other").write(bytes("unrelated"));
                 VcRevision.Stored commit = access.commit(METADATA);
@@ -200,7 +206,6 @@ class GitFileBindingTest {
             assertThat(file.isCurrent(first)).isTrue();
             CommitId second = file.write(first, bytes("second"), METADATA);
             assertThat(file.isCurrent(first)).isFalse();
-            CommitId deleted;
             try (GitFileAccess access = repository.ref(REF).open()) {
                 access.entry("material").delete();
                 VcRevision.Stored created = access.commit(METADATA);
@@ -208,15 +213,21 @@ class GitFileBindingTest {
                 deleted = new CommitId(created.value());
             }
             runtime.awaitEvents();
-            assertThat(changes).containsExactly(second, deleted);
+            assertThat(changes).containsExactly(
+                    new VcRevision.Stored(second.toHex()), new VcRevision.Stored(deleted.toHex()));
             assertThat(file.read(first)).isEqualTo(bytes("first"));
-            events.close();
-            file.write(deleted, bytes("restored"), METADATA);
-            runtime.awaitEvents();
-            assertThat(changes).containsExactly(second, deleted);
-        } finally {
-            events.close();
         }
+        file.write(deleted, bytes("restored"), METADATA);
+        runtime.awaitEvents();
+        assertThat(changes).hasSize(2);
+    }
+
+    private List<VcRevision> observe(GitBlobStorage store) {
+        List<VcRevision> revisions = new CopyOnWriteArrayList<>();
+        runtime.own(runtime.events().subscribe(VcResourceModified.class, event -> {
+            if (store.id().equals(event.resourceId())) revisions.add(event.revision());
+        }));
+        return revisions;
     }
 
     private static CommitId seed(NativeGitRepository repository, String ref) throws Exception {

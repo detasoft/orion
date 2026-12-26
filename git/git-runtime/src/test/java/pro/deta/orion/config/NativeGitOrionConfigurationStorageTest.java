@@ -12,8 +12,6 @@ import pro.deta.orion.git.fileapi.GitBlobStorage;
 
 import pro.deta.orion.git.fileapi.GitFile;
 
-import pro.deta.orion.git.fileapi.GitFileEvents;
-
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,11 +67,10 @@ class NativeGitOrionConfigurationStorageTest {
         }
 
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFileEvents(
                 new GitFile(
                     provider,
                     repository.ref("main"),
-                    ACL_PATH))), testRuntime.unstartedEvents());
+                    ACL_PATH)), testRuntime.unstartedEvents());
 
         assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
                 .isEqualTo(document("resolved acl"));
@@ -115,7 +112,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(provider.bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE))
                 .contains("team/repo");
         OrionVersionedConfigurationStorage storage =
-                new BlobOrionConfigurationStorage(new GitBlobStorage(new GitFileEvents(configurationFile)),
+                new BlobOrionConfigurationStorage(new GitBlobStorage(configurationFile),
                         testRuntime.unstartedEvents());
 
         OrionDocumentRevision loaded = storage.load();
@@ -656,12 +653,11 @@ class NativeGitOrionConfigurationStorageTest {
 
     private OrionVersionedConfigurationStorage gitStorage(NativeGitRepositoryProvider provider, String path) {
         BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFileEvents(
                 new GitFile(
                     provider,
                     provider.openForRead("internal/configuration").valueOrFailure("configuration")
                             .ref("configuration"),
-                    path))), testRuntime.unstartedEvents());
+                    path)), testRuntime.unstartedEvents());
         testRuntime.own(storage);
         return storage;
     }

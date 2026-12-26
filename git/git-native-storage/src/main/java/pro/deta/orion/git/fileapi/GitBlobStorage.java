@@ -2,6 +2,8 @@ package pro.deta.orion.git.fileapi;
 
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
+import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.util.Subscription;
@@ -15,38 +17,47 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.Optional;
 
 public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
-    private final GitFileEvents fileEvents;
+    private final GitFile file;
     private final Subscription subscription;
 
-    public GitBlobStorage(GitFileEvents events) {
-        super(events.events());
-        this.fileEvents = events;
-        subscription = this.events.subscribe(GitFileChanged.class, this::accept);
+    public GitBlobStorage(GitFile file) {
+        super(file.events());
+        this.file = file;
+        subscription = events.subscribe(RepositoryRefChanged.class, this::accept);
+    }
+
+    private static VcRevision revisionOf(Optional<? extends ObjectId> commit) {
+        return commit.<VcRevision>map(id -> new VcRevision.Stored(id.toHex()))
+                .orElseGet(VcRevision.Absent::new);
     }
 
     private VcRevision currentRevision() {
-        return fileEvents.file().revision().<VcRevision>map(id -> new VcRevision.Stored(id.toHex()))
-                .orElseGet(VcRevision.Absent::new);
+        return revisionOf(file.revision());
     }
 
     @Override
     public boolean isCurrent(VcRevision revision) {
         CommitId expected = revision instanceof VcRevision.Stored stored ? new CommitId(stored.value()) : null;
         try {
-            return fileEvents.file().isCurrent(expected);
+            return file.isCurrent(expected);
         } catch (GitOperationException failure) {
             throw new IllegalStateException("Cannot check Git blob revision", failure);
         }
     }
 
-    private void accept(GitFileChanged event) {
-        if (!fileEvents.matches(event)) return;
-        VcRevision oldRevision = event.oldRevision()
-                .<VcRevision>map(id -> new VcRevision.Stored(id.toHex())).orElseGet(VcRevision.Absent::new);
-        VcRevision.Stored revision = new VcRevision.Stored(event.revision().toHex());
-        if (!oldRevision.equals(revision)) event.publish(new VcResourceModified(id(), oldRevision, revision));
+    private void accept(RepositoryRefChanged change) {
+        try {
+            if (!file.contentChanged(change)) return;
+        } catch (GitOperationException | RuntimeException failure) {
+            System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,
+                    "Cannot inspect Git file change for " + file, failure);
+            return;
+        }
+        change.publish(new VcResourceModified(id(), revisionOf(change.previousCommit()),
+                new VcRevision.Stored(change.commit().toHex())));
     }
 
     @Override
@@ -107,10 +118,9 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
                 }
                 CommitId expected = revision() instanceof VcRevision.Stored stored ? new CommitId(stored.value()) : null;
                 try {
-                    return new VcRevision.Stored(fileEvents.file().write(expected, content, description).toHex());
+                    return new VcRevision.Stored(file.write(expected, content, description).toHex());
                 } catch (GitRefConflictException failure) {
-                    VcRevision actual = failure.actual().<VcRevision>map(id -> new VcRevision.Stored(id.toHex()))
-                            .orElseGet(VcRevision.Absent::new);
+                    VcRevision actual = revisionOf(failure.actual());
                     VcModificationException conflict = new VcModificationException(revision(), actual);
                     conflict.initCause(failure);
                     throw conflict;
@@ -131,7 +141,7 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     private byte[] readSnapshot(VcRevision revision) {
         if (!(revision instanceof VcRevision.Stored stored)) return null;
         try {
-            return fileEvents.file().read(new CommitId(stored.value()));
+            return file.read(new CommitId(stored.value()));
         } catch (GitRepositoryFileNotFoundException missing) {
             return null;
         } catch (GitOperationException failure) {
@@ -144,6 +154,5 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     @Override
     public void close() {
         subscription.close();
-        fileEvents.close();
     }
 }

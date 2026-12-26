@@ -21,7 +21,11 @@ import pro.deta.orion.event.OrionEventManager;
 
 import pro.deta.orion.git.fileapi.GitFile;
 
-import pro.deta.orion.git.fileapi.GitFileEvents;
+import pro.deta.orion.config.BlobOrionConfigurationStorage;
+import pro.deta.orion.config.ConfigurationChanged;
+import pro.deta.orion.config.OrionConfigurationEditor;
+import pro.deta.orion.git.nativestorage.GitRef;
+import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
 
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import java.util.ArrayList;
@@ -418,8 +422,7 @@ class BootstrapContextTest {
                 KeyMaterialId staged = new KeyMaterialId("server-signing-v2", 1);
                 try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("correct-password".toCharArray());
                      OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
-                             new GitBlobStorage(new GitFileEvents(
-                                     new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))),
+                             materialStorage(backend),
                              new KeyMaterialCodec(options),
                              testRuntime.unstartedEvents()))) {
                     try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
@@ -459,8 +462,7 @@ class BootstrapContextTest {
                     .hasMessage("Bootstrap inputs are unavailable or invalid")
                     .rootCause()
                     .hasMessageContaining("Bootstrap source path is unavailable: material");
-            VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                    new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+            VcRevision materialRevision = materialRevision(backend);
             assertThat(materialRevision)
                     .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
@@ -494,8 +496,7 @@ class BootstrapContextTest {
                 assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, borrow(incomplete)))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("Bootstrap inputs are unavailable or invalid");
-                VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                        new GitFile(incomplete, incomplete.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+                VcRevision materialRevision = materialRevision(incomplete);
                 assertThat(materialRevision)
                         .isEqualTo(new VcRevision.Stored(incomplete.retained("orion").refs().get("refs/heads/main")));
 
@@ -782,8 +783,7 @@ class BootstrapContextTest {
             assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, borrow(backend)))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Bootstrap inputs are unavailable or invalid");
-            VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                    new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+            VcRevision materialRevision = materialRevision(backend);
             assertThat(materialRevision)
                     .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
@@ -1067,6 +1067,85 @@ class BootstrapContextTest {
                         .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                 assertThat(restarted.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptsXmlAndItsNewIdentityFromOneCommitInEitherSubscriptionOrder(boolean xmlFirst)
+            throws Exception {
+        char[] password = ENVIRONMENT.get(PASSWORD_ENV).toCharArray();
+        InMemoryBlobStorage staged = testRuntime.pkcs12Store(password);
+        byte[] initial = staged.readBytes(new VcRevision.Latest());
+        KeyMaterialId identity = new KeyMaterialId("identity", 1);
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(password);
+             OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     staged, new KeyMaterialCodec(options), testRuntime.events()));
+             KeyMaterialOperation edit = writer.open(new VcRevision.Stored(writer.revision()))) {
+            edit.generateKey(identity.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                    KeyMaterialAlgorithm.RSA, 2048);
+            edit.commit(VcChangeDescription.EMPTY);
+        }
+        OrionHttpsConfiguration https = new OrionHttpsConfiguration(false, "localhost", 8443, null,
+                Optional.of(identity), Optional.empty(), OrionHttpsConfiguration.ClientAuthentication.DISABLED,
+                List.of(), Optional.empty());
+        OrionDocument updated = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
+                Optional.of(https), List.of(), List.of(), List.of(), List.of(), List.of()), List.of());
+        ByteArrayOutputStream xml = new ByteArrayOutputStream();
+        OrionDocumentCodec.write(updated, xml);
+
+        NativeGitRepositoryProvider provider = repositoryWith(configuration(),
+                Map.of("orion.xml", xml(), "material.p12", initial));
+        testRuntime.own(provider);
+        testRuntime.awaitEvents();
+        GitRef branch = provider.retained("orion").ref("main");
+        GitFile config = new GitFile(provider, branch, "orion.xml");
+        GitFile keys = new GitFile(provider, branch, "material.p12");
+        GitBlobStorage first = new GitBlobStorage(xmlFirst ? config : keys);
+        GitBlobStorage second = new GitBlobStorage(xmlFirst ? keys : config);
+        OrionEventManager events = testRuntime.events();
+        try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(xmlFirst ? first : second, events);
+             KeyMaterialOptions options = KeyMaterialOptions.pkcs12(ENVIRONMENT.get(PASSWORD_ENV).toCharArray());
+             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     xmlFirst ? second : first, new KeyMaterialCodec(options), events))) {
+            OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material, events);
+            editor.onStart();
+            List<OrionEvent> delivered = new ArrayList<>();
+            try (Subscription blobs = events.subscribe(VcResourceModified.class, delivered::add);
+                 Subscription documents = events.subscribe(ConfigurationChanged.class, delivered::add);
+                 GitFileAccess files = branch.open()) {
+                files.entry("orion.xml").write(xml.toByteArray());
+                files.entry("material.p12").write(staged.readBytes(new VcRevision.Latest()));
+                VcRevision.Stored next = files.commit(VcChangeDescription.EMPTY);
+                branch.update(files.baseRevision(), next);
+                testRuntime.awaitEvents();
+
+                assertThat(delivered).hasSize(3);
+                assertThat(delivered.subList(0, 2)).allSatisfy(event -> {
+                    assertThat(event).isInstanceOfSatisfying(VcResourceModified.class, change -> {
+                        assertThat(change.oldRevision()).isEqualTo(files.baseRevision());
+                        assertThat(change.revision()).isEqualTo(next);
+                    });
+                });
+                assertThat(delivered.subList(0, 2)).extracting(event -> ((VcResourceModified) event).resourceId())
+                        .containsExactlyInAnyOrder(first.id(), second.id());
+                assertThat(delivered.get(2)).isInstanceOf(ConfigurationChanged.class);
+                assertThat(editor.current().revision()).isEqualTo(next);
+                assertThat(editor.current().result().valueOrFailure("configuration").system().https()
+                        .orElseThrow().identity()).contains(identity);
+            } finally {
+                editor.onStop();
+            }
+        }
+    }
+
+    private static GitBlobStorage materialStorage(NativeGitRepositoryProvider provider) {
+        return new GitBlobStorage(new GitFile(provider, provider.retained("orion").ref("main"), "material.p12"));
+    }
+
+    private static VcRevision materialRevision(NativeGitRepositoryProvider provider) {
+        try (GitBlobStorage storage = materialStorage(provider)) {
+            return storage.read(new VcRevision.Latest(), operation -> operation.revision());
         }
     }
 

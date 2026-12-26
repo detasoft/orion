@@ -8,8 +8,6 @@ import pro.deta.orion.git.fileapi.GitBlobStorage;
 
 import pro.deta.orion.git.fileapi.GitFile;
 
-import pro.deta.orion.git.fileapi.GitFileEvents;
-
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -58,11 +56,10 @@ class NativeSshCredentialPersistenceTest {
                 NativeGitRepositoryProvider.file(root, testRuntime.events());
         NativeGitRepository repository = provider.create("acl").valueOrFailure("create repository");
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFileEvents(
                 new GitFile(
                     provider,
                     repository.ref("main"),
-                    "users.xml"))), testRuntime.unstartedEvents());
+                    "users.xml")), testRuntime.unstartedEvents());
         User alice = new User("alice", null, null, "alice@example.test",
                 List.of(), List.of(), List.of());
         AccessControl primary = new AccessControl(List.of(alice), List.of(), List.of());
@@ -114,11 +111,11 @@ class NativeSshCredentialPersistenceTest {
         }
         NativeGitRepositoryProvider reopenedProvider = NativeGitRepositoryProvider.file(root, testRuntime.events());
         OrionConfigurationEditor reopenedEditor = new OrionConfigurationEditor(
-                        new BlobOrionConfigurationStorage(new GitBlobStorage(new GitFileEvents(
+                        new BlobOrionConfigurationStorage(new GitBlobStorage(
                                 new GitFile(
                                     reopenedProvider,
                                     reopenedProvider.openForRead("acl").valueOrFailure("acl").ref("main"),
-                                    "users.xml"))), testRuntime.unstartedEvents()),
+                                    "users.xml")), testRuntime.unstartedEvents()),
                         pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable(),
                         testRuntime.events());
         OrionAccessControlServiceImpl reopened = service(reopenedEditor);
