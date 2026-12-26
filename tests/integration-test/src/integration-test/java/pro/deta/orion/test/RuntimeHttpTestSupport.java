@@ -2,7 +2,7 @@ package pro.deta.orion.test;
 
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.component.OrionComponent;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.internal.UserEmail;
@@ -144,7 +144,7 @@ final class RuntimeHttpTestSupport {
             BootstrapConfiguration configuration,
             OrionApplicationLifecycle lifecycle,
             OrionAccessControlServiceImpl accessControlService,
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             TestServerIdentityMaterial identity,
             int httpPort,
             int gitPort,

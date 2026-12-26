@@ -57,7 +57,7 @@ import pro.deta.orion.util.VcChangeDescription;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.git.fileapi.GitFile;
@@ -156,7 +156,7 @@ class GitBlobStorageTest {
     @Test
     void subscribesOnlyToItsBlobAndStopsDeliveryAfterUnsubscribe() throws Exception {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("<orion/>"), MATERIAL_PATH, bytes("material")));
-        try (NativeGitRepositoryProvider provider = fixture.provider();
+        try (GitRepositories provider = fixture.provider();
              GitBlobStorage configuration = new GitBlobStorage(
                      new GitFile(provider, fixture.repository().ref(REF), "orion.xml"));
              GitBlobStorage material = fixture.store()) {
@@ -195,7 +195,7 @@ class GitBlobStorageTest {
     @Test
     void reportsNoOldRevisionWhenCreatingANewBranch() throws Exception {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("<orion/>")));
-        try (NativeGitRepositoryProvider provider = fixture.provider();
+        try (GitRepositories provider = fixture.provider();
              GitBlobStorage storage = new GitBlobStorage(
                      new GitFile(provider, fixture.repository().ref("refs/heads/new"), "orion.xml"))) {
             List<VcResourceModified> changes = observe(storage);
@@ -213,7 +213,7 @@ class GitBlobStorageTest {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("<orion/>")));
         VcChangeDescription metadata = new VcChangeDescription(
                 new VcChangeAuthor("Configuration editor", "editor@example.test"), "Update configuration");
-        try (NativeGitRepositoryProvider provider = fixture.provider();
+        try (GitRepositories provider = fixture.provider();
              GitBlobStorage storage = new GitBlobStorage(
                      new GitFile(provider, fixture.repository().ref(REF), "orion.xml"))) {
             BlobStorageOperations initial = open(storage);
@@ -245,7 +245,7 @@ class GitBlobStorageTest {
         ByteArrayOutputStream xml = new ByteArrayOutputStream();
         OrionDocumentCodec.write(document, xml);
         Fixture fixture = fixture(Map.of("orion.xml", xml.toByteArray()));
-        try (NativeGitRepositoryProvider provider = fixture.provider();
+        try (GitRepositories provider = fixture.provider();
              KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(fixture.store(),
                      new KeyMaterialCodec(options), testRuntime.events()));
@@ -327,7 +327,7 @@ class GitBlobStorageTest {
                 }
             };
             events.onStart();
-            try (NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(events)) {
+            try (GitRepositories provider = GitRepositories.inMemory(events)) {
                 NativeGitRepository repository = provider.create(REPOSITORY).valueOrFailure("create repository");
                 seedEmptyCommit(repository);
                 try (GitBlobStorage store = new GitBlobStorage(
@@ -446,7 +446,7 @@ class GitBlobStorageTest {
 
     @Test
     void rejectsAnUpdateCommittedBetweenPreparationAndPublication() throws Exception {
-        NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories backend = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = backend.create(REPOSITORY).valueOrFailure("create repository");
         {
             NativeGitRepository targetRepository = repository;
@@ -890,7 +890,7 @@ class GitBlobStorageTest {
 
     private record Fixture(
             NativeGitRepository repository,
-            NativeGitRepositoryProvider provider) {
+            GitRepositories provider) {
         private GitBlobStorage store() {
             return new GitBlobStorage(new GitFile(provider, repository.ref(REF), MATERIAL_PATH));
         }
@@ -930,7 +930,7 @@ class GitBlobStorageTest {
     }
 
     /** Counts {@code openFiles} calls on the retained repository, which pinned reads use. */
-    private final class CountingProvider extends NativeGitRepositoryProvider {
+    private final class CountingProvider extends GitRepositories {
         private final AtomicInteger opens = new AtomicInteger();
         private NativeGitRepository view;
 
@@ -954,17 +954,17 @@ class GitBlobStorageTest {
         }
     }
 
-    private final class InterleavingProvider extends NativeGitRepositoryProvider {
+    private final class InterleavingProvider extends GitRepositories {
         @Override
         public void close() {
             delegate.close();
         }
 
-        private final NativeGitRepositoryProvider delegate;
+        private final GitRepositories delegate;
         private final Runnable beforePublish;
         private boolean interleaved;
 
-        private InterleavingProvider(NativeGitRepositoryProvider delegate, Runnable beforePublish) {
+        private InterleavingProvider(GitRepositories delegate, Runnable beforePublish) {
             super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
             this.delegate = delegate;
             this.beforePublish = beforePublish;

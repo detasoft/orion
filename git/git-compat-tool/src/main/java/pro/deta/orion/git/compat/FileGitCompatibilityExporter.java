@@ -5,7 +5,7 @@ import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
@@ -63,7 +63,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
             throw new IOException("Export parent directory does not exist: " + parent);
         }
         Path temporary = Files.createTempDirectory(parent, ".orion-git-export-");
-        try (NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(
+        try (GitRepositories provider = GitRepositories.file(
                 sourceStore, new pro.deta.orion.event.OrionEventManager())) {
             if (!provider.exists(repositoryName)) {
                 throw new IOException("Source repository does not exist: " + repositoryName);

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
@@ -60,7 +60,7 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void rejectsKnownPackBeforeStorageReadForBranchRestrictedReader() throws Exception {
-        NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories backend = GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = backend.create("team/project").valueOrFailure("repository");
         PublishedPackFixture pack = publishPack(repository);
         RecordingProvider provider = new RecordingProvider(backend);
@@ -82,7 +82,7 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void wildcardBranchReaderCanDownloadStoredPack() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories provider = GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = provider.create("team/project").valueOrFailure("repository");
         PublishedPackFixture pack = publishPack(repository);
         Grant wildcard = new Grant("reader", List.of(
@@ -102,7 +102,7 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void assignedBranchDenyRevokesStoredPackAccessForExistingOrganizationIdentity() throws Exception {
-        NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories backend = GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = backend.create("acme/team/project").valueOrFailure("repository");
         PublishedPackFixture pack = publishPack(repository);
         RecordingProvider provider = new RecordingProvider(backend);
@@ -127,7 +127,7 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void hidesInternalPackEvenFromReaderWithRepositoryGrant() throws Exception {
-        NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories backend = GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = backend.create("team/project").valueOrFailure("repository");
         PublishedPackFixture pack = publishPack(repository);
         RecordingProvider provider = new RecordingProvider(backend);
@@ -145,8 +145,8 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void usesTheSameCanonicalNameForAuthorizationAndProviderRead() throws Exception {
-        NativeGitRepositoryProvider backend =
-                NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories backend =
+                GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = backend.create("team/project")
                 .valueOrFailure("repository");
         RecordingProvider provider = new RecordingProvider(backend);
@@ -176,7 +176,7 @@ class OrionGitPackfileRouteTest {
     @Test
     void rejectsInvalidPackIdentifier() throws Exception {
         OrionGitRoute route = gitRoute(
-                NativeGitRepositoryProvider.file(tempDir, events.events()));
+                GitRepositories.file(tempDir, events.events()));
         ResponseRecorder response = new ResponseRecorder();
 
         service(route,
@@ -192,8 +192,8 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void returnsNotFoundForMissingPack() throws Exception {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories provider =
+                GitRepositories.file(tempDir, events.events());
         provider.create("team/project").valueOrFailure("repository");
         OrionGitRoute route = gitRoute(provider);
         ResponseRecorder response = new ResponseRecorder();
@@ -212,8 +212,8 @@ class OrionGitPackfileRouteTest {
 
     @Test
     void rejectsReaderWithoutRepositoryGrant() throws Exception {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(tempDir, events.events());
+        GitRepositories provider =
+                GitRepositories.file(tempDir, events.events());
         NativeGitRepository repository = provider.create("team/project")
                 .valueOrFailure("repository");
         PublishedPackFixture pack = publishPack(repository);
@@ -235,7 +235,7 @@ class OrionGitPackfileRouteTest {
     @Test
     void rejectsInvalidRepositoryNamesBeforeProviderRead() throws Exception {
         RecordingProvider provider = new RecordingProvider(
-                NativeGitRepositoryProvider.file(tempDir, events.events()));
+                GitRepositories.file(tempDir, events.events()));
         OrionGitRoute route = gitRoute(provider);
         String packId = "a".repeat(40);
 
@@ -259,7 +259,7 @@ class OrionGitPackfileRouteTest {
         assertThat(provider.lastReadName).isNull();
     }
 
-    private static OrionGitRoute gitRoute(NativeGitRepositoryProvider provider) {
+    private static OrionGitRoute gitRoute(GitRepositories provider) {
         return new OrionGitRoute(new DefaultGitNativeRepositoryService(provider), new GitTransportConfig(), provider, null);
     }
 
@@ -370,13 +370,13 @@ class OrionGitPackfileRouteTest {
         }
     }
 
-    private final class RecordingProvider extends NativeGitRepositoryProvider {
+    private final class RecordingProvider extends GitRepositories {
         @Override
         public void close() {
             backend.close();
         }
 
-        private final NativeGitRepositoryProvider backend;
+        private final GitRepositories backend;
         private int readCalls;
         private String lastReadName;
         private boolean publicName = true;
@@ -386,7 +386,7 @@ class OrionGitPackfileRouteTest {
             return publicName;
         }
 
-        private RecordingProvider(NativeGitRepositoryProvider backend) {
+        private RecordingProvider(GitRepositories backend) {
             super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(events.events()));
             this.backend = backend;
         }

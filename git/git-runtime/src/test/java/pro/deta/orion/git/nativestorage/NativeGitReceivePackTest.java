@@ -238,7 +238,7 @@ class NativeGitReceivePackTest {
     }
 
     private NativeGitRepository repository() {
-        return NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        return GitRepositories.inMemory(testRuntime.events())
                 .create("demo")
                 .valueOrFailure("repository");
     }

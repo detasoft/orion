@@ -12,7 +12,7 @@ import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.config.*;
 import pro.deta.orion.auth.*;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.wire.GitWireBootstrap;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
@@ -52,8 +52,8 @@ class ConfiguredStorageManagementTest {
 
     private final MemoryStorage storage = new MemoryStorage();
     private final OrganizationId organization = new OrganizationId("acme");
-    private final NativeGitRepositoryProvider repositories =
-            NativeGitRepositoryProvider.inMemory(testRuntime.events());
+    private final GitRepositories repositories =
+            GitRepositories.inMemory(testRuntime.events());
     private OrionKeyMaterial material;
     private ConfiguredStorageManagement management;
     private OrionConfigurationEditor editor;
@@ -207,7 +207,7 @@ class ConfiguredStorageManagementTest {
     @Test
     void localStorageFailureRetainsRegistrationForAnIdenticalRetry() {
         java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean(true);
-        try (NativeGitRepositoryProvider observed = new NativeGitRepositoryProvider(
+        try (GitRepositories observed = new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events())) {
             @Override
             public Result<NativeGitRepository> create(String name) {
@@ -384,8 +384,8 @@ class ConfiguredStorageManagementTest {
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
-        pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider observed =
-                new pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider(
+        pro.deta.orion.git.nativestorage.GitRepositories observed =
+                new pro.deta.orion.git.nativestorage.GitRepositories(
                         pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                                 testRuntime.events())) {
                     @Override

@@ -20,7 +20,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -44,11 +44,11 @@ public final class ConfiguredStorageManagement implements StorageManagement {
     private final OrionAccessControlServiceImpl acl;
     private final OrionConfigurationEditor editor;
     private final ConfigurationSecrets secrets;
-    private final NativeGitRepositoryProvider repositories;
+    private final GitRepositories repositories;
 
     @Inject
     public ConfiguredStorageManagement(OrionAccessControlServiceImpl acl, OrionConfigurationEditor editor,
-            OrionKeyMaterial keyMaterial, NativeGitRepositoryProvider repositories) {
+            OrionKeyMaterial keyMaterial, GitRepositories repositories) {
         this.acl = acl;
         this.editor = editor;
         this.secrets = new ConfigurationSecrets(() -> editor.current().result()

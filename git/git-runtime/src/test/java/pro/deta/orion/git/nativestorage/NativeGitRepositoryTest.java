@@ -497,8 +497,8 @@ class NativeGitRepositoryTest {
 
     @Test
     void conditionalFileSaveRejectsStaleVersionAcrossProviders(@TempDir Path rootDirectory) throws Exception {
-        NativeGitRepositoryProvider firstProvider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories firstProvider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         NativeGitRepository first = firstProvider.create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(first, "main");
         try (GitFileAccess fileAccess = first.ref("main").open()) {
@@ -508,8 +508,8 @@ class NativeGitRepositoryTest {
             first.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
-        NativeGitRepositoryProvider secondProvider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories secondProvider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         NativeGitRepository second = secondProvider.find("demo").valueOrFailure("repository");
         String versionOne = second.refs().get("refs/heads/main");
         FileTestSupport.Prepared update = FileTestSupport.prepared(second, "main", versionOne, "stale",

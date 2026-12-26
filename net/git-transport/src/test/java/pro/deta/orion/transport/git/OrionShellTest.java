@@ -35,7 +35,7 @@ import pro.deta.orion.command.CommandRequest;
 import pro.deta.orion.command.CommandResult;
 import pro.deta.orion.command.CommandValue;
 import pro.deta.orion.command.DefaultCommandDispatcher;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.transport.git.auth.RootSshKeyEnrollmentSession;
 import pro.deta.orion.transport.git.auth.OrionSshAuthenticator;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
@@ -137,7 +137,7 @@ class OrionShellTest {
     @Test
     void interactiveShellDispatchesTheReadOnlyWhoamiCommand() throws Exception {
         DefaultOperatorDomainSource source = new DefaultOperatorDomainSource(
-                NativeGitRepositoryProvider.inMemory(testRuntime.events()),
+                GitRepositories.inMemory(testRuntime.events()),
                 new AggregateStateMachine(StateMachineDefinition.define().name("runtime").build()),
                 () -> new OperatorDomainViews.SystemResourceView(1, 0, 0, 0));
         CommandNode tree = new ReadOnlyDomainCommandCatalog(source).commandTree();

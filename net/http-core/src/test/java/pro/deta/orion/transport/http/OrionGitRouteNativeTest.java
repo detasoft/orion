@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -67,7 +67,7 @@ class OrionGitRouteNativeTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void organizationLocalCreationAllowsPushAndReadThroughBothEntryPoints(boolean apiCreation) throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         Grant access = new Grant("access", List.of(new GrantExpression(GrantKey.REPOSITORY, "acme/team/new"),
                 new GrantExpression(GrantKey.CREATE, "true"), new GrantExpression(GrantKey.READ_WRITE, "true")));
         User alice = new User("alice", null, null, null, List.of(), List.of(), List.of(access));
@@ -111,7 +111,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void protocolV2DiscoveryOmitsServiceAnnouncement() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -148,7 +148,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void branchRestrictedDiscoveryDoesNotAdvertisePackfileUris() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
@@ -163,7 +163,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void branchRestrictedHttpDiscoveryAndLsRefsHideSecretBranchesAndAllTags() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         PublishedObjectFixture fixture = publishObject(provider);
         NativeGitRepository repository = provider.find(REPOSITORY_NAME).valueOrFailure("repository");
         ObjectId secret = repository.writeObject(GitObjectType.BLOB, "secret".getBytes(StandardCharsets.UTF_8));
@@ -204,7 +204,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void branchRestrictedFetchRejectsUnadvertisedPackfileUris() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         PublishedObjectFixture fixture = publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
@@ -221,7 +221,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void branchRestrictedFetchStillReturnsAnInlinePack() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         PublishedObjectFixture fixture = publishObject(provider);
         NativeGitRepository repository = provider.find(REPOSITORY_NAME).valueOrFailure("repository");
         ObjectId secret = repository.writeObject(GitObjectType.BLOB, "secret".getBytes(StandardCharsets.UTF_8));
@@ -271,7 +271,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postUsesAutoPackfileUriBaseFromSmartHttpRequest() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         PublishedObjectFixture fixture = publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -313,7 +313,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postDecodesGzipRequestBody() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         PublishedObjectFixture fixture = publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -342,7 +342,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postDecodesGzipReceivePackRequestBody() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         NativeGitRepository repository = provider.create(REPOSITORY_NAME)
                 .valueOrFailure("repository");
         byte[] data = "received".getBytes(StandardCharsets.UTF_8);
@@ -376,7 +376,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postRejectsUnsupportedContentEncoding() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
@@ -400,7 +400,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postRejectsMalformedGzipRequestBody() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
@@ -424,7 +424,7 @@ class OrionGitRouteNativeTest {
     @Test
     void postRejectsUnexpectedContentTypeBeforeReadingRepository()
             throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         provider.create(REPOSITORY_NAME).valueOrFailure("repository");
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -451,7 +451,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void postRequiresCanonicalExactContentType() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         provider.create(REPOSITORY_NAME).valueOrFailure("repository");
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -481,7 +481,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void headUsesSmartDiscoveryGetSemantics() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
@@ -508,7 +508,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void rejectsUnknownDiscoveryServiceAsForbidden() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -523,7 +523,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void rejectsMissingOrBlankDiscoveryServiceAsBadRequest() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -542,7 +542,7 @@ class OrionGitRouteNativeTest {
     @Test
     void rejectsEndpointSpecificWrongMethodsWithAccurateAllowHeader()
             throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider),
                 autoPackfileUriConfig(), provider, null);
@@ -583,7 +583,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void requiresExplicitRepositoryBoundaryAndExactChildPath() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -605,7 +605,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void repositorySegmentsMayHaveOperationNames() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         String name = "organization/team/info/refs/project";
         provider.create(name).valueOrFailure("repository");
         OrionGitRoute route = new OrionGitRoute(
@@ -620,7 +620,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void rejectsDeniedReadAndWriteBeforeOpeningBodyOrResponseStream() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         provider.create(REPOSITORY_NAME).valueOrFailure("repository");
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -644,7 +644,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void receiveDiscoveryRequiresCreateGrantForMissingRepository() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider,
                 StorageManagementFixture.create(testRuntime, provider, List.of()));
@@ -667,7 +667,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void unknownHttpVerbUsesChildAllowHeader() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
         for (String[] endpoint : new String[][]{
@@ -683,7 +683,7 @@ class OrionGitRouteNativeTest {
 
     @Test
     void usesOneContextRelativePathForRoutingAndRepositoryResolution() throws Exception {
-        NativeGitRepositoryProvider provider = provider();
+        GitRepositories provider = provider();
         publishObject(provider);
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -721,8 +721,8 @@ class OrionGitRouteNativeTest {
         servlet.service(request, response);
     }
 
-    private NativeGitRepositoryProvider provider() {
-        return NativeGitRepositoryProvider.file(tempDir, testRuntime.events());
+    private GitRepositories provider() {
+        return GitRepositories.file(tempDir, testRuntime.events());
     }
 
     private static GitTransportConfig autoPackfileUriConfig() {
@@ -732,7 +732,7 @@ class OrionGitRouteNativeTest {
     }
 
     private static PublishedObjectFixture publishObject(
-            NativeGitRepositoryProvider provider) throws IOException {
+            GitRepositories provider) throws IOException {
         NativeGitRepository repository = provider.create(REPOSITORY_NAME)
                 .valueOrFailure("repository");
         byte[] data = "published".getBytes(StandardCharsets.UTF_8);

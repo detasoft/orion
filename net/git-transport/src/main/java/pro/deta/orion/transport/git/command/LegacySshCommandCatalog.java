@@ -25,7 +25,7 @@ import pro.deta.orion.command.CommandInvocation;
 import pro.deta.orion.command.CommandNode;
 import pro.deta.orion.command.CommandResult;
 import pro.deta.orion.command.CommandQuery;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.util.OrionProvider;
 import pro.deta.orion.trace.TraceRulesControl;
@@ -44,7 +44,7 @@ public final class LegacySshCommandCatalog {
 
     private final OrionAccessControlService accessControlService;
     private final AggregateStateMachine runtimeStateMachine;
-    private final NativeGitRepositoryProvider repositoryProvider;
+    private final GitRepositories repositoryProvider;
     private final Runnable shutdownAction;
     private final SshCredentialCommandCatalog sshCredentialCommandCatalog;
     private final ReadOnlyDomainCommandCatalog readOnlyDomainCommandCatalog;
@@ -56,7 +56,7 @@ public final class LegacySshCommandCatalog {
             OrionProvider orionProvider,
             OrionAccessControlService accessControlService,
             @Named("runtime") AggregateStateMachine runtimeStateMachine,
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             SshCredentialCommandCatalog sshCredentialCommandCatalog,
             ReadOnlyDomainCommandCatalog readOnlyDomainCommandCatalog,
             DecisionCommandCatalog decisionCommandCatalog,
@@ -76,7 +76,7 @@ public final class LegacySshCommandCatalog {
             OrionAccessControlService accessControlService,
             OrionConfigurationEditor editor,
             AggregateStateMachine runtimeStateMachine,
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             Runnable shutdownAction,
             ReadOnlyDomainCommandCatalog readOnlyDomainCommandCatalog,
             DecisionCommandCatalog decisionCommandCatalog,
@@ -95,7 +95,7 @@ public final class LegacySshCommandCatalog {
     private LegacySshCommandCatalog(
             OrionAccessControlService accessControlService,
             AggregateStateMachine runtimeStateMachine,
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             Runnable shutdownAction,
             SshCredentialCommandCatalog sshCredentialCommandCatalog,
             ReadOnlyDomainCommandCatalog readOnlyDomainCommandCatalog,

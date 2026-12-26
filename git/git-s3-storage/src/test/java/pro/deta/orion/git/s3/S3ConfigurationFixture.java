@@ -5,7 +5,7 @@ import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
 import pro.deta.orion.config.ConfigurationSecrets;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -36,21 +36,21 @@ final class S3ConfigurationFixture implements AutoCloseable {
                     new TeamId("dev"), "", List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of()))));
     final S3Transport transport = new S3Transport();
     final Path localRoot;
-    final NativeGitRepositoryProvider local;
+    final GitRepositories local;
     final GitStorageRoutes routes;
-    final NativeGitRepositoryProvider provider;
+    final GitRepositories provider;
     final OrionKeyMaterial material;
     final ConfigurationSecrets secrets;
 
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
-        local = NativeGitRepositoryProvider.file(localRoot, EVENTS.events());
+        local = GitRepositories.file(localRoot, EVENTS.events());
         routes =
                 new GitStorageRoutes(
                         GitRepositorySource.file(localRoot, EVENTS.events()),
                         transport,
                         EVENTS.events());
-        provider = new NativeGitRepositoryProvider(routes);
+        provider = new GitRepositories(routes);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),

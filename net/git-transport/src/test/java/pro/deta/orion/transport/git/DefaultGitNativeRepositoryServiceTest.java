@@ -18,7 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
@@ -69,8 +69,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         testRuntime.own(provider);
     }
 
-    private NativeGitRepositoryProvider backend = NativeGitRepositoryProvider.inMemory(testRuntime.events());
-    private NativeGitRepositoryProvider replacement;
+    private GitRepositories backend = GitRepositories.inMemory(testRuntime.events());
+    private GitRepositories replacement;
     private final List<String> calls = new ArrayList<>();
     private final RecordingProvider provider = new RecordingProvider();
     private final DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -230,7 +230,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
 
     @Test
     void keepsPersistedPackWhenAtomicRefTransactionIsStale(@TempDir Path directory) throws Exception {
-        backend = NativeGitRepositoryProvider.file(directory, testRuntime.events());
+        backend = GitRepositories.file(directory, testRuntime.events());
         NativeGitRepository repository = createRepository(backend, "demo");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -255,8 +255,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         } finally {
             backend.close();
         }
-        try (NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(directory, testRuntime.events())) {
+        try (GitRepositories provider =
+                GitRepositories.file(directory, testRuntime.events())) {
             NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
             assertThat(reopened.refs()).containsEntry("refs/heads/main", initial);
             reopened.index().withAccess(access2 -> {
@@ -294,7 +294,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     @Test
     void retainsRepositoryOpenedBeforeRefAuthorization() throws Exception {
         NativeGitRepository original = createRepository(backend, "demo");
-        replacement = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        replacement = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository other = createRepository(replacement, "demo");
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results = context.publish(Optional.empty(),
@@ -579,7 +579,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         }
     }
 
-    private final class RecordingProvider extends NativeGitRepositoryProvider {
+    private final class RecordingProvider extends GitRepositories {
         private RecordingProvider() {
             super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
         }

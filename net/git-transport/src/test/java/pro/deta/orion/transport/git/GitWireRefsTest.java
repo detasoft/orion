@@ -2,7 +2,7 @@ package pro.deta.orion.transport.git;
 
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
@@ -27,7 +27,7 @@ class GitWireRefsTest {
 
     @Test
     void listsMatchingBranchesAndLightweightTagsInLexicographicOrder() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId lightweightTagId = repository.writeObject(GitObjectType.COMMIT,
                 "tag target".getBytes(StandardCharsets.US_ASCII));
@@ -45,7 +45,7 @@ class GitWireRefsTest {
 
     @Test
     void doesNotDuplicateRefsMatchedByOverlappingPrefixes() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -60,7 +60,7 @@ class GitWireRefsTest {
 
     @Test
     void returnsEmptyResponseWhenNoRefsMatch() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -73,7 +73,7 @@ class GitWireRefsTest {
 
     @Test
     void listsResolvedHeadWithoutSymrefTargetWhenNotRequested() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -86,7 +86,7 @@ class GitWireRefsTest {
 
     @Test
     void listsResolvedHeadWithSymrefTargetWhenRequested() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -100,7 +100,7 @@ class GitWireRefsTest {
 
     @Test
     void listsUnbornHeadWhenAnotherBranchExists() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/master", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -116,7 +116,7 @@ class GitWireRefsTest {
 
     @Test
     void listsDetachedHeadThroughTheDedicatedHeadApi() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         repository.index().withAccess(access1 -> {
@@ -134,7 +134,7 @@ class GitWireRefsTest {
 
     @Test
     void listsUnbornHeadWhenRequested() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         createRepository(provider, "demo");
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
 
@@ -146,7 +146,7 @@ class GitWireRefsTest {
 
     @Test
     void peelsNestedAnnotatedTagToFinalNonTagObject() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId commitId = repository.writeObject(GitObjectType.COMMIT,
                 "commit".getBytes(StandardCharsets.US_ASCII));
@@ -164,7 +164,7 @@ class GitWireRefsTest {
 
     @Test
     void peelsAnnotatedTagWithLargeBodyFromBoundedPrefix() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId commitId = repository.writeObject(GitObjectType.COMMIT,
                 "commit".getBytes(StandardCharsets.US_ASCII));
@@ -187,7 +187,7 @@ class GitWireRefsTest {
 
     @Test
     void omitsPeeledAttributeForMalformedAnnotatedTag() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId malformedTagId = repository.writeObject(GitObjectType.TAG,
                 "object not-a-hex-object-id\n".getBytes(StandardCharsets.US_ASCII));
@@ -202,7 +202,7 @@ class GitWireRefsTest {
 
     @Test
     void omitsPeeledAttributeWhenAnnotatedTagTargetIsMissing() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId tagId = repository.writeObject(GitObjectType.TAG, tagData("f".repeat(40)));
         repository.updateRef(RefUpdate.fromWire("refs/tags/missing-target", NULL_ID, tagId.toHex()));
@@ -216,7 +216,7 @@ class GitWireRefsTest {
 
     @Test
     void memoizesSharedTagChainsAcrossMatchingRefs() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId commitId = repository.writeObject(GitObjectType.COMMIT,
                 "commit".getBytes(StandardCharsets.US_ASCII));
@@ -247,7 +247,7 @@ class GitWireRefsTest {
 
     @Test
     void distinguishesCachedLightweightTagFromAnnotatedTagTarget() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId commitId = repository.writeObject(GitObjectType.COMMIT,
                 "commit".getBytes(StandardCharsets.US_ASCII));
@@ -266,7 +266,7 @@ class GitWireRefsTest {
 
     @Test
     void omitsPeeledAttributeWhenTagChainExceedsDepthLimit() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = createRepository(provider, "demo");
         ObjectId targetId = repository.writeObject(GitObjectType.COMMIT,
                 "commit".getBytes(StandardCharsets.US_ASCII));

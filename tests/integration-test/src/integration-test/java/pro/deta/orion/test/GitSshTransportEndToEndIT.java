@@ -50,7 +50,7 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionConfigurationEditor.ConfigurationStatus;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -1567,7 +1567,7 @@ class GitSshTransportEndToEndIT {
         OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
         {
             NativeGitRepository modifiedRepository =
-                    NativeGitRepositoryProvider.file(
+                    GitRepositories.file(
                                     orionRoot.resolve("repos"),
                                     new pro.deta.orion.event.OrionEventManager())
                             .create("orion")
@@ -1650,7 +1650,7 @@ class GitSshTransportEndToEndIT {
     private static void seedProjectRepository(Path orionRoot, String repositoryName, String content) throws Exception {
         {
             NativeGitRepository modifiedRepository =
-                    NativeGitRepositoryProvider.file(
+                    GitRepositories.file(
                                     orionRoot.resolve("repos"),
                                     new pro.deta.orion.event.OrionEventManager())
                             .create(repositoryName)
@@ -1750,7 +1750,7 @@ class GitSshTransportEndToEndIT {
     }
 
     private record StartedOrion(BootstrapConfiguration configuration, OrionApplicationLifecycle lifecycle,
-                                NativeGitRepositoryProvider gitRepositoryProvider,
+                                GitRepositories gitRepositoryProvider,
                                 OrionAccessControlServiceImpl accessControlService,
                                 OrionConfigurationEditor editor,
                                 TestServerIdentityMaterial identity, int httpPort, int sshPort) {

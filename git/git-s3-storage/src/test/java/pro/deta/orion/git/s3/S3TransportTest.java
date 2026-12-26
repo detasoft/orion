@@ -1,6 +1,6 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -42,9 +42,9 @@ class S3TransportTest {
         try (Server first = new Server(entered, release); Server second = new Server(entered, release);
              S3Transport transport = new S3Transport();
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            NativeGitRepositoryProvider one = provider(transport, first, "one", "eu-west-1");
+            GitRepositories one = provider(transport, first, "one", "eu-west-1");
             Server selected = sameEndpoint ? first : second;
-            NativeGitRepositoryProvider two = provider(transport, selected, "two", "ap-south-1");
+            GitRepositories two = provider(transport, selected, "two", "ap-south-1");
             Future<Boolean> a = executor.submit(() -> one.exists("repo"));
             Future<Boolean> b = executor.submit(() -> two.exists("repo"));
             try {
@@ -68,7 +68,7 @@ class S3TransportTest {
     void listingRegisteredProjectsDoesNotIssueStorageRequests() throws Exception {
         try (Server server = new Server(new CountDownLatch(0), new CountDownLatch(0));
              S3Transport transport = new S3Transport()) {
-            NativeGitRepositoryProvider provider = provider(transport, server, "pager", "eu-central-1");
+            GitRepositories provider = provider(transport, server, "pager", "eu-central-1");
             provider.create("new").valueOrFailure("create metadata");
             assertThat(provider.registeredProjects()).containsExactly("new");
             assertThat(server.requests).hasSize(3);
@@ -85,7 +85,7 @@ class S3TransportTest {
         CountDownLatch release = new CountDownLatch(1);
         try (Server server = new Server(entered, release); S3Transport transport = new S3Transport();
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            NativeGitRepositoryProvider provider = provider(transport, server, "owner", "us-east-1");
+            GitRepositories provider = provider(transport, server, "owner", "us-east-1");
             Future<Boolean> request = executor.submit(() -> provider.exists("repo"));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             CountDownLatch closing = new CountDownLatch(1);
@@ -118,7 +118,7 @@ class S3TransportTest {
         }
     }
 
-    private NativeGitRepositoryProvider provider(S3Transport transport, Server server,
+    private GitRepositories provider(S3Transport transport, Server server,
             String id, String region) {
         return transport.repositories(
                 "s3://bucket/prefix",

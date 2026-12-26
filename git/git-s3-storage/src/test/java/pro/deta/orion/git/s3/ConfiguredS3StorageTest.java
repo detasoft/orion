@@ -8,7 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -127,7 +127,7 @@ class ConfiguredS3StorageTest {
             GitStorageRoutes routes = new GitStorageRoutes(
                     GitRepositorySource.inMemory(testRuntime.events()), new S3Transport(),
                     testRuntime.events());
-            try (NativeGitRepositoryProvider reopened = new NativeGitRepositoryProvider(routes)) {
+            try (GitRepositories reopened = new GitRepositories(routes)) {
                 routes.activate(() -> persisted, new ConfigurationSecrets(() -> persisted, fixture.material),
                         ignored -> false);
                 NativeGitRepository repository = reopened.find("acme/dev/repo").valueOrFailure("reopen");

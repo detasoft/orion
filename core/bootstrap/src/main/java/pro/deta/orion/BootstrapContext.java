@@ -7,7 +7,7 @@ import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import java.io.IOException;
@@ -78,7 +78,7 @@ public final class BootstrapContext implements AutoCloseable {
         return git;
     }
 
-    public NativeGitRepositoryProvider repositoryProvider() {
+    public GitRepositories repositoryProvider() {
         return git.router().provider();
     }
 
@@ -121,7 +121,7 @@ public final class BootstrapContext implements AutoCloseable {
         closeResources(repositoryProvider(), keyMaterial, configurationStorage);
     }
 
-    private static void closeResources(NativeGitRepositoryProvider provider, OrionKeyMaterial material,
+    private static void closeResources(GitRepositories provider, OrionKeyMaterial material,
             BlobOrionConfigurationStorage storage) {
         try (provider; material) {
             if (storage != null) storage.close();

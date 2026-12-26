@@ -20,16 +20,16 @@ class NativeGitRepositoryProviderTest {
 
     @Test
     void retainsOneFileHandleAndFindsItAfterCreation(@TempDir Path directory) {
-        try (NativeGitRepositoryProvider provider =
-                new NativeGitRepositoryProvider(
+        try (GitRepositories provider =
+                new GitRepositories(
                         new FileRepositorySource(directory, testRuntime.events()))) {
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
             assertThat(provider.registeredProjects()).containsExactly("team/repo");
             assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
         }
-        try (NativeGitRepositoryProvider reopened =
-                new NativeGitRepositoryProvider(
+        try (GitRepositories reopened =
+                new GitRepositories(
                         new FileRepositorySource(directory, testRuntime.events()))) {
             assertThat(reopened.exists("team/repo")).isTrue();
             assertThat(reopened.find("team/repo").valueOrFailure("reopen").name()).isEqualTo("team/repo");
@@ -39,7 +39,7 @@ class NativeGitRepositoryProviderTest {
     @Test
     void inMemorySourceDoesNotKeepASecondRepositoryRegistry() {
         GitRepositorySource source = new InMemoryRepositorySource(testRuntime.events());
-        try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(source)) {
+        try (GitRepositories provider = new GitRepositories(source)) {
             assertThat(provider.find("team/repo")).isInstanceOf(Result.Failure.class);
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(source.exists(RepositoryName.parse("team/repo"))).isFalse();
@@ -75,7 +75,7 @@ class NativeGitRepositoryProviderTest {
                 throw sourceFailure;
             }
         };
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(source);
+        GitRepositories provider = new GitRepositories(source);
         provider.openBacking("repo");
         provider.bind("repo", failingHandle("view", closed, handleFailure));
 
@@ -133,7 +133,7 @@ class NativeGitRepositoryProviderTest {
             public void close() {
             }
         };
-        try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(backing)) {
+        try (GitRepositories provider = new GitRepositories(backing)) {
             assertThat(provider.openBacking("bootstrap")).isSameAs(cached);
             assertThat(opens).hasValue(2);
             assertThat(selections).hasValue(1);

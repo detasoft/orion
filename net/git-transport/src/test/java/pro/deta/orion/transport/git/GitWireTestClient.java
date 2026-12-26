@@ -1,7 +1,7 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
@@ -48,7 +48,7 @@ final class GitWireTestClient {
 
     private GitWireTestClient() {}
 
-    static NativeGitRepository createRepository(NativeGitRepositoryProvider provider, String name) {
+    static NativeGitRepository createRepository(GitRepositories provider, String name) {
         NativeGitRepository repository = provider.create(name).valueOrFailure("repository");
         assertThat(repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII)).toHex())
                 .isEqualTo(MAIN_ID);
@@ -57,8 +57,8 @@ final class GitWireTestClient {
         return repository;
     }
 
-    static NativeGitRepositoryProvider providerWithMainRef(pro.deta.orion.test.util.OrionTestRuntime events) {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(events.events());
+    static GitRepositories providerWithMainRef(pro.deta.orion.test.util.OrionTestRuntime events) {
+        GitRepositories provider = GitRepositories.inMemory(events.events());
         createRepository(provider, "demo").updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         return provider;
     }

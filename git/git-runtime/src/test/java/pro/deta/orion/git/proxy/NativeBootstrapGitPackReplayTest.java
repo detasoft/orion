@@ -18,7 +18,7 @@ import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -63,7 +63,7 @@ class NativeBootstrapGitPackReplayTest {
             Path bare = directory.resolve("upstream-" + upstreamHasBase + ".git");
             NativeGitRepository repository =
                     disk
-                            ? NativeGitRepositoryProvider.file(
+                            ? GitRepositories.file(
                                             directory.resolve("cache-" + upstreamHasBase),
                                             testRuntime.events())
                                     .create("proxy")

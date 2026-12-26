@@ -25,7 +25,7 @@ class GitFileTest {
     @Test
     void writesConsumeBytesImmediatelyAndReadsHaveIndependentContent() throws Exception {
         byte[] content = new byte[]{1, 2};
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -48,7 +48,7 @@ class GitFileTest {
 
     @Test
     void rejectsModesWhosePayloadIsNotFileContentWithoutPublishing() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
             String base = repository.refs().get("refs/heads/main");

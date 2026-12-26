@@ -22,8 +22,8 @@ class InMemoryNativeGitRepositoryProviderTest {
 
     @Test
     void canonicalizesNamesBeforeLookupAndCollisionChecks() {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.inMemory(testRuntime.events());
 
         NativeGitRepository created = provider.create("team%2Frepo")
                 .valueOrFailure("repository");
@@ -38,7 +38,7 @@ class InMemoryNativeGitRepositoryProviderTest {
 
     @Test
     void rejectsBindingsDuringCleanupWhileAnotherCloseWaits() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         CountDownLatch closing = new CountDownLatch(1);
         CompletableFuture<Void> release = new CompletableFuture<>();
         NativeGitRepository view = new NativeGitRepository("repo",
@@ -77,8 +77,8 @@ class InMemoryNativeGitRepositoryProviderTest {
 
     @Test
     void rejectsInvalidNamesBeforeAccessingStorage() {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.inMemory(testRuntime.events());
 
         assertThatThrownBy(() -> provider.exists("Repo"))
                 .isInstanceOf(IllegalArgumentException.class);

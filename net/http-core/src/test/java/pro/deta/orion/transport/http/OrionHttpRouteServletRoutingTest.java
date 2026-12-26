@@ -16,7 +16,7 @@ import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.OrionAccessControlService;
 import pro.deta.orion.auth.AccessControlValidationException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -202,7 +202,7 @@ class OrionHttpRouteServletRoutingTest {
 
     @Test
     void repositoryValidationIs400ButProviderArgumentFailureIs500() throws Exception {
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
+        GitRepositories provider = new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(events.events())) {
             @Override
             public Result<NativeGitRepository> create(String repositoryName) {

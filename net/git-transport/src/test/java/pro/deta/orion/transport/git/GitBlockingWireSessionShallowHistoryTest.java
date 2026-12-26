@@ -11,7 +11,7 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -45,8 +45,8 @@ class GitBlockingWireSessionShallowHistoryTest {
     @Test
     void smartHttpPostAcceptsClientShallowStateAndRelativeDepth()
             throws Exception {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -80,8 +80,8 @@ class GitBlockingWireSessionShallowHistoryTest {
     @Test
     void smartHttpPostSerializesShallowInfoForDeepenSince()
             throws Exception {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId rootBlob = repository.writeObject(
@@ -157,7 +157,7 @@ class GitBlockingWireSessionShallowHistoryTest {
 
     @Test
     void duplicateShallowDeclarationsDoNotDuplicateTheResponse() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -181,7 +181,7 @@ class GitBlockingWireSessionShallowHistoryTest {
     private static GitBlockingWireSession session(
             QueueByteSource input,
             RecordingBufferedByteOutput output,
-            NativeGitRepositoryProvider provider) {
+            GitRepositories provider) {
         GitBlockingWireTransport wire =
                 new GitBlockingWireTransport(new BufferedByteInputV2(input), output);
         return new GitBlockingWireSession(
@@ -191,9 +191,9 @@ class GitBlockingWireSessionShallowHistoryTest {
                 wire);
     }
 
-    private NativeGitRepositoryProvider providerWithMainRef() {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+    private GitRepositories providerWithMainRef() {
+        GitRepositories provider =
+                GitRepositories.inMemory(testRuntime.events());
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII));
         assertThat(id.toHex()).isEqualTo(MAIN_ID);

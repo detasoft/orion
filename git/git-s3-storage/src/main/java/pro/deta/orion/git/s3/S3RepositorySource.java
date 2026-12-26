@@ -3,7 +3,7 @@ package pro.deta.orion.git.s3;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
@@ -95,14 +95,14 @@ public final class S3RepositorySource implements GitRepositorySource {
                 ownsTransport, events);
     }
 
-    public static NativeGitRepositoryProvider repositories(String location, String endpoint,
+    public static GitRepositories repositories(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(standalone(location, endpoint, auth, environment, events));
+        return new GitRepositories(standalone(location, endpoint, auth, environment, events));
     }
 
-    static NativeGitRepositoryProvider repositories(String location, S3Transport transport,
+    static GitRepositories repositories(String location, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(shared(location, transport, overrides, events));
+        return new GitRepositories(shared(location, transport, overrides, events));
     }
 
     static S3RepositorySource shared(String location, S3Transport transport,

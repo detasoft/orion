@@ -31,7 +31,7 @@ import pro.deta.orion.git.client.GitUploadPackClient;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.git.client.GitUploadPackResult;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.schema.acl.Grant;
@@ -75,8 +75,8 @@ class OrionGitHttpInteroperabilityTest {
             "git-v1,160", "git-v2,160", "jgit-v2,160"})
     @Execution(ExecutionMode.CONCURRENT)
     void discoversAndFetchesInitialAndUpdatedHistory(String engine, int divergence) throws Exception {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(directory.resolve("server"), testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.file(directory.resolve("server"), testRuntime.events());
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         List<String> versions = new CopyOnWriteArrayList<>();
         AtomicInteger uploadRequests = new AtomicInteger();
@@ -196,7 +196,7 @@ class OrionGitHttpInteroperabilityTest {
             GitUploadPackClient client = new GitUploadPackClient(
                     new GitSmartHttpClientTransport(http, GitCredentials.none(), true));
             assertThat(client.discover(remote, GitClientOptions.defaults())).isInstanceOf(GitClientResult.Success.class);
-            NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(
+            GitRepositories provider = GitRepositories.file(
                     Files.createTempDirectory(directory, "received-"), testRuntime.events());
             try (NativeGitRepository received = provider.create("copy").valueOrFailure("copy")) {
                 GitClientResult<GitUploadPackResult<PackMetadata>> result = client.fetch(

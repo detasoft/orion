@@ -9,7 +9,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
@@ -42,7 +42,7 @@ class OrionAdminProxiesRouteTest {
     private final TestConfiguration desired = new TestConfiguration(runtime);
     private final GitRepositoryRouter provider = new GitRepositoryRouter(
             pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events()));
-    private final NativeGitRepositoryProvider backend = provider.provider();
+    private final GitRepositories backend = provider.provider();
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);
     private final OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(

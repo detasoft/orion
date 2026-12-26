@@ -20,22 +20,22 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 
 /** Owns every repository returned by its source and closes them together. */
-public class NativeGitRepositoryProvider implements AutoCloseable {
+public class GitRepositories implements AutoCloseable {
     private final GitRepositorySource source;
     private final ConcurrentMap<RepositoryKey, RepositoryEntry> repositories = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
 
-    public NativeGitRepositoryProvider(GitRepositorySource source) {
+    public GitRepositories(GitRepositorySource source) {
         this.source = Objects.requireNonNull(source, "source");
     }
 
-    public static NativeGitRepositoryProvider file(Path rootDirectory, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(GitRepositorySource.file(rootDirectory, events));
+    public static GitRepositories file(Path rootDirectory, OrionEventManager events) {
+        return new GitRepositories(GitRepositorySource.file(rootDirectory, events));
     }
 
-    public static NativeGitRepositoryProvider inMemory(OrionEventManager events) {
-        return new NativeGitRepositoryProvider(GitRepositorySource.inMemory(events));
+    public static GitRepositories inMemory(OrionEventManager events) {
+        return new GitRepositories(GitRepositorySource.inMemory(events));
     }
 
     public List<String> registeredProjects() {

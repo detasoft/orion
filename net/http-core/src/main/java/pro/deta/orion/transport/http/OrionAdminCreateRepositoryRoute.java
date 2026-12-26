@@ -3,7 +3,7 @@ package pro.deta.orion.transport.http;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.auth.check.resource.ApplicationAdminResource;
@@ -23,12 +23,12 @@ import java.util.Map;
 
 public class OrionAdminCreateRepositoryRoute extends AbstractOrionHttpRoute {
     private final ObjectMapper objectMapper;
-    private final NativeGitRepositoryProvider gitRepositoryProvider;
+    private final GitRepositories gitRepositoryProvider;
     private final StorageManagement storageManagement;
 
     @Inject
     public OrionAdminCreateRepositoryRoute(
-            NativeGitRepositoryProvider gitRepositoryProvider,
+            GitRepositories gitRepositoryProvider,
             StorageManagement storageManagement,
             ObjectMapper objectMapper) {
         super(

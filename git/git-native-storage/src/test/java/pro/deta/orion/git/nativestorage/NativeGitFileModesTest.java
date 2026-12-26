@@ -58,7 +58,7 @@ class NativeGitFileModesTest {
 
     @Test
     void savesExplicitModesForNewFilesAndUpdatesIncludingModeOnlyChanges() throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository");
         byte[] script = bytes("#!/bin/sh\nexit 0\n");
         Map<String, byte[]> initial = Map.of(
@@ -92,7 +92,7 @@ class NativeGitFileModesTest {
             repository.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
-        NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        NativeGitRepository reopened = GitRepositories.file(directory, testRuntime.events())
                 .find("demo").valueOrFailure("repository");
         assertContents(reopened, updated);
         try (InMemoryRepository observed = new InMemoryRepository(new DfsRepositoryDescription())) {
@@ -131,7 +131,7 @@ class NativeGitFileModesTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void preservesUntouchedModesAndIdsAcrossFileSaveAndReopen(boolean withGitlink) throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(directory, testRuntime.events());
+        GitRepositories provider = GitRepositories.file(directory, testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         ObjectId executable = write(repository, GitObjectType.BLOB, bytes("#!/bin/sh\nexit 0\n"));
@@ -183,7 +183,7 @@ class NativeGitFileModesTest {
                         })
                 .doesNotThrowAnyException();
 
-        NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        NativeGitRepository reopened = GitRepositories.file(directory, testRuntime.events())
                 .find("demo").valueOrFailure("repository");
         try (InMemoryRepository observed = new InMemoryRepository(new DfsRepositoryDescription())) {
             copyPacks(reopened, observed);
@@ -215,7 +215,7 @@ class NativeGitFileModesTest {
         expected.put("a/x", updated);
         Map<String, FileMode> modes = Map.of("\uE000", FileMode.EXECUTABLE_FILE,
                 "nested/\uD800\uDC00", FileMode.SYMLINK);
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -248,7 +248,7 @@ class NativeGitFileModesTest {
             assertContents(repository, expected, modes);
         }
 
-        try (NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        try (NativeGitRepository reopened = GitRepositories.file(directory, testRuntime.events())
                 .find("demo").valueOrFailure("repository")) {
             assertContents(reopened, expected, modes);
         }
@@ -267,7 +267,7 @@ class NativeGitFileModesTest {
         Map<String, FileMode> modes = Map.of(
                 "\uE000", FileMode.EXECUTABLE_FILE, "nested/\uE000", FileMode.EXECUTABLE_FILE,
                 "\uD800\uDC00", FileMode.SYMLINK, "nested/\uD800\uDC00", FileMode.SYMLINK);
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             ObjectId executableId = write(repository, GitObjectType.BLOB, executable);
             ObjectId linkId = write(repository, GitObjectType.BLOB, link);
@@ -299,7 +299,7 @@ class NativeGitFileModesTest {
             assertContents(repository, expected, modes);
         }
 
-        try (NativeGitRepository reopened = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        try (NativeGitRepository reopened = GitRepositories.file(directory, testRuntime.events())
                 .find("demo").valueOrFailure("repository")) {
             assertContents(reopened, expected, modes);
         }
@@ -311,8 +311,8 @@ class NativeGitFileModesTest {
         String prefix = nested ? "nested/" : "";
         ObjectId executable;
         ObjectId link;
-        try (NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(directory, testRuntime.events())) {
+        try (GitRepositories provider =
+                GitRepositories.file(directory, testRuntime.events())) {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             executable = write(repository, GitObjectType.BLOB, bytes("executable"));
             link = write(repository, GitObjectType.BLOB, bytes("target"));
@@ -338,8 +338,8 @@ class NativeGitFileModesTest {
             }
         }
 
-        try (NativeGitRepositoryProvider provider =
-                     NativeGitRepositoryProvider.file(directory, testRuntime.events());
+        try (GitRepositories provider =
+                     GitRepositories.file(directory, testRuntime.events());
              InMemoryRepository observed = new InMemoryRepository(new DfsRepositoryDescription());
              RevWalk revisions = new RevWalk(observed);
              TreeWalk tree = new TreeWalk(observed)) {

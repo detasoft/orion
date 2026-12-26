@@ -12,7 +12,7 @@ import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.KeyMaterialCreation;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -97,7 +97,7 @@ class S3BootstrapRestartIT {
             }
             byte[] material = materialStore.readBytes(new VcRevision.Latest());
             Map<String, String> refs;
-            try (NativeGitRepositoryProvider provider = S3RepositorySource.repositories(
+            try (GitRepositories provider = S3RepositorySource.repositories(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                 NativeGitRepository repository = provider.create("orion").valueOrFailure("seed S3 bootstrap");

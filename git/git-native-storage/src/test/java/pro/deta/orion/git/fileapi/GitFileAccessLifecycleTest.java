@@ -6,7 +6,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import org.junit.jupiter.params.ParameterizedTest;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -77,7 +77,7 @@ class GitFileAccessLifecycleTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void commitsOnlyOnceAndRejectsDataAccessAfterClose(boolean edit) throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         GitFileTestSupport.initialize(repository, "main");
@@ -104,7 +104,7 @@ class GitFileAccessLifecycleTest {
     @ParameterizedTest
     @ValueSource(longs = {Integer.MAX_VALUE, Integer.MAX_VALUE + 1L})
     void reportsTreeIdAndDeclaredSizeWhenObjectReadFails(long size) throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         ObjectId tree = repository.writeObject(GitObjectType.TREE, new byte[0]);
@@ -148,7 +148,7 @@ class GitFileAccessLifecycleTest {
     @Test
     void readsEachOriginalDirectoryOncePerOperation() throws Exception {
         List<Range> reads = new ArrayList<>();
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
+        GitRepositories provider = new GitRepositories(
                 GitRepositorySource.inMemory(testRuntime.events())) {
             @Override
             public Result<NativeGitRepository> openForWrite(String name) {

@@ -18,7 +18,7 @@ import org.eclipse.jgit.transport.RefSpec;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.client.GitTransportScheme;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.workflow.GitCapability;
 import pro.deta.orion.git.workflow.GitClients;
@@ -76,7 +76,7 @@ final class OrionGitServer implements GitServer {
     private final Map<String, Git> observers = new LinkedHashMap<>();
     private Path root;
     private Path storageRoot;
-    private NativeGitRepositoryProvider provider;
+    private GitRepositories provider;
     private GitNativeTransportService service;
     private int boundPort;
     private boolean closed;
@@ -265,7 +265,7 @@ final class OrionGitServer implements GitServer {
     private void start(Path requestedRoot) {
         root = requestedRoot;
         storageRoot = root.resolve(".orion-native-storage");
-        provider = NativeGitRepositoryProvider.file(storageRoot, new pro.deta.orion.event.OrionEventManager());
+        provider = GitRepositories.file(storageRoot, new pro.deta.orion.event.OrionEventManager());
         if (transport != GIT) {
             try {
                 startAllowAllTransport();

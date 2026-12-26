@@ -17,7 +17,7 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -36,7 +36,7 @@ class OrionAdminCreateRepositoryRouteTest {
     final pro.deta.orion.test.util.OrionTestRuntime events =
             new pro.deta.orion.test.util.OrionTestRuntime();
 
-    private final NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(events.events());
+    private final GitRepositories provider = GitRepositories.inMemory(events.events());
     private final OrionAdminCreateRepositoryRoute route = new OrionAdminCreateRepositoryRoute(
             provider, StorageManagementFixture.create(events, provider, organizationDocument().organizations()),
             new ObjectMapper());

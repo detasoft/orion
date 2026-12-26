@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.internal.OrionThreadFactory;
 import java.util.concurrent.ScheduledFuture;
@@ -618,7 +618,7 @@ class AcmeCertificateServiceTest {
             JettyHTTPServer server = new JettyHTTPServer(bootstrap, listener.editor(), owner,
                     new OrionHttpRouteServlet(new OrionHttpRouteRegistry(Set.of()),
                             new OrionHttpResponseWriter(mapper)), null, null);
-            NativeGitRepositoryProvider repositories = NativeGitRepositoryProvider.inMemory(events.events());
+            GitRepositories repositories = GitRepositories.inMemory(events.events());
             GitPackCleanupTask cleanup = new GitPackCleanupTask(repositories);
             JettyHTTPServerStateMachine machine = new JettyHTTPServerStateMachine(() -> server,
                 () -> cleanup, events.events(), events.executor());

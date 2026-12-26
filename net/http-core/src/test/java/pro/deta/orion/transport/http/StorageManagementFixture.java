@@ -6,7 +6,7 @@ package pro.deta.orion.transport.http;
 
 import pro.deta.orion.config.*;
 import pro.deta.orion.auth.StorageManagement;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
@@ -23,14 +23,14 @@ import java.util.Optional;
 final class StorageManagementFixture {
     static StorageManagement create(
             pro.deta.orion.test.util.OrionTestRuntime events,
-            NativeGitRepositoryProvider repositories,
+            GitRepositories repositories,
             List<OrionDocument.Organization> orgs) {
         return open(events, repositories, orgs, OrionKeyMaterial.unavailable()).management();
     }
 
     static State open(
             pro.deta.orion.test.util.OrionTestRuntime events,
-            NativeGitRepositoryProvider repositories,
+            GitRepositories repositories,
             List<OrionDocument.Organization> orgs,
             OrionKeyMaterial material) {
         User root = new User("root", "", "", "", List.of(), List.of(),

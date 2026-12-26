@@ -8,7 +8,7 @@ import com.sun.management.UnixOperatingSystemMXBean;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.bootstrap.config.GitTransportConfig;
 import pro.deta.orion.lifecycle.state.*;
@@ -60,7 +60,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(false),
                 new DefaultGitNativeRepositoryService(
-                        NativeGitRepositoryProvider.inMemory(testRuntime.events())));
+                        GitRepositories.inMemory(testRuntime.events())));
 
         service.onStart();
 
@@ -73,7 +73,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        NativeGitRepositoryProvider.inMemory(testRuntime.events())));
+                        GitRepositories.inMemory(testRuntime.events())));
 
         try {
             service.onStart();
@@ -94,7 +94,7 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                NativeGitRepositoryProvider.inMemory(testRuntime.events())));
+                                GitRepositories.inMemory(testRuntime.events())));
 
         try {
             try (ServerSocket occupied = new ServerSocket()) {
@@ -135,7 +135,7 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                NativeGitRepositoryProvider.inMemory(testRuntime.events())));
+                                GitRepositories.inMemory(testRuntime.events())));
 
         try (ServerSocket occupied = new ServerSocket()) {
             occupied.bind(new InetSocketAddress("127.0.0.1", 0));
@@ -220,7 +220,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        NativeGitRepositoryProvider.inMemory(testRuntime.events())));
+                        GitRepositories.inMemory(testRuntime.events())));
 
         try (ConnectionFailureLogCapture logs = new ConnectionFailureLogCapture()) {
             service.onStart();
@@ -481,14 +481,14 @@ class GitNativeTransportStateMachineTest {
     }
 
     private final class RecordingNativeGitRepositoryProvider
-            extends NativeGitRepositoryProvider {
+            extends GitRepositories {
         @Override
         public void close() {
             delegate.close();
         }
 
-        private final NativeGitRepositoryProvider delegate =
-                NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        private final GitRepositories delegate =
+                GitRepositories.inMemory(testRuntime.events());
         private final CountDownLatch handled;
         private final AtomicBoolean virtualThread;
 

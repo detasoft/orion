@@ -1,7 +1,7 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.bootstrap.config.GitTransportConfig;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 
 import java.util.concurrent.CountDownLatch;
 
@@ -22,7 +22,7 @@ final class RecordingGitNativeTransportService extends GitNativeTransportService
         super(
                 config(enabled),
                 new DefaultGitNativeRepositoryService(
-                        NativeGitRepositoryProvider.inMemory(new pro.deta.orion.event.OrionEventManager())));
+                        GitRepositories.inMemory(new pro.deta.orion.event.OrionEventManager())));
         this.enabled = enabled;
     }
 

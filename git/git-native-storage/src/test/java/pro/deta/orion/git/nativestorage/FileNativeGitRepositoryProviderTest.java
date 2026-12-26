@@ -47,7 +47,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void closesCachedRepositoriesAndRejectsNewLookups(@TempDir Path root) throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.file(root, testRuntime.events());
+        GitRepositories provider = GitRepositories.file(root, testRuntime.events());
         NativeGitRepository first = provider.create("first").valueOrFailure("create first");
         NativeGitRepository second = provider.create("second").valueOrFailure("create second");
         provider.close();
@@ -55,15 +55,15 @@ class FileNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> first.index().createAccess()).hasMessageContaining("closed");
         assertThatThrownBy(() -> second.index().createAccess()).hasMessageContaining("closed");
         assertThatThrownBy(() -> provider.find("first")).hasMessageContaining("closed");
-        try (NativeGitRepositoryProvider reopened = NativeGitRepositoryProvider.file(root, testRuntime.events())) {
+        try (GitRepositories reopened = GitRepositories.file(root, testRuntime.events())) {
             assertThat(reopened.exists("first")).isTrue();
         }
     }
 
     @Test
     void reopensPersistedRefsAndObjects(@TempDir Path rootDirectory) throws Exception {
-        NativeGitRepositoryProvider first =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories first =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         NativeGitRepository repository = first.create(
                 "team/project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -71,8 +71,8 @@ class FileNativeGitRepositoryProviderTest {
                 "persistent".getBytes(StandardCharsets.UTF_8));
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
 
-        NativeGitRepositoryProvider second =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories second =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         NativeGitRepository reopened = second.find("team/project")
                 .valueOrFailure("repository");
 
@@ -93,8 +93,8 @@ class FileNativeGitRepositoryProviderTest {
     @Test
     void repositoryNamesDoNotMapDirectlyToFileSystemPaths(
             @TempDir Path rootDirectory) {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
 
         provider.create("team/project")
                 .valueOrFailure("repository");
@@ -104,13 +104,13 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void listsOnlyRegisteredProjectsWithoutScanningStorage(@TempDir Path rootDirectory) {
-        NativeGitRepositoryProvider first =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories first =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         first.create("team/zeta").valueOrFailure("repository");
         first.create("alpha").valueOrFailure("repository");
 
-        NativeGitRepositoryProvider reopened =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories reopened =
+                GitRepositories.file(rootDirectory, testRuntime.events());
 
         assertThat(first.registeredProjects()).containsExactly("alpha", "team/zeta");
         assertThat(reopened.registeredProjects()).isEmpty();
@@ -118,8 +118,8 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void createFailsWhenRepositoryAlreadyExists(@TempDir Path rootDirectory) {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         provider.create("project").valueOrFailure("repository");
 
         Result<NativeGitRepository> result = provider.create("project");
@@ -131,8 +131,8 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void findDoesNotCreateRepository(@TempDir Path rootDirectory) {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
 
         Result<NativeGitRepository> result = provider.find("missing");
 
@@ -143,8 +143,8 @@ class FileNativeGitRepositoryProviderTest {
     @Test
     void canonicalizesNamesBeforeLookupAndPersistsTheCanonicalIdentity(
             @TempDir Path rootDirectory) {
-        NativeGitRepositoryProvider first =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories first =
+                GitRepositories.file(rootDirectory, testRuntime.events());
 
         NativeGitRepository created = first.create("team%2Frepo")
                 .valueOrFailure("repository");
@@ -154,8 +154,8 @@ class FileNativeGitRepositoryProviderTest {
                 .isSameAs(created);
         assertThat(first.create("team/repo")).isInstanceOf(Result.Failure.class);
 
-        NativeGitRepositoryProvider reopened =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories reopened =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         assertThat(reopened.find("team/repo").valueOrFailure("repository").name())
                 .isEqualTo("team/repo");
         assertThat(reopened.registeredProjects()).containsExactly("team/repo");
@@ -163,8 +163,8 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void rejectsInvalidPersistedRepositoryNames(@TempDir Path rootDirectory) throws IOException {
-        NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories provider =
+                GitRepositories.file(rootDirectory, testRuntime.events());
         provider.create("team/repo").valueOrFailure("repository");
         Path metadata = singlePathWithSuffix(
                 rootDirectory,
@@ -175,8 +175,8 @@ class FileNativeGitRepositoryProviderTest {
                 content.replace("name=team/repo", "name=Team/repo"),
                 StandardCharsets.UTF_8);
 
-        NativeGitRepositoryProvider reopened =
-                NativeGitRepositoryProvider.file(rootDirectory, testRuntime.events());
+        GitRepositories reopened =
+                GitRepositories.file(rootDirectory, testRuntime.events());
 
         assertThat(reopened.registeredProjects()).isEmpty();
         assertThatThrownBy(() -> reopened.find("team/repo"))
@@ -187,10 +187,10 @@ class FileNativeGitRepositoryProviderTest {
     void rejectsRepositoryRestoredUnderAnotherNamesDirectory(@TempDir Path rootDirectory) throws IOException {
         Path sourceRoot = rootDirectory.resolve("source");
         Path destinationRoot = rootDirectory.resolve("destination");
-        try (NativeGitRepositoryProvider source =
-                     NativeGitRepositoryProvider.file(sourceRoot, testRuntime.events());
-             NativeGitRepositoryProvider destination =
-                     NativeGitRepositoryProvider.file(destinationRoot, testRuntime.events())) {
+        try (GitRepositories source =
+                     GitRepositories.file(sourceRoot, testRuntime.events());
+             GitRepositories destination =
+                     GitRepositories.file(destinationRoot, testRuntime.events())) {
             source.create("team/source").valueOrFailure("source repository");
             destination.create("team/destination").valueOrFailure("destination repository");
         }
@@ -200,8 +200,8 @@ class FileNativeGitRepositoryProviderTest {
         Files.move(destinationDirectory, rootDirectory.resolve("backup"));
         Files.move(sourceDirectory, destinationDirectory);
 
-        try (NativeGitRepositoryProvider reopened =
-                     NativeGitRepositoryProvider.file(destinationRoot, testRuntime.events())) {
+        try (GitRepositories reopened =
+                     GitRepositories.file(destinationRoot, testRuntime.events())) {
             assertThat(reopened.registeredProjects()).isEmpty();
             assertThatThrownBy(() -> reopened.find("team/destination"))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -211,7 +211,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void reopensReceivedPackAndItsIndexWithoutChangingBytes(@TempDir Path root) throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        NativeGitRepository repository = GitRepositories.file(root, testRuntime.events())
                 .create("packed").valueOrFailure("repository");
         byte[] first = "published-one".getBytes(StandardCharsets.UTF_8);
         byte[] second = "published-two".getBytes(StandardCharsets.UTF_8);
@@ -219,7 +219,7 @@ class FileNativeGitRepositoryProviderTest {
         PackChecksum id = persist(repository, bytes);
         assertThat(id.toHex()).isEqualTo(packChecksum(bytes));
         repository.close();
-        try (NativeGitRepository reopened = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        try (NativeGitRepository reopened = GitRepositories.file(root, testRuntime.events())
                 .find("packed").valueOrFailure("repository")) {
             ByteArrayOutputStream exported = new ByteArrayOutputStream();
             reopened.index().withAccess(access1 -> {
@@ -240,7 +240,7 @@ class FileNativeGitRepositoryProviderTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void readsOffsetAndCompletedReferenceDeltasAfterReopen(boolean reference, @TempDir Path root) throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        NativeGitRepository repository = GitRepositories.file(root, testRuntime.events())
                 .create("packed").valueOrFailure("repository");
         byte[] base = "hello world".getBytes(StandardCharsets.UTF_8);
         byte[] target = "hello native".getBytes(StandardCharsets.UTF_8);
@@ -250,7 +250,7 @@ class FileNativeGitRepositoryProviderTest {
         PackChecksum id = persist(repository, reference
                 ? packWithReferenceDelta(blobId(base), base, target) : packWithOffsetDelta(base, target));
         repository.close();
-        try (NativeGitRepository reopened = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        try (NativeGitRepository reopened = GitRepositories.file(root, testRuntime.events())
                 .find("packed").valueOrFailure("repository")) {
             {
                 GitIndexAccess access2 = reopened.index().createAccess();
@@ -278,7 +278,7 @@ class FileNativeGitRepositoryProviderTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void rejectsThinPackWithMissingOrCorruptBase(boolean corrupt, @TempDir Path root) throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.file(root, testRuntime.events())
                 .create("packed").valueOrFailure("repository")) {
             byte[] base = "hello world".getBytes(StandardCharsets.UTF_8);
             byte[] target = "hello native".getBytes(StandardCharsets.UTF_8);
@@ -302,7 +302,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void malformedPackLeavesNoPublishedObjectsOrRefs(@TempDir Path root) throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.file(root, testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.file(root, testRuntime.events())
                 .create("packed").valueOrFailure("repository")) {
             byte[] bytes = pack("broken".getBytes(StandardCharsets.UTF_8));
             bytes[bytes.length - 1] ^= 1;

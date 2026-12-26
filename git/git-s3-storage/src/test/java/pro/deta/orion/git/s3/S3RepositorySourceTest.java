@@ -1,6 +1,6 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -91,7 +91,7 @@ class S3RepositorySourceTest {
                 }
             }
             factory.close();
-            try (NativeGitRepositoryProvider other =
+            try (GitRepositories other =
                     S3RepositorySource.repositories(
                             "s3://bucket/prefix", transport, overrides, testRuntime.events())) {
                 assertThat(other.exists(name.value())).isTrue();

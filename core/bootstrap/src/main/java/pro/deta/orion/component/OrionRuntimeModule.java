@@ -26,7 +26,7 @@ import pro.deta.orion.schema.orion.PrincipalAddress;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
@@ -168,7 +168,7 @@ public class OrionRuntimeModule {
     }
 
     @Provides
-    static NativeGitRepositoryProvider nativeGitRepositoryProvider(GitRepositoryRouter router) {
+    static GitRepositories nativeGitRepositoryProvider(GitRepositoryRouter router) {
         return router.provider();
     }
 

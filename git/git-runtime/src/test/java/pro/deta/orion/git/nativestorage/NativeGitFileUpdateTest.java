@@ -43,7 +43,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void nestedWriteCannotReplaceAnExistingFileWithADirectory() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -72,7 +72,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void writingAFileCannotSilentlyReplaceAnExistingDirectory() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -102,7 +102,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void nestedWritePreservesUntouchedSubtreeWithoutPackingItsObjects() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -149,7 +149,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void explicitChangesCanReplaceAFileWithADirectoryAndBack() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -193,7 +193,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void deletionAndReplacementPublishTogetherAndPreserveOtherFiles() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -251,7 +251,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void invalidOrConflictingDeletionDoesNotPublishAnything() throws Exception {
-        try (NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -297,8 +297,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void fileSavePublishesAReadablePack() throws Exception {
-        try (NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(directory, testRuntime.events())) {
+        try (GitRepositories provider =
+                GitRepositories.file(directory, testRuntime.events())) {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -318,8 +318,8 @@ class NativeGitFileUpdateTest {
                 return null;
             });
         }
-        try (NativeGitRepositoryProvider provider =
-                NativeGitRepositoryProvider.file(directory, testRuntime.events())) {
+        try (GitRepositories provider =
+                GitRepositories.file(directory, testRuntime.events())) {
             NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
             assertThat(
                             reopened.ref("main").<byte[], Exception>read(
@@ -330,7 +330,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void staleFileSaveRetainsValidatedPackWithoutChangingTheBranch() throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -378,7 +378,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void preparedPackIsIndependentOfItsReadersAndUnderstoodByJGit() throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
@@ -405,7 +405,7 @@ class NativeGitFileUpdateTest {
             }
         }
 
-        NativeGitRepository another = NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        NativeGitRepository another = GitRepositories.inMemory(testRuntime.events())
                 .create("another").valueOrFailure("repository");
         for (NativeGitRepository target : List.of(repository, another)) {
             assertThat(target.publishPack(update.pack(), update.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL))
@@ -419,7 +419,7 @@ class NativeGitFileUpdateTest {
 
     @Test
     void corruptOrIncompletePackCannotPublishRefs() throws Exception {
-        NativeGitRepository repository = NativeGitRepositoryProvider.file(directory, testRuntime.events())
+        NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
                 .create("demo").valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {

@@ -45,7 +45,7 @@ import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachineDefinition;
 import pro.deta.orion.schema.acl.Grant;
@@ -463,7 +463,7 @@ class LegacySshCommandCatalogTest {
 
     }
 
-    private static final class RepositoryProvider extends NativeGitRepositoryProvider {
+    private static final class RepositoryProvider extends GitRepositories {
         private RepositoryProvider() {
             super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                     new pro.deta.orion.event.OrionEventManager()));

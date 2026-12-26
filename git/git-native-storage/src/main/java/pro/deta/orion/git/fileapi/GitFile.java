@@ -5,7 +5,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRef;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.id.RefId;
@@ -37,7 +37,7 @@ public final class GitFile {
     private final String ref;
     private final Path path;
 
-    public GitFile(NativeGitRepositoryProvider provider, GitRef ref, String path) {
+    public GitFile(GitRepositories provider, GitRef ref, String path) {
         Objects.requireNonNull(provider, "provider");
         this.repositoryName = ref.repositoryName();
         this.ref = ref.id().value();

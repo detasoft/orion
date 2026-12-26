@@ -5,7 +5,7 @@ import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.LogScope;
 
 import java.io.IOException;
@@ -23,12 +23,12 @@ public final class GitPackCleanupTask implements Runnable {
     private static final Duration INTERVAL = Duration.ofHours(1);
     private static final Duration RETENTION = Duration.ofHours(24);
 
-    private final NativeGitRepositoryProvider repositories;
+    private final GitRepositories repositories;
     private volatile Status status = new Status("stopped", "", "", 0, 0, 0, "");
     private ScheduledExecutorService executor;
 
     @Inject
-    public GitPackCleanupTask(NativeGitRepositoryProvider repositories) {
+    public GitPackCleanupTask(GitRepositories repositories) {
         this.repositories = repositories;
     }
 

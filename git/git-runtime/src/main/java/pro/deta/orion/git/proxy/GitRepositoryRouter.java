@@ -14,7 +14,7 @@ import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositorySource;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -67,7 +67,7 @@ public final class GitRepositoryRouter implements GitRepositorySource {
     }
 
     private final GitRepositorySource storage;
-    private final NativeGitRepositoryProvider provider;
+    private final GitRepositories provider;
     private final BootstrapGitTransportFactory transportFactory;
     private final BootstrapGitFetcher fetcher;
     private final BootstrapGitPusher pusher;
@@ -107,10 +107,10 @@ public final class GitRepositoryRouter implements GitRepositorySource {
                 secretResolver, this::bootstrapSections);
         this.fetcher = Objects.requireNonNull(fetcher, "fetcher");
         this.pusher = Objects.requireNonNull(pusher, "pusher");
-        provider = new NativeGitRepositoryProvider(this);
+        provider = new GitRepositories(this);
     }
 
-    public NativeGitRepositoryProvider provider() {
+    public GitRepositories provider() {
         return provider;
     }
 

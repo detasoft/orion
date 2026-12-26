@@ -11,7 +11,7 @@ import jakarta.inject.Singleton;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.git.s3.GitStorageRoutes;
 import pro.deta.orion.git.s3.S3Transport;
@@ -41,7 +41,7 @@ public interface OrionComponent {
     ConfigurationSecrets configurationSecrets();
 
     @TestOnly
-    NativeGitRepositoryProvider nativeGitRepositoryProvider();
+    GitRepositories nativeGitRepositoryProvider();
 
     GitNativeTransportService nativeGitTransport();
 

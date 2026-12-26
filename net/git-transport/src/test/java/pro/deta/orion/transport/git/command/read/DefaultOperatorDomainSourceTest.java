@@ -1,7 +1,7 @@
 package pro.deta.orion.transport.git.command.read;
 
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachine;
@@ -24,7 +24,7 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void snapshotsRepositoriesWithStablePathSafeIdsAndOriginalNames() {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         provider.create("internal/configuration");
         provider.create("demo");
         DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
@@ -47,7 +47,7 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void readsCurrentSymbolicAndDetachedHeadFromTheIndex() throws Exception {
-        try (NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events())) {
+        try (GitRepositories provider = GitRepositories.inMemory(testRuntime.events())) {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
             Head symbolic = new Head.Symbolic(new RefId("refs/heads/trunk"));
@@ -67,7 +67,7 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void returnsOneFailureInsteadOfAPartialRepositorySnapshot() {
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
+        GitRepositories provider = new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events())) {
         @Override
         public void close() {
@@ -89,7 +89,7 @@ class DefaultOperatorDomainSourceTest {
                 if (repositoryName.equals("broken")) {
                     return new Result.Failure<>(Result.FailureCode.GENERAL, "sensitive detail");
                 }
-                return NativeGitRepositoryProvider.inMemory(testRuntime.events()).create(repositoryName);
+                return GitRepositories.inMemory(testRuntime.events()).create(repositoryName);
             }
 
             @Override
@@ -116,7 +116,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
         DefaultOperatorDomainSource source =
                 source(
-                        NativeGitRepositoryProvider.inMemory(testRuntime.events()),
+                        GitRepositories.inMemory(testRuntime.events()),
                         runtime,
                         DefaultOperatorDomainSourceTest::resources);
 
@@ -143,7 +143,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                NativeGitRepositoryProvider.inMemory(testRuntime.events()),
+                GitRepositories.inMemory(testRuntime.events()),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id)
@@ -177,7 +177,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                NativeGitRepositoryProvider.inMemory(testRuntime.events()),
+                GitRepositories.inMemory(testRuntime.events()),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id, OperatorDomainViews.ServiceView::name)
@@ -192,7 +192,7 @@ class DefaultOperatorDomainSourceTest {
     @Test
     void leavesUnfinishedDomainSourcesExplicitlyUnavailable() {
         DefaultOperatorDomainSource source = source(
-                NativeGitRepositoryProvider.inMemory(testRuntime.events()),
+                GitRepositories.inMemory(testRuntime.events()),
                 emptyRuntime(),
                 DefaultOperatorDomainSourceTest::resources);
 
@@ -206,7 +206,7 @@ class DefaultOperatorDomainSourceTest {
     }
 
     private static DefaultOperatorDomainSource source(
-            NativeGitRepositoryProvider provider,
+            GitRepositories provider,
             AggregateStateMachine runtime,
             RuntimeMetrics metrics) {
         return new DefaultOperatorDomainSource(provider, runtime, metrics);

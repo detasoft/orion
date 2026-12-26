@@ -28,7 +28,7 @@ class GitRefTest {
     final OrionTestRuntime runtime = new OrionTestRuntime();
 
     private NativeGitRepository repository() {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         return provider.create("demo").valueOrFailure("repository");
     }

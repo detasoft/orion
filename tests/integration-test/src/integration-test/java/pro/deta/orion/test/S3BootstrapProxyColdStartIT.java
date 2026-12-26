@@ -12,7 +12,7 @@ import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.KeyMaterialCreation;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,7 +124,7 @@ class S3BootstrapProxyColdStartIT {
                     repository.ref(REF).update(access.baseRevision(), commit);
                 }
 
-                try (NativeGitRepositoryProvider empty = S3RepositorySource.repositories(
+                try (GitRepositories empty = S3RepositorySource.repositories(
                         configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                         configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                     assertThat(empty.registeredProjects()).isEmpty();
@@ -185,7 +185,7 @@ class S3BootstrapProxyColdStartIT {
                     }
                 }
             }
-            try (NativeGitRepositoryProvider reopened = S3RepositorySource.repositories(
+            try (GitRepositories reopened = S3RepositorySource.repositories(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                 NativeGitRepository persisted = reopened.find(cacheName).valueOrFailure("persisted S3 proxy cache");

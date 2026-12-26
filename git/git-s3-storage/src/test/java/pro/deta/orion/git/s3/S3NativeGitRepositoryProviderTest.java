@@ -1,6 +1,6 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
@@ -40,7 +40,7 @@ class S3NativeGitRepositoryProviderTest {
     @Test
     void freshProvidersRejectCorruptMetadataWithoutReusingAnOpenRepository() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
-             NativeGitRepositoryProvider retained = provider(wire)) {
+             GitRepositories retained = provider(wire)) {
             NativeGitRepository repository = retained.create("repo").valueOrFailure("create");
             String metadata = wire.contents.keySet().stream()
                     .filter(key -> key.endsWith("/orion-native-repository.properties")).findFirst().orElseThrow();
@@ -48,7 +48,7 @@ class S3NativeGitRepositoryProviderTest {
                     "name=../bad\ndefaultHead=refs/heads/main\n", "x".repeat(8193))) {
                 wire.contents.put(metadata, invalid.getBytes(StandardCharsets.UTF_8));
                 assertThat(retained.find("repo").valueOrFailure("retained owner")).isSameAs(repository);
-                try (NativeGitRepositoryProvider fresh = provider(wire)) {
+                try (GitRepositories fresh = provider(wire)) {
                     assertThat(fresh.find("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL));
                     assertThatThrownBy(() -> fresh.exists("repo")).isInstanceOf(java.io.UncheckedIOException.class);
@@ -60,7 +60,7 @@ class S3NativeGitRepositoryProviderTest {
         }
     }
 
-    private NativeGitRepositoryProvider provider(S3GitIndexTest.Wire wire) {
+    private GitRepositories provider(S3GitIndexTest.Wire wire) {
         return S3RepositorySource.repositories("s3://bucket/repos",
                 "http://127.0.0.1:" + wire.server.getAddress().getPort(),
                 Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
@@ -91,7 +91,7 @@ class S3NativeGitRepositoryProviderTest {
         });
         server.start();
         try (S3Transport transport = new S3Transport();
-             NativeGitRepositoryProvider provider =
+             GitRepositories provider =
                 S3RepositorySource.repositories(
                         "s3://bucket/prefix",
                         transport,
@@ -113,7 +113,7 @@ class S3NativeGitRepositoryProviderTest {
 
     @Test
     void validatesNamesBeforeAnyRequestAndClosesIdempotently() {
-        NativeGitRepositoryProvider provider = S3RepositorySource.repositories(
+        GitRepositories provider = S3RepositorySource.repositories(
                 "s3://bucket/", null, Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
                 Map.of("SECRET", "test"), testRuntime.events());
         try (provider) {
@@ -134,7 +134,7 @@ class S3NativeGitRepositoryProviderTest {
     void resolvesCredentialFilesAndRejectsMissingOrInlineSecretsWithoutEchoingThem() throws Exception {
         Path secret = directory.resolve("credential");
         Files.writeString(secret, "test-secret\n");
-        try (NativeGitRepositoryProvider ignored = S3RepositorySource.repositories(
+        try (GitRepositories ignored = S3RepositorySource.repositories(
                 "s3://bucket/prefix", null, Map.of("accessKeyId", "test",
                         "secretAccessKey", secret.toUri().toString(),
                         "sessionToken", "env:TOKEN"), Map.of("TOKEN", "test-token"), testRuntime.events())) {

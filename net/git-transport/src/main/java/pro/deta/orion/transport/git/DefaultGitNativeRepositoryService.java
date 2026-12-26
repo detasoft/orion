@@ -3,7 +3,7 @@ package pro.deta.orion.transport.git;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
@@ -18,10 +18,10 @@ import java.util.function.Supplier;
 
 @Singleton
 public final class DefaultGitNativeRepositoryService {
-    private final NativeGitRepositoryProvider repositoryProvider;
+    private final GitRepositories repositoryProvider;
 
     @Inject
-    public DefaultGitNativeRepositoryService(NativeGitRepositoryProvider repositoryProvider) {
+    public DefaultGitNativeRepositoryService(GitRepositories repositoryProvider) {
         this.repositoryProvider = Objects.requireNonNull(repositoryProvider, "repositoryProvider");
     }
 

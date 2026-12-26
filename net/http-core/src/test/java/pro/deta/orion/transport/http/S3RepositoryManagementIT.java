@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import pro.deta.orion.auth.*;
 import pro.deta.orion.config.ConfigurationSecrets;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.s3.GitStorageRoutes;
 import pro.deta.orion.git.s3.S3Transport;
@@ -36,14 +36,14 @@ class S3RepositoryManagementIT {
                      new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                      testRuntime.unstartedEvents()));
              S3Transport transport = new S3Transport();
-             NativeGitRepositoryProvider local = NativeGitRepositoryProvider.inMemory(testRuntime.events())) {
+             GitRepositories local = GitRepositories.inMemory(testRuntime.events())) {
             GitStorageRoutes configuredRoutes =
                     new GitStorageRoutes(
                             pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                                     testRuntime.events()),
                             transport,
                             testRuntime.events());
-            NativeGitRepositoryProvider configured = new NativeGitRepositoryProvider(configuredRoutes);
+            GitRepositories configured = new GitRepositories(configuredRoutes);
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
@@ -92,7 +92,7 @@ class S3RepositoryManagementIT {
                                     testRuntime.events()),
                             transport,
                             testRuntime.events());
-            NativeGitRepositoryProvider reopened = new NativeGitRepositoryProvider(reopenedRoutes);
+            GitRepositories reopened = new GitRepositories(reopenedRoutes);
             reopenedRoutes.activate(
                     () -> fixture.desired().editor().current().result()
                             .valueOrFailure("Cannot read configuration document"),

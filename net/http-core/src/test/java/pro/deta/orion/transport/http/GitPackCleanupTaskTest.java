@@ -5,7 +5,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
@@ -71,8 +71,8 @@ class GitPackCleanupTaskTest {
         }
     }
 
-    private NativeGitRepositoryProvider provider(NativeGitRepository repository) {
-        return new NativeGitRepositoryProvider(
+    private GitRepositories provider(NativeGitRepository repository) {
+        return new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events())) {
             public List<String> registeredProjects() { return List.of(repository.name()); }
             public boolean exists(String name) { return repository.name().equals(name); }

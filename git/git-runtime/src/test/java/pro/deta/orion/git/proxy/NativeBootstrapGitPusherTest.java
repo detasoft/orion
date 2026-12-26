@@ -10,7 +10,7 @@ import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -175,7 +175,7 @@ class NativeBootstrapGitPusherTest {
     }
 
     private NativeGitRepository repository(BootstrapGitLocation location) {
-        return NativeGitRepositoryProvider.inMemory(testRuntime.events())
+        return GitRepositories.inMemory(testRuntime.events())
                 .create(location.proxyName())
                 .valueOrFailure("create proxy");
     }

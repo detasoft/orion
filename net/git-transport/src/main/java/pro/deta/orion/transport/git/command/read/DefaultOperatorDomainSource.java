@@ -3,7 +3,7 @@ package pro.deta.orion.transport.git.command.read;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachine;
 import pro.deta.orion.lifecycle.state.StateMachineStatus;
@@ -18,13 +18,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class DefaultOperatorDomainSource implements OperatorDomainSource {
-    private final NativeGitRepositoryProvider repositoryProvider;
+    private final GitRepositories repositoryProvider;
     private final AggregateStateMachine runtimeStateMachine;
     private final RuntimeMetrics runtimeMetrics;
 
     @Inject
     public DefaultOperatorDomainSource(
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             @Named("runtime") AggregateStateMachine runtimeStateMachine,
             RuntimeMetrics runtimeMetrics) {
         this.repositoryProvider = Objects.requireNonNull(repositoryProvider, "repositoryProvider");

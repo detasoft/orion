@@ -20,7 +20,7 @@ import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.auth.AccessControlUserUpdate;
 import pro.deta.orion.component.OrionComponent;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
@@ -346,12 +346,12 @@ class OrionStartupIT {
     }
 
     private static void assertInitialConfigurationCreated(Path orionRoot) throws IOException {
-        try (NativeGitRepositoryProvider provider = repositoryProvider(orionRoot)) {
+        try (GitRepositories provider = repositoryProvider(orionRoot)) {
             assertInitialConfigurationCreated(provider);
         }
     }
 
-    private static void assertInitialConfigurationCreated(NativeGitRepositoryProvider provider) throws IOException {
+    private static void assertInitialConfigurationCreated(GitRepositories provider) throws IOException {
         assertThat(provider.exists("orion")).isTrue();
         byte[] content = readFileFromAclRepository(provider);
         AccessControl accessControl = OrionDocumentCodec.read(new ByteArrayInputStream(content)).system().accessControl();
@@ -372,7 +372,7 @@ class OrionStartupIT {
     }
 
     private static String aclHead(Path orionRoot) {
-        try (NativeGitRepositoryProvider provider = repositoryProvider(orionRoot)) {
+        try (GitRepositories provider = repositoryProvider(orionRoot)) {
             String head = provider.openForRead("orion").valueOrFailure("ACL repository should exist")
                     .refs().get(Constants.R_HEADS + BRANCH);
             assertThat(head).isNotNull();
@@ -380,7 +380,7 @@ class OrionStartupIT {
         }
     }
 
-    private static byte[] readFileFromAclRepository(NativeGitRepositoryProvider provider) throws IOException {
+    private static byte[] readFileFromAclRepository(GitRepositories provider) throws IOException {
         try {
             NativeGitRepository repository = provider.openForRead("orion").valueOrFailure("repository");
             try (pro.deta.orion.git.fileapi.GitFileAccess operation =
@@ -392,8 +392,8 @@ class OrionStartupIT {
         }
     }
 
-    private static NativeGitRepositoryProvider repositoryProvider(Path orionRoot) {
-        return NativeGitRepositoryProvider.file(orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
+    private static GitRepositories repositoryProvider(Path orionRoot) {
+        return GitRepositories.file(orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
     }
 
     private static byte[] readFileFromRepository(Path repositoryPath, String filePath) throws IOException {
@@ -591,7 +591,7 @@ class OrionStartupIT {
             BootstrapConfiguration configuration,
             OrionApplicationLifecycle lifecycle,
             OrionAccessControlServiceImpl accessControlService,
-            NativeGitRepositoryProvider repositoryProvider,
+            GitRepositories repositoryProvider,
             TestServerIdentityMaterial identity,
             int gitPort,
             int httpPort,

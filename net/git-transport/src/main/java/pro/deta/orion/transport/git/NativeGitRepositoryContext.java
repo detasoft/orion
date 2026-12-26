@@ -1,7 +1,7 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.nativestorage.receive.NativeGitReceivePack;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
@@ -39,11 +39,11 @@ final class NativeGitRepositoryContext extends GitRepositoryContext {
     private final String name;
     private final Optional<String> packUriBase;
     private final NativeGitRepository repository;
-    private final NativeGitRepositoryProvider provider;
+    private final GitRepositories provider;
     private final GitNativeRepositoryAccessHook accessHook;
 
     NativeGitRepositoryContext(String name, NativeGitRepository repository,
-            NativeGitRepositoryProvider provider, GitNativeRepositoryAccessHook accessHook,
+            GitRepositories provider, GitNativeRepositoryAccessHook accessHook,
             Optional<String> packUriBase) throws IOException {
         super(repository.openReader());
         this.name = name;

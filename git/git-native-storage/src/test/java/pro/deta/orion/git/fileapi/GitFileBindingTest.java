@@ -10,7 +10,7 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged.Type;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.test.util.OrionTestRuntime;
@@ -39,7 +39,7 @@ class GitFileBindingTest {
             "REGULAR_FILE, EXECUTABLE_FILE", "REGULAR_FILE, SYMLINK", "SYMLINK, REGULAR_FILE",
             "SYMLINK, SYMLINK"})
     void comparesKindsAndPreservesCurrentMode(FileMode before, FileMode after) throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
         GitFile file = new GitFile(provider, repository.ref("main"), "material");
@@ -78,7 +78,7 @@ class GitFileBindingTest {
 
     @Test
     void reportsBranchCreationUpdateAndDeletionWithExactCommits() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
         GitFile file = new GitFile(provider, repository.ref(REF), "material");
@@ -112,8 +112,8 @@ class GitFileBindingTest {
 
     @Test
     void ignoresLateEventsAfterRebindingToAnotherRepositoryWithTheSameName() throws Exception {
-        NativeGitRepositoryProvider left = NativeGitRepositoryProvider.inMemory(runtime.events());
-        NativeGitRepositoryProvider right = NativeGitRepositoryProvider.inMemory(runtime.events());
+        GitRepositories left = GitRepositories.inMemory(runtime.events());
+        GitRepositories right = GitRepositories.inMemory(runtime.events());
         runtime.own(left);
         runtime.own(right);
         NativeGitRepository original = left.create("same").valueOrFailure("create original");
@@ -138,7 +138,7 @@ class GitFileBindingTest {
     @Test
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
         AtomicInteger opens = new AtomicInteger();
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
+        GitRepositories provider = new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events())) {
             @Override
             public pro.deta.orion.util.Result<NativeGitRepository> openForRead(String name) {
@@ -172,7 +172,7 @@ class GitFileBindingTest {
 
     @Test
     void notifiesOnlyForThisFileIncludingDeletionAndDetachesOnClose() throws Exception {
-        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
+        GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
         GitFile file = new GitFile(provider, repository.ref("main"), "material");

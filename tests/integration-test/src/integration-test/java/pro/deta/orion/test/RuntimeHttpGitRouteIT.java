@@ -14,7 +14,7 @@ import pro.deta.orion.auth.TokenAuthenticationResult;
 import pro.deta.orion.auth.TokenIssueResult;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -281,7 +281,7 @@ class RuntimeHttpGitRouteIT {
             }
         }
 
-        try (NativeGitRepositoryProvider reopened = NativeGitRepositoryProvider.file(
+        try (GitRepositories reopened = GitRepositories.file(
                 repositoryRoot, new pro.deta.orion.event.OrionEventManager())) {
             assertThat(reopened.exists(repositoryName)).isTrue();
         }
@@ -587,7 +587,7 @@ class RuntimeHttpGitRouteIT {
     private static void assertRepositoryDoesNotExist(
             Path repositoryRoot,
             String repositoryName) {
-        assertThat(NativeGitRepositoryProvider.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
+        assertThat(GitRepositories.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
                 .exists(repositoryName))
                 .isFalse();
     }
@@ -595,7 +595,7 @@ class RuntimeHttpGitRouteIT {
     private static NativeGitRepository nativeRepository(
             Path repositoryRoot,
             String repositoryName) {
-        return NativeGitRepositoryProvider.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
+        return GitRepositories.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
                 .find(repositoryName)
                 .valueOrFailure("repository");
     }
