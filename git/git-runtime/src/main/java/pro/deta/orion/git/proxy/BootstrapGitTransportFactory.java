@@ -7,7 +7,6 @@ import pro.deta.orion.decision.DecisionRequiredException;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.slf4j.LoggerFactory;
-import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
@@ -18,12 +17,8 @@ import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitRemoteClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
-import pro.deta.orion.schema.orion.v2.GitProxyBinding;
-import pro.deta.orion.schema.orion.v2.OrionDocument;
 
 import java.net.http.HttpClient;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,12 +27,12 @@ import java.security.PublicKey;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 final class BootstrapGitTransportFactory {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
-    private final Function<BootstrapGitLocation, Connection> connection;
+    private final Function<BootstrapGitLocation, GitAuthorizer> authorizers;
+    private final ProxySshConnection ssh;
     private final Function<BootstrapGitLocation, List<String>> bootstrapSections;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
@@ -49,74 +44,28 @@ final class BootstrapGitTransportFactory {
         connectionFailures = null;
         hostKeyDecisions = null;
         Objects.requireNonNull(secretResolver, "secretResolver");
-        connection = location -> new Connection(
-                location, bootstrapAuthorizer(location, secretResolver), null, null);
+        ssh = null;
+        authorizers = location -> GitAuthorizerFactory.bootstrap(location, secretResolver);
     }
 
-    private static GitAuthorizer bootstrapAuthorizer(
-            BootstrapGitLocation location, BootstrapSecretResolver resolver) {
-        if (location.githubApp() != null) return location.githubApp().authorizer(resolver);
-        if (location.credentialKind() == GitCredentialKind.NONE) return GitCredentials::none;
-        return () -> {
-            try (BootstrapSecret secret = resolver.resolve(
-                    "Remote Git credential", location.credentialReference())) {
-                return credentials(location, secret.copy());
-            }
-        };
-    }
-
-    private static GitCredentials credentials(BootstrapGitLocation location, char[] secret) {
-        try {
-            return new GitCredentials(location.credentialKind(),
-                    Objects.requireNonNullElse(location.credentialUsername(), ""), secret);
-        } finally {
-            Arrays.fill(secret, '\0');
-        }
-    }
-
-    private BootstrapGitTransportFactory(Function<BootstrapGitLocation, Connection> connection,
+    BootstrapGitTransportFactory(GitAuthorizer authorizer, ProxySshConnection ssh,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        this.connection = connection;
+        this.authorizers = ignored -> authorizer;
+        this.ssh = ssh;
         this.connectionFailures = connectionFailures;
         this.hostKeyDecisions = hostKeyDecisions;
         bootstrapSections = null;
     }
 
-    static BootstrapGitTransportFactory persistent(
-            Supplier<OrionDocument> current, ConfigurationSecrets secrets,
-            ConnectionFailureHandler connectionFailures,
-            BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        Objects.requireNonNull(current, "current configuration");
-        Objects.requireNonNull(secrets, "configuration secrets");
-        return new BootstrapGitTransportFactory(original -> {
-            OrionDocument snapshot = current.get();
-            for (GitProxyBinding binding : snapshot.system().proxies()) {
-                if (binding.source() instanceof GitProxyBinding.Bootstrap) continue;
-                BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, snapshot.system());
-                if (location.proxyName().equals(original.proxyName())) {
-                    String reference = location.credentialReference();
-                    GitAuthorizer authorizer = location.credentialKind() == GitCredentialKind.NONE
-                            ? GitCredentials::none
-                            : () -> credentials(location, secrets.resolveSystem(snapshot, reference));
-                    return new Connection(location, authorizer, binding,
-                            binding.source() instanceof GitProxyBinding.Ssh ? binding.sshConnection(snapshot.system()) : null);
-                }
-            }
-            throw new BootstrapGitProxyException("persistent binding lookup");
-        }, connectionFailures, hostKeyDecisions);
-    }
-
     <T> T withTransport(
-            BootstrapGitLocation original,
+            BootstrapGitLocation location,
             TransportOperation<T> operation) throws Exception {
-        Objects.requireNonNull(original, "location");
+        Objects.requireNonNull(location, "location");
         Objects.requireNonNull(operation, "operation");
-        Connection selected = connection.apply(original);
-        BootstrapGitLocation location = selected.location();
         GitTransportScheme scheme = GitTransportScheme.from(location.remoteUri());
         boolean http = scheme == GitTransportScheme.HTTP || scheme == GitTransportScheme.HTTPS;
-        GitCredentials credentials = selected.authorizer().authorize();
+        GitCredentials credentials = authorizers.apply(location).authorize();
         try (credentials;
              HttpClient client = http ? HttpClient.newBuilder()
                      .connectTimeout(OPTIONS.connectTimeout())
@@ -128,15 +77,15 @@ final class BootstrapGitTransportFactory {
             return operation.run(location, new GitRemoteClientTransport(
                     client, credentials, location.knownHosts(), scheme == GitTransportScheme.HTTP));
         } catch (Exception failure) {
-            if (selected.binding() == null || connectionFailures == null) throw failure;
+            if (connectionFailures == null) throw failure;
             Exception prepared = failure;
-            if (hostKeyDecisions != null) {
+            if (ssh != null && hostKeyDecisions != null) {
                 Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
                 for (Throwable cause = failure; cause != null && visited.add(cause); cause = cause.getCause()) {
                     if (cause instanceof Decisionable) break;
                     if (cause instanceof HostKeyRejectedException rejected) {
                         prepared = new DecisionRequiredException(
-                                hostKeyDecisions.apply(new ProxySshConnection(selected.binding(), selected.ssh()), rejected), failure);
+                                hostKeyDecisions.apply(ssh, rejected), failure);
                         break;
                     }
                 }
@@ -175,10 +124,6 @@ final class BootstrapGitTransportFactory {
                 location.remoteUri().getHost(), location.remoteUri().getPort() < 0 ? 22 : location.remoteUri().getPort(),
                 KeyUtils.getFingerPrint(serverKey), yaml);
         return accept;
-    }
-
-    private record Connection(BootstrapGitLocation location, GitAuthorizer authorizer, GitProxyBinding binding,
-            pro.deta.orion.schema.orion.v2.Connection.Ssh ssh) {
     }
 
     @FunctionalInterface

@@ -8,7 +8,6 @@ import pro.deta.orion.util.VcRevision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
@@ -19,7 +18,6 @@ import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
@@ -114,14 +112,14 @@ class ProxyNativeGitRepositoryTest {
             fileAccess.entry("file").write(new byte[]{2});
             return null;
         });
-        ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
         IOException origin = new IOException("connection rejected");
         PrincipalAddress actor = PrincipalAddress.parse("system/operator");
         try (DecisionRegistry registry = new DecisionRegistry(1, Runnable::run, (principal, scope) -> true)) {
             Decision decision = new Decision(binding.alias(), Optional.empty(), "Confirm connection", "",
                     List.of(new DecisionAction("Trust", false, principal -> Result.of(null))));
             DecisionRequiredException required = new DecisionRequiredException(decision, origin);
-            BootstrapGitTransportFactory factory = BootstrapGitTransportFactory.persistent(() -> document, secrets,
+            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
+                    pro.deta.orion.git.client.GitCredentials::none, null,
                     new ConnectionFailureHandler(registry), null);
             AtomicInteger publications = new AtomicInteger();
             ProxyNativeGitRepository runtime = new ProxyNativeGitRepository(

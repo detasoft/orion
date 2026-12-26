@@ -49,7 +49,6 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -86,7 +85,7 @@ class PersistentProxyActivationTest {
     }
 
     @Test
-    void retainedHandlesUseStoredCredentialsAndPickUpRotationOnTheNextConnection() throws Exception {
+    void rotatingCredentialsReplacesTheProxyAndKeepsItsCache() throws Exception {
         try (Fixture fixture = new Fixture()) {
             var provider = fixture.provider();
             fixture.configureProxy();
@@ -94,17 +93,21 @@ class PersistentProxyActivationTest {
             String name = "proxy/system/material";
             var retained = provider.provider().retained(name);
             fixture.rotate("rotated-token");
+            provider.activate(fixture::revision, fixture.secrets);
+            var replacement = provider.provider().retained(name);
+            assertThat(replacement.eventSource()).isSameAs(retained.eventSource());
+            assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
             fixture.authorization.clear();
-            FileTestSupport.initialize(retained, "main");
-            try (GitFileAccess fileAccess = retained.ref("main").open()) {
+            FileTestSupport.initialize(replacement, "main");
+            try (GitFileAccess fileAccess = replacement.ref("main").open()) {
                 fileAccess.entry("orion.xml").write(new byte[] {1});
                 VcRevision.Stored commit = fileAccess.commit(
                         new VcChangeDescription(VcChangeAuthor.EMPTY, "save"));
-                retained.ref("main").update(fileAccess.baseRevision(), commit);
+                replacement.ref("main").update(fileAccess.baseRevision(), commit);
             }
 
             assertThat(fixture.authorization).containsExactly("Bearer rotated-token", "Bearer rotated-token");
-            assertThat(retained.name()).isEqualTo(name);
+            assertThat(replacement.name()).isEqualTo(name);
             assertThat(provider.provider().registeredProjects()).doesNotContain(name);
             assertThat(provider.provider().isPublicRepositoryName(name)).isTrue();
         }
@@ -122,25 +125,24 @@ class PersistentProxyActivationTest {
                             Optional.of("next-credential"), Optional.empty()), original.ref());
             OrionDocument second = withProxies(fixture.secrets.createSystem(first,
                     "next-credential", "next-token".toCharArray()), List.of(replacement));
-            BootstrapGitLocation before = BootstrapGitLocation.persistent(original, first.system());
-            BootstrapGitLocation after = BootstrapGitLocation.persistent(replacement, second.system());
             AtomicInteger reads = new AtomicInteger();
-            Supplier<OrionDocument> current = () -> reads.getAndIncrement() == 0 ? first : second;
-            ConfigurationSecrets secrets = new ConfigurationSecrets(current, fixture.material);
-            BootstrapGitTransportFactory factory = BootstrapGitTransportFactory.persistent(
-                    current, secrets, null, null);
-
-            List<BootstrapGitLocation> locations = List.of(before, after);
-            for (int i = 0; i < locations.size(); i++) {
-                BootstrapGitLocation expected = locations.get(i);
-                factory.withTransport(expected, (selected, transport) -> {
-                    assertThat(selected.remoteUri()).isEqualTo(expected.remoteUri());
-                    return new GitUploadPackClient(transport).discover(
-                            selected.remoteUri(), GitClientOptions.defaults());
-                });
-                assertThat(reads).hasValue(i + 1);
+            ConfigurationSecrets secrets = new ConfigurationSecrets(() -> {
+                throw new AssertionError("Credentials must use the applied revision");
+            }, fixture.material);
+            GitRepositoryRouter router = fixture.provider();
+            for (OrionDocument snapshot : List.of(first, second)) {
+                fixture.current.set(snapshot);
+                router.activate(() -> {
+                    reads.incrementAndGet();
+                    return fixture.revision();
+                }, secrets);
+                fixture.authorization.clear();
+                reads.set(0);
+                router.provider().openForRead(original.publicRepositoryName()).valueOrFailure("registered proxy");
+                assertThat(reads).hasValue(0);
+                assertThat(fixture.authorization).containsExactly(
+                        snapshot == first ? "Bearer stored-token" : "Bearer next-token");
             }
-            assertThat(fixture.authorization).containsExactly("Bearer stored-token", "Bearer next-token");
         }
     }
 
@@ -157,6 +159,7 @@ class PersistentProxyActivationTest {
                 new GitProxyBinding.Direct(previous.upstream(fixture.current.get().system()),
                         GitCredentialKind.PASSWORD, Optional.of("basic"), Optional.of("user")), previous.ref());
             fixture.current.set(withProxies(changed, List.of(basic)));
+            provider.activate(fixture::revision, fixture.secrets);
 
             provider.provider().openForRead(name).valueOrFailure("reloaded proxy");
 
@@ -177,11 +180,12 @@ class PersistentProxyActivationTest {
                         .system()) + "/other"), previous.credentialKind(fixture.current.get().system()),
                         previous.secret(fixture.current.get().system()),
                         previous.username(fixture.current.get().system())), previous.ref());
+            var original = provider.provider().retained(name);
             fixture.current.set(withProxies(fixture.current.get(), List.of(redirected)));
+            provider.activate(fixture::revision, fixture.secrets);
             fixture.authorization.clear();
 
-            assertThatThrownBy(() -> provider.provider().openForRead(name))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("persistent binding lookup");
+            assertThatThrownBy(original::refs).isInstanceOf(IllegalStateException.class);
             assertThat(fixture.authorization).isEmpty();
         }
     }
@@ -227,7 +231,7 @@ class PersistentProxyActivationTest {
     }
 
     @Test
-    void invalidCredentialPreventsTheWholeActivationAndDoesNotFallBackAfterRotation() throws Exception {
+    void invalidCredentialsRejectTheRevisionAndPreserveTheAppliedProxy() throws Exception {
         try (Fixture fixture = new Fixture()) {
             var provider = fixture.provider();
             String name = fixture.prepareMaterial(provider);
@@ -249,9 +253,10 @@ class PersistentProxyActivationTest {
             fixture.current.set(corrupt);
             fixture.authorization.clear();
 
-            assertThatThrownBy(() -> provider.provider().openForRead("proxy/system/material"))
+            assertThatThrownBy(() -> provider.activate(fixture::revision, fixture.secrets))
                     .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("invalid-envelope");
-            assertThat(fixture.authorization).isEmpty();
+            provider.provider().openForRead("proxy/system/material").valueOrFailure("last valid revision");
+            assertThat(fixture.authorization).containsExactly("Bearer stored-token");
         }
     }
 

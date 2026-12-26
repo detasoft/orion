@@ -295,8 +295,6 @@ public final class GitRepositoryRouter implements GitRepositorySource {
         if (closed) throw new IllegalStateException("Repository router is closed");
         OrionDocumentRevision snapshot = current.get();
         if (applied(snapshot.revision())) return;
-        BootstrapGitTransportFactory transport = BootstrapGitTransportFactory.persistent(
-                () -> document(current.get()), secrets, connectionFailures, hostKeyDecisions);
         OrionDocument.SystemConfiguration previous = applied == null ? null : document(applied).system();
         Map<String, ProxyNativeGitRepository> prepared = activeBindings;
         while (!applied(snapshot.revision())) {
@@ -304,7 +302,7 @@ public final class GitRepositoryRouter implements GitRepositorySource {
             secrets.validate(document);
             OrionDocument.SystemConfiguration system = document.system();
             try {
-                prepared = prepareRoutes(system, previous, prepared, transport);
+                prepared = prepareRoutes(document, previous, prepared, secrets);
             } catch (BootstrapGitProxyException failure) {
                 OrionDocumentRevision latest = current.get();
                 if (latest.revision().equals(snapshot.revision())) throw failure;
@@ -323,8 +321,9 @@ public final class GitRepositoryRouter implements GitRepositorySource {
     }
 
     private Map<String, ProxyNativeGitRepository> prepareRoutes(
-            OrionDocument.SystemConfiguration system, OrionDocument.SystemConfiguration previous,
-            Map<String, ProxyNativeGitRepository> prepared, BootstrapGitTransportFactory transport) {
+            OrionDocument document, OrionDocument.SystemConfiguration previous,
+            Map<String, ProxyNativeGitRepository> prepared, ConfigurationSecrets secrets) {
+        OrionDocument.SystemConfiguration system = document.system();
         Map<String, ProxyNativeGitRepository> routes = new LinkedHashMap<>();
         for (GitProxyBinding binding : system.proxies()) {
             String name = binding.publicRepositoryName();
@@ -342,20 +341,27 @@ public final class GitRepositoryRouter implements GitRepositorySource {
                 BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, system);
                 String cache = location.proxyName();
                 repository = prepared.get(cache);
-                if (repository == null) {
-                    repository = activeBindings.get(cache);
-                    if (repository == null) {
+                if (repository == null || connectionChanged(binding, previous, system)) {
+                    GitAuthorizer authorizer = GitAuthorizerFactory.create(location,
+                            () -> secrets.resolveSystem(document, location.credentialReference()));
+                    ProxySshConnection ssh = binding.source() instanceof GitProxyBinding.Ssh
+                            ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
+                    BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
+                            authorizer, ssh, connectionFailures, hostKeyDecisions);
+                    ProxyNativeGitRepository existing = activeBindings.get(cache);
+                    if (existing == null) {
                         repository = createProxy(cache, location, transport);
                         provider.unbind(cache);
+                    } else {
+                        repository = new ProxyNativeGitRepository(cache, location, existing.eventSource(),
+                                transport, fetcher, pusher);
                     }
-                    refresh(repository);
-                } else if (connectionChanged(binding, previous, system)) {
                     refresh(repository);
                 }
                 routes.put(cache, repository);
             }
             ProxyNativeGitRepository alias = activeBindings.get(name);
-            routes.put(name, alias != null && alias.repositoryName().equals(repository.repositoryName())
+            routes.put(name, alias != null && alias.names(repository)
                     ? alias : repository.named(name));
         }
         return routes;

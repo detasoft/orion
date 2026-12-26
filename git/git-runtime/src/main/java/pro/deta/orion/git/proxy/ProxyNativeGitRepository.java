@@ -51,6 +51,10 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         return result;
     }
 
+    boolean names(ProxyNativeGitRepository target) {
+        return repository == target.repository && transportFactory == target.transportFactory;
+    }
+
     void revoke() {
         synchronized (repository) {
             available = false;
@@ -77,6 +81,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         observation.set(new SyncObservation(status, Instant.now()));
     }
 
+    @Override
     @TraceOperation
     public void refresh() {
         synchronized (repository) {
