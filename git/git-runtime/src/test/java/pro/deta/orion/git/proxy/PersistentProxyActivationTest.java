@@ -59,9 +59,9 @@ class PersistentProxyActivationTest {
     @Test
     void movedBootstrapSourceKeepsYamlConnectionUntilConfigurationIsReconciled() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            NativeGitRepositoryFactory provider = fixture.provider();
-            String name = provider.prepareProvisional("material", fixture.source());
-            fixture.adopt(provider);
+            NativeGitRepositoryFactory factory = fixture.provider();
+            String name = factory.prepareProvisional("material", fixture.source());
+            fixture.adopt(factory);
             GitProxyBinding actual = fixture.current.get().system().proxies().getFirst();
             GitProxyBinding old = new GitProxyBinding(actual.alias(),
                 new GitProxyBinding.Direct(URI.create(actual.upstream(fixture.current.get().system()) + "/old"),
@@ -69,15 +69,23 @@ class PersistentProxyActivationTest {
                         actual.secret(fixture.current.get().system()), actual.username(fixture.current.get().system())), actual.ref());
             fixture.current.set(withProxies(fixture.current.get(), List.of(old)));
             fixture.unavailable.set(old.upstream(fixture.current.get().system()));
-            assertThat(provider.adoptProvisional(fixture.current.get(), fixture.secrets))
+            assertThat(factory.adoptProvisional(fixture.current.get(), fixture.secrets))
                     .isSameAs(fixture.current.get());
 
-            provider.activate(fixture.current::get, fixture.secrets);
-            provider.provider().openForRead(name).valueOrFailure("bootstrap source");
-            provider.provider().openForRead(old.publicRepositoryName()).valueOrFailure("bootstrap proxy");
-            assertThat(provider.retry(old.alias(), fixture.current::get, fixture.secrets).isFailure()).isFalse();
+            factory.activate(fixture.current::get, fixture.secrets);
+            factory.provider().openForRead(name).valueOrFailure("bootstrap source");
+            factory.provider().openForRead(old.publicRepositoryName()).valueOrFailure("bootstrap proxy");
+            assertThat(factory.retry(old.alias(), fixture.current::get, fixture.secrets).isFailure()).isFalse();
             assertThat(fixture.authorization.getLast()).isEqualTo("Bearer external-token");
             assertThat(fixture.current.get().system().proxies()).containsExactly(old);
+            assertThat(factory.syncObservation(old, fixture.current.get().system()).status())
+                    .isEqualTo(NativeGitRepositoryFactory.SyncStatus.SUCCESS);
+
+            factory.provider().close();
+
+            assertThat(factory.bootstrapRepositoryName("material")).isEmpty();
+            assertThat(factory.syncObservation(old, fixture.current.get().system()).status())
+                    .isEqualTo(NativeGitRepositoryFactory.SyncStatus.NOT_CHECKED);
         }
     }
 

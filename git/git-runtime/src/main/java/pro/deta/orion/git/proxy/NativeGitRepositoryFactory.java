@@ -46,7 +46,10 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 
-/** Selects native, S3, and proxy repositories; its provider owns every opened handle. */
+/**
+ * Selects native, S3, and proxy repositories. Close the provider to release its handles.
+ * The provider then closes this factory to revoke bindings and release the backend.
+ */
 public final class NativeGitRepositoryFactory implements NativeGitRepositoryBackend {
     public static final String CONFIGURATION_SOURCE = "configuration";
     public static final String MATERIAL_SOURCE = "material";
@@ -59,12 +62,12 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         try {
             for (ProxyNativeGitRepository repository : provisionalBindings.values()) repository.revoke();
             for (ProxyNativeGitRepository repository : activeBindings.values()) repository.revoke();
-            provider.close();
             backend.close();
         } finally {
             provisionalBindings.clear();
             provisionalSources.clear();
             activeBindings = Map.of();
+            bootstrapOverrides = Map.of();
         }
     }
 

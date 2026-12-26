@@ -1720,7 +1720,7 @@ class OrionOidcOnboardingTest {
         }
 
         @Override public void close() {
-            repositories.close();
+            repositories.provider().close();
             acl.onStop();
             editor.onStop();
             provider.stop(0);
