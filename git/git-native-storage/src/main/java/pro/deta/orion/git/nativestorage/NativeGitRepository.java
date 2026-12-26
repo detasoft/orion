@@ -27,6 +27,7 @@ import pro.deta.orion.git.parser.v2.object.LooseObject;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.local.LocalGitStorage;
 import pro.deta.orion.git.parser.v2.storage.memory.InMemoryStorage;
+import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
@@ -93,10 +94,12 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         return this;
     }
 
+    @TestOnly
     public GitStorageApi storage() {
         return backing().storage;
     }
 
+    @TestOnly
     public GitIndexApi index() {
         return backing().index;
     }
@@ -243,6 +246,7 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         }
     }
 
+    @TestOnly
     public void writePack(PackMetadata pack, BufferedByteOutput output) throws IOException {
         try (GitReader reader = openReader()) {
             reader.writePack(pack, output);

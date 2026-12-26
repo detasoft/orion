@@ -46,7 +46,7 @@ public final class DefaultOperatorDomainSource implements OperatorDomainSource {
                         pathToken(repositoryName),
                         alias(repositoryName),
                         repositoryName,
-                        repository.index().getHEAD(),
+                        repository.head(),
                         repository.refs().size(),
                         Optional.empty()));
             }

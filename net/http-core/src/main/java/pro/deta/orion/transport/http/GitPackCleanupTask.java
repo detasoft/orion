@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
-import pro.deta.orion.git.parser.v2.storage.local.LocalGitStorage;
 import pro.deta.orion.util.LogScope;
 
 import java.io.IOException;
@@ -74,7 +73,7 @@ public final class GitPackCleanupTask implements Runnable {
                 try {
                     NativeGitRepository repository = repositories.find(name)
                             .valueOrFailure("Cannot open Git repository for pack cleanup: " + name);
-                    if (repository.storage() instanceof LocalGitStorage) {
+                    if (repository.supportsLocalPackCleanup()) {
                         OptionalInt count = repository.deleteExpiredLocalPacks(now.minus(RETENTION));
                         if (count.isPresent()) {
                             deleted += count.getAsInt();

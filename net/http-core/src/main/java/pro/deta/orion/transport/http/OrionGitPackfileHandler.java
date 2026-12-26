@@ -8,6 +8,7 @@ import pro.deta.orion.auth.check.rule.RepositoryAccessRules;
 import pro.deta.orion.auth.check.rule.SubjectAccessRules;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
@@ -73,19 +74,18 @@ final class OrionGitPackfileHandler {
             exchange.sendError(SC_NOT_FOUND);
             return;
         }
-        repository.orElseThrow().index().withAccess(access -> {
-            List<PackMetadata> packs = access.packs(new PackChecksum(packId));
+        try (GitReader reader = repository.orElseThrow().openReader()) {
+            List<PackMetadata> packs = reader.packs(new PackChecksum(packId));
             if (packs.isEmpty()) {
                 exchange.sendError(SC_NOT_FOUND);
-                return null;
+                return;
             }
             PackMetadata pack = packs.getFirst();
             OrionHttpResponse metadata = OrionHttpResponse.stream(SC_OK, PACK_CONTENT_TYPE)
                     .withHeader("Cache-Control", "no-cache")
                     .withContentLength(pack.packSize());
-            repository.get().writePack(pack, new OutputStreamBufferedByteOutput(exchange.openResponseBody(metadata)));
-            return null;
-        });
+            reader.writePack(pack, new OutputStreamBufferedByteOutput(exchange.openResponseBody(metadata)));
+        }
     }
 
     private Optional<NativeGitRepository> repository(

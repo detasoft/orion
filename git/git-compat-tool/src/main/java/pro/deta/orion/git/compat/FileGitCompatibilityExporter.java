@@ -73,7 +73,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
                 if (source.hashAlgorithm() != GitHashAlgorithm.SHA1) {
                     throw new IOException("Only SHA-1 source repositories can be exported to Git SHA-1");
                 }
-                Head head = source.index().getHEAD();
+                Head head = source.head();
                 Map<String, String> refs = source.refs();
                 target.create(true);
                 Map<String, String> converted;
@@ -81,7 +81,7 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
                     converted = convertReachable(source, inserter, refs, head);
                     inserter.flush();
                 }
-                if (!source.refs().equals(refs) || !source.index().getHEAD().equals(head)) {
+                if (!source.refs().equals(refs) || !source.head().equals(head)) {
                     throw new IOException("Source refs or HEAD changed during export");
                 }
                 publishRefs(target, refs, converted, head);
