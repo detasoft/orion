@@ -9,7 +9,6 @@ import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
-import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.read.GitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
@@ -18,7 +17,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -130,39 +128,25 @@ public class GitRepositoryContext implements AutoCloseable {
         }
         try {
             return index.withAccess(reader -> {
-                List<RefUpdate> ready = new ArrayList<>(requested.size());
-                List<RefUpdateResult> results = new ArrayList<>(requested.size());
+                Set<RefId> missing = new HashSet<>();
                 for (RefUpdate update : requested) {
-                    boolean missing = update.newId().isPresent()
-                    && !GitObjectRead.exists(storage, reader, update.newId().orElseThrow());
-                    results.add(new RefUpdateResult(update, missing ? RefUpdateResult.Status.OBJECT_NOT_FOUND
-                            : RefUpdateResult.Status.APPLIED, Optional.empty()));
-                    if (!missing) {
-                        ready.add(update);
+                    if (update.newId().isPresent()
+                            && !GitObjectRead.exists(storage, reader, update.newId().orElseThrow())) {
+                        missing.add(update.ref());
                     }
                 }
-                if (atomic && ready.size() != requested.size()) {
-                    for (int position = 0; position < results.size(); position++) {
-                        RefUpdateResult result = results.get(position);
-                        if (result.status() == RefUpdateResult.Status.APPLIED) {
-                            results.set(position, new RefUpdateResult(result.update(),
-                                    RefUpdateResult.Status.ATOMIC_ABORTED, Optional.empty()));
-                        }
-                    }
-                } else {
-                    List<RefUpdateResult> committed = new ArrayList<>();
-                    if (atomic) {
-                        committed.addAll(applyRefs(index, ready));
+                if (atomic && missing.isEmpty()) return index.applyRefs(requested);
+
+                List<RefUpdateResult> results = new ArrayList<>(requested.size());
+                for (RefUpdate update : requested) {
+                    if (missing.contains(update.ref())) {
+                        results.add(new RefUpdateResult(update, RefUpdateResult.Status.OBJECT_NOT_FOUND,
+                                Optional.empty()));
+                    } else if (atomic) {
+                        results.add(new RefUpdateResult(update, RefUpdateResult.Status.ATOMIC_ABORTED,
+                                Optional.empty()));
                     } else {
-                        for (RefUpdate update : ready) {
-                            committed.addAll(applyRefs(index, List.of(update)));
-                        }
-                    }
-                    Iterator<RefUpdateResult> applied = committed.iterator();
-                    for (int position = 0; position < results.size(); position++) {
-                        if (results.get(position).status() == RefUpdateResult.Status.APPLIED) {
-                            results.set(position, applied.next());
-                        }
+                        results.addAll(index.applyRefs(List.of(update)));
                     }
                 }
                 return List.copyOf(results);
@@ -172,37 +156,6 @@ public class GitRepositoryContext implements AutoCloseable {
             for (RefUpdate update : requested) {
                 results.add(new RefUpdateResult(update, RefUpdateResult.Status.STORAGE_ERROR,
                         Optional.ofNullable(error.getMessage())));
-            }
-            return List.copyOf(results);
-        }
-    }
-
-    private static List<RefUpdateResult> applyRefs(GitIndexApi index, List<RefUpdate> updates) {
-        if (updates.isEmpty()) {
-            return List.of();
-        }
-        try {
-            return index.withAccess(updates, access -> {
-                access.apply();
-                List<RefUpdateResult> results = new ArrayList<>(updates.size());
-                for (RefUpdate update : updates) {
-                    results.add(new RefUpdateResult(update, RefUpdateResult.Status.APPLIED, Optional.empty()));
-                }
-                return List.copyOf(results);
-            });
-        } catch (GitRefConflictException conflict) {
-            List<RefUpdateResult> results = new ArrayList<>(updates.size());
-            for (RefUpdate update : updates) {
-                results.add(new RefUpdateResult(update, update.ref().equals(conflict.update().ref())
-                        ? RefUpdateResult.Status.EXPECTED_OLD_MISMATCH : RefUpdateResult.Status.ATOMIC_ABORTED,
-                        Optional.of(conflict.getMessage())));
-            }
-            return List.copyOf(results);
-        } catch (IOException failure) {
-            List<RefUpdateResult> results = new ArrayList<>(updates.size());
-            for (RefUpdate update : updates) {
-                results.add(new RefUpdateResult(update, RefUpdateResult.Status.STORAGE_ERROR,
-                        Optional.ofNullable(failure.getMessage())));
             }
             return List.copyOf(results);
         }

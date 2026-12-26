@@ -3,6 +3,7 @@ package pro.deta.orion.git.parser.v2.index;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.data.RefsSnapshot;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackId;
@@ -10,6 +11,7 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -56,6 +58,42 @@ public interface GitIndexApi extends AutoCloseable {
     /** Reads the current symbolic or detached HEAD from the index. */
     default Head getHEAD() throws IOException {
         return withAccess(access -> access.snapshotRefs(new RefSelection.Head()).head());
+    }
+
+    default void setHead(Head head) throws IOException {
+        withAccess(access -> {
+            access.updateHead(head);
+            access.apply();
+            return null;
+        });
+    }
+
+    /** Publish one atomic group, checking every expected target. */
+    default List<RefUpdateResult> applyRefs(List<RefUpdate> updates) {
+        List<RefUpdate> requested = List.copyOf(updates);
+        if (requested.isEmpty()) return List.of();
+        Optional<String> message = Optional.empty();
+        RefUpdateResult.Status status = RefUpdateResult.Status.APPLIED;
+        RefId conflict = null;
+        try {
+            withAccess(requested, access -> {
+                access.apply();
+                return null;
+            });
+        } catch (GitRefConflictException failure) {
+            conflict = failure.update().ref();
+            status = RefUpdateResult.Status.ATOMIC_ABORTED;
+            message = Optional.of(failure.getMessage());
+        } catch (IOException failure) {
+            status = RefUpdateResult.Status.STORAGE_ERROR;
+            message = Optional.ofNullable(failure.getMessage());
+        }
+        List<RefUpdateResult> results = new ArrayList<>(requested.size());
+        for (RefUpdate update : requested) {
+            results.add(new RefUpdateResult(update, update.ref().equals(conflict)
+                    ? RefUpdateResult.Status.EXPECTED_OLD_MISMATCH : status, message));
+        }
+        return List.copyOf(results);
     }
 
     Set<GitIndexAccess> activeAccesses();
