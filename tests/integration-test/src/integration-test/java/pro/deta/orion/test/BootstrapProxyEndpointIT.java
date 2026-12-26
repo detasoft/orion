@@ -76,7 +76,7 @@ import static pro.deta.orion.test.RemoteBootstrapTestSupport.runtimeComponent;
 
 /** Git clients address a persisted proxy alias while repository and branch grants protect its private cache. */
 class BootstrapProxyEndpointIT {
-    private static final String ENDPOINT = "proxy/system/configuration";
+    private static final String ENDPOINT = "proxy/system/bootstrap";
     private static final String REF = "refs/heads/main";
     private static final String PASSWORD = "proxy-client-password";
 
@@ -202,20 +202,12 @@ class BootstrapProxyEndpointIT {
                             var before = mapper.readTree(RuntimeHttpTestSupport.request(
                                     "GET", proxyApi, TestBearerTokens.bearer(token)).body());
                             assertThat(before.get("revision").asText()).isNotEqualTo(staleRevision);
-                            var source = target.getBootstrap().getConfiguration();
                             Map<String, Object> command = new java.util.LinkedHashMap<>();
                             command.put("action", "create");
                             command.put("scope", "system");
                             command.put("revision", staleRevision);
-                            command.put("alias", "configuration");
-                            command.put("upstream", source.getLocation().substring(4));
-                            command.put("ref", REF);
-                            command.put("credentialKind", transport.equals("http") ? "TOKEN" : "PRIVATE_KEY");
-                            command.put("credential", Files.readString(Path.of(URI.create(
-                                    source.getAuth().get("credential")))));
-                            if (transport.equals("ssh")) {
-                                command.put("knownHosts", source.getAuth().get("knownHosts").lines().toList());
-                            }
+                            command.put("alias", "bootstrap");
+                            command.put("bootstrap", "configuration");
                             assertThat(RuntimeHttpTestSupport.request("POST", proxyApi,
                                     TestBearerTokens.bearer(token), "application/json",
                                     mapper.writeValueAsBytes(command)).status()).isEqualTo(409);
@@ -260,6 +252,8 @@ class BootstrapProxyEndpointIT {
                         String cache = bootstrap.repositoryFactory()
                                 .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE)
                                         .orElseThrow();
+                        assertThat(bootstrap.repositoryProvider().retained(ENDPOINT).eventSource())
+                                .isSameAs(bootstrap.repositoryProvider().retained(cache).eventSource());
                         if (launch == 0 && "http".equals(transport)) {
                             URL base = new URL("http", target.getTransport().getHttp().getAddress(),
                                     port, "/r/");

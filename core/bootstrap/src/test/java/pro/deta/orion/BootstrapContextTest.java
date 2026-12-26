@@ -31,7 +31,8 @@ import java.util.Set;
 
 import pro.deta.orion.util.*;
 
-import pro.deta.orion.config.OrionConfigurationEditor;
+import pro.deta.orion.event.type.OrionEvent;
+import java.util.function.Consumer;
 
 import org.eclipse.jgit.api.Git;
 import com.sun.net.httpserver.HttpServer;
@@ -52,7 +53,6 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.config.OrionConfigurationConcurrentUpdateException;
 import pro.deta.orion.internal.UserEmail;
-import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.git.s3.S3NativeGitRepositoryFactory;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -262,16 +262,11 @@ class BootstrapContextTest {
                 repository.ref("refs/heads/main").update(access.baseRevision(), commit);
             }
 
-            try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                    context.repositoryFactory().fileEvents(NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
-                            configuration.getBootstrap().getConfiguration())), testRuntime.unstartedEvents())) {
-                assertThat(
-                                storage.load(new VcRevision.Stored(firstCommit))
-                                        .result()
-                                                .valueOrFailure("Cannot read configuration document")).isEqualTo(first);
-                assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
-                        .isEqualTo("configuration".equals(delayedInput) ? updated : first);
-            }
+            OrionVersionedConfigurationStorage storage = context.configurationStorage();
+            assertThat(storage.load(new VcRevision.Stored(firstCommit)).result()
+                    .valueOrFailure("Cannot read configuration document")).isEqualTo(first);
+            assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
+                    .isEqualTo("configuration".equals(delayedInput) ? updated : first);
             byte[] payload = bytes("already loaded material");
             assertThat(context.keyMaterial().verify(context.signingMaterial().active(), payload,
                     context.keyMaterial().sign(context.signingMaterial().active(), payload))).isTrue();
@@ -424,11 +419,7 @@ class BootstrapContextTest {
                 try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("correct-password".toCharArray());
                      OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                              new GitBlobStorage(new GitFileEvents(
-                                     new GitFile(
-                                         backend,
-                                         "orion",
-                                         "refs/heads/main",
-                                         "material.p12"))),
+                                     new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))),
                              new KeyMaterialCodec(options),
                              testRuntime.unstartedEvents()))) {
                     try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
@@ -469,11 +460,7 @@ class BootstrapContextTest {
                     .rootCause()
                     .hasMessageContaining("Bootstrap source path is unavailable: material");
             VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                    new GitFile(
-                        backend,
-                        "orion",
-                        "refs/heads/main",
-                        "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+                    new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
             assertThat(materialRevision)
                     .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
@@ -508,11 +495,7 @@ class BootstrapContextTest {
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("Bootstrap inputs are unavailable or invalid");
                 VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                        new GitFile(
-                            incomplete,
-                            "orion",
-                            "refs/heads/main",
-                            "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+                        new GitFile(incomplete, incomplete.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
                 assertThat(materialRevision)
                         .isEqualTo(new VcRevision.Stored(incomplete.retained("orion").refs().get("refs/heads/main")));
 
@@ -800,11 +783,7 @@ class BootstrapContextTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Bootstrap inputs are unavailable or invalid");
             VcRevision materialRevision = new GitBlobStorage(new GitFileEvents(
-                    new GitFile(
-                        backend,
-                        "orion",
-                        "refs/heads/main",
-                        "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
+                    new GitFile(backend, backend.retained("orion").ref("main"), "material.p12"))).read(new VcRevision.Latest(), operation -> operation.revision());
             assertThat(materialRevision)
                     .isEqualTo(new VcRevision.Stored(backend.retained("orion").refs().get("refs/heads/main")));
         }
@@ -840,17 +819,7 @@ class BootstrapContextTest {
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
                 assertThat(context.repositoryFactory()
                         .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE)).isPresent();
-                OrionVersionedConfigurationStorage storage =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        context.repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
+                OrionVersionedConfigurationStorage storage = context.configurationStorage();
                 storage.save(
                         new VcRevision.Absent(),
                         OrionDocumentCodec.read(new ByteArrayInputStream(xml())),
@@ -894,17 +863,7 @@ class BootstrapContextTest {
                 assertThat(git.log().add(git.getRepository().resolve("refs/heads/main")).call()).hasSize(2);
             }
             try (BootstrapContext reopened = openContext(configuration, ENVIRONMENT, borrow(backend))) {
-                OrionVersionedConfigurationStorage storage =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        reopened.repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
+                OrionVersionedConfigurationStorage storage = reopened.configurationStorage();
                 assertThat(
                                 storage.load()
                                         .revision())
@@ -941,7 +900,7 @@ class BootstrapContextTest {
         Path baseDirectory = tempDir.toRealPath().resolve("runtime");
         Path configurationRoot = baseDirectory.resolve("configuration");
         Files.createDirectories(configurationRoot);
-        seedExternalConfiguration(configurationRoot, bytes("configuration"));
+        seedExternalConfiguration(configurationRoot, xml());
         configuration.getBootstrap().setBaseDir(baseDirectory.toString());
         configuration.getBootstrap().getConfiguration().setLocation("configuration");
         configuration.getBootstrap().getConfiguration().setPath("./orion.xml");
@@ -955,8 +914,8 @@ class BootstrapContextTest {
                     .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE);
 
             assertThat(source).isPresent();
-            assertThat(NativeGitRepositoryFactory.repositoryPath(
-                    configuration.getBootstrap().getConfiguration().getPath())).isEqualTo("orion.xml");
+            assertThat(context.configurationStorage().load().result().valueOrFailure("configuration"))
+                    .isEqualTo(OrionDocument.withAccessControl(new AccessControl()));
         }
     }
 
@@ -1067,238 +1026,47 @@ class BootstrapContextTest {
     }
 
     @Test
-    void keepsSharedBootstrapWithoutPersistingAProxyAlias() throws Exception {
-        BootstrapConfiguration configuration = configuration();
-        Upstream upstream = upstream("adoption", Map.of("orion.xml", xml(),
-                "material.p12", materialBytes(configuration)));
-        configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
-        configuration.getBootstrap().getKeyMaterial().setLocation("git+" + upstream.bare().toUri());
-        AdoptionStorage storage = new AdoptionStorage(xml());
-        try (var ignored = upstream.git();
-             BootstrapContext context = openContext(configuration, ENVIRONMENT,
-                     NativeGitRepositoryProvider.inMemory(testRuntime.unstartedEvents()))) {
-            var source = context.repositoryFactory()
-                    .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE);
-            OrionDocument adopted = adopt(context, storage);
-            assertThat(adopted.system().proxies()).isEmpty();
-            assertThat(adopted.system().secrets()).isEmpty();
-            assertThat(adopt(context, storage)).isEqualTo(adopted);
-            assertThat(storage.saves).isZero();
-            assertThat(context.repositoryFactory()
-                    .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE))
-                    .isEqualTo(source);
-            assertThat(context.repositoryProvider().repositoryNames()).isEmpty();
-            assertThat(context.repositoryProvider().isPublicRepositoryName(source.orElseThrow()))
-                    .isFalse();
-            assertThat(storage.content).isEqualTo(xml());
+    void closesBootstrapSubscriptionsWithTheContext() {
+        AtomicInteger subscriptions = new AtomicInteger();
+        OrionEventManager events = new OrionEventManager() {
+            @Override
+            public <T extends OrionEvent> Subscription subscribe(Class<T> type, Consumer<? super T> handler) {
+                Subscription registered = super.subscribe(type, handler);
+                subscriptions.incrementAndGet();
+                return () -> {
+                    registered.close();
+                    subscriptions.decrementAndGet();
+                };
+            }
+        };
+        try (BootstrapContext context = BootstrapContext.open(
+                configuration(), ENVIRONMENT, new KeyMaterialCreation(true), events)) {
+            assertThat(context.configurationStorage()).isSameAs(context.configurationStorage());
+            assertThat(subscriptions.get()).isPositive();
         }
+        assertThat(subscriptions.get()).isZero();
     }
 
     @Test
     void keepsBootstrapRevisionUnchangedAcrossRestart() throws Exception {
         BootstrapConfiguration configuration = configuration();
-        Upstream upstream = upstream("durable-adoption", Map.of("orion.xml", xml(),
+        Upstream upstream = upstream("shared-configuration", Map.of("orion.xml", xml(),
                 "material.p12", materialBytes(configuration)));
-        configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
-        configuration.getBootstrap().getKeyMaterial().setLocation("git+" + upstream.bare().toUri());
-        try (var ignored = upstream.git()) {
-            OrionDocument adopted;
-            VcRevision adoptedRevision;
-            try (BootstrapContext first = openContext(configuration, ENVIRONMENT,
-                    NativeGitRepositoryProvider.inMemory(testRuntime.unstartedEvents()))) {
-                OrionVersionedConfigurationStorage storage =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        first.repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
-                VcRevision initialRevision =
-                        storage.load().revision();
-                adopted = adopt(first, storage);
-                adoptedRevision =
-                        storage.load().revision();
-                assertThat(adopted.system().proxies()).isEmpty();
-                assertThat(adoptedRevision).isEqualTo(initialRevision);
+        String location = "git+" + upstream.bare().toUri();
+        configuration.getBootstrap().getConfiguration().setLocation(location);
+        configuration.getBootstrap().getKeyMaterial().setLocation(location);
+        try (Git ignored = upstream.git()) {
+            OrionDocumentRevision original;
+            try (BootstrapContext first = openContext(configuration, ENVIRONMENT)) {
+                original = first.configurationStorage().load();
+                assertThat(original.result().valueOrFailure("configuration").system().proxies()).isEmpty();
             }
-            try (BootstrapContext restarted = openContext(configuration, ENVIRONMENT,
-                    NativeGitRepositoryProvider.inMemory(testRuntime.unstartedEvents()))) {
-                OrionVersionedConfigurationStorage storage =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        restarted
-                                                .repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
-                assertThat(adopt(restarted, storage)).isEqualTo(adopted);
-                assertThat(storage.load().revision())
-                        .isEqualTo(adoptedRevision);
+            try (BootstrapContext restarted = openContext(configuration, ENVIRONMENT)) {
+                assertThat(restarted.configurationStorage().load()).isEqualTo(original);
                 String cache = restarted.repositoryFactory()
                         .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                 assertThat(restarted.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
             }
-        }
-    }
-
-    @Test
-    void reloadsAConcurrentWinnersAdoptionWithoutOverwritingIt() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.CONCURRENT_WINNER, true);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"material", "configuration"})
-    void rechecksConfigurationWhenTheRepositoryAdvancesBeforeAdoptionSave(String changedFile) throws Exception {
-        BootstrapConfiguration configuration = configuration();
-        Upstream upstream = upstream("revision-before-save", Map.of("orion.xml", xml()));
-        configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
-        NativeGitRepositoryProvider backend = repositoryWith(configuration,
-                Map.of("material.p12", materialBytes(configuration)));
-        Upstream materialUpstream = upstream("material-to-adopt", Map.of("material.p12", materialBytes(configuration)));
-        configuration.getBootstrap().getKeyMaterial().setLocation("git+" + materialUpstream.bare().toUri());
-        AdoptionStorage storage = new AdoptionStorage(xml());
-        OrionDocumentRevision approved = approved(storage);
-        AccessControl changedAcl = new AccessControl(List.of(new User(
-                "concurrent-user", "", "", "", List.of(), List.of(), List.of())), List.of(), List.of());
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionDocumentCodec.write(OrionDocument.withAccessControl(changedAcl), output);
-        byte[] changedXml = output.toByteArray();
-        storage.afterLoad = () -> {
-            if ("configuration".equals(changedFile)) {
-                storage.content = changedXml;
-            }
-            storage.version++;
-        };
-        try (Git ignored = upstream.git(); Git ignoredMaterial = materialUpstream.git();
-             BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            Optional<OrionDocumentRevision> adopted = adoptApproved(context, storage, approved);
-            if ("material".equals(changedFile)) {
-                assertThat(adopted.orElseThrow().result()
-                        .valueOrFailure("Cannot read configuration document")
-                        .system().proxies()).hasSize(1);
-                assertThat(storage.saves).isEqualTo(1);
-                assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
-                        .system().proxies()).hasSize(1);
-            } else {
-                assertThat(adopted).isEmpty();
-                assertThat(storage.saves).isZero();
-                assertThat(storage.content).isEqualTo(changedXml);
-            }
-            String cache = context.repositoryFactory()
-                    .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
-            assertThat(context.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
-        }
-    }
-
-    @Test
-    void returnsSavedAdoptionWithoutReloadingConfiguration() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.FAIL_RELOAD, false);
-    }
-
-    @Test
-    void recognizesASavedAdoptionAfterItsResponseWasLost() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.LOST_RESPONSE, true);
-    }
-
-    @Test
-    void leavesConfigurationAndPrivateBindingsIntactAfterAFailedSave() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.FAIL_SAVE, false);
-    }
-
-    @Test
-    void defersAdoptionOfANewerRevisionAndPreservesConcurrentConfigurationEdit() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.CONCURRENT_EDIT, true);
-    }
-
-    @Test
-    void stopsAdoptionWhenTheConfigurationRevisionChanges() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.REPEATED_CONFLICT, false);
-    }
-
-    @Test
-    void refusesAnUnversionedConfigurationBeforeSavingAdoption() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.UNVERSIONED, false);
-    }
-
-    @Test
-    void validatesConfigurationBeforeSavingAdoption() throws Exception {
-        exerciseAdoptionSave(AdoptionStorage.Mode.INVALID_CONFIGURATION, false);
-    }
-
-    private void exerciseAdoptionSave(AdoptionStorage.Mode mode, boolean success) throws Exception {
-        BootstrapConfiguration configuration = configuration();
-        Upstream upstream = upstream("transaction", Map.of("orion.xml", xml()));
-        configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
-        var backend = repositoryWith(configuration,
-                Map.of("material.p12", materialBytes(configuration)));
-        Upstream materialUpstream = upstream("material-to-adopt", Map.of("material.p12", materialBytes(configuration)));
-        configuration.getBootstrap().getKeyMaterial().setLocation("git+" + materialUpstream.bare().toUri());
-        AdoptionStorage storage = new AdoptionStorage(xml());
-        storage.mode = mode == AdoptionStorage.Mode.INVALID_CONFIGURATION
-                ? AdoptionStorage.Mode.NORMAL : mode;
-        try (var ignored = upstream.git(); var ignoredMaterial = materialUpstream.git();
-             BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            OrionDocumentRevision approved = approved(storage);
-            storage.mode = mode;
-            if (mode == AdoptionStorage.Mode.FAIL_RELOAD) {
-                assertThat(adoptApproved(context, storage, approved)).isPresent();
-                assertThat(storage.saves).isEqualTo(1);
-                storage.mode = AdoptionStorage.Mode.NORMAL;
-                assertThat(adopt(context, storage).system().proxies()).hasSize(1);
-                assertThat(storage.saves).isEqualTo(1);
-            } else if (mode == AdoptionStorage.Mode.CONCURRENT_WINNER
-                    || mode == AdoptionStorage.Mode.LOST_RESPONSE
-                    || mode == AdoptionStorage.Mode.CONCURRENT_EDIT
-                    || mode == AdoptionStorage.Mode.REPEATED_CONFLICT) {
-                assertThat(adoptApproved(context, storage, approved)).isEmpty();
-                assertThat(storage.saves).isEqualTo(1);
-                if (mode == AdoptionStorage.Mode.CONCURRENT_EDIT) {
-                    assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
-                            .system().accessControl().users()).extracting(User::id).contains("concurrent-user");
-                }
-                storage.mode = AdoptionStorage.Mode.NORMAL;
-                OrionDocument retried = adopt(context, storage);
-                assertThat(retried.system().proxies()).hasSize(1);
-                if (mode == AdoptionStorage.Mode.CONCURRENT_EDIT) {
-                    assertThat(retried.system().accessControl().users()).extracting(User::id)
-                            .contains("concurrent-user");
-                }
-                assertThat(storage.saves).isEqualTo(mode == AdoptionStorage.Mode.CONCURRENT_EDIT
-                        || mode == AdoptionStorage.Mode.REPEATED_CONFLICT ? 2 : 1);
-            } else if (success) {
-                assertThat(adopt(context, storage).system().proxies()).hasSize(1);
-                assertThat(adopt(context, storage).system().proxies()).hasSize(1);
-                assertThat(storage.saves).isEqualTo(1);
-            } else {
-                String message = switch (mode) {
-                    case UNVERSIONED -> "requires a configuration revision";
-                    case INVALID_CONFIGURATION -> "Configuration secret cannot be decrypted";
-                    default -> "save failed";
-                };
-                assertThatThrownBy(() -> adoptApproved(context, storage, approved))
-                        .isInstanceOf(IllegalStateException.class).hasMessageContaining(message);
-                assertThat(OrionDocumentCodec.read(new ByteArrayInputStream(storage.content))
-                        .system().proxies()).isEmpty();
-                int expectedSaves = switch (mode) {
-                    case UNVERSIONED, INVALID_CONFIGURATION -> 0;
-                    default -> 1;
-                };
-                assertThat(storage.saves).isEqualTo(expectedSaves);
-                storage.mode = AdoptionStorage.Mode.NORMAL;
-                assertThat(adopt(context, storage).system().proxies()).hasSize(1);
-            }
-            String cache = context.repositoryFactory()
-                    .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
-            assertThat(context.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
-            assertThat(context.repositoryProvider().repositoryNames()).doesNotContain(cache);
         }
     }
 
@@ -1308,118 +1076,10 @@ class BootstrapContextTest {
         return output.toByteArray();
     }
 
-    private static final class AdoptionStorage implements OrionVersionedConfigurationStorage {
-        enum Mode {
-            NORMAL, CONCURRENT_WINNER, CONCURRENT_EDIT, LOST_RESPONSE, FAIL_SAVE, FAIL_RELOAD,
-            REPEATED_CONFLICT, UNVERSIONED, INVALID_CONFIGURATION
-        }
-
-        private byte[] content;
-        private int version = 1;
-        private int saves;
-        private Mode mode = Mode.NORMAL;
-        private Runnable afterLoad;
-
-        private AdoptionStorage(byte[] xml) {
-            content = xml;
-        }
-
-        @Override
-        public OrionDocumentRevision load() {
-            if (mode == Mode.FAIL_RELOAD && saves > 0) {
-                return new OrionDocumentRevision(
-                        new Result.Failure<>(Result.FailureCode.GENERAL, "reload failed"),
-                        new VcRevision.Absent());
-            }
-            VcRevision revision =
-                    mode == Mode.UNVERSIONED
-                            ? new VcRevision.Absent()
-                            : new VcRevision.Stored(Integer.toString(version));
-            OrionDocument document;
-            try {
-                document =
-                        mode == Mode.INVALID_CONFIGURATION
-                                ? new OrionDocument(
-                                        new OrionDocument.SystemConfiguration(
-                                                new AccessControl(),
-                                                Optional.empty(),
-                                                List.of(
-                                                        new ConfigurationSecret(
-                                                                "invalid", "not-an-envelope")),
-                                                List.of(),
-                                                List.of(),
-                                                List.of(), List.of()),
-                                        List.of())
-                                : OrionDocumentCodec.read(new ByteArrayInputStream(content));
-            } catch (IOException failure) {
-                return new OrionDocumentRevision(
-                        new Result.Failure<>(Result.FailureCode.GENERAL, "invalid XML", failure),
-                        new VcRevision.Absent());
-            }
-            OrionDocumentRevision snapshot = new OrionDocumentRevision(Result.of(document), revision);
-            Runnable callback = afterLoad;
-            afterLoad = null;
-            if (callback != null) {
-                callback.run();
-            }
-            return snapshot;
-        }
-
-        @Override
-        public OrionDocumentRevision load(VcRevision.Stored revision) {
-            OrionDocumentRevision result = load();
-            if (!result.result().isFailure() && result.revision().equals(revision)) return result;
-            return new OrionDocumentRevision(
-                    new Result.Failure<>(Result.FailureCode.NOT_FOUND), new VcRevision.Absent());
-        }
-
-        @Override
-        public VcRevision.Stored save(VcRevision expected, OrionDocument document, ChangeMetadata metadata) {
-            assertThat(expected).isEqualTo(new VcRevision.Stored(Integer.toString(version)));
-            saves++;
-            if (mode == Mode.FAIL_SAVE) {
-                throw new IllegalStateException("save failed");
-            }
-            if (mode == Mode.REPEATED_CONFLICT) {
-                version++;
-                throw new OrionConfigurationConcurrentUpdateException("concurrent edit", null);
-            }
-            if (mode == Mode.CONCURRENT_EDIT) {
-                try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                    OrionDocument current = OrionDocumentCodec.read(new ByteArrayInputStream(content));
-                    OrionDocumentCodec.write(current.replaceAccessControl(new AccessControl(
-                            List.of(new User("concurrent-user", null, null, null, List.of(), List.of(), List.of())),
-                            List.of(), List.of())), output);
-                    content = output.toByteArray();
-                } catch (IOException failure) {
-                    throw new IllegalStateException(failure);
-                }
-                version++;
-                mode = Mode.NORMAL;
-                throw new OrionConfigurationConcurrentUpdateException("concurrent edit", null);
-            }
-            try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                OrionDocumentCodec.write(document, output);
-                content = output.toByteArray();
-            } catch (IOException failure) {
-                throw new IllegalStateException(failure);
-            }
-            version++;
-            if (mode == Mode.CONCURRENT_WINNER) {
-                throw new OrionConfigurationConcurrentUpdateException("another bootstrap won", null);
-            }
-            if (mode == Mode.LOST_RESPONSE) {
-                throw new IllegalStateException("response lost");
-            }
-            return new VcRevision.Stored(Integer.toString(version));
-        }
-
-    }
-
     @Test
     void runtimeActivatesBootstrapWithoutCreatingAProxyAlias() throws Exception {
         BootstrapConfiguration configuration = configuration();
-        Upstream upstream = upstream("runtime-adoption", Map.of("orion.xml", xml(),
+        Upstream upstream = upstream("runtime-activation", Map.of("orion.xml", xml(),
                 "material.p12", materialBytes(configuration)));
         configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
         configuration.getBootstrap().getKeyMaterial().setLocation("git+" + upstream.bare().toUri());
@@ -1430,23 +1090,11 @@ class BootstrapContextTest {
             try {
                 assertThat(lifecycle.runApplication())
                         .isEqualTo(RUNNING);
-                var storage =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        context.repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
+                OrionVersionedConfigurationStorage storage = context.configurationStorage();
                 var snapshot = storage.load();
                 assertThat(snapshot.result().valueOrFailure("Cannot read configuration document")
                         .system().proxies()).isEmpty();
-                assertThatThrownBy(() -> context.repositoryFactory().adoptProvisional(
-                        OrionDocument.withAccessControl(new AccessControl()), component.configurationSecrets()))
-                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("provisional phase");
+                assertThat(context.repositoryProvider().isPublicRepositoryName("proxy/system/material")).isFalse();
             } finally {
                 lifecycle.shutdownApplication();
                 testRuntime.close();
@@ -1599,8 +1247,7 @@ class BootstrapContextTest {
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
                 assertThat(context.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
 
-                assertThat(context.repositoryFactory().retry(
-                        unrelated.alias(), () -> first, component.configurationSecrets()).isFailure()).isFalse();
+                assertThat(context.repositoryFactory().retry(unrelated.alias()).isFailure()).isFalse();
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
 
                 AccessControl acl = new AccessControl(List.of(new User(
@@ -1649,29 +1296,17 @@ class BootstrapContextTest {
         }
         try (var ignored = upstream == null ? null : upstream.git();
              BootstrapContext context = openContext(configuration, ENVIRONMENT, true)) {
+            VcRevision before = context.configurationStorage().load().revision();
             var component = runtimeComponent(configuration, context);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication())
                         .isEqualTo(RUNNING);
-                OrionVersionedConfigurationStorage local =
-                        new BlobOrionConfigurationStorage(
-                                new GitBlobStorage(
-                                        context.repositoryFactory()
-                                                .fileEvents(
-                                                        NativeGitRepositoryFactory
-                                                                .CONFIGURATION_SOURCE,
-                                                        configuration
-                                                                .getBootstrap()
-                                                                .getConfiguration())),
-                                testRuntime.unstartedEvents());
-                assertThat(
-                                local.load()
-                                        .result().valueOrFailure("Cannot read configuration document")
-                                        .system().proxies()).hasSize(remoteMaterial ? 1 : 0);
-                assertThatThrownBy(() -> context.repositoryFactory().adoptProvisional(
-                        OrionDocument.withAccessControl(new AccessControl()), component.configurationSecrets()))
-                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("provisional phase");
+                OrionVersionedConfigurationStorage local = context.configurationStorage();
+                OrionDocumentRevision loaded = local.load();
+                assertThat(loaded.result().valueOrFailure("configuration").system().proxies()).isEmpty();
+                assertThat(loaded.revision()).isEqualTo(before);
+                assertThat(context.repositoryProvider().isPublicRepositoryName("proxy/system/material")).isFalse();
             } finally {
                 lifecycle.shutdownApplication();
                 testRuntime.close();
@@ -1723,30 +1358,11 @@ class BootstrapContextTest {
         }
     }
 
-    private OrionDocument adopt(BootstrapContext context, OrionVersionedConfigurationStorage storage) {
-        return adoptApproved(context, storage, approved(storage)).orElseThrow().result()
-                .valueOrFailure("Cannot read configuration document");
-    }
-
-    private Optional<OrionDocumentRevision> adoptApproved(
-            BootstrapContext context,
-            OrionVersionedConfigurationStorage storage,
-            OrionDocumentRevision approved) {
-        return BootstrapContext.adoptProxies(
-                new OrionConfigurationEditor(
-                        storage, context.keyMaterial(),
-                        testRuntime.unstartedEvents()),
-                context.repositoryFactory(), context.keyMaterial(), approved);
-    }
-
-    private static OrionDocumentRevision approved(OrionVersionedConfigurationStorage storage) {
-        return storage.load();
-    }
-
     private OrionComponent runtimeComponent(
             BootstrapConfiguration configuration, BootstrapContext context) throws Exception {
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
                 .signingMaterial(context.signingMaterial())
                 .keyMaterial(context.keyMaterial())
@@ -1755,7 +1371,7 @@ class BootstrapContextTest {
                 .nativeGitRepositoryProvider(context.repositoryFactory())
                 .configuredRepositoryFactory(context.storageFactory())
                 .s3Transport(context.s3Transport())
-                                .build();
+                .build();
     }
 
     private BootstrapConfiguration configuration() {

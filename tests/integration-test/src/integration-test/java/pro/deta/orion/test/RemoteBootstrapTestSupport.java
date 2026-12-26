@@ -46,6 +46,7 @@ final class RemoteBootstrapTestSupport {
             pro.deta.orion.event.OrionEventManager events) throws java.io.IOException, java.security.GeneralSecurityException {
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
                 .signingMaterial(context.signingMaterial())
                 .keyMaterial(context.keyMaterial())

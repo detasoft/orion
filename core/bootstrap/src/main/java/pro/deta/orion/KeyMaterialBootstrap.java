@@ -7,6 +7,8 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
+import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.fileapi.GitFileEvents;
 
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
@@ -37,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Resolves KMS bootstrap settings and initializes missing material through a committed operation. */
@@ -60,11 +63,10 @@ public final class KeyMaterialBootstrap {
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         SigningMaterialSet signingMaterial = signingMaterial(material);
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
-            boolean gitSource = repositories.resolveProvisional(
-                    NativeGitRepositoryFactory.MATERIAL_SOURCE, material, creation.allowed()).isPresent();
-            BlobStorage store = gitSource
-                    ? new GitBlobStorage(
-                            repositories.fileEvents(NativeGitRepositoryFactory.MATERIAL_SOURCE, material))
+            Optional<GitFile> gitSource = repositories.resolveBootstrap(
+                    NativeGitRepositoryFactory.MATERIAL_SOURCE, material, creation.allowed());
+            BlobStorage store = gitSource.isPresent()
+                    ? new GitBlobStorage(new GitFileEvents(gitSource.orElseThrow()))
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
                             material.getLocation(), baseDirectory, "location"), events);
             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(

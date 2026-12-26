@@ -191,7 +191,7 @@ class RemoteBootstrapConfigurationIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"http", "ssh"})
-    void adoptsIndependentUpstreamsAndKeepsTheirWritesSeparateAcrossRestart(String configurationTransport)
+    void keepsIndependentUpstreamsPrivateAndTheirWritesSeparateAcrossRestart(String configurationTransport)
             throws Exception {
         var configurationUpstream = RuntimeHttpTestSupport.httpOnlyConfiguration(
                 tempDir.resolve("configuration-upstream"), config -> config.getTransport().getSsh().setEnabled(true));
@@ -262,12 +262,10 @@ class RemoteBootstrapConfigurationIT {
                                 TestRuntimeBootstrap.configurationXml(
                                         component.configurationEditor());
                         var document = OrionDocumentCodec.read(new ByteArrayInputStream(xml));
-                        assertThat(document.system().proxies()).extracting(binding -> binding.alias().value())
-                                .containsExactly("material");
-                        assertThat(document.system().proxies())
-                                .extracting(binding -> binding.upstream(document.system()).toString())
-                                .containsExactly(material.getLocation().substring(4));
-                        assertThat(document.system().secrets()).hasSize(1);
+                        assertThat(document.system().proxies()).isEmpty();
+                        assertThat(document.system().secrets()).isEmpty();
+                        assertThat(document.system().connections()).isEmpty();
+                        assertThat(provider.isPublicRepositoryName("proxy/system/material")).isFalse();
                         for (var source : List.of(acl, material)) {
                             String credential = Files.readString(Path.of(URI.create(source.getAuth().get("credential"))));
                             assertThat(new String(xml, StandardCharsets.UTF_8)).doesNotContain(credential);

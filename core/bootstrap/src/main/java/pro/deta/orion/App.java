@@ -92,6 +92,7 @@ public class App {
                         .signingMaterial(bootstrap.signingMaterial())
                         .keyMaterial(bootstrap.keyMaterial())
                         .sshHostKeyProvider(sshHostKeys)
+                        .configurationStorage(bootstrap.configurationStorage())
                         .nativeGitRepositoryProvider(bootstrap.repositoryFactory())
                         .configuredRepositoryFactory(bootstrap.storageFactory())
                         .s3Transport(bootstrap.s3Transport())

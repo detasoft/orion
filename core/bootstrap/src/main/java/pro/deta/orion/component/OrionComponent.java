@@ -3,6 +3,7 @@ package pro.deta.orion.component;
 import pro.deta.orion.event.OrionEventManager;
 
 import pro.deta.orion.config.OrionConfigurationEditor;
+import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import dagger.BindsInstance;
 import dagger.Component;
 import jakarta.inject.Named;
@@ -60,6 +61,7 @@ public interface OrionComponent {
         @BindsInstance Builder bootstrapConfiguration(BootstrapConfiguration configuration);
         @BindsInstance Builder rootPasswordReset(RootPasswordReset rootPasswordReset);
         @BindsInstance Builder signingMaterial(SigningMaterialSet material);
+        @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder sshHostKeyProvider(KeyPairProvider provider);
         @BindsInstance Builder nativeGitRepositoryProvider(NativeGitRepositoryFactory repositoryProvider);

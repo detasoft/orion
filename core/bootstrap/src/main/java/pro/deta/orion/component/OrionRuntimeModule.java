@@ -13,8 +13,6 @@ import pro.deta.orion.command.audit.CommandAuditSink;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import pro.deta.orion.ssh.SshHostKeyDecision;
 import pro.deta.orion.OrionAccessControlService;
-import pro.deta.orion.BootstrapContext;
-import pro.deta.orion.ConfigurationBootstrap;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.decision.DecisionRegistry;
@@ -26,23 +24,19 @@ import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.PrincipalAddress;
 import pro.deta.orion.util.Result;
-import pro.deta.orion.util.OrionUtils;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory.BootstrapChange;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import java.util.function.BiFunction;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
-import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.agent.server.AgentSessionServer;
 import pro.deta.orion.agent.server.connection.AgentControlHandler;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.util.ConfigurationContext;
 import java.util.ArrayList;
 import java.util.Set;
@@ -51,7 +45,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
-import java.util.function.Function;
 
 /**
  * Provides runtime services. Decision access is evaluated against current scoped administration rights.
@@ -67,94 +60,18 @@ public class OrionRuntimeModule {
     }
 
     @Provides
-    @Named("bootstrap-proxies")
-    static Runnable bootstrapProxies(
-            ConfiguredNativeGitRepositoryFactory configured,
-            NativeGitRepositoryFactory provider, OrionKeyMaterial keyMaterial,
-            ConfigurationSecrets secrets, OrionConfigurationEditor editor,
-            DecisionRegistry decisions,
+    static GitConfiguration gitConfiguration(
+            ConfiguredNativeGitRepositoryFactory configured, NativeGitRepositoryFactory provider,
+            ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        return () -> {
+        return new GitConfiguration(listener -> {
             provider.connectionFailures(connectionFailures, hostKeyDecisions);
-            Optional<OrionDocumentRevision> adopted =
-                    BootstrapContext.adoptProxies(
-                            editor, provider, keyMaterial, editor.current());
-            if (adopted.isPresent() && !OrionUtils.waitForCondition(
-                            () ->
-                                    editor
-                                            .current()
-                                            .revision()
-                                            .equals(adopted.orElseThrow().revision()))) {
-                throw new IllegalStateException("Adopted bootstrap configuration was not activated");
-            }
             configured.activate(() -> editor.current().result()
                     .valueOrFailure("Cannot read configuration document"), secrets,
                     provider::referencesBootstrapRepository);
-            provider.activate(() -> editor.current().result()
-                    .valueOrFailure("Cannot read configuration document"), secrets, adopted.isEmpty());
-            OrionDocumentRevision snapshot = editor.current();
-            for (BootstrapChange change : provider.bootstrapChanges(snapshot.result()
-                    .valueOrFailure("Cannot read configuration document"))) {
-                Decision decision = bootstrapDecision(change,
-                        actor -> saveBootstrapConnection(editor, editor.current(), change, actor));
-                decisions.register(decision).valueOrFailure("Cannot register bootstrap connection decision");
-            }
-        };
-    }
-
-    private static Decision bootstrapDecision(BootstrapChange change,
-            Function<PrincipalAddress, Result<Void>> save) {
-        String description = "Bootstrap is running with the connection from orion.yml. "
-                + "Update the XML connection to these parameters. Rejecting leaves the running connection unchanged."
-                + "\nXML URL: " + upstream(change.previous(), change.previousConnection())
-                + "\nBootstrap URL: " + upstream(change.replacement(), change.replacementConnection())
-                + "\nXML ref: " + change.previous().ref() + "\nBootstrap ref: " + change.replacement().ref()
-                + "\nXML knownHosts:\n" + keys(change.previousConnection())
-                + "\nBootstrap knownHosts:\n" + keys(change.replacementConnection());
-        return new Decision(change.previous().alias(), Optional.empty(),
-                "Update bootstrap connection " + change.previous().alias().value(), description,
-                List.of(new DecisionAction("Update XML connection", true, save),
-                        new DecisionAction("Reject", false, actor -> Result.of(null))));
-    }
-
-    private static java.net.URI upstream(GitProxyBinding binding, Optional<Connection.Ssh> connection) {
-        return binding.source() instanceof GitProxyBinding.Direct direct ? direct.upstream()
-                : connection.orElseThrow().upstream(((GitProxyBinding.Ssh) binding.source()).path());
-    }
-
-    private static String keys(Optional<Connection.Ssh> connection) {
-        return connection.map(value -> String.join("\n", new TreeSet<>(value.knownHosts()))).orElse("");
-    }
-
-    private static Result<Void> saveBootstrapConnection(OrionConfigurationEditor editor,
-            OrionDocumentRevision snapshot, BootstrapChange change, PrincipalAddress actor) {
-        try {
-            editor.edit(snapshot,
-                    new ChangeMetadata(UserEmail.EMPTY, "Reconcile bootstrap connection " + change.previous().alias().value()
-                    + " approved by " + actor)).update(document -> {
-                if (!document.system().proxies().contains(change.previous())
-                        || change.previousConnection().filter(value -> !document.system().connections().contains(value))
-                            .isPresent()) {
-                    throw new OrionConfigurationConcurrentUpdateException("Bootstrap connection changed", null);
-                }
-                List<GitProxyBinding> bindings = new ArrayList<>(document.system().proxies());
-                bindings.set(bindings.indexOf(change.previous()), change.replacement());
-                List<Connection> connections = new ArrayList<>(document.system().connections());
-                if (change.previousConnection().isPresent()) {
-                    connections.set(connections.indexOf(change.previousConnection().orElseThrow()),
-                            change.replacementConnection().orElseThrow());
-                }
-                OrionDocument.SystemConfiguration system = document.system();
-                return new OrionDocument(new OrionDocument.SystemConfiguration(system.accessControl(),
-                        system.https(), system.secrets(), bindings, connections,
-                        system.oidcProviders(), system.invitations()), document.organizations());
-            }).apply();
-            return Result.of(null);
-        } catch (RuntimeException failure) {
-            return new Result.Failure<>(Result.FailureCode.GENERAL,
-                    "Could not save bootstrap connection", failure);
-        }
+            return editor.onRevision(listener);
+        }, executor, () -> provider.activate(editor::current, secrets));
     }
 
     @Provides
@@ -272,12 +189,5 @@ public class OrionRuntimeModule {
     OrionAccessControlService orionAccessControlService(
             OrionAccessControlServiceImpl orionAccessControlService) {
         return orionAccessControlService;
-    }
-
-    @Provides
-    @Singleton
-    static OrionVersionedConfigurationStorage configurationStorage(NativeGitRepositoryFactory repositoryFactory,
-            BootstrapConfiguration configuration) {
-        return ConfigurationBootstrap.open(configuration, repositoryFactory);
     }
 }

@@ -2,8 +2,6 @@ package pro.deta.orion.test;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
-import pro.deta.orion.git.fileapi.GitBlobStorage;
-
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
@@ -11,8 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.BootstrapContext;
-import pro.deta.orion.config.BlobOrionConfigurationStorage;
-import pro.deta.orion.config.ConfigurationSecrets;
+import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -22,16 +19,15 @@ import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
+import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.util.ConfigurationContext;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,10 +40,6 @@ import pro.deta.orion.test.integration.git.FileTestSupport;
 
 class BootstrapProxyTransportIT {
     private static final String REF = "refs/heads/main";
-
-    @org.junit.jupiter.api.extension.RegisterExtension
-    final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
-            new pro.deta.orion.test.util.OrionTestRuntime();
 
     @TempDir
     Path tempDir;
@@ -84,17 +76,15 @@ class BootstrapProxyTransportIT {
                             new ConfigurationContext(upstreamConfiguration).getFileGitStoragePath(),
                             new pro.deta.orion.event.OrionEventManager()),
                     environment);
-            String upstreamCache = upstreamProvider.prepareProvisional(
-                    "cache-isolation-probe", configuration.getBootstrap().getConfiguration());
-            assertCacheIsNotRoutable(configuration, environment, upstreamCache);
-            try (var probeMaterial = TestServerIdentityMaterial.openMaterial(
-                    configuration, environment,
-                            testRuntime.pkcs12Store(environment.get(PASSWORD_ENV).toCharArray()))) {
-                var probeConfiguration = new AtomicReference<>(OrionDocumentCodec.read(
-                        new ByteArrayInputStream(originalConfiguration)));
-                var probeSecrets = new ConfigurationSecrets(probeConfiguration::get, probeMaterial);
-                probeConfiguration.set(upstreamProvider.adoptProvisional(probeConfiguration.get(), probeSecrets));
-                upstreamProvider.activate(probeConfiguration::get, probeSecrets);
+            try (var probe = upstreamProvider.provider()) {
+                upstreamProvider.resolveBootstrap(NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
+                        configuration.getBootstrap().getConfiguration(), false).orElseThrow();
+                String upstreamCache = upstreamProvider
+                        .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
+                assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
+                assertCacheIsNotRoutable(configuration, environment, upstreamCache);
+                upstreamProvider.activate(upstream.component().configurationEditor()::current,
+                        upstream.component().configurationSecrets());
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
 
                 byte[] payload = bytes("bootstrap identity survives restart");
@@ -111,27 +101,22 @@ class BootstrapProxyTransportIT {
                     assertThat(provider.repositoryNames()).doesNotContain(cache);
                     signature = bootstrap.keyMaterial().sign(bootstrap.signingMaterial().active(), payload);
 
-                    NativeGitRepository retained = provider.openForRead(cache).valueOrFailure("provisional handle");
-
-                    var storage = new BlobOrionConfigurationStorage(new GitBlobStorage(bootstrap.repositoryFactory().fileEvents(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration.getBootstrap().getConfiguration())), bootstrapEvents1);
+                    NativeGitRepository retained = provider.openForRead(cache).valueOrFailure("bootstrap handle");
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     var lifecycle = component.orionApplicationLifecycle();
                     try {
                         assertThat(lifecycle.runApplication())
                                 .isEqualTo(RUNNING);
-                        var current =
-                                new AtomicReference<>(
-                                        storage.load()
-                                                .result().valueOrFailure("Cannot read configuration document"));
+                        OrionDocument current = component.configurationEditor().current().result()
+                                .valueOrFailure("Cannot read configuration document");
                         assertThat(cache).isEqualTo("bootstrap");
-                        assertThat(current.get().system().proxies()).isEmpty();
-                        assertThat(current.get().system().secrets()).isEmpty();
+                        assertThat(current.system().proxies()).isEmpty();
+                        assertThat(current.system().secrets()).isEmpty();
                         assertThat(provider.repositoryNames()).doesNotContain(cache);
                         assertThat(provider.isPublicRepositoryName(cache)).isFalse();
 
                         ByteArrayOutputStream xml = new ByteArrayOutputStream();
-                        OrionDocumentCodec.write(current.get(), xml);
+                        OrionDocumentCodec.write(current, xml);
                         byte[] updatedConfiguration = bytes(xml.toString(StandardCharsets.UTF_8) + "\n");
                         FileTestSupport.initialize(repository, REF);
                         try (GitFileAccess fileAccess =
@@ -225,20 +210,14 @@ class BootstrapProxyTransportIT {
                     String cache = restarted.repositoryFactory()
                             .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                     var provider = restarted.repositoryProvider();
-                    var storage = new BlobOrionConfigurationStorage(new GitBlobStorage(restarted.repositoryFactory().fileEvents(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration.getBootstrap().getConfiguration())), bootstrapEvents2);
-                    var before =
-                            storage.load()
-                                    .revision();
+                    OrionVersionedConfigurationStorage storage = restarted.configurationStorage();
+                    VcRevision before = storage.load().revision();
                     var component = runtimeComponent(configuration, restarted, bootstrapEvents2);
                     var lifecycle = component.orionApplicationLifecycle();
                     try {
                         assertThat(lifecycle.runApplication())
                                 .isEqualTo(RUNNING);
-                        assertThat(
-                                        storage.load()
-                                                .revision())
-                                .isEqualTo(before);
+                        assertThat(storage.load().revision()).isEqualTo(before);
                         assertThat(provider.openForRead(cache)).isNotNull();
                         stopped = true;
                         upstream.close();
@@ -277,9 +256,12 @@ class BootstrapProxyTransportIT {
         var client = NativeGitRepositoryFactory.bootstrap(
                 NativeGitRepositoryBackend.inMemory(new pro.deta.orion.event.OrionEventManager()), environment);
 
-        assertThatThrownBy(() -> client.resolveProvisional("guessed-cache", source, false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Remote Git bootstrap failed during upstream discovery");
+        try (var ignored = client.provider()) {
+            assertThatThrownBy(() -> client.resolveBootstrap(
+                    NativeGitRepositoryFactory.CONFIGURATION_SOURCE, source, false))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Remote Git bootstrap failed during upstream discovery");
+        }
     }
 
     private static byte[] bytes(String value) {

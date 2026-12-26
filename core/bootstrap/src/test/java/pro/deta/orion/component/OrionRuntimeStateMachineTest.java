@@ -174,7 +174,8 @@ class OrionRuntimeStateMachineTest {
                         new JettyHTTPServerStateMachine(OrionRuntimeStateMachineTest::unstartedService,
                                 OrionRuntimeStateMachineTest::unstartedService, new OrionEventManager(), null)),
                 acme,
-                () -> { throw new AssertionError("Bootstrap proxies must not start"); }, decisions);
+                new GitConfiguration(listener -> unstartedService(), Runnable::run,
+                        OrionRuntimeStateMachineTest::unstartedService), decisions);
     }
     private static Result<Decision> register(DecisionRegistry decisions) {
         return decisions.register(new Decision(UUID.randomUUID(),

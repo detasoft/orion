@@ -1,7 +1,6 @@
 package pro.deta.orion.component;
 
-import pro.deta.orion.git.fileapi.GitBlobStorage;
-
+import pro.deta.orion.ConfigurationBootstrap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,6 +53,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -272,11 +272,9 @@ class OrionRuntimeModuleTest {
         ConfiguredNativeGitRepositoryFactory configured = new ConfiguredNativeGitRepositoryFactory(
                 NativeGitRepositoryBackend.inMemory(events), transport, events);
         NativeGitRepositoryFactory repositories = new NativeGitRepositoryFactory(configured);
-        testRuntime.own(repositories.provider());
-        repositories.resolveProvisional(NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
-                configuration.getBootstrap().getConfiguration(), true);
         OrionComponent component = DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .configurationStorage(resolvedStorage(configuration, repositories))
                 .rootPasswordReset(new RootPasswordReset(false))
                 .signingMaterial(KeyMaterialBootstrap.signingMaterial(
                         configuration.getBootstrap().getKeyMaterial()))
@@ -374,7 +372,7 @@ class OrionRuntimeModuleTest {
                 IllegalArgumentException.class,
                 () -> runtimeOrionVersionedConfigurationStorage(configuration));
 
-        assertEquals("Git file requires a resolved repository: configuration", error.getMessage());
+        assertEquals("Configuration requires a Git repository", error.getMessage());
     }
 
     private OrionVersionedConfigurationStorage runtimeOrionVersionedConfigurationStorage(
@@ -383,16 +381,14 @@ class OrionRuntimeModuleTest {
                 pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events())));
     }
 
-    private static OrionVersionedConfigurationStorage resolvedStorage(
+    private OrionVersionedConfigurationStorage resolvedStorage(
             BootstrapConfiguration configuration,
             NativeGitRepositoryFactory provider) {
-        provider.resolveProvisional(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
-                configuration.getBootstrap().getConfiguration(),
-                configuration.getBootstrap().getConfiguration().isCreateDefaultIfMissing());
-        pro.deta.orion.git.fileapi.GitFileEvents fileEvents = provider.fileEvents(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration.getBootstrap().getConfiguration());
-        return new BlobOrionConfigurationStorage(new GitBlobStorage(fileEvents), fileEvents.events());
+        testRuntime.own(provider.provider());
+        BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(
+                ConfigurationBootstrap.prepare(configuration, Map.of(), provider));
+        testRuntime.own(storage);
+        return storage;
     }
 
     private byte[] aclBytes(String userId) throws Exception {

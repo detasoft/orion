@@ -4,13 +4,13 @@ import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.git.fileapi.GitBlobStorage;
+import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileEvents;
-import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
 import pro.deta.orion.util.ResourceScheme;
-import java.io.IOException;
+
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -19,38 +19,36 @@ public final class ConfigurationBootstrap {
     private ConfigurationBootstrap() {
     }
 
-    static void prepare(
+    public static GitFile prepare(
             BootstrapConfiguration configuration,
             Map<String, String> environment,
-            NativeGitRepositoryFactory repositories) throws IOException {
+            NativeGitRepositoryFactory repositories) {
         BootstrapConfigurationSourceConfig source = repositoryConfiguration(configuration, environment);
-        repositories.resolveProvisional(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, source, source.isCreateDefaultIfMissing());
+        return repositories.resolveBootstrap(
+                        NativeGitRepositoryFactory.CONFIGURATION_SOURCE, source, source.isCreateDefaultIfMissing())
+                .orElseThrow(() -> new IllegalArgumentException("Configuration requires a Git repository"));
     }
 
-    public static OrionVersionedConfigurationStorage open(
-            BootstrapConfiguration configuration,
-            NativeGitRepositoryFactory repositoryFactory) {
-        GitFileEvents fileEvents = repositoryFactory.fileEvents(
-//                AI_TODO зачем тут configuration.getBootstrap().getAccessControl() - он создаётся сильно позже bootstrap - надо же сначала сделать конфигурацию, (репозитории вот это всё) и только потом настраивать ACL?
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration.getBootstrap().getConfiguration());
-        return new BlobOrionConfigurationStorage(new GitBlobStorage(fileEvents), fileEvents.events());
+    public static BlobOrionConfigurationStorage storage(GitFile file) {
+        GitFileEvents events = new GitFileEvents(file);
+        return new BlobOrionConfigurationStorage(new GitBlobStorage(events), events.events());
     }
 
     private static BootstrapConfigurationSourceConfig repositoryConfiguration(
-            BootstrapConfiguration configuration, Map<String, String> environment) throws IOException {
+            BootstrapConfiguration configuration, Map<String, String> environment) {
         BootstrapConfigurationSourceConfig configured = configuration.getBootstrap().getConfiguration();
-        ResourceLocation location = ResourceLocation.parse(configured.getLocation(), "ACL repository");
+        ResourceLocation location = ResourceLocation.parse(configured.getLocation(), "Configuration repository");
         if (!(location.scheme() instanceof ResourceScheme.File)
                 && !(location.scheme() instanceof ResourceScheme.Empty)) {
             return configured;
         }
         if (location.uri().getRawAuthority() != null || location.uri().getRawQuery() != null
                 || location.uri().getRawFragment() != null) {
-            throw new IllegalArgumentException("ACL file location must contain only a local repository path");
+            throw new IllegalArgumentException("Configuration file location must contain only a local repository path");
         }
-        Path directory = directFileRoot(configured.getLocation(),
-                ConfigurationContext.baseDirectory(configuration, environment), "ACL repository");
+        Path root = Path.of(location.scheme() instanceof ResourceScheme.Empty
+                ? location.raw() : location.pathOrSchemeSpecificPart("Configuration repository must include a path"));
+        Path directory = ConfigurationContext.baseDirectory(configuration, environment).resolve(root).normalize();
         BootstrapConfigurationSourceConfig source = new BootstrapConfigurationSourceConfig();
         source.setLocation(directory.toUri().toString());
         source.setRef(configured.selectedRef());
@@ -58,21 +56,5 @@ public final class ConfigurationBootstrap {
         source.setAuth(configured.getAuth());
         source.setCreateDefaultIfMissing(configured.isCreateDefaultIfMissing());
         return source;
-    }
-
-    private static Path directFileRoot(
-            String configuredLocation,
-            Path baseDirectory,
-            String label) {
-        ResourceLocation location = ResourceLocation.parse(configuredLocation, label);
-        Path root = switch (location.scheme()) {
-            case ResourceScheme.Empty ignored -> Path.of(location.raw());
-            case ResourceScheme.File ignored -> Path.of(location.pathOrSchemeSpecificPart(
-                    label + " must include a path"));
-            default -> throw new IllegalArgumentException("Bootstrap inputs are unavailable or invalid");
-        };
-        return root.isAbsolute()
-                ? root.toAbsolutePath().normalize()
-                : baseDirectory.resolve(root).toAbsolutePath().normalize();
     }
 }

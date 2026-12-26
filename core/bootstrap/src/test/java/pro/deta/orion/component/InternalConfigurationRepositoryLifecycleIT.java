@@ -1,5 +1,7 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.ConfigurationBootstrap;
+
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -996,12 +998,10 @@ class InternalConfigurationRepositoryLifecycleIT {
         pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory configured =
                 new pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory(backend, transport, events);
         NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(configured);
-        provider.resolveProvisional(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
-                configuration.getBootstrap().getConfiguration(),
-                configuration.getBootstrap().getConfiguration().isCreateDefaultIfMissing());
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .configurationStorage(ConfigurationBootstrap.storage(
+                        ConfigurationBootstrap.prepare(configuration, Map.of(), provider)))
                 .rootPasswordReset(rootPasswordReset)
                 .signingMaterial(KeyMaterialBootstrap.signingMaterial(
                         configuration.getBootstrap().getKeyMaterial()))

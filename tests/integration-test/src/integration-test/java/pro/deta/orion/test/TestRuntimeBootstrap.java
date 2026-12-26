@@ -1,9 +1,11 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.ConfigurationBootstrap;
 import pro.deta.orion.KeyMaterialBootstrap;
 
 import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
+import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
@@ -85,12 +87,13 @@ final class TestRuntimeBootstrap {
                 new ConfiguredNativeGitRepositoryFactory(backend, transport, events);
         NativeGitRepositoryFactory provider =
                 NativeGitRepositoryFactory.bootstrap(configured, Map.copyOf(System.getenv()));
-        provider.resolveProvisional(
+        GitFile file = provider.resolveBootstrap(
                 NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
                 configuration.getBootstrap().getConfiguration(),
-                true);
+                true).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .configurationStorage(ConfigurationBootstrap.storage(file))
                 .rootPasswordReset(rootPasswordReset)
                 .signingMaterial(KeyMaterialBootstrap.signingMaterial(
                         configuration.getBootstrap().getKeyMaterial()))

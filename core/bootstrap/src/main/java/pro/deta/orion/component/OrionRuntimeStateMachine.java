@@ -1,7 +1,6 @@
 package pro.deta.orion.component;
 
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import pro.deta.orion.acl.OrionAccessControlStateMachine;
 import pro.deta.orion.config.OrionConfigurationEditorStateMachine;
@@ -29,11 +28,11 @@ import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
 /**
  * Root lifecycle state machine for the Orion process.
  *
- * <p>@AiRule Keep startup order explicit: executor, event manager, configuration editor, ACL,
+ * <p>@AiRule Keep startup order explicit: executor, event manager, configuration editor, ACL, Git routes,
  * Agent session server, transports, then ACME renewal. The executor is needed for lifecycle work.
  * The event manager must be
  * running before the editor subscribes to storage events. The editor observes configuration before ACL
- * bootstraps its credentials. After ACL loads, adopt and activate bootstrap proxies before Agent authentication
+ * bootstraps its credentials. After ACL loads, apply the current Git configuration before Agent authentication
  * or public transports start. Failure in either phase must stop startup, except for registered connection
  * decisions on persistent proxies: these proxies stay unavailable while management starts to resolve them. Transports are
  * the final externally visible services. ACME starts afterward so HTTP-01 challenges have a ready listener.
@@ -53,10 +52,10 @@ public final class OrionRuntimeStateMachine extends AggregateLifecycleStateMachi
             AgentSessionServerStateMachine agentSessionServer,
             TransportLifecycleStateMachine transports,
             AcmeCertificateServiceStateMachine acme,
-            @Named("bootstrap-proxies") Runnable bootstrapProxies,
+            GitConfiguration git,
             DecisionRegistry decisions) {
         super(rootStateMachine(executor, eventManager, configuration, accessControl, agentSessionServer,
-                transports, acme, bootstrapProxies, decisions));
+                transports, acme, git, decisions));
     }
 
     private static AggregateStateMachine rootStateMachine(
@@ -67,19 +66,19 @@ public final class OrionRuntimeStateMachine extends AggregateLifecycleStateMachi
             AgentSessionServerStateMachine agentSessionServer,
             TransportLifecycleStateMachine transports,
             AcmeCertificateServiceStateMachine acme,
-            Runnable bootstrapProxies,
+            GitConfiguration git,
             DecisionRegistry decisions) {
         List<RuntimeChild> startOrder = List.of(
                 child("executor", executor::start, executor::stop, executor::currentState),
                 child("event-manager", eventManager::start, eventManager::stop, eventManager::currentState),
                 child("configuration", configuration::start, configuration::stop, configuration::currentState),
-                child("access-control", () -> {
-                    accessControl.start();
+                child("access-control", accessControl::start, accessControl::stop, accessControl::currentState),
+                child("git-configuration", () -> {
                     if (!RUNNING.equals(accessControl.currentState())) {
                         throw new IllegalStateException("ACL must be running before proxy activation");
                     }
-                    bootstrapProxies.run();
-                }, accessControl::stop, accessControl::currentState),
+                    git.start();
+                }, git::close, () -> git.isRunning() ? RUNNING : DISABLED),
                 child("agent-session-server", agentSessionServer::start, agentSessionServer::stop,
                         agentSessionServer::currentState),
                 child("transports", transports::start, transports::stop, transports::currentState),

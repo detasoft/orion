@@ -1,33 +1,25 @@
 package pro.deta.orion;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.internal.ChangeMetadata;
+import pro.deta.orion.config.BlobOrionConfigurationStorage;
+import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.config.OrionConfigurationConcurrentUpdateException;
-import pro.deta.orion.config.ConfigurationSecrets;
-import pro.deta.orion.config.OrionDocumentRevision;
+import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.keymaterial.KeyMaterialOperation;
+import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.config.OrionConfigurationEditor;
-import pro.deta.orion.config.OrionConfigurationModification;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
 import pro.deta.orion.git.s3.S3NativeGitRepositoryFactory;
 import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
-import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.SigningMaterialSet;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.bootstrap.config.KeyMaterialConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
-import pro.deta.orion.util.Result;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
@@ -38,7 +30,6 @@ import java.util.Set;
 import java.util.Map;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 public final class BootstrapContext implements AutoCloseable {
     private static final String FAILURE_MESSAGE = "Bootstrap inputs are unavailable or invalid";
@@ -46,13 +37,17 @@ public final class BootstrapContext implements AutoCloseable {
     private final NativeGitRepositoryFactory repositoryFactory;
     private final OrionKeyMaterial keyMaterial;
     private final SigningMaterialSet signingMaterial;
+    private final BlobOrionConfigurationStorage configurationStorage;
 
     private BootstrapContext(
             NativeGitRepositoryFactory repositoryFactory,
-            OrionKeyMaterial keyMaterial, SigningMaterialSet signingMaterial) {
+            OrionKeyMaterial keyMaterial,
+            SigningMaterialSet signingMaterial,
+            BlobOrionConfigurationStorage configurationStorage) {
         this.repositoryFactory = repositoryFactory;
         this.keyMaterial = keyMaterial;
         this.signingMaterial = signingMaterial;
+        this.configurationStorage = configurationStorage;
     }
 
     public static BootstrapContext open(
@@ -111,17 +106,18 @@ public final class BootstrapContext implements AutoCloseable {
             ConfiguredNativeGitRepositoryFactory storageFactory =
                     new ConfiguredNativeGitRepositoryFactory(selectedBackend, s3Transport, events);
             provider = NativeGitRepositoryFactory.bootstrap(storageFactory, environment);
-            ConfigurationBootstrap.prepare(configuration, environment, provider);
+            GitFile file = ConfigurationBootstrap.prepare(configuration, environment, provider);
 
             KeyMaterialConfig configuredMaterial = configuration.getBootstrap().getKeyMaterial();
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, provider, creation, events);
             return new BootstrapContext(provider, keyMaterial,
-                    KeyMaterialBootstrap.signingMaterial(configuredMaterial));
+                    KeyMaterialBootstrap.signingMaterial(configuredMaterial), ConfigurationBootstrap.storage(file));
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             try {
-                closeResources(s3Transport, provider == null ? null : provider.provider(), keyMaterial);
+                if (provider == null) s3Transport.close();
+                else closeResources(provider.provider(), keyMaterial, null);
             } catch (RuntimeException cleanup) {
-                failure.addSuppressed(cleanup);
+                if (failure != cleanup) failure.addSuppressed(cleanup);
             }
             if (selectedBackend == null && failure instanceof RuntimeException invalidStorage) {
                 throw invalidStorage;
@@ -146,65 +142,8 @@ public final class BootstrapContext implements AutoCloseable {
         return repositoryFactory;
     }
 
-    public static Optional<OrionDocumentRevision> adoptProxies(
-            OrionConfigurationEditor editor,
-            NativeGitRepositoryFactory repositoryProvider,
-            OrionKeyMaterial keyMaterial,
-            OrionDocumentRevision approved) {
-        Objects.requireNonNull(editor, "configuration editor");
-        Objects.requireNonNull(approved, "approved configuration");
-        RuntimeException lastSaveFailure = null;
-        for (int attempt = 0; attempt <= 3; attempt++) {
-            OrionDocumentRevision file = editor.load();
-            if (file.result().isFailure()) {
-                return Optional.empty();
-            }
-            if (!file.revision().equals(approved.revision())) {
-                return Optional.empty();
-            }
-            OrionDocument current = file.result().valueOrFailure("Cannot read configuration document");
-            if (file.revision() instanceof VcRevision.Absent) {
-                throw new IllegalStateException("Proxy adoption requires a configuration revision");
-            }
-            ConfigurationSecrets secrets = new ConfigurationSecrets(() -> current, keyMaterial);
-            OrionDocument candidate = repositoryProvider.adoptProvisional(current, secrets);
-            if (candidate == current) {
-                return Optional.of(file);
-            }
-            if (lastSaveFailure != null && !(lastSaveFailure instanceof OrionConfigurationConcurrentUpdateException)) {
-                throw lastSaveFailure;
-            }
-            if (attempt == 3) {
-                throw new IllegalStateException("Proxy configuration kept changing during adoption", lastSaveFailure);
-            }
-            OrionDocumentRevision preparedFile = editor.load();
-            if (preparedFile.result().isFailure()) {
-                return Optional.empty();
-            }
-            if (preparedFile.revision() instanceof VcRevision.Absent
-                    || !file.result()
-                            .valueOrFailure("Cannot read configuration document")
-                            .equals(preparedFile.result()
-                            .valueOrFailure("Cannot read configuration document"))) {
-                return Optional.empty();
-            }
-            try {
-                OrionConfigurationModification modification =
-                        editor.edit(
-                                preparedFile,
-                                new ChangeMetadata(UserEmail.EMPTY, "Adopt bootstrap Git proxies"));
-                try {
-                    modification.update(ignored -> candidate).apply();
-                    return Optional.of(
-                            new OrionDocumentRevision(Result.of(candidate), modification.revision()));
-                } finally {
-                    modification.discard();
-                }
-            } catch (RuntimeException failure) {
-                lastSaveFailure = failure;
-            }
-        }
-        throw new IllegalStateException("Proxy adoption did not converge");
+    public OrionVersionedConfigurationStorage configurationStorage() {
+        return configurationStorage;
     }
 
     public OrionKeyMaterial keyMaterial() {
@@ -243,16 +182,13 @@ public final class BootstrapContext implements AutoCloseable {
 
     @Override
     public void close() {
-        closeResources(null, repositoryFactory.provider(), keyMaterial);
+        closeResources(repositoryFactory.provider(), keyMaterial, configurationStorage);
     }
 
-    private static void closeResources(S3Transport transport, NativeGitRepositoryProvider provider,
-            OrionKeyMaterial material) {
-        try {
-            if (material != null) material.close();
-        } finally {
-            if (provider != null) provider.close();
-            else if (transport != null) transport.close();
+    private static void closeResources(NativeGitRepositoryProvider provider, OrionKeyMaterial material,
+            BlobOrionConfigurationStorage storage) {
+        try (provider; material) {
+            if (storage != null) storage.close();
         }
     }
 }
