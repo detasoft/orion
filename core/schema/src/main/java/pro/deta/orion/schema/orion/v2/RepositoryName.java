@@ -7,6 +7,13 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
 public final class RepositoryName {
+    public static final String BOOTSTRAP_CONFIG = "bootstrap-config";
+    public static final String BOOTSTRAP_MATERIAL_SET = "bootstrap-material-set";
+
+    public static boolean isBootstrap(String name) {
+        return BOOTSTRAP_CONFIG.equals(name) || BOOTSTRAP_MATERIAL_SET.equals(name);
+    }
+
     private static final String GIT_SUFFIX = ".git";
 
     private final String value;

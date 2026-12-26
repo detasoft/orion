@@ -1,5 +1,6 @@
 package pro.deta.orion.auth.check.rule;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.auth.SecurityContext;
@@ -76,6 +77,9 @@ public final class BranchAccessRules {
             GrantKey action,
             String parentDeniedReason) {
         RepositoryResource repository = resource.parentResource();
+        if (RepositoryName.isBootstrap(repository.repositoryName())) {
+            return parentRule.evaluate(securityContext, repository);
+        }
         if (securityContext.getUserIdentity().getOrganizationId().isPresent()) {
             return GrantAccess.scopedRepositoryAccess(securityContext.getUserIdentity(), repository,
                     action, resource.branchName(), false);

@@ -36,6 +36,34 @@ import static pro.deta.orion.auth.check.MatcherUtils.matchExpressionValue;
 
 public class AccessRulesTest {
     @Test
+    void onlySystemAdminsCanReadAndWriteBootstrapRepositories() {
+        Grant all = repositoryGrantDraft("*").addKey(GrantKey.READ_WRITE, "true")
+                .addKey(GrantKey.FORCE, "true").toAccessControl();
+        SecurityContext writer = securityContext(new InternalUserImpl("writer", List.of(all)));
+        Grant adminGrant = grantDraft("admin").addKey(GrantKey.ADMIN, "true").toAccessControl();
+        SecurityContext admin = securityContext(new InternalUserImpl("admin", List.of(adminGrant)));
+        RepositoryResource project = RepositoryResource.of("project");
+        assertThat(RepositoryAccessRules.write().evaluate(writer, project).allowed()).isTrue();
+        for (String name : List.of("bootstrap-config", "bootstrap-material-set", "bootstrap%2Dconfig")) {
+            RepositoryResource repository = RepositoryResource.of(name);
+            BranchResource branch = BranchResource.of(repository, "main");
+            for (AccessRule<RepositoryResource> rule : List.of(RepositoryAccessRules.read(),
+                    RepositoryAccessRules.write(), RepositoryAccessRules.force(),
+                    RepositoryAccessRules.readUnrestricted(), RepositoryAccessRules.writeUnrestricted(),
+                    RepositoryAccessRules.forceUnrestricted())) {
+                assertThat(rule.evaluate(writer, repository).allowed()).isFalse();
+                assertThat(rule.evaluate(admin, repository).allowed()).isTrue();
+            }
+            assertThat(RepositoryAccessRules.create().evaluate(admin, repository).allowed()).isFalse();
+            for (AccessRule<BranchResource> rule : List.of(BranchAccessRules.fetch(), BranchAccessRules.push(),
+                    BranchAccessRules.force())) {
+                assertThat(rule.evaluate(writer, branch).allowed()).isFalse();
+                assertThat(rule.evaluate(admin, branch).allowed()).isTrue();
+            }
+        }
+    }
+
+    @Test
     void organizationMembershipDoesNotReplaceRepositoryGrants() {
         SecurityContext scoped = organizationContext("reader", List.of());
         assertThat(RepositoryAccessRules.read()
