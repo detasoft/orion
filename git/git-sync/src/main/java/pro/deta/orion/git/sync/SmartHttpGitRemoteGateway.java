@@ -6,16 +6,14 @@ import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.parser.v2.pack.PackIngestor;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.parser.v2.fetch.FetchPack;
 import pro.deta.orion.git.parser.v2.fetch.FetchPlan;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.id.PackId;
-import pro.deta.orion.git.parser.v2.pack.PackWriter;
+import pro.deta.orion.git.parser.v2.index.PackMetadata;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -51,34 +49,26 @@ public final class SmartHttpGitRemoteGateway implements GitRemoteGateway {
         }
         Set<String> wants = new LinkedHashSet<>(heads.heads().values());
         Set<String> haves = new LinkedHashSet<>(checked.refs().values());
-        try {
-            return checked.index().<GitHeads, GitRemoteException>withAccess(Optional.of(PackId.create()), access ->
-                    checked.storage().withAccess(storageAccess -> {
-                        GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
-                                List.copyOf(wants),
-                                List.copyOf(haves),
-                                input -> {
-                                    try (PackIngestor ingestor = new PackIngestor(input, storageAccess, access)) {
-                                        return ingestor.ingest();
-                                    }
-                                },
-                                ignored -> { });
-                        PackMetadata pack = requireSuccess(
-                                connection.uploadPack().fetch(
-                                        connection.uri(),
-                                        connection.options(),
-                                        request),
-                                "fetch").pack();
-                        storageAccess.apply();
-                        checked.publishPack(pack);
-                        for (String root : wants) {
-                            if (!checked.hasCompleteObjectClosure(new ObjectId(root))) {
-                                throw GitRemoteException.local("complete object validation", false, null);
-                            }
-                        }
-                        publishTrackingRefs(checked, heads);
-                        return heads;
-                    }));
+        try (GitPackWriter pack = checked.newPack()) {
+            GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
+                    List.copyOf(wants),
+                    List.copyOf(haves),
+                    pack::ingest,
+                    ignored -> { });
+            requireSuccess(
+                    connection.uploadPack().fetch(
+                            connection.uri(),
+                            connection.options(),
+                            request),
+                    "fetch");
+            pack.publish();
+            for (String root : wants) {
+                if (!checked.hasCompleteObjectClosure(new ObjectId(root))) {
+                    throw GitRemoteException.local("complete object validation", false, null);
+                }
+            }
+            publishTrackingRefs(checked, heads);
+            return heads;
         } catch (IOException | RuntimeException error) {
             throw GitRemoteException.local("fetch publication", true, error);
         }
@@ -161,14 +151,9 @@ public final class SmartHttpGitRemoteGateway implements GitRemoteGateway {
         return new GitReceivePackRequest(
                 List.of(command),
                 output -> {
-                    repository.index().withAccess(access -> repository.storage().withAccess(storageAccess -> {
-                        FetchPack pack = FetchPack.prepare(storageAccess, access, plan);
-                        try (PackWriter writer = new PackWriter(output, pack.objectCount())) {
-                            pack.writeTo(writer);
-                            writer.finish();
-                        }
-                        return null;
-                    }));
+                    try (GitReader reader = repository.openReader()) {
+                        reader.writePack(plan, output);
+                    }
                 });
     }
 

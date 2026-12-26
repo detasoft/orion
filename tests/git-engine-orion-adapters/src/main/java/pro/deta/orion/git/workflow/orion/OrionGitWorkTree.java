@@ -2,7 +2,6 @@ package pro.deta.orion.git.workflow.orion;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
 import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.lib.NullProgressMonitor;
@@ -11,10 +10,10 @@ import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.GitReader;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
 import pro.deta.orion.git.nativestorage.GitRef;
-import pro.deta.orion.git.parser.v2.pack.PackIngestor;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
 import pro.deta.orion.git.parser.v2.data.FileMode;
@@ -22,13 +21,9 @@ import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.parser.v2.fetch.FetchPack;
 import pro.deta.orion.git.parser.v2.fetch.FetchPlan;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.git.parser.v2.pack.PackWriter;
-import pro.deta.orion.git.parser.v2.read.GitObjectGraph;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.workflow.GitClient;
 import pro.deta.orion.git.workflow.GitOperationResult;
@@ -94,11 +89,7 @@ final class OrionGitWorkTree implements GitWorkTree {
                         gitDirectory,
                         MAIN_REF,
                         new pro.deta.orion.event.OrionEventManager());
-        repository.index().withAccess(access -> {
-            access.updateHead(new Head.Symbolic(new RefId(MAIN_REF)));
-            access.apply();
-            return null;
-        });
+        repository.setHead(new Head.Symbolic(new RefId(MAIN_REF)));
         return new OrionGitWorkTree(client, workTree, repository);
     }
 
@@ -124,19 +115,9 @@ final class OrionGitWorkTree implements GitWorkTree {
         FetchPlan plan = new FetchPlan(roots, Map.of(), Set.of(), Set.of(), OptionalInt.empty(),
                 OptionalLong.empty(), Set.of(), Optional.empty(), new GitCapabilities(), Set.of());
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        repository.index().withAccess(access -> {
-            GitStorageAccess storageAccess = repository.storage().createAccess();
-            try {
-                FetchPack pack = FetchPack.prepare(storageAccess, access, plan);
-                try (PackWriter writer = new PackWriter(new OutputStreamBufferedByteOutput(bytes), pack.objectCount())) {
-                    pack.writeTo(writer);
-                    writer.finish();
-                }
-                return null;
-            } finally {
-                storageAccess.discard();
-            }
-        });
+        try (GitReader reader = repository.openReader()) {
+            reader.writePack(plan, new OutputStreamBufferedByteOutput(bytes));
+        }
         try (InMemoryRepository observer = new InMemoryRepository(new DfsRepositoryDescription());
              ObjectInserter inserter = observer.newObjectInserter()) {
             inserter.newPackParser(new ByteArrayInputStream(bytes.toByteArray())).parse(NullProgressMonitor.INSTANCE);
@@ -278,19 +259,9 @@ final class OrionGitWorkTree implements GitWorkTree {
                     }
                     FetchPlan plan = new FetchPlan(wants, Map.of(), Set.of(), Set.of(), OptionalInt.empty(),
                             OptionalLong.empty(), Set.of(), Optional.empty(), new GitCapabilities(), Set.of());
-                    repository.index().withAccess(access -> {
-                        GitStorageAccess storageAccess = repository.storage().createAccess();
-                        try {
-                            FetchPack pack = FetchPack.prepare(storageAccess, access, plan);
-                            try (PackWriter writer = new PackWriter(output, pack.objectCount())) {
-                                pack.writeTo(writer);
-                                writer.finish();
-                            }
-                            return null;
-                        } finally {
-                            storageAccess.discard();
-                        }
-                    });
+                    try (GitReader reader = repository.openReader()) {
+                        reader.writePack(plan, output);
+                    }
                 });
         OrionGitClient.requireAccepted(OrionGitClient.requireSuccess(
                 client.receivePack().push(client.uri(remote), client.options(), request),
@@ -345,24 +316,18 @@ final class OrionGitWorkTree implements GitWorkTree {
 
     @Override
     public void pull(String remote, String branch) throws Exception {
-        repository.index().withAccess(access -> {
-            GitStorageAccess storageAccess = repository.storage().createAccess();
-            try {
-                fetchBranch(remote, branch);
-                String localRef = "refs/heads/" + branch;
-                String trackingRef = trackingRef(remote, branch);
-                String remoteId = requireRef(trackingRef);
-                String localId = repository.refs().get(localRef);
-                if (localId != null && !new GitObjectGraph(storageAccess, access)
-                        .isAncestor(new ObjectId(localId), new ObjectId(remoteId))) {
-                    throw new IllegalStateException("Orion pull is not a fast-forward for " + localRef);
-                }
-                updateRef(localRef, trackingRef);
-                return null;
-            } finally {
-                storageAccess.discard();
+        try (GitReader reader = repository.openReader()) {
+            fetchBranch(remote, branch);
+            String localRef = "refs/heads/" + branch;
+            String trackingRef = trackingRef(remote, branch);
+            String remoteId = requireRef(trackingRef);
+            String localId = repository.refs().get(localRef);
+            if (localId != null && !reader.graph()
+                    .isAncestor(new ObjectId(localId), new ObjectId(remoteId))) {
+                throw new IllegalStateException("Orion pull is not a fast-forward for " + localRef);
             }
-        });
+            updateRef(localRef, trackingRef);
+        }
     }
 
     @Override
@@ -376,16 +341,12 @@ final class OrionGitWorkTree implements GitWorkTree {
 
     @Override
     public void checkout(String branch, String startPoint) throws Exception {
-        repository.index().withAccess(access -> {
-            String refName = "refs/heads/" + branch;
-            if (!repository.refs().containsKey(refName)) {
-                updateRef(refName, startPoint);
-            }
-            currentBranch = branch;
-            access.updateHead(new Head.Symbolic(new RefId(refName)));
-            access.apply();
-            return null;
-        });
+        String refName = "refs/heads/" + branch;
+        if (!repository.refs().containsKey(refName)) {
+            updateRef(refName, startPoint);
+        }
+        repository.setHead(new Head.Symbolic(new RefId(refName)));
+        currentBranch = branch;
     }
 
     @Override
@@ -418,31 +379,24 @@ final class OrionGitWorkTree implements GitWorkTree {
         for (String objectId : repository.refs().values()) {
             haves.add(new ObjectId(objectId));
         }
-        repository.index().withAccess(Optional.of(PackId.create()), access ->
-                repository.storage().withAccess(storageAccess -> {
-                    GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
-                            List.of(wantedId),
-                            haves.stream().map(ObjectId::toHex).toList(),
-                            input -> {
-                                try (PackIngestor ingestor = new PackIngestor(input, storageAccess, access)) {
-                                    return ingestor.ingest();
-                                }
-                            },
-                            ignored -> { });
-                    PackMetadata pack = OrionGitClient.requireSuccess(
-                            client.uploadPack().fetch(client.uri(remote), client.options(), request),
-                            "upload-pack").pack();
-                    storageAccess.apply();
-                    repository.publishPack(pack);
-                    String localTrackingRef = trackingRef(remoteName, branch);
-                    String oldId = repository.refs().getOrDefault(localTrackingRef, NULL_ID);
-                    List<RefUpdateResult> results = repository.updateRefs(
-                            List.of(RefUpdate.fromWire(localTrackingRef, oldId, wantedId)), true);
-                    if (results.getFirst().status() != RefUpdateResult.Status.APPLIED) {
-                        throw new IllegalStateException("Orion fetch ref update was stale: " + localTrackingRef);
-                    }
-                    return null;
-                }));
+        try (GitPackWriter pack = repository.newPack()) {
+            GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
+                    List.of(wantedId),
+                    haves.stream().map(ObjectId::toHex).toList(),
+                    pack::ingest,
+                    ignored -> { });
+            OrionGitClient.requireSuccess(
+                    client.uploadPack().fetch(client.uri(remote), client.options(), request),
+                    "upload-pack");
+            pack.publish();
+            String localTrackingRef = trackingRef(remoteName, branch);
+            String oldId = repository.refs().getOrDefault(localTrackingRef, NULL_ID);
+            List<RefUpdateResult> results = repository.updateRefs(
+                    List.of(RefUpdate.fromWire(localTrackingRef, oldId, wantedId)), true);
+            if (results.getFirst().status() != RefUpdateResult.Status.APPLIED) {
+                throw new IllegalStateException("Orion fetch ref update was stale: " + localTrackingRef);
+            }
+        }
         return true;
     }
 
@@ -476,17 +430,12 @@ final class OrionGitWorkTree implements GitWorkTree {
     }
 
     private boolean isFastForward(String refName, String oldId, String newId) throws IOException {
-        return repository.index().withAccess(access -> {
-            GitStorageAccess storageAccess = repository.storage().createAccess();
-            try {
-                if (oldId == null || oldId.equals(newId) || !refName.startsWith("refs/heads/")) {
-                    return true;
-                }
-                return new GitObjectGraph(storageAccess, access).isAncestor(new ObjectId(oldId), new ObjectId(newId));
-            } finally {
-                storageAccess.discard();
+        try (GitReader reader = repository.openReader()) {
+            if (oldId == null || oldId.equals(newId) || !refName.startsWith("refs/heads/")) {
+                return true;
             }
-        });
+            return reader.graph().isAncestor(new ObjectId(oldId), new ObjectId(newId));
+        }
     }
 
     private static String requireFilePath(String pathspec) {

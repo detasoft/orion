@@ -6,7 +6,6 @@ import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
@@ -77,22 +76,6 @@ class NativeGitRepositoryPackIngestionTest {
             assertThat(index.activeAccesses()).isEmpty();
             Set<PackId> packs = storage.withAccess(GitStorageAccess::packIds);
             assertThat(packs).isEmpty();
-        }
-    }
-
-    @Test
-    void retryPublicationRegistersItsPackBeforeCheckingStoredBytes() throws Exception {
-        InMemoryIndex index = new InMemoryIndex(new RefId("refs/heads/main"));
-        TrackingStorage storage = new TrackingStorage(index);
-        storage.missing = true;
-        PackId id = PackId.create();
-        PackMetadata pack = new PackMetadata(id, new PackChecksum("a".repeat(40)), id.toString(), 1, 36);
-        try (NativeGitRepository repository = new NativeGitRepository(
-                "project.git", storage, index, testRuntime.events())) {
-            assertThatThrownBy(() -> repository.publishPack(pack)).isInstanceOf(IOException.class)
-                    .hasMessageContaining("Cannot publish missing pack");
-            assertThat(storage.checked).isTrue();
-            assertThat(index.activeAccesses()).isEmpty();
         }
     }
 

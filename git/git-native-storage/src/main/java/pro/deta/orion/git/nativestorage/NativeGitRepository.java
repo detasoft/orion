@@ -243,18 +243,6 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         }
     }
 
-    public PackMetadata publishPack(PackMetadata pack) throws IOException {
-        return index.withAccess(Optional.of(pack.packId()), access -> {
-            storage.withAccess(bytes -> {
-                if (!bytes.exists(pack.packId())) {
-                    throw new IOException("Cannot publish missing pack: " + pack.packId());
-                }
-                return null;
-            });
-            return access.publishIndex(pack);
-        });
-    }
-
     public void writePack(PackMetadata pack, BufferedByteOutput output) throws IOException {
         try (GitReader reader = openReader()) {
             reader.writePack(pack, output);

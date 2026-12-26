@@ -7,15 +7,13 @@ import pro.deta.orion.git.client.GitReceivePackClient;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.fetch.FetchPack;
 import pro.deta.orion.git.parser.v2.fetch.FetchPlan;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
-import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.parser.v2.read.GitObjectGraph;
 import pro.deta.orion.net.io.BufferedByteOutput;
 
@@ -92,7 +90,7 @@ final class NativeBootstrapGitPusher implements BootstrapGitPusher {
             Optional<PackChecksum> received,
             List<RefUpdate> updates,
             BufferedByteOutput output) throws IOException {
-        repository.index().withAccess(access -> repository.storage().withAccess(storageAccess -> {
+        try (GitReader reader = repository.openReader()) {
             Set<ObjectId> wants = new LinkedHashSet<>();
             Set<ObjectId> haves = new LinkedHashSet<>();
             for (RefUpdate update : updates) {
@@ -104,34 +102,26 @@ final class NativeBootstrapGitPusher implements BootstrapGitPusher {
                 }
             }
             if (wants.isEmpty()) {
-                return null;
+                return;
             }
             if (received.isPresent()) {
-                GitObjectGraph graph = new GitObjectGraph(storageAccess, access);
+                GitObjectGraph graph = reader.graph();
                 Set<ObjectId> required = graph.reachableObjects(wants, false);
                 required.removeAll(graph.reachableObjects(haves, true));
                 PackChecksum id = received.orElseThrow();
-                for (PackMetadata pack : access.packs(id)) {
-                    Set<ObjectId> covered = new LinkedHashSet<>();
-                    for (IndexedObject object : access.objects(pack.packId())) {
-                        covered.add(object.objectId());
-                    }
+                for (PackMetadata pack : reader.packs(id)) {
+                    Set<ObjectId> covered = reader.objectIds(pack);
                     if (covered.containsAll(required)) {
-                        repository.writePack(pack, output);
+                        reader.writePack(pack, output);
                         output.flush();
-                        return null;
+                        return;
                     }
                 }
             }
             FetchPlan plan = new FetchPlan(wants, Map.of(), haves, Set.of(), OptionalInt.empty(),
                     OptionalLong.empty(), Set.of(), Optional.empty(), new GitCapabilities(), Set.of());
-            FetchPack pack = FetchPack.prepare(storageAccess, access, plan);
-            try (PackWriter writer = new PackWriter(output, pack.objectCount())) {
-                pack.writeTo(writer);
-                writer.finish();
-            }
+            reader.writePack(plan, output);
             output.flush();
-            return null;
-        }));
+        }
     }
 }
