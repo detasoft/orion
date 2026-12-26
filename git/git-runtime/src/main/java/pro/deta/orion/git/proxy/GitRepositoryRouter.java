@@ -174,7 +174,7 @@ public final class GitRepositoryRouter implements GitRepositorySource {
             }
             GitRef ref = repository.ref(remote == null ? source.selectedRef() : remote.refName());
             checkFile(id, ref, path, allowMissing);
-            GitFile file = new GitFile(provider, ref, path);
+            GitFile file = ref.file(path);
             if (remote == null) bootstrapSources.put(id, name);
             return Optional.of(file);
         } catch (RuntimeException failure) {

@@ -162,6 +162,9 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         return GitFileAccess.open(this, target);
     }
 
+    public void refresh() {
+    }
+
     public GitRef ref(String name) {
         return new GitRef(this, name);
     }

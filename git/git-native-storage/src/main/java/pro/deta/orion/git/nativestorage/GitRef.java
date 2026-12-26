@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
@@ -45,6 +46,10 @@ public final class GitRef {
 
     public Optional<VcRevision.Stored> head() throws IOException {
         return target().map(value -> new VcRevision.Stored(value.toHex(), Optional.of(id)));
+    }
+
+    public GitFile file(String path) {
+        return new GitFile(repository, id, path);
     }
 
     public GitFileAccess open() throws IOException {

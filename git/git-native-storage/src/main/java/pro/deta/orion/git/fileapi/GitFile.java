@@ -19,30 +19,48 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
- * A file bound to one repository, ref and path. Current revisions refresh the source.
+ * A file bound to an open repository or a registered name, ref and path.
+ * Named files resolve their binding for each operation. Current revisions refresh the source.
  * Pinned reads use the retained repository. {@link #isCurrent} accepts equal blob IDs or two absent files.
  * Changing a file to a symlink without changing its blob passes this check but conflicts with {@link #write}.
  * Writes allow unrelated branch changes and publish against the observed head.
  * Change detection compares pinned commits on a single repository without refreshing the ref.
  */
 public final class GitFile {
-    private final NativeGitRepositoryProvider provider;
+    private final Supplier<NativeGitRepository> retained;
+    private final Supplier<NativeGitRepository> reader;
+    private final Supplier<NativeGitRepository> writer;
     private final String repositoryName;
     private final String ref;
     private final Path path;
 
     public GitFile(NativeGitRepositoryProvider provider, GitRef ref, String path) {
-        this.provider = Objects.requireNonNull(provider, "provider");
+        Objects.requireNonNull(provider, "provider");
         this.repositoryName = ref.repositoryName();
         this.ref = ref.id().value();
         this.path = GitFileApiSupport.gitPath(path);
+        retained = () -> provider.retained(repositoryName);
+        reader = () -> provider.openForRead(repositoryName).valueOrFailure("Cannot open Git file repository");
+        writer = () -> provider.openForWrite(repositoryName).valueOrFailure("Cannot open Git file repository");
+    }
+
+    public GitFile(NativeGitRepository repository, VcRevision.Ref ref, String path) {
+        this.repositoryName = repository.name();
+        this.ref = ref.value();
+        this.path = GitFileApiSupport.gitPath(path);
+        retained = () -> repository;
+        reader = () -> {
+            repository.refresh();
+            return repository;
+        };
+        writer = reader;
     }
 
     public Optional<CommitId> revision() {
-        NativeGitRepository repository = provider.openForRead(repositoryName)
-                .valueOrFailure("Cannot open Git file repository");
+        NativeGitRepository repository = reader.get();
         try {
             return repository.ref(ref).head().map(revision -> new CommitId(revision.value()));
         } catch (IOException failure) {
@@ -52,7 +70,7 @@ public final class GitFile {
 
     public byte[] read(CommitId revision) throws IOException {
         Objects.requireNonNull(revision, "revision");
-        try (GitFileAccess files = provider.retained(repositoryName).eventSource()
+        try (GitFileAccess files = retained.get().eventSource()
                 .openFiles(new VcRevision.Stored(revision.toHex()))) {
             return files.entry(path).readBytes();
         } catch (UncheckedIOException failure) {
@@ -65,14 +83,13 @@ public final class GitFile {
 
     public boolean exists(CommitId revision) throws GitOperationException {
         Objects.requireNonNull(revision, "revision");
-        return fileEntry(provider.retained(repositoryName).eventSource(), revision) != null;
+        return fileEntry(retained.get().eventSource(), revision) != null;
     }
 
     public CommitId write(CommitId expectedRevision, byte[] bytes, VcChangeDescription metadata)
             throws IOException {
         Objects.requireNonNull(bytes, "bytes");
-        NativeGitRepository repository = provider.openForWrite(repositoryName)
-                .valueOrFailure("Cannot open Git file repository");
+        NativeGitRepository repository = writer.get();
         GitRef branch = repository.ref(ref);
         try (GitFileAccess files = branch.openOrEmpty()) {
             CommitId current = files.baseRevision() instanceof VcRevision.Stored stored
@@ -98,14 +115,14 @@ public final class GitFile {
     }
 
     public OrionEventManager events() {
-        return provider.retained(repositoryName).events();
+        return retained.get().events();
     }
 
     boolean contentChanged(RepositoryRefChanged change) throws GitOperationException {
         if (!ref.equals(change.ref().value()) || change.type() == RepositoryRefChanged.Type.DELETED) {
             return false;
         }
-        NativeGitRepository source = provider.retained(repositoryName).eventSource();
+        NativeGitRepository source = retained.get().eventSource();
         return source.repositoryId().equals(change.repositoryId())
                 && !sameContent(source, change.previousCommit().orElse(null), change.commit());
     }
@@ -141,7 +158,7 @@ public final class GitFile {
 
     public boolean isCurrent(CommitId revision) throws GitOperationException {
         CommitId current = revision().orElse(null);
-        return sameContent(provider.retained(repositoryName).eventSource(), revision, current);
+        return sameContent(retained.get().eventSource(), revision, current);
     }
 
     @Override

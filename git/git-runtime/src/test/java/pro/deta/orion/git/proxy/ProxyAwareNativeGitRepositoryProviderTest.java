@@ -36,6 +36,7 @@ import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
 import java.io.ByteArrayOutputStream;
@@ -132,8 +133,10 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     }
 
     @Test
-    void removedOrReboundAliasCannotUseItsOldHandleOrCreateALocalRepository() throws Exception {
-        var provider = provider(new AtomicInteger(), new AtomicInteger());
+    void removedOrReboundAliasCannotUseItsOldHandleOrCreateALocalRepository(@TempDir Path root) throws Exception {
+        GitRepositorySource backend = GitRepositorySource.file(root, testRuntime.events());
+        GitRepositoryRouter provider = provider(backend);
+        testRuntime.own(provider.provider());
         String endpoint = "proxy/system/configuration";
         var first = proxyDocument("configuration", "file:///first.git");
         provider.activate(() -> revision(first), secrets(first));
@@ -156,15 +159,24 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                         })
                 .isInstanceOf(IllegalStateException.class);
         var replacement = provider.provider().openForRead(endpoint).valueOrFailure("rebound proxy");
+        RepositoryName cache = RepositoryName.parse(replacement.repositoryId().name());
+        RepositoryName alias = RepositoryName.parse(endpoint);
+        assertThat(provider.provider().create(endpoint)).isInstanceOfSatisfying(Result.Failure.class,
+                failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+        assertThat(backend.exists(cache)).isTrue();
+        assertThat(backend.exists(alias)).isFalse();
         var empty = OrionDocument.withAccessControl(new AccessControl());
         provider.activate(() -> revision(empty), secrets(empty));
         assertThatThrownBy(replacement::refs).isInstanceOf(IllegalStateException.class);
         for (String name : List.of(endpoint, "proxy/system/missing", "proxy%2fsystem%2fmissing")) {
             assertThat(provider.provider().isPublicRepositoryName(name)).isFalse();
             assertThat(provider.provider().exists(name)).isFalse();
-            assertThat(provider.provider().create(name)).isInstanceOf(Result.Failure.class);
+            assertThat(provider.provider().create(name)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
             assertThat(provider.provider().openForRead(name)).isInstanceOf(Result.Failure.class);
         }
+        assertThat(backend.exists(cache)).isTrue();
+        assertThat(backend.exists(alias)).isFalse();
     }
 
     @Test
@@ -528,7 +540,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             NativeGitRepository writable = provider.provider().openForWrite(name).valueOrFailure("proxy");
             main = writable.ref("main");
             other = writable.ref("other");
-            file = new GitFile(provider.provider(), main, "orion.xml");
+            file = main.file("orion.xml");
         }
 
         @Test
@@ -549,6 +561,9 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             assertThat(refreshes).hasValue(2);
             assertThat(pushes).hasValue(1);
             assertThat(file.read(updated)).containsExactly(2);
+            assertThat(refreshes).hasValue(2);
+            assertThat(file.revision()).contains(updated);
+            assertThat(refreshes).hasValue(3);
         }
 
         @Test
