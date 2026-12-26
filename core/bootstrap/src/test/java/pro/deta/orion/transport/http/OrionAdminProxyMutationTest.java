@@ -44,6 +44,7 @@ import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Result;
+import pro.deta.orion.util.Subscription;
 import pro.deta.orion.config.ConfigurationChanged;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -95,25 +96,10 @@ class OrionAdminProxyMutationTest {
     void persistentProxyActivationKeepsManagementAvailableForItsDecision() throws Exception {
         try (Fixture f = new Fixture()) {
             assertThat(f.createSsh(Set.of()).status).isEqualTo(201);
-            f.answer(f.decisions.list(OPERATOR).getFirst(), "1");
-            f.work.remove().run();
-            testRuntime.awaitEvents();
-            f.provider.activate(() -> f.editor.current().result()
-                    .valueOrFailure("Cannot read configuration document"), f.secrets);
             assertThat(f.decisions.list(OPERATOR)).hasSize(1);
-            assertThat(
-                            f.provider
-                                    .syncObservation(
-                                            f.editor.current()
-                                                    .result()
-                                                            .valueOrFailure("Cannot read configuration document")
-                                                    .system()
-                                                    .proxies()
-                                                    .getFirst(),
-                                            f.editor.current().result()
-                                                    .valueOrFailure("Cannot read configuration document")
-                                                    .system())
-                                    .status())
+            GitProxyBinding binding = f.editor.current().result()
+                    .valueOrFailure("Cannot read configuration document").system().proxies().getFirst();
+            assertThat(f.provider.syncObservation(binding).status())
                     .isEqualTo(NativeGitRepositoryFactory.SyncStatus.UNAVAILABLE);
         }
     }
@@ -129,7 +115,7 @@ class OrionAdminProxyMutationTest {
     }
 
     @Test
-    void activationDoesNotHideAConnectionFailureWhenTheDecisionQueueIsFull() throws Exception {
+    void retryDoesNotHideAConnectionFailureWhenTheDecisionQueueIsFull() throws Exception {
         try (Fixture f = new Fixture()) {
             assertThat(f.createSsh(Set.of()).status).isEqualTo(201);
             f.answer(f.decisions.list(OPERATOR).getFirst(), "1");
@@ -138,8 +124,7 @@ class OrionAdminProxyMutationTest {
             Decision unrelated = new Decision(UUID.randomUUID(), Optional.empty(), "Other operation", "",
                     List.of(new DecisionAction("Confirm", false, actor -> Result.of(null))));
             f.decisions.register(unrelated).valueOrFailure("fill queue");
-            assertThatThrownBy(() -> f.provider.activate(() -> f.editor.current().result()
-                    .valueOrFailure("Cannot read configuration document"), f.secrets))
+            assertThatThrownBy(() -> f.provider.retry(new RemoteAlias("cluster")))
                     .isInstanceOf(IllegalStateException.class).hasCauseInstanceOf(RejectedExecutionException.class);
             assertThat(f.decisions.list(OPERATOR)).containsExactly(unrelated.request());
         }
@@ -161,17 +146,8 @@ class OrionAdminProxyMutationTest {
 
     @Test
     void approvedHostKeyIsSavedAndManualRetryPreservesClusterKeys(@TempDir Path root) throws Exception {
-        Path bare = root.resolve("upstream.git");
-        Path work = Files.createDirectory(root.resolve("work"));
-        git(work, "init", "-b", "main");
-        Files.writeString(work.resolve("file"), "content");
-        git(work, "add", "file");
-        git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "seed");
-        git(root, "clone", "--bare", work.toString(), bare.toString());
         try (Fixture f = new Fixture()) {
-            f.ssh.setCommandFactory((channel, command) ->
-                    new ProcessShellFactory("git-upload-pack", List.of("git-upload-pack", bare.toString()))
-                            .createShell(channel));
+            f.serveGit(root);
             String previous = PublicKeyEntry.toString(new SimpleGeneratorHostKeyProvider()
                     .loadKeys(null).getFirst().getPublic());
             Reply created = f.createSsh(Set.of(previous));
@@ -205,15 +181,13 @@ class OrionAdminProxyMutationTest {
                     .valueOrFailure("Cannot read configuration document")
                     .system()))
                     .containsExactlyInAnyOrder(previous, f.hostKey());
-            assertThat(f.sshAuthentications).hasValue(0);
+            int afterApproval = f.sshAuthentications.get();
+            assertThat(afterApproval).isPositive();
             assertThat(f.post(f.command("retry", "cluster", null, null)).json.at("/alias/status").asText())
                     .isEqualTo("success");
             assertThat(f.storage.saves).isEqualTo(saves + 1);
-            assertThat(f.provider.syncObservation(binding,
-                    f.editor.current().result()
-                            .valueOrFailure("Cannot read configuration document")
-                            .system()).status().name()).isEqualTo("SUCCESS");
-            assertThat(f.sshAuthentications.get()).isPositive();
+            assertThat(f.provider.syncObservation(binding).status().name()).isEqualTo("SUCCESS");
+            assertThat(f.sshAuthentications.get()).isGreaterThan(afterApproval);
             assertThat(f.decisions.list(OPERATOR)).isEmpty();
             assertThat(f.audit).anySatisfy(record -> {
                 assertThat(record.action()).isEqualTo("trust-host-key");
@@ -280,8 +254,9 @@ class OrionAdminProxyMutationTest {
     }
 
     @Test
-    void failedSaveRemainsVisibleAndCanBeRetriedExplicitly() throws Exception {
+    void failedSaveRemainsVisibleAndCanBeRetriedExplicitly(@TempDir Path root) throws Exception {
         try (Fixture f = new Fixture()) {
+            f.serveGit(root);
             f.createSsh(Set.of());
             int saves = f.storage.saves;
             f.answer(f.decisions.list(OPERATOR).getFirst(), "0");
@@ -323,7 +298,7 @@ class OrionAdminProxyMutationTest {
                                             .valueOrFailure("Cannot read configuration document")
                                             .system()))
                     .contains(f.hostKey());
-            assertThat(f.sshAuthentications).hasValue(0);
+            assertThat(f.sshAuthentications.get()).isPositive();
         }
     }
 
@@ -563,6 +538,18 @@ class OrionAdminProxyMutationTest {
     }
 
     @Test
+    void reportsConflictWhenTheEditorSkipsTheSavedRevision() throws Exception {
+        try (Fixture f = new Fixture()) {
+            f.storage.publishSuccessor = true;
+            Reply response = f.post(f.command("create", "credential", f.upstream(), "private-token"));
+            assertThat(response.status).isEqualTo(409);
+            assertThat(response.json.get("status").asText()).isEqualTo("configuration-conflict");
+            testRuntime.awaitEvents();
+            assertThat(f.authorization).containsExactly("Bearer private-token");
+        }
+    }
+
+    @Test
     void staleRevisionAndStorageRaceCannotOverwriteConfiguration() throws Exception {
         try (var f = new Fixture()) {
             var first = f.command("create", "credential", f.upstream(), "private-token");
@@ -604,25 +591,37 @@ class OrionAdminProxyMutationTest {
     }
 
     @Test
+    void rejectsPublicationWithoutAConfigurationProxy() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Map<String, Object> command = f.command("create", "config", null, null);
+            command.put("bootstrap", "configuration");
+            int saves = f.storage.saves;
+            assertThat(f.post(command).status).isEqualTo(400);
+            assertThat(f.storage.saves).isEqualTo(saves);
+        }
+    }
+
+    @Test
     void retryRecoversANativeFileProxyWithoutSavingConfiguration(@TempDir Path root) throws Exception {
-        Path work = root.resolve("work");
-        Path bare = root.resolve("upstream.git");
-        Files.createDirectories(work);
-        git(work, "init", "-b", "main");
-        Files.writeString(work.resolve("file"), "content");
-        git(work, "add", "file");
-        git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "seed");
-        git(root, "clone", "--bare", work.toString(), bare.toString());
+        Path bare = upstreamRepository(root);
         var source = new pro.deta.orion.bootstrap.config.BootstrapSourceConfig();
         source.setLocation("git+" + bare.toUri());
         source.setRef("main");
         source.setPath("file");
         try (var f = new Fixture(source)) {
-            var create = f.command("create", "archive", bare.toUri().toString(), null);
-            create.put("credentialKind", "NONE");
+            Map<String, Object> create = f.command("create", "archive", null, null);
+            create.put("bootstrap", "configuration");
+            create.put("ref", "main");
+            assertThat(f.post(create).status).isEqualTo(400);
+            create.remove("ref");
             Reply created = f.post(create);
             assertThat(created.status).isEqualTo(201);
             assertThat(created.json.at("/alias/status").asText()).isEqualTo("success");
+            assertThat(created.json.at("/alias/transport").asText()).isEqualTo("bootstrap");
+            assertThat(created.json.toString()).doesNotContain(bare.toString());
+            Reply direct = f.post(f.command("create", "separate", f.upstream(), "private-token"));
+            assertThat(direct.status).isEqualTo(201);
+            assertThat(f.authorization).containsExactly("Bearer private-token");
             var changeSource = f.command("update", "archive", null, null);
             changeSource.put("ref", "other");
             Reply protectedSource = f.post(changeSource);
@@ -713,6 +712,17 @@ class OrionAdminProxyMutationTest {
         }
     }
 
+    private static Path upstreamRepository(Path root) throws Exception {
+        Path bare = root.resolve("upstream.git");
+        Path work = Files.createDirectory(root.resolve("work"));
+        git(work, "init", "-b", "main");
+        Files.writeString(work.resolve("file"), "content");
+        git(work, "add", "file");
+        git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "seed");
+        git(root, "clone", "--bare", work.toString(), bare.toString());
+        return bare;
+    }
+
     private static void git(Path directory, String... arguments) throws Exception {
         var command = new ArrayList<>(List.of("git", "-C", directory.toString()));
         command.addAll(List.of(arguments));
@@ -735,6 +745,7 @@ class OrionAdminProxyMutationTest {
                         pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
         final ConfigurationSecrets secrets;
         final OrionConfigurationEditor editor;
+        final Subscription revisions;
         final OrionAccessControlServiceImpl acl;
         final HttpServer server;
         final List<String> authorization = new CopyOnWriteArrayList<>();
@@ -784,12 +795,13 @@ class OrionAdminProxyMutationTest {
                             () -> editor.current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
             if (bootstrapSource != null) {
-                provider.resolveProvisional(NativeGitRepositoryFactory.MATERIAL_SOURCE, bootstrapSource, false);
+                provider.resolveBootstrap(NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
+                        bootstrapSource, false);
             }
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, audit::add));
-            provider.activate(() -> editor.current().result()
-                    .valueOrFailure("Cannot read configuration document"), secrets, bootstrapSource != null);
+            revisions = editor.onRevision(() -> provider.activate(editor::current, secrets));
+            provider.activate(editor::current, secrets);
             routes();
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/repository.git", exchange -> {
@@ -805,6 +817,13 @@ class OrionAdminProxyMutationTest {
             servlet = new OrionHttpRouteServlet(new OrionHttpRouteRegistry(
                     Set.of(route, new OrionAdminDecisionsRoute(decisions, mapper))),
                     new OrionHttpResponseWriter(mapper));
+        }
+
+        void serveGit(Path root) throws Exception {
+            Path bare = upstreamRepository(root);
+            ssh.setCommandFactory((channel, command) ->
+                    new ProcessShellFactory("git-upload-pack", List.of("git-upload-pack", bare.toString()))
+                            .createShell(channel));
         }
 
         Reply createSsh(Set<String> knownHosts) throws Exception {
@@ -891,11 +910,13 @@ class OrionAdminProxyMutationTest {
 
         @Override public void close() throws Exception {
             testRuntime.awaitEvents();
+            revisions.close();
             acl.onStop();
             editor.onStop();
             decisions.close();
             ssh.stop(true);
             server.stop(0);
+            provider.provider().close();
             material.close();
         }
     }
@@ -905,6 +926,7 @@ class OrionAdminProxyMutationTest {
                 Result.of(OrionDocument.withAccessControl(new AccessControl())), new VcRevision.Stored("0"));
         int saves;
         boolean conflict;
+        boolean publishSuccessor;
         boolean failSave;
 
         @Override
@@ -930,7 +952,8 @@ class OrionAdminProxyMutationTest {
                     .valueOrFailure("Cannot read configuration document")
                     .equals(document)) return stored;
             VcRevision.Stored saved = new VcRevision.Stored(Integer.toString(++saves));
-            snapshot = new OrionDocumentRevision(Result.of(document), saved);
+            VcRevision.Stored published = publishSuccessor ? new VcRevision.Stored("successor") : saved;
+            snapshot = new OrionDocumentRevision(Result.of(document), published);
             testRuntime.events().publish(this, new ConfigurationChanged(this, snapshot));
             return saved;
         }

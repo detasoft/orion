@@ -49,6 +49,20 @@ class OrionAdminProxiesRouteTest {
             new OrionHttpRouteRegistry(Set.of(route)), new OrionHttpResponseWriter(mapper));
 
     @Test
+    void projectsTheBootstrapReferenceWithoutTransportSettings() throws Exception {
+        GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("config"),
+                new GitProxyBinding.Bootstrap(), null);
+        desired.publish(document(List.of(binding)), Optional.of("revision"));
+        JsonNode response = mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString());
+
+        assertThat(response.at("/aliases/0")).isEqualTo(mapper.readTree("""
+                {"scope":"system","alias":"config","upstream":"configuration","transport":"bootstrap",
+                 "ref":null,"endpoint":"/r/proxy/system/config.git","status":"not-checked","observedAt":null}
+                """));
+        assertThat(backend.repositoryNames()).isEmpty();
+    }
+
+    @Test
     void returnsOnlySafeSystemAliasFieldsThroughTheAuthorizedServletWithoutOpeningUpstreams() throws Exception {
         Connection.Ssh connection = Connection.Ssh.fromUpstream("upstream",
                 URI.create("ssh://private-user@git.example:2222/config.git"), GitCredentialKind.PRIVATE_KEY,

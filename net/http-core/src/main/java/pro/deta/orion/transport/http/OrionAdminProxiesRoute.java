@@ -31,7 +31,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,15 +62,11 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
     protected OrionHttpResponse doGet(HttpServletRequest req) {
         OrionDocumentRevision snapshot = editor.current();
         List<AliasResponse> aliases = new ArrayList<>();
-        for (GitProxyBinding binding : snapshot.result()
-                .valueOrFailure("Cannot read configuration document")
-                .system().proxies()) {
-            aliases.add(project(binding, snapshot.result()
-                    .valueOrFailure("Cannot read configuration document")
-                    .system(), provider.syncObservation(binding,
-                    snapshot.result().valueOrFailure("Cannot read configuration document").system())));
+        OrionDocument.SystemConfiguration system = snapshot.result()
+                .valueOrFailure("Cannot read configuration document").system();
+        for (GitProxyBinding binding : system.proxies()) {
+            aliases.add(project(binding, system, provider.syncObservation(binding)));
         }
-        aliases.sort(Comparator.comparing(AliasResponse::alias));
         return OrionHttpResponse.ok(new AliasListResponse(aliases, ((VcRevision.Stored) snapshot.revision()).value()));
     }
 
@@ -93,47 +88,39 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
             action = request.action();
             RemoteAlias selected = new RemoteAlias(request.alias());
             alias = selected.value();
-            OrionDocumentRevision snapshot;
+            VcRevision expected = new VcRevision.Stored(request.revision());
+            VcRevision saved = expected;
             if (action.equals("retry")) {
-                if (request.credential() != null || request.upstream() != null || request.ref() != null
-                        || request.credentialKind() != null || request.username() != null || request.knownHosts() != null) {
+                if (request.bootstrap() != null || request.hasTransportSettings()) {
                     throw new IllegalArgumentException("Retry accepts no configuration changes");
-                }
-                VcRevision expected = new VcRevision.Stored(request.revision());
-                snapshot = editor.current();
-                if (!snapshot.revision().equals(expected)) {
-                    throw new OrionConfigurationConcurrentUpdateException("Configuration revision changed", null);
                 }
             } else {
                 MutationRequest mutation = request;
                 SecurityContext context = (SecurityContext) req.getAttribute(
                         OrionAuthorizationFilter.SECURITY_CONTEXT_ATTRIBUTE);
-                OrionConfigurationModification edit = editor.edit(new VcRevision.Stored(request.revision()),
+                OrionConfigurationModification edit = editor.edit(expected,
                         new ChangeMetadata(new UserEmail(context.getUserIdentity().getUserId(), ""),
                                 "proxy " + action + " " + alias));
                 try {
                     edit.update(document -> update(document, selected, mutation));
-                    OrionDocument updated = edit.document();
                     edit.apply();
-                    snapshot = new OrionDocumentRevision(Result.of(updated), edit.revision());
+                    saved = edit.revision();
                 } finally {
                     edit.discard();
                 }
             }
-            if (!action.equals("retry") && !OrionUtils.waitForCondition(
-                    () -> editor.current().revision().equals(snapshot.revision()))) {
-                throw new IllegalStateException("Saved proxy configuration was not activated");
+            OrionDocument document = awaitApplied(expected, saved);
+            GitProxyBinding binding = find(document, selected);
+            SyncObservation observation = action.equals("retry")
+                    ? retry(binding) : provider.syncObservation(binding);
+            if (!editor.current().revision().equals(saved)) {
+                throw new OrionConfigurationConcurrentUpdateException("Revision changed during sync", null);
             }
-            GitProxyBinding binding = find(snapshot.result()
-                    .valueOrFailure("Cannot read configuration document"), selected);
-            SyncObservation observation = retry(snapshot, binding);
             String status = action.equals("retry") ? "retried" : "saved";
             resultCode = status + ":" + wireStatus(observation);
             response = OrionHttpResponse.json(action.equals("create") ? 201 : 200,
-                    new MutationResponse(status, project(binding, snapshot.result()
-                            .valueOrFailure("Cannot read configuration document")
-                            .system(), observation),
-                            ((VcRevision.Stored) snapshot.revision()).value()));
+                    new MutationResponse(status, project(binding, document.system(), observation),
+                            ((VcRevision.Stored) saved).value()));
         } catch (OrionConfigurationConcurrentUpdateException failure) {
             resultCode = "configuration-conflict";
             response = OrionHttpResponse.json(409, Map.of("status", resultCode));
@@ -155,20 +142,26 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
         return response;
     }
 
-    private SyncObservation retry(OrionDocumentRevision snapshot, GitProxyBinding binding) {
-        if (!editor.current().revision().equals(snapshot.revision())) {
-            throw new OrionConfigurationConcurrentUpdateException("Configuration changed before retry", null);
+    private OrionDocument awaitApplied(VcRevision previous, VcRevision saved) {
+        if (!OrionUtils.waitForCondition(() -> {
+            VcRevision current = editor.current().revision();
+            if (current.equals(saved)) return provider.applied(saved);
+            if (current.equals(previous)) return false;
+            throw new OrionConfigurationConcurrentUpdateException("Saved revision superseded", null);
+        })) {
+            throw new IllegalStateException("Saved proxy configuration was not activated");
         }
-        Result<SyncObservation> result = provider.retry(binding.alias(),
-                () -> editor.current().result()
-                        .valueOrFailure("Cannot read configuration document"), secrets);
-        if (!editor.current().revision().equals(snapshot.revision())) {
-            throw new OrionConfigurationConcurrentUpdateException("Configuration changed during retry", null);
+        OrionDocumentRevision active = editor.current();
+        if (!active.revision().equals(saved)) {
+            throw new OrionConfigurationConcurrentUpdateException("Configuration changed before sync", null);
         }
+        return active.result().valueOrFailure("Cannot read configuration document");
+    }
+
+    private SyncObservation retry(GitProxyBinding binding) {
+        Result<SyncObservation> result = provider.retry(binding.alias());
         if (result instanceof Result.Success<SyncObservation> success) return success.value();
-        return provider.syncObservation(binding, snapshot.result()
-                .valueOrFailure("Cannot read configuration document")
-                .system());
+        return provider.syncObservation(binding);
     }
 
     private OrionDocument update(OrionDocument document, RemoteAlias alias, MutationRequest request) {
@@ -178,10 +171,22 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
         }
         boolean create = request.action().equals("create");
         boolean replace = request.action().equals("replace-credential");
+        if (create == (existing != null)) throw new Rejected(create ? "alias-exists" : "alias-not-found");
+        if (existing != null && existing.source() instanceof GitProxyBinding.Bootstrap) {
+            throw new Rejected("bootstrap-source-fixed");
+        }
+        if (request.bootstrap() != null) {
+            if (!create || !"configuration".equals(request.bootstrap()) || request.hasTransportSettings()
+                    || !provider.hasConfigurationProxy()) {
+                throw new Rejected("invalid-bootstrap-source");
+            }
+            List<GitProxyBinding> bindings = new ArrayList<>(document.system().proxies());
+            bindings.add(new GitProxyBinding(alias, new GitProxyBinding.Bootstrap(), null));
+            return withProxies(document, bindings, document.system().connections());
+        }
         if (create && (request.upstream() == null || request.ref() == null)) {
             throw new Rejected("upstream-and-ref-required");
         }
-        if (create == (existing != null)) throw new Rejected(create ? "alias-exists" : "alias-not-found");
         if ((!create && !replace && request.credential() != null) || (replace && request.credential() == null)) {
             throw new Rejected("explicit-credential-replacement-required");
         }
@@ -253,15 +258,11 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
             transport = new GitProxyBinding.Direct(upstream, kind, secret, username);
         }
         GitProxyBinding replacement = new GitProxyBinding(alias, transport, ref);
-        if (existing != null && provider.isBootstrapSource(existing, document.system())
-                && (!existing.upstream(document.system()).equals(GitProxyBinding.canonicalUpstream(upstream))
-                        || !existing.ref().equals(replacement.ref()))) {
-            throw new Rejected("bootstrap-source-fixed");
-        }
         var bindings = new ArrayList<GitProxyBinding>();
         for (GitProxyBinding binding : document.system().proxies()) {
             if (!binding.alias().equals(alias)) {
-                if (binding.upstream(document.system()).equals(GitProxyBinding.canonicalUpstream(upstream))
+                if (!(binding.source() instanceof GitProxyBinding.Bootstrap)
+                        && binding.upstream(document.system()).equals(selectedUpstream)
                         && binding.ref().equals(replacement.ref())) {
                     throw new Rejected("upstream-already-bound");
                 }
@@ -275,10 +276,15 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
             document = newSecret ? secrets.createSystem(document, id, request.credential())
                     : secrets.replaceSystem(document, id, request.credential());
         }
+        return withProxies(document, bindings, connections);
+    }
+
+    private OrionDocument withProxies(OrionDocument document, List<GitProxyBinding> bindings,
+            List<Connection> connections) {
+        OrionDocument.SystemConfiguration system = document.system();
         OrionDocument candidate = new OrionDocument(new OrionDocument.SystemConfiguration(
-                document.system().accessControl(), document.system().https(), document.system().secrets(), bindings, connections,
-                document.system().oidcProviders(), document.system().invitations()),
-                document.organizations());
+                system.accessControl(), system.https(), system.secrets(), bindings, connections,
+                system.oidcProviders(), system.invitations()), document.organizations());
         secrets.validate(candidate);
         return candidate;
     }
@@ -305,8 +311,12 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
 
     private static AliasResponse project(GitProxyBinding binding, OrionDocument.SystemConfiguration system,
             SyncObservation observation) {
-        return new AliasResponse("system", binding.alias().value(), sanitizedUpstream(binding.upstream(system)),
-                binding.upstream(system).getScheme(), binding.ref(), "/r/" + binding.publicRepositoryName() + ".git",
+        boolean bootstrap = binding.source() instanceof GitProxyBinding.Bootstrap;
+        URI upstream = bootstrap ? null : binding.upstream(system);
+        return new AliasResponse("system", binding.alias().value(),
+                bootstrap ? "configuration" : sanitizedUpstream(upstream),
+                bootstrap ? "bootstrap" : upstream.getScheme(), binding.ref(),
+                "/r/" + binding.publicRepositoryName() + ".git",
                 wireStatus(observation),
                 observation.observedAt() == null ? null : observation.observedAt().toString());
     }
@@ -326,9 +336,14 @@ public final class OrionAdminProxiesRoute extends BaseAdminRoute {
         private Rejected(String code) { super(code); }
     }
 
-    public record MutationRequest(String action, String scope, String revision, String alias,
+    public record MutationRequest(String action, String scope, String revision, String alias, String bootstrap,
             String upstream, String ref, String credentialKind, String username, Set<String> knownHosts,
             @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) char[] credential) {
+        private boolean hasTransportSettings() {
+            return upstream != null || ref != null || credentialKind != null || username != null
+                    || knownHosts != null || credential != null;
+        }
+
         @Override public String toString() { return "ProxyMutation[redacted]"; }
     }
 
