@@ -21,6 +21,16 @@ const alias = {
 }
 
 describe('Remote aliases', () => {
+  it('keeps YAML settings read-only for a configuration alias', async () => {
+    const wrapper = await ready({ ...alias, upstream: 'configuration', transport: 'bootstrap', ref: null })
+    expect(wrapper.text()).toContain('Configuration repository from YAML')
+    expect(wrapper.text()).not.toContain('Selected ref')
+    expect(wrapper.text()).not.toContain('Replace credential')
+    expect(wrapper.text()).not.toContain('Edit')
+    expect(wrapper.text()).toContain('Retry')
+    wrapper.unmount()
+  })
+
   it('sends known_hosts as a deduplicated list of public keys', async () => {
     const wrapper = await ready()
     mutateRemoteAlias.mockResolvedValue({ status: 'saved', alias, revision: 'next' })

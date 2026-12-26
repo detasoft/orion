@@ -211,9 +211,14 @@ onBeforeUnmount(() => { attempt += 1; closeEditor() })
         <h3>{{ alias.alias }}</h3>
         <dl>
           <dt>Scope</dt><dd>{{ alias.scope }}</dd>
-          <dt>Upstream</dt><dd>{{ alias.upstream }}</dd>
-          <dt>Transport</dt><dd>{{ alias.transport }}</dd>
-          <dt>Selected ref</dt><dd><code>{{ alias.ref }}</code></dd>
+          <template v-if="alias.transport === 'bootstrap'">
+            <dt>Source</dt><dd>Configuration repository from YAML</dd>
+          </template>
+          <template v-else>
+            <dt>Upstream</dt><dd>{{ alias.upstream }}</dd>
+            <dt>Transport</dt><dd>{{ alias.transport }}</dd>
+            <dt>Selected ref</dt><dd><code>{{ alias.ref }}</code></dd>
+          </template>
           <dt>Last sync result</dt><dd>{{ statusLabels[alias.status] ?? 'Unknown' }}</dd>
           <template v-if="alias.observedAt">
             <dt>Observed at</dt><dd><time :datetime="alias.observedAt">{{ alias.observedAt }}</time></dd>
@@ -221,10 +226,12 @@ onBeforeUnmount(() => { attempt += 1; closeEditor() })
           <dt>Git endpoint</dt><dd>{{ alias.endpoint ?? 'No public Git endpoint' }}</dd>
         </dl>
         <div class="proxy-actions row-actions">
-          <button class="secondary-button" :disabled="busy || !!editor || !revision"
-            @click="openEditor('update', alias)">Edit</button>
-          <button class="secondary-button" :disabled="busy || !!editor || !revision"
-            @click="openEditor('replace-credential', alias)">Replace credential</button>
+          <template v-if="alias.transport !== 'bootstrap'">
+            <button class="secondary-button" :disabled="busy || !!editor || !revision"
+              @click="openEditor('update', alias)">Edit</button>
+            <button class="secondary-button" :disabled="busy || !!editor || !revision"
+              @click="openEditor('replace-credential', alias)">Replace credential</button>
+          </template>
           <button class="secondary-button" :disabled="busy || !!editor || !revision"
             @click="mutate({ action: 'retry', alias: alias.alias })">Retry</button>
         </div>
