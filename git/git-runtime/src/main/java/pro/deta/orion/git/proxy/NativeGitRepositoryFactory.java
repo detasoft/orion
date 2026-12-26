@@ -242,12 +242,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         provisionalSources.putIfAbsent(id, repositoryName);
         ProxyNativeGitRepository candidate = null;
         try {
-            candidate = ProxyNativeGitRepositoryFactory.create(
-                    repositoryName, location,
-                    provider, backend,
-                    transportFactory,
-                    fetcher,
-                    pusher);
+            candidate = createProxy(repositoryName, location, transportFactory);
             ProxyNativeGitRepository binding = provisionalBindings.putIfAbsent(repositoryName, candidate);
             if (binding == null) {
                 binding = candidate;
@@ -308,9 +303,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
             if (runtime == null) runtime = candidate.get(location.proxyName());
             if (runtime == null) runtime = previousBindings.get(location.proxyName());
             if (runtime == null) {
-                runtime = ProxyNativeGitRepositoryFactory.create(location.proxyName(), location,
-                        provider, backend,
-                        persistent, fetcher, pusher);
+                runtime = createProxy(location.proxyName(), location, persistent);
             }
             addActiveBinding(candidate, binding, runtime);
         }
@@ -409,8 +402,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
             ProxyNativeGitRepository runtime = overrides.get(configured.alias());
             if (runtime == null) runtime = candidate.get(location.proxyName());
             if (runtime == null) {
-                runtime = ProxyNativeGitRepositoryFactory.create(location.proxyName(), location,
-                        provider, backend, persistent, fetcher, pusher);
+                runtime = createProxy(location.proxyName(), location, persistent);
                 try {
                     runtime.refresh();
                 } catch (BootstrapGitProxyException failure) {
@@ -431,6 +423,12 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         installBindings(candidate);
         bootstrapOverrides = Map.copyOf(overrides);
         activePhase = true;
+    }
+
+    private ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
+            BootstrapGitTransportFactory transportFactory) {
+        NativeGitRepository cache = provider.openBacking(name, backend);
+        return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
     }
 
     private void installBindings(Map<String, ProxyNativeGitRepository> candidate) {
