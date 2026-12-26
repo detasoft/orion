@@ -1,15 +1,20 @@
 package pro.deta.orion.git.nativestorage;
 
-import pro.deta.orion.git.parser.v2.id.RefId;
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.parser.v2.id.PackId;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
+import pro.deta.orion.git.parser.v2.GitReader;
+import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
+import pro.deta.orion.git.parser.v2.id.PackId;
+import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
 import pro.deta.orion.git.parser.v2.read.GitPackRead;
-import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
+import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.memory.InMemoryStorage;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -27,6 +32,53 @@ class NativeGitRepositoryPackIngestionTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @Test
+    void pendingObjectIsPrivateUntilPublishAndInputStopsAtDeclaredSize() throws Exception {
+        try (NativeGitRepository repository = new NativeGitRepository("project.git", new InMemoryStorage(),
+                new InMemoryIndex(new RefId("refs/heads/main")), testRuntime.events());
+             BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(new byte[]{1, 2}));
+             GitPackWriter pack = repository.newPack()) {
+            ObjectId id = pack.add(GitObjectType.BLOB, 1, input);
+            assertThat(input.readUnsignedByte()).isEqualTo(2);
+            assertThat(repository.readObject(id)).isEmpty();
+            assertThat(pack.<Integer>read(id, (type, size, base, bytes) -> bytes.readUnsignedByte())).contains(1);
+            pack.publish();
+            try (GitReader reader = repository.openReader()) {
+                assertThat(reader.<Integer>read(id, (type, size, base, bytes) -> bytes.readUnsignedByte())).contains(1);
+            }
+            assertThatThrownBy(pack::publish).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void rejectsUnsupportedPackFormatBeforeWritingBytes() throws Exception {
+        InMemoryStorage storage = new InMemoryStorage();
+        InMemoryIndex index = new InMemoryIndex(new RefId("refs/heads/main"), GitHashAlgorithm.SHA256);
+        try (GitPackWriter pack = new GitPackWriter(storage, index)) {
+            assertThatThrownBy(() -> pack.add(GitObjectType.BLOB, new byte[]{1}))
+                    .isInstanceOf(IOException.class).hasMessageContaining("SHA-1");
+            Set<PackId> packs = storage.withAccess(GitStorageAccess::packIds);
+            assertThat(packs).isEmpty();
+        }
+    }
+
+    @Test
+    void abandoningAPackReleasesItsBytesAndIndex() throws Exception {
+        InMemoryStorage storage = new InMemoryStorage();
+        InMemoryIndex index = new InMemoryIndex(new RefId("refs/heads/main"));
+        try (NativeGitRepository repository = new NativeGitRepository(
+                "project.git", storage, index, testRuntime.events())) {
+            ObjectId id;
+            try (GitPackWriter pack = repository.newPack()) {
+                id = pack.add(GitObjectType.BLOB, new byte[]{3});
+            }
+            assertThat(repository.readObject(id)).isEmpty();
+            assertThat(index.activeAccesses()).isEmpty();
+            Set<PackId> packs = storage.withAccess(GitStorageAccess::packIds);
+            assertThat(packs).isEmpty();
+        }
+    }
 
     @Test
     void retryPublicationRegistersItsPackBeforeCheckingStoredBytes() throws Exception {

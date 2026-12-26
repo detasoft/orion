@@ -4,9 +4,6 @@ import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.parser.v2.index.GitIndexApi;
-import pro.deta.orion.git.parser.v2.object.LooseObject;
-import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
@@ -18,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** A remote Git repository backed by a local cache and the native Git client. */
@@ -40,7 +36,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
             BootstrapGitTransportFactory transportFactory,
             BootstrapGitFetcher fetcher,
             BootstrapGitPusher pusher) {
-        super(name, repository.storage(), repository.index(), repository.events());
+        super(name, repository);
         this.location = Objects.requireNonNull(location, "location");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.transportFactory = Objects.requireNonNull(transportFactory, "transportFactory");
@@ -132,23 +128,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     }
 
     @Override
-    public GitIndexApi index() {
-        return repository().index();
-    }
-
-    @Override
-    public GitStorageApi storage() {
-        return repository().storage();
-    }
-
-    @Override
     public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
         return publishReceivedPack(Optional.empty(), updates, atomic);
-    }
-
-    @Override
-    public Map<String, String> refs() {
-        return repository().refs();
     }
 
     @Override
@@ -162,27 +143,11 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     }
 
     @Override
-    public Optional<LooseObject> readObject(ObjectId id) {
-        return repository().readObject(id);
-    }
-
-    @Override
-    public List<RefUpdateResult> previewRefUpdates(
-            List<RefUpdate> updates,
-            boolean atomic) {
-        return repository().previewRefUpdates(updates, atomic);
-    }
-
-    @Override
-    public boolean hasCompleteObjectClosure(ObjectId root) {
-        return repository().hasCompleteObjectClosure(root);
-    }
-
-    @Override
     public void close() {
     }
 
-    private NativeGitRepository repository() {
+    @Override
+    protected NativeGitRepository backing() {
         requireAvailable();
         return repository;
     }

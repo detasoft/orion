@@ -1,5 +1,8 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -268,11 +271,18 @@ class PersistentProxyActivationTest {
             var retained = provider.provider().openForWrite(name).valueOrFailure("proxy");
             fixture.adopt(provider);
             provider.activate(fixture.current::get, fixture.secrets);
-            fixture.current.set(withProxies(fixture.current.get(), List.of()));
-            provider.activate(fixture.current::get, fixture.secrets);
+            ObjectId id = retained.eventSource().writeObject(GitObjectType.BLOB, new byte[]{7});
+            try (GitReader reader = retained.openReader()) {
+                fixture.current.set(withProxies(fixture.current.get(), List.of()));
+                provider.activate(fixture.current::get, fixture.secrets);
+                assertThat(reader.<Integer>read(id, (type, size, base, input) ->
+                        input.readUnsignedByte())).contains(7);
+            }
 
             assertThat(provider.provider().openForRead(name)).isInstanceOf(Result.Failure.class);
             assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(retained::openReader).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(retained::newPack).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(
                             () -> {
                                 FileTestSupport.initialize(retained, "main");

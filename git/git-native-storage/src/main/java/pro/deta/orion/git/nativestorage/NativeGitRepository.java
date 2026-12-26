@@ -1,16 +1,17 @@
 package pro.deta.orion.git.nativestorage;
 
-import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.fileapi.GitFileApi;
-import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.local.LocalGitIndex;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.nativestorage.receive.NativeGitReceivePack;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
+import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -23,32 +24,24 @@ import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
 import pro.deta.orion.git.parser.v2.object.LooseObject;
-import pro.deta.orion.git.parser.v2.pack.PackIngestor;
-import pro.deta.orion.git.parser.v2.pack.PackWriter;
-import pro.deta.orion.git.parser.v2.read.GitObjectGraph;
-import pro.deta.orion.git.parser.v2.read.GitObjectRead;
-import pro.deta.orion.git.parser.v2.read.ResolvedGitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageApi;
 import pro.deta.orion.git.parser.v2.storage.local.LocalGitStorage;
 import pro.deta.orion.git.parser.v2.storage.memory.InMemoryStorage;
-import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
-import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.trace.TraceOperation;
+import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -92,19 +85,28 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         }
     }
 
+    protected NativeGitRepository(String name, NativeGitRepository backing) {
+        this(name, backing.storage, backing.index, backing.events);
+    }
+
+    protected NativeGitRepository backing() {
+        return this;
+    }
+
     public GitStorageApi storage() {
-        return storage;
+        return backing().storage;
     }
 
     public GitIndexApi index() {
-        return index;
+        return backing().index;
     }
 
     /** Read-only cleanup candidates; a later deletion must recheck concurrent access. */
     public Set<PackId> packCleanupCandidates() throws IOException {
-        return index.withAccess(access -> storage.withAccess(bytes -> {
+        NativeGitRepository source = backing();
+        return source.index.withAccess(access -> source.storage.withAccess(bytes -> {
             Set<PackId> candidates = new HashSet<>(bytes.packIds());
-            for (GitIndexAccess active : index.activeAccesses()) {
+            for (GitIndexAccess active : source.index.activeAccesses()) {
                 active.packId().ifPresent(candidates::remove);
             }
             for (PackMetadata pack : access.packs()) {
@@ -114,13 +116,19 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         }));
     }
 
+    public boolean supportsLocalPackCleanup() {
+        return backing().storage instanceof LocalGitStorage;
+    }
+
     /** Local-only cleanup. An empty result means another index access was active and the run was skipped. */
     public OptionalInt deleteExpiredLocalPacks(Instant cutoff) throws IOException {
         Objects.requireNonNull(cutoff, "cutoff");
-        if (!(storage instanceof LocalGitStorage local) || !(index instanceof LocalGitIndex localIndex)) {
+        NativeGitRepository source = backing();
+        if (!(source.storage instanceof LocalGitStorage local)
+                || !(source.index instanceof LocalGitIndex localIndex)) {
             return OptionalInt.of(0);
         }
-        Optional<Integer> deleted = localIndex.whenIdle(access -> storage.withAccess(bytes -> {
+        Optional<Integer> deleted = localIndex.whenIdle(access -> local.withAccess(bytes -> {
             Set<PackId> candidates = new HashSet<>(bytes.packIds());
             for (PackMetadata published : access.packs()) {
                 candidates.remove(published.packId());
@@ -135,7 +143,7 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
     }
 
     public GitHashAlgorithm hashAlgorithm() {
-        return index().hashAlgorithm();
+        return backing().index.hashAlgorithm();
     }
 
     public String name() {
@@ -157,7 +165,7 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
 
     public Map<String, String> refs() {
         try {
-            return index.withAccess(access -> {
+            return backing().index.withAccess(access -> {
                 Map<String, String> refs = new LinkedHashMap<>();
                 for (Map.Entry<RefId, ObjectId> ref : access.snapshotRefs(new RefSelection.All()).refs().entrySet()) {
                     refs.put(ref.getKey().value(), ref.getValue().toHex());
@@ -183,20 +191,32 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         return events;
     }
 
+    public GitReader openReader() throws IOException {
+        NativeGitRepository source = backing();
+        return new GitReader(source.storage, source.index);
+    }
+
+    public GitPackWriter newPack() throws IOException {
+        NativeGitRepository source = backing();
+        return new GitPackWriter(source.storage, source.index);
+    }
+
+    public Head head() throws IOException {
+        return backing().index.getHEAD();
+    }
+
+    public void setHead(Head head) throws IOException {
+        backing().index.setHead(head);
+    }
+
+    public VcRevision resolve(VcRevision.Latest latest) throws IOException {
+        return backing().index.resolve(latest);
+    }
+
     public ObjectId writeObject(GitObjectType type, byte[] data) {
-        GitObjectType objectType = type;
-        MessageDigest hash = GitHashAlgorithm.SHA1.newDigest();
-        hash.update((objectType.name().toLowerCase(Locale.ROOT) + " " + data.length + "\0")
-                .getBytes(StandardCharsets.US_ASCII));
-        ObjectId id = new ObjectId(hash.digest(data));
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (BufferedByteInputV2 content = new BufferedByteInputV2(new ByteArrayInputStream(data));
-             PackWriter writer = new PackWriter(new OutputStreamBufferedByteOutput(bytes), 1)) {
-            writer.writeObject(objectType, data.length, content);
-            writer.finish();
-            try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes.toByteArray()))) {
-                ingestAndPublish(input);
-            }
+        try (GitPackWriter pack = newPack()) {
+            ObjectId id = pack.add(type, data);
+            pack.publish();
             return id;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -204,27 +224,19 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
     }
 
     public Optional<LooseObject> readObject(ObjectId id) {
-        try {
-            return storage.withAccess(bytes -> index.withAccess(access -> GitObjectRead.read(bytes, access, id,
-                        new ResolvedGitObjectRead<>(bytes, access, (type, size, base, input) ->
-                                new LooseObject(id, type, input.readBytes(Math.toIntExact(size)))))));
+        try (GitReader reader = openReader()) {
+            return reader.read(id, (type, size, base, input) ->
+                    new LooseObject(id, type, input.readBytes(Math.toIntExact(size))));
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
     public PackMetadata ingestAndPublish(BufferedByteInputV2 input) throws IOException {
-        return index.withAccess(Optional.of(PackId.create()), access -> storage.withAccess(bytes -> {
-            PackMetadata pack;
-            try (PackIngestor ingestor = new PackIngestor(input, bytes, access)) {
-                pack = ingestor.ingest();
-            }
-            if (!bytes.exists(pack.packId())) {
-                throw new IOException("Cannot publish missing pack: " + pack.packId());
-            }
-            bytes.apply();
-            return access.publishIndex(pack);
-        }));
+        try (GitPackWriter pack = newPack()) {
+            pack.ingest(input);
+            return pack.publish();
+        }
     }
 
     public PackMetadata publishPack(PackMetadata pack) throws IOException {
@@ -240,15 +252,9 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
     }
 
     public void writePack(PackMetadata pack, BufferedByteOutput output) throws IOException {
-        storage.withAccess(bytes -> index.withAccess(access -> {
-            try (PackWriter writer = new PackWriter(output, pack.objectCount())) {
-                writer.writeObjects(bytes, access.objects(pack.packId()));
-                if (!writer.finish().equals(pack.packChecksum())) {
-                    throw new IOException("Exported pack checksum differs from published metadata");
-                }
-            }
-            return null;
-        }));
+        try (GitReader reader = openReader()) {
+            reader.writePack(pack, output);
+        }
     }
 
     public List<RefUpdateResult> publishPack(byte[] bytes, List<RefUpdate> updates, boolean atomic,
@@ -279,7 +285,7 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
     private List<RefUpdateResult> applyAndPublish(List<RefUpdate> updates, boolean atomic) {
         List<RefUpdateResult> results;
         try {
-            results = storage.withAccess(bytes ->
+            results = backing().storage.withAccess(bytes ->
                     GitRepositoryContext.updateRefs(bytes, index, updates, atomic));
         } catch (IOException failure) {
             List<RefUpdateResult> failed = new ArrayList<>();
@@ -325,9 +331,8 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
     }
 
     public boolean hasCompleteObjectClosure(ObjectId root) {
-        try {
-            return storage.withAccess(bytes -> index.withAccess(access ->
-                    new GitObjectGraph(bytes, access).hasCompleteClosure(root)));
+        try (GitReader reader = openReader()) {
+            return reader.graph().hasCompleteClosure(root);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
