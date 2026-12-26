@@ -47,7 +47,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -105,6 +107,40 @@ class PersistentProxyActivationTest {
             assertThat(retained.name()).isEqualTo(name);
             assertThat(provider.provider().repositoryNames()).doesNotContain(name);
             assertThat(provider.provider().isPublicRepositoryName(name)).isTrue();
+        }
+    }
+
+    @Test
+    void eachTransportUsesOneSnapshotForTheUpstreamAndItsCredential() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.configureProxy();
+            OrionDocument first = fixture.current.get();
+            GitProxyBinding original = first.system().proxies().getFirst();
+            URI nextUri = URI.create(original.upstream(first.system()) + "/other");
+            GitProxyBinding replacement = new GitProxyBinding(original.alias(),
+                    new GitProxyBinding.Direct(nextUri, GitCredentialKind.TOKEN,
+                            Optional.of("next-credential"), Optional.empty()), original.ref());
+            OrionDocument second = withProxies(fixture.secrets.createSystem(first,
+                    "next-credential", "next-token".toCharArray()), List.of(replacement));
+            BootstrapGitLocation before = BootstrapGitLocation.persistent(original, first.system());
+            BootstrapGitLocation after = BootstrapGitLocation.persistent(replacement, second.system());
+            AtomicInteger reads = new AtomicInteger();
+            Supplier<OrionDocument> current = () -> reads.getAndIncrement() == 0 ? first : second;
+            ConfigurationSecrets secrets = new ConfigurationSecrets(current, fixture.material);
+            BootstrapGitTransportFactory factory = BootstrapGitTransportFactory.persistent(
+                    current, secrets, null, null);
+
+            List<BootstrapGitLocation> locations = List.of(before, after);
+            for (int i = 0; i < locations.size(); i++) {
+                BootstrapGitLocation expected = locations.get(i);
+                factory.withTransport(expected, (selected, transport) -> {
+                    assertThat(selected.remoteUri()).isEqualTo(expected.remoteUri());
+                    return new GitUploadPackClient(transport).discover(
+                            selected.remoteUri(), GitClientOptions.defaults());
+                });
+                assertThat(reads).hasValue(i + 1);
+            }
+            assertThat(fixture.authorization).containsExactly("Bearer stored-token", "Bearer next-token");
         }
     }
 
