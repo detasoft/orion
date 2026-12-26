@@ -465,7 +465,7 @@ class LegacySshCommandCatalogTest {
 
     private static final class RepositoryProvider extends NativeGitRepositoryProvider {
         private RepositoryProvider() {
-            super(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(
+            super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                     new pro.deta.orion.event.OrionEventManager()));
         }
 

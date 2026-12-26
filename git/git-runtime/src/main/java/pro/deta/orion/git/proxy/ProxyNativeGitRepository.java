@@ -7,8 +7,8 @@ import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory.SyncObservation;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory.SyncStatus;
+import pro.deta.orion.git.proxy.GitRepositoryRouter.SyncObservation;
+import pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus;
 
 import java.time.Instant;
 import java.util.ArrayList;

@@ -4,7 +4,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -23,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class S3NativeGitRepositoryFactoryTest {
+class S3RepositorySourceTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
@@ -70,7 +70,7 @@ class S3NativeGitRepositoryFactoryTest {
             AwsRequestOverrideConfiguration overrides = transport.overrides(
                     "http://127.0.0.1:" + server.getAddress().getPort(), "us-east-1", true,
                     Optional.of(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test"))));
-            NativeGitRepositoryBackend factory = new S3NativeGitRepositoryFactory("bucket", "prefix/",
+            GitRepositorySource factory = new S3RepositorySource("bucket", "prefix/",
                     transport, overrides, testRuntime.events());
             RepositoryName name = RepositoryName.parse("team/repo");
             Result<NativeGitRepository> missing = factory.open(name);
@@ -92,7 +92,7 @@ class S3NativeGitRepositoryFactoryTest {
             }
             factory.close();
             try (NativeGitRepositoryProvider other =
-                    S3NativeGitRepositoryFactory.repositories(
+                    S3RepositorySource.repositories(
                             "s3://bucket/prefix", transport, overrides, testRuntime.events())) {
                 assertThat(other.exists(name.value())).isTrue();
             }

@@ -10,7 +10,7 @@ import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -40,8 +40,8 @@ class OrionAdminProxiesRouteTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final TestConfiguration desired = new TestConfiguration(runtime);
-    private final NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(
-            pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(runtime.events()));
+    private final GitRepositoryRouter provider = new GitRepositoryRouter(
+            pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events()));
     private final NativeGitRepositoryProvider backend = provider.provider();
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);

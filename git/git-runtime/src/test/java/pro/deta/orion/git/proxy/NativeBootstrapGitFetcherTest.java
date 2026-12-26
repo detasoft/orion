@@ -301,7 +301,7 @@ class NativeBootstrapGitFetcherTest {
             assertThatThrownBy(() -> new NativeBootstrapGitFetcher().fetch(location, transport, repository))
                     .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure ->
                             assertThat(failure.status())
-                                    .isEqualTo(NativeGitRepositoryFactory.SyncStatus.CONFLICT));
+                                    .isEqualTo(GitRepositoryRouter.SyncStatus.CONFLICT));
             assertThat(repository.refs()).containsExactlyInAnyOrderEntriesOf(Map.of(
                     "refs/heads/main", concurrent, "refs/heads/incoming", concurrent));
         } finally {

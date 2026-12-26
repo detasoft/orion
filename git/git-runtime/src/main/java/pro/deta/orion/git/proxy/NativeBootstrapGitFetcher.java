@@ -54,8 +54,8 @@ final class NativeBootstrapGitFetcher implements BootstrapGitFetcher {
         if (result.status() != RefUpdateResult.Status.APPLIED) {
             throw new BootstrapGitProxyException("local ref publication",
                     result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH
-                            ? NativeGitRepositoryFactory.SyncStatus.CONFLICT
-                            : NativeGitRepositoryFactory.SyncStatus.UNAVAILABLE);
+                            ? GitRepositoryRouter.SyncStatus.CONFLICT
+                            : GitRepositoryRouter.SyncStatus.UNAVAILABLE);
         }
     }
 

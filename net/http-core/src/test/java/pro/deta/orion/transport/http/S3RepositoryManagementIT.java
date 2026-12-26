@@ -6,7 +6,7 @@ import pro.deta.orion.auth.*;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
+import pro.deta.orion.git.s3.GitStorageRoutes;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.orion.v2.*;
@@ -37,13 +37,13 @@ class S3RepositoryManagementIT {
                      testRuntime.unstartedEvents()));
              S3Transport transport = new S3Transport();
              NativeGitRepositoryProvider local = NativeGitRepositoryProvider.inMemory(testRuntime.events())) {
-            ConfiguredNativeGitRepositoryFactory configuredFactory =
-                    new ConfiguredNativeGitRepositoryFactory(
-                            pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(
+            GitStorageRoutes configuredRoutes =
+                    new GitStorageRoutes(
+                            pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                                     testRuntime.events()),
                             transport,
                             testRuntime.events());
-            NativeGitRepositoryProvider configured = new NativeGitRepositoryProvider(configuredFactory);
+            NativeGitRepositoryProvider configured = new NativeGitRepositoryProvider(configuredRoutes);
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
@@ -54,7 +54,7 @@ class S3RepositoryManagementIT {
                     new ConfigurationSecrets(
                             () -> fixture.desired().editor().current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
-            configuredFactory.activate(
+            configuredRoutes.activate(
                     () -> fixture.desired().editor().current().result()
                             .valueOrFailure("Cannot read configuration document"),
                     secrets,
@@ -86,14 +86,14 @@ class S3RepositoryManagementIT {
                                     .getFirst()
                                     .storage())
                     .contains(binding);
-            ConfiguredNativeGitRepositoryFactory reopenedFactory =
-                    new ConfiguredNativeGitRepositoryFactory(
-                            pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(
+            GitStorageRoutes reopenedRoutes =
+                    new GitStorageRoutes(
+                            pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
                                     testRuntime.events()),
                             transport,
                             testRuntime.events());
-            NativeGitRepositoryProvider reopened = new NativeGitRepositoryProvider(reopenedFactory);
-            reopenedFactory.activate(
+            NativeGitRepositoryProvider reopened = new NativeGitRepositoryProvider(reopenedRoutes);
+            reopenedRoutes.activate(
                     () -> fixture.desired().editor().current().result()
                             .valueOrFailure("Cannot read configuration document"),
                     secrets,

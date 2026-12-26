@@ -21,7 +21,7 @@ import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.s3.S3NativeGitRepositoryFactory;
+import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -97,7 +97,7 @@ class S3BootstrapRestartIT {
             }
             byte[] material = materialStore.readBytes(new VcRevision.Latest());
             Map<String, String> refs;
-            try (NativeGitRepositoryProvider provider = S3NativeGitRepositoryFactory.repositories(
+            try (NativeGitRepositoryProvider provider = S3RepositorySource.repositories(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                 NativeGitRepository repository = provider.create("orion").valueOrFailure("seed S3 bootstrap");

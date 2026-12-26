@@ -8,18 +8,9 @@ import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
-import pro.deta.orion.git.s3.S3NativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.S3Transport;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.SigningMaterialSet;
-import pro.deta.orion.lifecycle.state.TestOnly;
-import pro.deta.orion.bootstrap.config.KeyMaterialConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.util.ConfigurationContext;
-import pro.deta.orion.util.ResourceLocation;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
@@ -34,17 +25,17 @@ import java.util.Objects;
 public final class BootstrapContext implements AutoCloseable {
     private static final String FAILURE_MESSAGE = "Bootstrap inputs are unavailable or invalid";
 
-    private final NativeGitRepositoryFactory repositoryFactory;
+    private final GitBootstrap git;
     private final OrionKeyMaterial keyMaterial;
     private final SigningMaterialSet signingMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
     private BootstrapContext(
-            NativeGitRepositoryFactory repositoryFactory,
+            GitBootstrap git,
             OrionKeyMaterial keyMaterial,
             SigningMaterialSet signingMaterial,
             BlobOrionConfigurationStorage configurationStorage) {
-        this.repositoryFactory = repositoryFactory;
+        this.git = git;
         this.keyMaterial = keyMaterial;
         this.signingMaterial = signingMaterial;
         this.configurationStorage = configurationStorage;
@@ -64,82 +55,37 @@ public final class BootstrapContext implements AutoCloseable {
             OrionEventManager events) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(environment, "environment");
-        return open(configuration, environment, null, creation, events);
-    }
-
-    static NativeGitRepositoryBackend createRepositoryBackend(
-            BootstrapConfiguration configuration, Map<String, String> environment, S3Transport transport,
-            OrionEventManager events) {
-        String location = configuration.getStorage().getLocation();
-        if (ResourceLocation.parse(location, "Storage location").scheme().value().equals("s3")) {
-            return S3NativeGitRepositoryFactory.shared(location, configuration.getStorage().getEndpoint(),
-                    configuration.getStorage().getAuth(), environment, transport, events);
-        }
-        ConfigurationContext context = new ConfigurationContext(configuration, environment);
-        return NativeGitRepositoryBackend.file(context.getFileGitStoragePath(), events);
-    }
-
-    @TestOnly
-    static BootstrapContext open(
-            BootstrapConfiguration configuration,
-            Map<String, String> environment,
-            NativeGitRepositoryBackend backend,
-            OrionEventManager events) {
-        return open(configuration, environment, backend, new KeyMaterialCreation(false), events);
-    }
-
-    static BootstrapContext open(
-            BootstrapConfiguration configuration,
-            Map<String, String> environment,
-            NativeGitRepositoryBackend backend,
-            KeyMaterialCreation creation,
-            OrionEventManager events) {
         Objects.requireNonNull(events, "events");
-        OrionKeyMaterial keyMaterial = null;
-        S3Transport s3Transport = new S3Transport();
-        NativeGitRepositoryFactory provider = null;
-        NativeGitRepositoryBackend selectedBackend = backend;
-        try {
-            if (selectedBackend == null) {
-                selectedBackend = createRepositoryBackend(configuration, environment, s3Transport, events);
-            }
-            ConfiguredNativeGitRepositoryFactory storageFactory =
-                    new ConfiguredNativeGitRepositoryFactory(selectedBackend, s3Transport, events);
-            provider = NativeGitRepositoryFactory.bootstrap(storageFactory, environment);
-            GitFile file = ConfigurationBootstrap.prepare(configuration, environment, provider);
+        return open(configuration, environment, GitBootstrap.open(configuration, environment, events),
+                creation, events);
+    }
 
-            KeyMaterialConfig configuredMaterial = configuration.getBootstrap().getKeyMaterial();
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, provider, creation, events);
-            return new BootstrapContext(provider, keyMaterial,
-                    KeyMaterialBootstrap.signingMaterial(configuredMaterial), ConfigurationBootstrap.storage(file));
+    static BootstrapContext open(BootstrapConfiguration configuration, Map<String, String> environment,
+            GitBootstrap git, KeyMaterialCreation creation, OrionEventManager events) {
+        OrionKeyMaterial keyMaterial = null;
+        try {
+            GitFile file = ConfigurationBootstrap.prepare(configuration, environment, git.router());
+            SigningMaterialSet signing = KeyMaterialBootstrap.signingMaterial(
+                    configuration.getBootstrap().getKeyMaterial());
+            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, git.router(), signing,
+                    creation, events);
+            return new BootstrapContext(git, keyMaterial, signing, ConfigurationBootstrap.storage(file));
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             try {
-                if (provider == null) s3Transport.close();
-                else closeResources(provider.provider(), keyMaterial, null);
+                closeResources(git.router().provider(), keyMaterial, null);
             } catch (RuntimeException cleanup) {
                 if (failure != cleanup) failure.addSuppressed(cleanup);
-            }
-            if (selectedBackend == null && failure instanceof RuntimeException invalidStorage) {
-                throw invalidStorage;
             }
             throw new IllegalStateException(FAILURE_MESSAGE, failure);
         }
     }
 
-    public S3Transport s3Transport() {
-        return storageFactory().transport();
-    }
-
-    public ConfiguredNativeGitRepositoryFactory storageFactory() {
-        return (ConfiguredNativeGitRepositoryFactory) repositoryFactory.backend();
+    public GitBootstrap git() {
+        return git;
     }
 
     public NativeGitRepositoryProvider repositoryProvider() {
-        return repositoryFactory.provider();
-    }
-
-    public NativeGitRepositoryFactory repositoryFactory() {
-        return repositoryFactory;
+        return git.router().provider();
     }
 
     public OrionVersionedConfigurationStorage configurationStorage() {
@@ -182,7 +128,7 @@ public final class BootstrapContext implements AutoCloseable {
 
     @Override
     public void close() {
-        closeResources(repositoryFactory.provider(), keyMaterial, configurationStorage);
+        closeResources(repositoryProvider(), keyMaterial, configurationStorage);
     }
 
     private static void closeResources(NativeGitRepositoryProvider provider, OrionKeyMaterial material,

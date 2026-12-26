@@ -31,7 +31,7 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.decision.DecisionRequest;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
@@ -100,7 +100,7 @@ class OrionAdminProxyMutationTest {
             GitProxyBinding binding = f.editor.current().result()
                     .valueOrFailure("Cannot read configuration document").system().proxies().getFirst();
             assertThat(f.provider.syncObservation(binding).status())
-                    .isEqualTo(NativeGitRepositoryFactory.SyncStatus.UNAVAILABLE);
+                    .isEqualTo(GitRepositoryRouter.SyncStatus.UNAVAILABLE);
         }
     }
 
@@ -740,9 +740,9 @@ class OrionAdminProxyMutationTest {
         final ObjectMapper mapper = new ObjectMapper();
         final OrionKeyMaterial material;
         final MemoryStorage storage = new MemoryStorage();
-        final NativeGitRepositoryFactory provider =
-                new NativeGitRepositoryFactory(
-                        pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+        final GitRepositoryRouter provider =
+                new GitRepositoryRouter(
+                        pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
         final ConfigurationSecrets secrets;
         final OrionConfigurationEditor editor;
         final Subscription revisions;
@@ -795,7 +795,7 @@ class OrionAdminProxyMutationTest {
                             () -> editor.current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
             if (bootstrapSource != null) {
-                provider.resolveBootstrap(NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
+                provider.resolveBootstrap(GitRepositoryRouter.CONFIGURATION_SOURCE,
                         bootstrapSource, false);
             }
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),

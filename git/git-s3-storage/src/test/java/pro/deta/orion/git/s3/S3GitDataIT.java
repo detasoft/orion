@@ -168,7 +168,7 @@ class S3GitDataIT {
     }
 
     private NativeGitRepositoryProvider provider(MinioS3TestServer server) {
-        return S3NativeGitRepositoryFactory.repositories("s3://" + server.bucketName() + "/repos", server.endpoint(),
+        return S3RepositorySource.repositories("s3://" + server.bucketName() + "/repos", server.endpoint(),
                 Map.of("accessKeyId", server.accessKeyId(), "secretAccessKey", "env:SECRET"),
                 Map.of("SECRET", server.secretAccessKey()), testRuntime.events());
     }

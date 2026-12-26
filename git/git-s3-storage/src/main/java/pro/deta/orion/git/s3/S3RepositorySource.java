@@ -2,7 +2,7 @@ package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.id.RefId;
@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** Opens S3 repositories and owns its transport only when configured standalone. */
-public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBackend {
+public final class S3RepositorySource implements GitRepositorySource {
     private static final String METADATA_FILE = "orion-native-repository.properties";
     private static final String DEFAULT_HEAD = "refs/heads/main";
     private static final int MAX_METADATA_BYTES = 8192;
@@ -51,12 +51,12 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
     private final OrionEventManager events;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    S3NativeGitRepositoryFactory(String bucket, String prefix, S3Transport transport,
+    S3RepositorySource(String bucket, String prefix, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
         this(bucket, prefix, transport, overrides, false, events);
     }
 
-    private S3NativeGitRepositoryFactory(String bucket, String prefix, S3Transport transport,
+    private S3RepositorySource(String bucket, String prefix, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, boolean ownsTransport, OrionEventManager events) {
         this.bucket = Objects.requireNonNull(bucket, "bucket");
         this.prefix = Objects.requireNonNull(prefix, "prefix");
@@ -66,7 +66,7 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
         this.events = Objects.requireNonNull(events, "events");
     }
 
-    public static S3NativeGitRepositoryFactory standalone(String location, String endpoint,
+    public static S3RepositorySource standalone(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, OrionEventManager events) {
         S3Transport transport = new S3Transport();
         try {
@@ -77,12 +77,12 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
         }
     }
 
-    public static S3NativeGitRepositoryFactory shared(String location, String endpoint,
+    public static S3RepositorySource shared(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, S3Transport transport, OrionEventManager events) {
         return configured(location, endpoint, auth, environment, transport, false, events);
     }
 
-    private static S3NativeGitRepositoryFactory configured(String location, String endpoint,
+    private static S3RepositorySource configured(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, S3Transport transport,
             boolean ownsTransport, OrionEventManager events) {
         Location selected = parseLocation(location);
@@ -95,7 +95,7 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
         Optional<AwsCredentialsProvider> credentials = credentials(auth, environment);
         AwsRequestOverrideConfiguration overrides = transport.overrides(endpoint,
                 auth.getOrDefault("region", "us-east-1"), Boolean.parseBoolean(pathStyle), credentials);
-        return new S3NativeGitRepositoryFactory(selected.bucket(), selected.prefix(), transport, overrides,
+        return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides,
                 ownsTransport, events);
     }
 
@@ -109,10 +109,10 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
         return new NativeGitRepositoryProvider(shared(location, transport, overrides, events));
     }
 
-    static S3NativeGitRepositoryFactory shared(String location, S3Transport transport,
+    static S3RepositorySource shared(String location, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
         Location selected = parseLocation(location);
-        return new S3NativeGitRepositoryFactory(selected.bucket(), selected.prefix(), transport, overrides, events);
+        return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides, events);
     }
 
     public static void validateLocation(String location) {
@@ -289,7 +289,7 @@ public final class S3NativeGitRepositoryFactory implements NativeGitRepositoryBa
 
     private <T> T operation(Supplier<T> action) {
         return transport.operation(() -> {
-            if (closed.get()) throw new IllegalStateException("S3 repository factory is closed");
+            if (closed.get()) throw new IllegalStateException("S3 repository source is closed");
             return action.get();
         });
     }

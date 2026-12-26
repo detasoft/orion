@@ -68,7 +68,7 @@ class DefaultOperatorDomainSourceTest {
     @Test
     void returnsOneFailureInsteadOfAPartialRepositorySnapshot() {
         NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events())) {
+                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events())) {
         @Override
         public void close() {
 

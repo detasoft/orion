@@ -581,7 +581,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
 
     private final class RecordingProvider extends NativeGitRepositoryProvider {
         private RecordingProvider() {
-            super(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+            super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
         }
 
         @Override

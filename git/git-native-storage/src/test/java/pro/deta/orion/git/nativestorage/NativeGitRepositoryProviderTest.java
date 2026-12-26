@@ -22,7 +22,7 @@ class NativeGitRepositoryProviderTest {
     void retainsOneFileHandleAndFindsItAfterCreation(@TempDir Path directory) {
         try (NativeGitRepositoryProvider provider =
                 new NativeGitRepositoryProvider(
-                        new FileNativeGitRepositoryFactory(directory, testRuntime.events()))) {
+                        new FileRepositorySource(directory, testRuntime.events()))) {
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
             assertThat(provider.repositoryNames()).containsExactly("team/repo");
@@ -30,31 +30,31 @@ class NativeGitRepositoryProviderTest {
         }
         try (NativeGitRepositoryProvider reopened =
                 new NativeGitRepositoryProvider(
-                        new FileNativeGitRepositoryFactory(directory, testRuntime.events()))) {
+                        new FileRepositorySource(directory, testRuntime.events()))) {
             assertThat(reopened.exists("team/repo")).isTrue();
             assertThat(reopened.find("team/repo").valueOrFailure("reopen").name()).isEqualTo("team/repo");
         }
     }
 
     @Test
-    void inMemoryFactoryDoesNotKeepASecondRepositoryRegistry() {
-        NativeGitRepositoryBackend factory = new InMemoryNativeGitRepositoryFactory(testRuntime.events());
-        try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(factory)) {
+    void inMemorySourceDoesNotKeepASecondRepositoryRegistry() {
+        GitRepositorySource source = new InMemoryRepositorySource(testRuntime.events());
+        try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(source)) {
             assertThat(provider.find("team/repo")).isInstanceOf(Result.Failure.class);
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
-            assertThat(factory.repositoryNames()).isEmpty();
-            assertThat(factory.exists(RepositoryName.parse("team/repo"))).isFalse();
+            assertThat(source.repositoryNames()).isEmpty();
+            assertThat(source.exists(RepositoryName.parse("team/repo"))).isFalse();
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
             assertThat(provider.repositoryNames()).containsExactly("team/repo");
         }
     }
 
     @Test
-    void closesBackingAndFactoryEvenWhenBothHandlesThrowTheSameFailure() {
+    void closesBackingAndSourceEvenWhenBothHandlesThrowTheSameFailure() {
         List<String> closed = new ArrayList<>();
         RuntimeException handleFailure = new IllegalStateException("handle");
-        RuntimeException factoryFailure = new IllegalStateException("factory");
-        NativeGitRepositoryBackend factory = new NativeGitRepositoryBackend() {
+        RuntimeException sourceFailure = new IllegalStateException("source");
+        GitRepositorySource source = new GitRepositorySource() {
             @Override
             public List<String> repositoryNames() {
                 return List.of("repo");
@@ -77,18 +77,18 @@ class NativeGitRepositoryProviderTest {
 
             @Override
             public void close() {
-                closed.add("factory");
-                throw factoryFailure;
+                closed.add("source");
+                throw sourceFailure;
             }
         };
-        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(factory);
-        provider.openBacking("repo", factory);
+        NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(source);
+        provider.openBacking("repo");
         provider.bind("repo", failingHandle("view", closed, handleFailure));
 
         assertThatThrownBy(provider::close).isSameAs(handleFailure);
         provider.close();
-        assertThat(closed).containsExactly("view", "backing", "factory");
-        assertThat(handleFailure.getSuppressed()).containsExactly(factoryFailure);
+        assertThat(closed).containsExactly("view", "backing", "source");
+        assertThat(handleFailure.getSuppressed()).containsExactly(sourceFailure);
     }
 
     private NativeGitRepository failingHandle(String label, List<String> closed, RuntimeException failure) {
@@ -106,11 +106,18 @@ class NativeGitRepositoryProviderTest {
 
     @Test
     void opensCacheCreatedByAnotherOwnerDuringBootstrap() {
+        AtomicInteger selections = new AtomicInteger();
         AtomicInteger opens = new AtomicInteger();
         NativeGitRepository cached =
                 NativeGitRepository.createInMemory(
                         RepositoryName.parse("bootstrap"), testRuntime.events());
-        NativeGitRepositoryBackend backing = new NativeGitRepositoryBackend() {
+        GitRepositorySource backing = new GitRepositorySource() {
+            @Override
+            public GitRepositorySource sourceFor(RepositoryName name) {
+                selections.incrementAndGet();
+                return this;
+            }
+
             @Override
             public List<String> repositoryNames() {
                 return List.of();
@@ -138,7 +145,10 @@ class NativeGitRepositoryProviderTest {
             }
         };
         try (NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(backing)) {
-            assertThat(provider.openBacking("bootstrap", backing)).isSameAs(cached);
+            assertThat(provider.openBacking("bootstrap")).isSameAs(cached);
+            assertThat(opens).hasValue(2);
+            assertThat(selections).hasValue(1);
+            assertThat(provider.openBacking("bootstrap")).isSameAs(cached);
             assertThat(opens).hasValue(2);
         }
     }

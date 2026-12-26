@@ -22,7 +22,7 @@ import java.util.Set;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
@@ -60,7 +60,7 @@ class PersistentProxyActivationTest {
     @Test
     void sameUpstreamKeepsIndependentYamlAndXmlCredentials() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            NativeGitRepositoryFactory factory = fixture.provider();
+            GitRepositoryRouter factory = fixture.provider();
             String name = fixture.prepareMaterial(factory);
             fixture.configureProxy();
             factory.activate(fixture::revision, fixture.secrets);
@@ -324,8 +324,8 @@ class PersistentProxyActivationTest {
             return source;
         }
 
-        NativeGitRepositoryFactory provider() {
-            return new NativeGitRepositoryFactory(NativeGitRepositoryBackend.inMemory(testRuntime.events()),
+        GitRepositoryRouter provider() {
+            return new GitRepositoryRouter(GitRepositorySource.inMemory(testRuntime.events()),
                     new BootstrapSecretResolver(Map.of("TOKEN", "external-token")),
                     (location, transport, repository) -> {
                         if (location.remoteUri().equals(unavailable.get())) {
@@ -339,7 +339,7 @@ class PersistentProxyActivationTest {
                     });
         }
 
-        String prepareMaterial(NativeGitRepositoryFactory factory) {
+        String prepareMaterial(GitRepositoryRouter factory) {
             factory.resolveBootstrap("material", source(), true).orElseThrow();
             return factory.bootstrapRepositoryName("material").orElseThrow();
         }

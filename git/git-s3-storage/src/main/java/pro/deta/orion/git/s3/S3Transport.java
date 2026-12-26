@@ -54,14 +54,9 @@ public final class S3Transport implements AutoCloseable {
 
     public NativeGitRepositoryProvider repositories(String location, String endpoint, String region,
             boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(
-                factory(location, endpoint, region, pathStyleAccess, credentials, events));
-    }
-
-    public S3NativeGitRepositoryFactory factory(String location, String endpoint, String region,
-            boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials, OrionEventManager events) {
-        return operation(() -> S3NativeGitRepositoryFactory.shared(location, this,
+        S3RepositorySource source = operation(() -> S3RepositorySource.shared(location, this,
                 overrides(endpoint, region, pathStyleAccess, credentials), events));
+        return new NativeGitRepositoryProvider(source);
     }
 
     AwsRequestOverrideConfiguration overrides(String endpoint, String region, boolean pathStyleAccess,

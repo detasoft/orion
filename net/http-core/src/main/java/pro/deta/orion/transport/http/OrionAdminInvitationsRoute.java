@@ -13,7 +13,7 @@ import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.SystemInvitation;
 import pro.deta.orion.schema.orion.v2.OidcProvider;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,11 +24,11 @@ public final class OrionAdminInvitationsRoute extends BaseAdminRoute {
     private final OrionConfigurationEditor editor;
     private final OrionOidcRoute oidc;
     private final ObjectMapper mapper;
-    private final NativeGitRepositoryFactory repositories;
+    private final GitRepositoryRouter repositories;
 
     @Inject
     public OrionAdminInvitationsRoute(OrganizationAccounts accounts, OrionConfigurationEditor editor,
-            OrionOidcRoute oidc, ObjectMapper mapper, NativeGitRepositoryFactory repositories) {
+            OrionOidcRoute oidc, ObjectMapper mapper, GitRepositoryRouter repositories) {
         super("/api/admin/invitations", OrionHttpRouteDefinition.Method.GET, OrionHttpRouteDefinition.Method.POST);
         this.accounts = accounts;
         this.editor = editor;

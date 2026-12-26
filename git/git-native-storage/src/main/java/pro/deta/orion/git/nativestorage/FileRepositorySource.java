@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.Properties;
 
 /** File layout and metadata for opening native repositories, without an instance registry. */
-final class FileNativeGitRepositoryFactory implements NativeGitRepositoryBackend {
+final class FileRepositorySource implements GitRepositorySource {
     private static final String DEFAULT_HEAD = "refs/heads/main";
     private static final String METADATA_FILE = "orion-native-repository.properties";
     private static final String NAME_PROPERTY = "name";
@@ -29,7 +29,7 @@ final class FileNativeGitRepositoryFactory implements NativeGitRepositoryBackend
     private final Path rootDirectory;
     private final OrionEventManager events;
 
-    FileNativeGitRepositoryFactory(Path rootDirectory, OrionEventManager events) {
+    FileRepositorySource(Path rootDirectory, OrionEventManager events) {
         this.rootDirectory = Objects.requireNonNull(rootDirectory, "rootDirectory").toAbsolutePath().normalize();
         this.events = Objects.requireNonNull(events, "events");
         createDirectories(this.rootDirectory);
@@ -84,7 +84,7 @@ final class FileNativeGitRepositoryFactory implements NativeGitRepositoryBackend
         } catch (IOException error) {
             throw new UncheckedIOException("Failed to create native repository metadata", error);
         }
-        return open(name);
+        return new Result.Success<>(NativeGitRepository.openLocal(name, directory, DEFAULT_HEAD, events));
     }
 
     @Override

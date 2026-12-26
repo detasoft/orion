@@ -10,7 +10,7 @@ import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -146,7 +146,7 @@ class BootstrapSshTrustTest {
                 }
             }
         };
-        private final NativeGitRepositoryFactory provider;
+        private final GitRepositoryRouter provider;
 
         private Fixture() throws Exception {
             events.start();
@@ -160,7 +160,7 @@ class BootstrapSshTrustTest {
             });
             server.setCommandFactory((channel, command) -> new UnknownCommand(command));
             server.start();
-            provider = new NativeGitRepositoryFactory(NativeGitRepositoryBackend.inMemory(testRuntime.events()),
+            provider = new GitRepositoryRouter(GitRepositorySource.inMemory(testRuntime.events()),
                     new BootstrapSecretResolver(Map.of("SSH_PASSWORD", "secret-password")),
                     (location, transport, repository) -> {
                         try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,

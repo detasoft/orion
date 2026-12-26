@@ -109,10 +109,10 @@ class S3NativeGitRepositoryProviderIT {
     @Test
     void missingBucketAndDeniedAccessAreFailuresNotMissingRepositories() {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
-             NativeGitRepositoryProvider missingBucket = S3NativeGitRepositoryFactory.repositories(
+             NativeGitRepositoryProvider missingBucket = S3RepositorySource.repositories(
                      "s3://missing-" + UUID.randomUUID() + "/repos", server.endpoint(),
                      auth(server), environment(server), testRuntime.events());
-             NativeGitRepositoryProvider denied = S3NativeGitRepositoryFactory.repositories(
+             NativeGitRepositoryProvider denied = S3RepositorySource.repositories(
                      "s3://" + server.bucketName() + "/repos", server.endpoint(), auth(server),
                      Map.of("SECRET", "wrong-secret"), testRuntime.events())) {
             for (NativeGitRepositoryProvider provider : List.of(missingBucket, denied)) {
@@ -172,14 +172,14 @@ class S3NativeGitRepositoryProviderIT {
                 fixture.provider.create("acme/dev/second").valueOrFailure("second bucket");
                 assertThat(fixture.provider.repositoryNames()).containsExactly("acme/dev/first", "acme/dev/second");
                 try (S3Transport reopened = new S3Transport()) {
-                    ConfiguredNativeGitRepositoryFactory readerFactory =
-                            new ConfiguredNativeGitRepositoryFactory(
-                                    pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend
+                    GitStorageRoutes readerRoutes =
+                            new GitStorageRoutes(
+                                    pro.deta.orion.git.nativestorage.GitRepositorySource
                                             .file(fixture.localRoot, testRuntime.events()),
                                     reopened,
                                     testRuntime.events());
-                    try (NativeGitRepositoryProvider reader = new NativeGitRepositoryProvider(readerFactory)) {
-                        readerFactory.activate(fixture.current::get, fixture.secrets, ignored -> false);
+                    try (NativeGitRepositoryProvider reader = new NativeGitRepositoryProvider(readerRoutes)) {
+                        readerRoutes.activate(fixture.current::get, fixture.secrets, ignored -> false);
                         reader.find("acme/dev/first").valueOrFailure("reopen persisted metadata");
                     }
                 }
@@ -211,7 +211,7 @@ class S3NativeGitRepositoryProviderIT {
     }
 
     private NativeGitRepositoryProvider provider(MinioS3TestServer server, String prefix) {
-        return S3NativeGitRepositoryFactory.repositories("s3://" + server.bucketName() + "/" + prefix,
+        return S3RepositorySource.repositories("s3://" + server.bucketName() + "/" + prefix,
                 server.endpoint(), auth(server), environment(server), testRuntime.events());
     }
 

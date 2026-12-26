@@ -13,7 +13,7 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
@@ -43,9 +43,9 @@ import java.util.function.Supplier;
 
 /**
  * Keeps YAML sources open for the lifetime of the provider. Accepted XML revisions change
- * only the runtime routes. Closing the provider revokes both sets and releases the backend.
+ * only the runtime routes. Closing the provider revokes both sets and releases the storage.
  */
-public final class NativeGitRepositoryFactory implements NativeGitRepositoryBackend {
+public final class GitRepositoryRouter implements GitRepositorySource {
     public static final String CONFIGURATION_SOURCE = "configuration";
     public static final String MATERIAL_SOURCE = "material";
     private boolean closed;
@@ -57,7 +57,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         try {
             for (ProxyNativeGitRepository repository : bootstrapBindings.values()) repository.revoke();
             for (ProxyNativeGitRepository repository : activeBindings.values()) repository.revoke();
-            backend.close();
+            storage.close();
         } finally {
             bootstrapBindings.clear();
             bootstrapSources.clear();
@@ -66,7 +66,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         }
     }
 
-    private final NativeGitRepositoryBackend backend;
+    private final GitRepositorySource storage;
     private final NativeGitRepositoryProvider provider;
     private final BootstrapGitTransportFactory transportFactory;
     private final BootstrapGitFetcher fetcher;
@@ -79,30 +79,30 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
     private ConnectionFailureHandler connectionFailures;
     private BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    public NativeGitRepositoryFactory(NativeGitRepositoryBackend backend) {
+    public GitRepositoryRouter(GitRepositorySource storage) {
         this(
-                backend,
+                storage,
                 new BootstrapSecretResolver(System.getenv()),
                 new NativeBootstrapGitFetcher(),
                 new NativeBootstrapGitPusher());
     }
 
-    public static NativeGitRepositoryFactory bootstrap(
-            NativeGitRepositoryBackend backend,
+    public static GitRepositoryRouter bootstrap(
+            GitRepositorySource storage,
             Map<String, String> environment) {
-        return new NativeGitRepositoryFactory(
-                backend,
+        return new GitRepositoryRouter(
+                storage,
                 new BootstrapSecretResolver(environment),
                 new NativeBootstrapGitFetcher(),
                 new NativeBootstrapGitPusher());
     }
 
-    NativeGitRepositoryFactory(
-            NativeGitRepositoryBackend backend,
+    GitRepositoryRouter(
+            GitRepositorySource storage,
             BootstrapSecretResolver secretResolver,
             BootstrapGitFetcher fetcher,
             BootstrapGitPusher pusher) {
-        this.backend = Objects.requireNonNull(backend, "backend");
+        this.storage = Objects.requireNonNull(storage, "storage");
         transportFactory = new BootstrapGitTransportFactory(
                 secretResolver, this::bootstrapSections);
         this.fetcher = Objects.requireNonNull(fetcher, "fetcher");
@@ -112,10 +112,6 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
 
     public NativeGitRepositoryProvider provider() {
         return provider;
-    }
-
-    public NativeGitRepositoryBackend backend() {
-        return backend;
     }
 
     public synchronized void connectionFailures(ConnectionFailureHandler handler,
@@ -164,7 +160,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         try {
             NativeGitRepository repository;
             if (remote == null) {
-                repository = provider.openBacking(name, backend);
+                repository = provider.openBacking(name);
             } else {
                 if (created) {
                     proxy = createProxy(name, remote, transportFactory);
@@ -296,7 +292,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
     }
 
     public synchronized void activate(Supplier<OrionDocumentRevision> current, ConfigurationSecrets secrets) {
-        if (closed) throw new IllegalStateException("Repository factory is closed");
+        if (closed) throw new IllegalStateException("Repository router is closed");
         OrionDocumentRevision snapshot = current.get();
         if (applied(snapshot.revision())) return;
         BootstrapGitTransportFactory transport = BootstrapGitTransportFactory.persistent(
@@ -333,7 +329,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         for (GitProxyBinding binding : system.proxies()) {
             String name = binding.publicRepositoryName();
             if (!activeBindings.containsKey(name)
-                    && (provider.backingExists(name) || backend.exists(RepositoryName.parse(name)))) {
+                    && (provider.backingExists(name) || storage.exists(RepositoryName.parse(name)))) {
                 throw new IllegalArgumentException("Proxy endpoint repository already exists");
             }
             ProxyNativeGitRepository repository;
@@ -396,7 +392,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
 
     private ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
             BootstrapGitTransportFactory transportFactory) {
-        NativeGitRepository cache = provider.openBacking(name, backend);
+        NativeGitRepository cache = provider.openBacking(name);
         return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
     }
 
@@ -440,7 +436,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
     @Override
     public List<String> repositoryNames() {
         java.util.ArrayList<String> visible = new java.util.ArrayList<>();
-        for (String repositoryName : backend.repositoryNames()) {
+        for (String repositoryName : storage.repositoryNames()) {
             if (!isBootstrapCache(repositoryName) && !isProxyEndpoint(repositoryName)) {
                 visible.add(repositoryName);
             }
@@ -460,8 +456,13 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
     }
 
     @Override
-    public NativeGitRepositoryBackend owner(RepositoryName name) {
-        return isBootstrapCache(name.value()) || isProxyEndpoint(name.value()) ? this : backend.owner(name);
+    public GitRepositorySource defaultSource() {
+        return storage.defaultSource();
+    }
+
+    @Override
+    public GitRepositorySource sourceFor(RepositoryName name) {
+        return isBootstrapCache(name.value()) || isProxyEndpoint(name.value()) ? this : storage.sourceFor(name);
     }
 
     @Override
@@ -478,7 +479,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
             return provider.backingExists(proxy.repositoryName());
         }
         return !isBootstrapCache(canonicalName) && !isProxyEndpoint(canonicalName)
-                && backend.exists(repositoryName);
+                && storage.exists(repositoryName);
     }
 
     @Override
@@ -495,13 +496,13 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
         if (isProxyEndpoint(canonicalName)) {
             return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Proxy endpoints require a binding");
         }
-        return backend.create(repositoryName);
+        return storage.create(repositoryName);
     }
 
     @Override
     public Result<NativeGitRepository> reuse(RepositoryName name, NativeGitRepository repository) {
         if (repository instanceof ProxyNativeGitRepository) return openRepository(name.value());
-        return backend.reuse(name, repository);
+        return storage.reuse(name, repository);
     }
 
     private Result<NativeGitRepository> openRepository(String repositoryName) {
@@ -511,7 +512,7 @@ public final class NativeGitRepositoryFactory implements NativeGitRepositoryBack
             if (isBootstrapCache(canonicalName) || isProxyEndpoint(canonicalName)) {
                 return new Result.Failure<>(Result.FailureCode.NOT_FOUND, "Bootstrap binding is unavailable");
             }
-            return backend.open(RepositoryName.parse(canonicalName));
+            return storage.open(RepositoryName.parse(canonicalName));
         }
         proxy.refresh();
         return provider.backingExists(proxy.repositoryName())

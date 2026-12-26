@@ -59,7 +59,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -510,13 +510,13 @@ class GitBlobStorageTest {
             // Bare fixture is ready.
         }
 
-        NativeGitRepositoryFactory factory = new NativeGitRepositoryFactory(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+        GitRepositoryRouter router = new GitRepositoryRouter(
+                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+" + bare.toUri());
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
-        GitFile file = factory.resolveBootstrap("material", source, true).orElseThrow();
+        GitFile file = router.resolveBootstrap("material", source, true).orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 
         VcRevision base = open(store).revision();
@@ -819,9 +819,10 @@ class GitBlobStorageTest {
     }
 
     private Fixture fixture(Map<String, byte[]> initialFiles) throws Exception {
-        NativeGitRepositoryFactory factory = new NativeGitRepositoryFactory(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
-        NativeGitRepository repository = factory.provider().create(REPOSITORY).valueOrFailure("create repository");
+        GitRepositoryRouter router = new GitRepositoryRouter(
+                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
+        NativeGitRepository repository = router.provider().create(REPOSITORY)
+                .valueOrFailure("create repository");
         {
             NativeGitRepository targetRepository = repository;
             seedEmptyCommit(targetRepository);
@@ -835,9 +836,9 @@ class GitBlobStorageTest {
                 branch.update(fileAccess.baseRevision(), commit);
             }
         }
-        testRuntime.own(factory.provider());
+        testRuntime.own(router.provider());
         testRuntime.awaitEvents();
-        return new Fixture(repository, factory.provider());
+        return new Fixture(repository, router.provider());
     }
 
     private BlobStorageOperations open(BlobStorage store) {
@@ -934,7 +935,7 @@ class GitBlobStorageTest {
         private NativeGitRepository view;
 
         private CountingProvider() {
-            super(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+            super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
         }
 
         @Override
@@ -964,7 +965,7 @@ class GitBlobStorageTest {
         private boolean interleaved;
 
         private InterleavingProvider(NativeGitRepositoryProvider delegate, Runnable beforePublish) {
-            super(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(testRuntime.events()));
+            super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
             this.delegate = delegate;
             this.beforePublish = beforePublish;
         }

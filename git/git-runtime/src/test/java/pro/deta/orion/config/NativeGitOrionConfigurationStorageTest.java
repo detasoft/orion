@@ -20,7 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 
@@ -91,8 +91,8 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void usesOneCanonicalResolvedIdentityForEncodedReadsAndWrites(@TempDir Path root)
             throws Exception {
-        NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.file(root, testRuntime.events()));
+        GitRepositoryRouter provider = new GitRepositoryRouter(
+                pro.deta.orion.git.nativestorage.GitRepositorySource.file(root, testRuntime.events()));
         NativeGitRepository selected = provider.provider().create("team/repo")
                 .valueOrFailure("selected repository");
         String ref = "refs/heads/configuration";
@@ -108,8 +108,8 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
         GitFile configurationFile = provider.resolveBootstrap(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
-        assertThat(provider.bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE))
+                GitRepositoryRouter.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
+        assertThat(provider.bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE))
                 .contains("team/repo");
         OrionVersionedConfigurationStorage storage =
                 new BlobOrionConfigurationStorage(new GitBlobStorage(configurationFile),
@@ -589,7 +589,7 @@ class NativeGitOrionConfigurationStorageTest {
     void loadsThroughProviderReadOperation(@TempDir Path rootDirectory) throws Exception {
         RecordingProvider provider =
                 new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.file(
+                        pro.deta.orion.git.nativestorage.GitRepositorySource.file(
                                 rootDirectory, testRuntime.events()));
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         {
@@ -615,7 +615,7 @@ class NativeGitOrionConfigurationStorageTest {
     void savesConfiguredRefThroughProviderOperation(@TempDir Path rootDirectory) {
         RecordingProvider provider =
                 new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.file(
+                        pro.deta.orion.git.nativestorage.GitRepositorySource.file(
                                 rootDirectory, testRuntime.events()));
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
 
@@ -682,7 +682,7 @@ class NativeGitOrionConfigurationStorageTest {
         private final AtomicInteger reads = new AtomicInteger();
         private final AtomicInteger saves = new AtomicInteger();
 
-        private RecordingProvider(pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend backend) {
+        private RecordingProvider(pro.deta.orion.git.nativestorage.GitRepositorySource backend) {
             super(backend);
         }
 

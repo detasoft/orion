@@ -10,7 +10,7 @@ import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -39,7 +39,7 @@ class BootstrapProxyAliasTest {
 
     @Test
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
-        NativeGitRepositoryFactory factory = factory(() -> {});
+        GitRepositoryRouter factory = factory(() -> {});
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+file:///configuration.git");
         source.setRef("main");
@@ -76,7 +76,7 @@ class BootstrapProxyAliasTest {
                         Optional.empty(), Optional.empty()), "main");
         current.set(revision("r1", List.of(alias)));
         OrionDocumentRevision second = revision("r2", removed ? List.of() : List.of(alias));
-        NativeGitRepositoryFactory factory = factory(() -> current.set(second));
+        GitRepositoryRouter factory = factory(() -> current.set(second));
         factory.activate(current::get, secrets);
         assertThat(fetches).hasValue(1);
         assertThat(factory.applied(new VcRevision.Stored("r2"))).isTrue();
@@ -87,8 +87,8 @@ class BootstrapProxyAliasTest {
         assertThat(fetches).hasValue(1);
     }
 
-    private NativeGitRepositoryFactory factory(Runnable duringFetch) {
-        return new NativeGitRepositoryFactory(NativeGitRepositoryBackend.inMemory(runtime.events()),
+    private GitRepositoryRouter factory(Runnable duringFetch) {
+        return new GitRepositoryRouter(GitRepositorySource.inMemory(runtime.events()),
                 new BootstrapSecretResolver(Map.of()), (location, transport, repository) -> {
                     fetches.incrementAndGet();
                     duringFetch.run();

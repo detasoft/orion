@@ -17,7 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.bootstrap.config.location.BootstrapConfigurationReader;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -247,11 +247,11 @@ class RemoteBootstrapConfigurationIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (var bootstrap = BootstrapContext.open(target, environment, bootstrapEvents3)) {
                     var provider = bootstrap.repositoryProvider();
-                    String configurationCache = bootstrap.repositoryFactory()
-                            .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE)
+                    String configurationCache = bootstrap.git().router()
+                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
                                     .orElseThrow();
-                    String materialCache = bootstrap.repositoryFactory()
-                            .bootstrapRepositoryName(NativeGitRepositoryFactory.MATERIAL_SOURCE).orElseThrow();
+                    String materialCache = bootstrap.git().router()
+                            .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE).orElseThrow();
                     assertThat(configurationCache).isNotEqualTo(materialCache);
                     var component = runtimeComponent(target, bootstrap, bootstrapEvents3);
                     var lifecycle = component.orionApplicationLifecycle();

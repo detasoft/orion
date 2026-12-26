@@ -4,7 +4,7 @@ import pro.deta.orion.event.OrionEventManager;
 
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.schema.orion.v2.ConnectionReference;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -26,12 +26,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Routes XML-bound repositories through the application-owned shared S3 transport. */
-public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepositoryBackend {
+public final class GitStorageRoutes implements GitRepositorySource {
     @Override
     public void close() {
         try {
@@ -40,24 +39,24 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
             synchronized (this) {
                 if (!closed) {
                     closed = true;
-                    for (S3NativeGitRepositoryFactory factory : factories.values()) factory.close();
-                    factories.clear();
-                    bootstrap.close();
+                    for (S3RepositorySource source : sources.values()) source.close();
+                    sources.clear();
+                    defaultSource.close();
                 }
             }
         }
     }
 
-    private final NativeGitRepositoryBackend bootstrap;
+    private final GitRepositorySource defaultSource;
     private final S3Transport client;
     private final OrionEventManager events;
     private volatile RuntimeConfiguration runtime;
-    private final Map<RepositoryLocation, S3NativeGitRepositoryFactory> factories = new HashMap<>();
+    private final Map<RepositoryLocation, S3RepositorySource> sources = new HashMap<>();
     private volatile boolean closed;
 
-    public ConfiguredNativeGitRepositoryFactory(NativeGitRepositoryBackend bootstrap, S3Transport client,
+    public GitStorageRoutes(GitRepositorySource defaultSource, S3Transport client,
             OrionEventManager events) {
-        this.bootstrap = Objects.requireNonNull(bootstrap, "bootstrap repository factory");
+        this.defaultSource = Objects.requireNonNull(defaultSource, "defaultSource");
         this.client = Objects.requireNonNull(client, "S3 transport");
         this.events = Objects.requireNonNull(events, "events");
     }
@@ -88,10 +87,10 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
             OrionDocument document = configured == null ? null : configured.current().get();
             Map<String, Binding> bindings = document == null ? Map.of()
                     : bindings(document, configured.bootstrapRepository());
-            TreeSet<String> names = new TreeSet<>(bootstrap.repositoryNames());
+            TreeSet<String> names = new TreeSet<>(defaultSource.repositoryNames());
             for (Map.Entry<String, Binding> entry : bindings.entrySet()) {
                 names.remove(entry.getKey());
-                if (factory(document, configured.secrets(), entry.getKey(), entry.getValue())
+                if (source(document, configured.secrets(), entry.getKey(), entry.getValue())
                         .exists(RepositoryName.parse(entry.getKey()))) {
                     names.add(entry.getKey());
                 }
@@ -101,49 +100,41 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
     }
 
     @Override
-    public boolean exists(RepositoryName repositoryName) {
-        return withFactory(repositoryName, factory -> factory.exists(repositoryName));
+    public GitRepositorySource defaultSource() {
+        return defaultSource;
     }
 
     @Override
-    public Result<NativeGitRepository> open(RepositoryName repositoryName) {
-        return repository(repositoryName, false);
-    }
-
-    @Override
-    public Result<NativeGitRepository> create(RepositoryName repositoryName) {
-        return repository(repositoryName, true);
-    }
-
-    @Override
-    public NativeGitRepositoryBackend owner(RepositoryName name) {
-        return withFactory(name, selected -> selected.owner(name));
-    }
-
-    private Result<NativeGitRepository> repository(RepositoryName name, boolean create) {
-        try {
-            return withFactory(name, factory -> create ? factory.create(name) : factory.open(name));
-        } catch (RuntimeException failure) {
-            return new Result.Failure<>(Result.FailureCode.GENERAL,
-                    "Cannot resolve configured repository storage", failure);
-        }
-    }
-
-    private <T> T withFactory(RepositoryName name, Function<NativeGitRepositoryBackend, T> operation) {
+    public GitRepositorySource sourceFor(RepositoryName name) {
         return client.operation(() -> {
             requireOpen();
             RuntimeConfiguration configured = runtime;
-            OrionDocument document = configured == null ? null : configured.current().get();
-            Binding binding = document == null ? null : bindings(document, configured.bootstrapRepository())
-                    .get(name.value());
-            NativeGitRepositoryBackend selected = binding == null ? bootstrap
-                    : factory(document, configured.secrets(), name.value(), binding);
-            return operation.apply(selected);
+            if (configured == null || configured.bootstrapRepository().test(name.value())) {
+                return defaultSource;
+            }
+            OrionDocument document = configured.current().get();
+            Binding binding = bindings(document, configured.bootstrapRepository()).get(name.value());
+            return binding == null ? defaultSource : source(document, configured.secrets(), name.value(), binding);
         });
     }
 
+    @Override
+    public boolean exists(RepositoryName name) {
+        return sourceFor(name).exists(name);
+    }
+
+    @Override
+    public Result<NativeGitRepository> open(RepositoryName name) {
+        return sourceFor(name).open(name);
+    }
+
+    @Override
+    public Result<NativeGitRepository> create(RepositoryName name) {
+        return sourceFor(name).create(name);
+    }
+
     private void requireOpen() {
-        if (closed) throw new IllegalStateException("Configured repository factory is closed");
+        if (closed) throw new IllegalStateException("Git storage routes are closed");
     }
 
     private static Map<String, Binding> bindings(OrionDocument document,
@@ -158,7 +149,7 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
                     if (name.startsWith("proxy/") || name.startsWith("bootstrap/")
                             || bootstrapRepository.test(name)) {
                         throw new IllegalArgumentException(
-                                "Bootstrap and proxy repositories must remain file-backed");
+                                "Bootstrap and proxy repositories must use the default storage");
                     }
                     S3StorageBinding storage = repository.storage().orElseThrow();
                     Optional<OrganizationId> owner =
@@ -175,7 +166,7 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
         return result;
     }
 
-    private synchronized NativeGitRepositoryBackend factory(OrionDocument document, ConfigurationSecrets secrets,
+    private synchronized GitRepositorySource source(OrionDocument document, ConfigurationSecrets secrets,
             String name, Binding binding) {
         requireOpen();
         Connection.S3 definition = binding.connection();
@@ -202,16 +193,16 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
         String location = binding.storage().location().toString();
         String endpoint = definition.endpoint().map(Object::toString).orElse(null);
         RepositoryLocation key = new RepositoryLocation(name, definition.endpoint(),
-                S3NativeGitRepositoryFactory.parseLocation(location));
+                S3RepositorySource.parseLocation(location));
         software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration overrides = client.overrides(
                 endpoint, definition.region(), definition.pathStyleAccess(), credentials);
-        S3NativeGitRepositoryFactory selected = factories.get(key);
+        S3RepositorySource selected = sources.get(key);
         if (selected != null) {
             selected.configure(overrides);
             return selected;
         }
-        selected = S3NativeGitRepositoryFactory.shared(location, client, overrides, events);
-        factories.put(key, selected);
+        selected = S3RepositorySource.shared(location, client, overrides, events);
+        sources.put(key, selected);
         return selected;
     }
 
@@ -222,7 +213,7 @@ public final class ConfiguredNativeGitRepositoryFactory implements NativeGitRepo
     }
 
     private record RepositoryLocation(String name, Optional<URI> endpoint,
-            S3NativeGitRepositoryFactory.Location location) {}
+            S3RepositorySource.Location location) {}
 
     private record RuntimeConfiguration(Supplier<OrionDocument> current, ConfigurationSecrets secrets,
             Predicate<String> bootstrapRepository) {}

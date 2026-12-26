@@ -27,10 +27,11 @@ import pro.deta.orion.util.Result;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
-import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
+import pro.deta.orion.git.s3.GitStorageRoutes;
+import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import java.util.function.BiFunction;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
@@ -61,17 +62,17 @@ public class OrionRuntimeModule {
 
     @Provides
     static GitConfiguration gitConfiguration(
-            ConfiguredNativeGitRepositoryFactory configured, NativeGitRepositoryFactory provider,
+            GitStorageRoutes storage, GitRepositoryRouter router,
             ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
         return new GitConfiguration(listener -> {
-            provider.connectionFailures(connectionFailures, hostKeyDecisions);
-            configured.activate(() -> editor.current().result()
+            router.connectionFailures(connectionFailures, hostKeyDecisions);
+            storage.activate(() -> editor.current().result()
                     .valueOrFailure("Cannot read configuration document"), secrets,
-                    provider::referencesBootstrapRepository);
+                    router::referencesBootstrapRepository);
             return editor.onRevision(listener);
-        }, executor, () -> provider.activate(editor::current, secrets));
+        }, executor, () -> router.activate(editor::current, secrets));
     }
 
     @Provides
@@ -162,8 +163,13 @@ public class OrionRuntimeModule {
     }
 
     @Provides
-    static NativeGitRepositoryProvider nativeGitRepositoryProvider(NativeGitRepositoryFactory provider) {
-        return provider.provider();
+    static S3Transport s3Transport(GitStorageRoutes storage) {
+        return storage.transport();
+    }
+
+    @Provides
+    static NativeGitRepositoryProvider nativeGitRepositoryProvider(GitRepositoryRouter router) {
+        return router.provider();
     }
 
     @Provides

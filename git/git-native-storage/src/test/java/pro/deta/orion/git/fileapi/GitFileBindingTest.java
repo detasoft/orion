@@ -139,7 +139,7 @@ class GitFileBindingTest {
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
         AtomicInteger opens = new AtomicInteger();
         NativeGitRepositoryProvider provider = new NativeGitRepositoryProvider(
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.inMemory(runtime.events())) {
+                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events())) {
             @Override
             public pro.deta.orion.util.Result<NativeGitRepository> openForRead(String name) {
                 opens.incrementAndGet();

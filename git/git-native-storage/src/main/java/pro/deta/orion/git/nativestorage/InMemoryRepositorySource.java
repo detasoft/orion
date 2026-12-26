@@ -8,10 +8,10 @@ import java.util.List;
 import java.util.Objects;
 
 /** Creates ephemeral repositories; their owner keeps the only registry. */
-final class InMemoryNativeGitRepositoryFactory implements NativeGitRepositoryBackend {
+final class InMemoryRepositorySource implements GitRepositorySource {
     private final OrionEventManager events;
 
-    InMemoryNativeGitRepositoryFactory(OrionEventManager events) {
+    InMemoryRepositorySource(OrionEventManager events) {
         this.events = Objects.requireNonNull(events, "events");
     }
 

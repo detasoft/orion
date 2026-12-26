@@ -6,10 +6,9 @@ import pro.deta.orion.KeyMaterialBootstrap;
 import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.S3Transport;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.GitBootstrap;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -17,7 +16,6 @@ import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.VcRevision;
 
-import java.util.Map;
 
 final class TestRuntimeBootstrap {
     private TestRuntimeBootstrap() {
@@ -80,15 +78,11 @@ final class TestRuntimeBootstrap {
             KeyPairProvider sshHostKeys,
             RootPasswordReset rootPasswordReset) {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
-        NativeGitRepositoryBackend backend = NativeGitRepositoryBackend.file(
+        GitRepositorySource backend = GitRepositorySource.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        S3Transport transport = new S3Transport();
-        ConfiguredNativeGitRepositoryFactory configured =
-                new ConfiguredNativeGitRepositoryFactory(backend, transport, events);
-        NativeGitRepositoryFactory provider =
-                NativeGitRepositoryFactory.bootstrap(configured, Map.copyOf(System.getenv()));
-        GitFile file = provider.resolveBootstrap(
-                NativeGitRepositoryFactory.CONFIGURATION_SOURCE,
+        GitBootstrap git = GitBootstrap.open(backend, System.getenv(), events);
+        GitFile file = git.router().resolveBootstrap(
+                GitRepositoryRouter.CONFIGURATION_SOURCE,
                 configuration.getBootstrap().getConfiguration(),
                 true).orElseThrow();
         return DaggerOrionComponent.builder()
@@ -100,8 +94,7 @@ final class TestRuntimeBootstrap {
                 .keyMaterial(material)
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
-                .nativeGitRepositoryProvider(provider)
-                .configuredRepositoryFactory(configured)
-                .s3Transport(transport);
+                .gitRepositoryRouter(git.router())
+                .gitStorageRoutes(git.storage());
     }
 }

@@ -19,32 +19,32 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 
-/** Owns every repository returned by its factory and closes them together. */
+/** Owns every repository returned by its source and closes them together. */
 public class NativeGitRepositoryProvider implements AutoCloseable {
-    private final NativeGitRepositoryBackend factory;
+    private final GitRepositorySource source;
     private final ConcurrentMap<RepositoryKey, RepositoryEntry> repositories = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
 
-    public NativeGitRepositoryProvider(NativeGitRepositoryBackend factory) {
-        this.factory = Objects.requireNonNull(factory, "factory");
+    public NativeGitRepositoryProvider(GitRepositorySource source) {
+        this.source = Objects.requireNonNull(source, "source");
     }
 
     public static NativeGitRepositoryProvider file(Path rootDirectory, OrionEventManager events) {
-        return new NativeGitRepositoryProvider(NativeGitRepositoryBackend.file(rootDirectory, events));
+        return new NativeGitRepositoryProvider(GitRepositorySource.file(rootDirectory, events));
     }
 
     public static NativeGitRepositoryProvider inMemory(OrionEventManager events) {
-        return new NativeGitRepositoryProvider(NativeGitRepositoryBackend.inMemory(events));
+        return new NativeGitRepositoryProvider(GitRepositorySource.inMemory(events));
     }
 
     public List<String> repositoryNames() {
         return operation(() -> {
-            TreeSet<String> names = new TreeSet<>(factory.repositoryNames());
+            TreeSet<String> names = new TreeSet<>(source.repositoryNames());
             for (Map.Entry<RepositoryKey, RepositoryEntry> entry : repositories.entrySet()) {
                 RepositoryName name = RepositoryName.parse(entry.getKey().name());
-                if (entry.getValue().view != null && factory.visible(name)
-                        && entry.getKey().owner() == factory.owner(name)) {
+                if (entry.getValue().view != null && source.visible(name)
+                        && entry.getKey().source() == source.sourceFor(name)) {
                     names.add(name.value());
                 }
             }
@@ -53,15 +53,16 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
     }
 
     public boolean isPublicRepositoryName(String repositoryName) {
-        return factory.isPublicRepositoryName(repositoryName);
+        return source.isPublicRepositoryName(repositoryName);
     }
 
     public boolean exists(String repositoryName) {
         return operation(() -> {
             RepositoryName name = RepositoryName.parse(repositoryName);
-            RepositoryEntry entry = entryIfPresent(name);
-            return (entry != null && entry.view != null && factory.retainedAvailable(name))
-                    || factory.exists(name);
+            RepositoryKey key = key(name);
+            RepositoryEntry entry = repositories.get(key);
+            return (entry != null && entry.view != null && source.retainedAvailable(name))
+                    || key.source().exists(name);
         });
     }
 
@@ -73,14 +74,14 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
                 entry = entry(name);
             } catch (RuntimeException failure) {
                 return new Result.Failure<>(Result.FailureCode.GENERAL,
-                        "Cannot resolve repository factory", failure);
+                        "Cannot resolve repository source", failure);
             }
             try {
                 synchronized (entry) {
-                    if (entry.view != null && factory.retainedAvailable(name)) {
-                        return entry.key.owner().reuse(name, entry.view);
+                    if (entry.view != null && source.retainedAvailable(name)) {
+                        return entry.key.source().reuse(name, entry.view);
                     }
-                    return retain(entry, entry.key.owner().open(name));
+                    return retain(entry, entry.key.source().open(name));
                 }
             } finally {
                 release(entry);
@@ -96,15 +97,15 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
                 entry = entry(name);
             } catch (RuntimeException failure) {
                 return new Result.Failure<>(Result.FailureCode.GENERAL,
-                        "Cannot resolve repository factory", failure);
+                        "Cannot resolve repository source", failure);
             }
             try {
                 synchronized (entry) {
-                    if (entry.view != null && factory.retainedAvailable(name)) {
+                    if (entry.view != null && source.retainedAvailable(name)) {
                         return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS,
                                 "Native repository already exists: " + name.value());
                     }
-                    return retain(entry, entry.key.owner().create(name));
+                    return retain(entry, entry.key.source().create(name));
                 }
             } finally {
                 release(entry);
@@ -130,7 +131,7 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
 
     public NativeGitRepository retained(String repositoryName) {
         return operation(() -> {
-            RepositoryEntry entry = entryIfPresent(RepositoryName.parse(repositoryName));
+            RepositoryEntry entry = repositories.get(key(RepositoryName.parse(repositoryName)));
             NativeGitRepository repository = entry == null ? null : entry.view;
             if (repository == null) {
                 throw new IllegalStateException("Repository has not been opened: " + repositoryName);
@@ -177,7 +178,7 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
         } finally {
             repositories.clear();
         }
-        failure = closeResource(factory::close, failure);
+        failure = closeResource(source::close, failure);
         if (failure != null) throw failure;
     }
 
@@ -195,13 +196,14 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
         if (closed) throw new IllegalStateException("Repository provider is closed");
     }
 
-    public NativeGitRepository openBacking(String repositoryName, NativeGitRepositoryBackend backing) {
+    public NativeGitRepository openBacking(String repositoryName) {
         return operation(() -> {
             RepositoryName name = RepositoryName.parse(repositoryName);
             RepositoryEntry entry = entry(name);
             try {
                 synchronized (entry) {
                     if (entry.backing != null) return entry.backing;
+                    GitRepositorySource backing = entry.key.source().defaultSource();
                     Result<NativeGitRepository> opened = backing.open(name);
                     if (opened instanceof Result.Failure<NativeGitRepository> failure
                             && failure.code() == Result.FailureCode.NOT_FOUND) {
@@ -224,7 +226,7 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
 
     public boolean backingExists(String repositoryName) {
         return operation(() -> {
-            RepositoryEntry entry = entryIfPresent(RepositoryName.parse(repositoryName));
+            RepositoryEntry entry = repositories.get(key(RepositoryName.parse(repositoryName)));
             return entry != null && entry.backing != null;
         });
     }
@@ -260,7 +262,7 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
     }
 
     private RepositoryEntry entry(RepositoryName name) {
-        RepositoryKey key = new RepositoryKey(name.value(), factory.owner(name));
+        RepositoryKey key = key(name);
         return repositories.compute(key, (ignored, current) -> {
             RepositoryEntry entry = current == null ? new RepositoryEntry(key) : current;
             entry.users++;
@@ -276,8 +278,8 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
         });
     }
 
-    private RepositoryEntry entryIfPresent(RepositoryName name) {
-        return repositories.get(new RepositoryKey(name.value(), factory.owner(name)));
+    private RepositoryKey key(RepositoryName name) {
+        return new RepositoryKey(name.value(), source.sourceFor(name));
     }
 
     private <T> T operation(Supplier<T> action) {
@@ -301,5 +303,5 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
         }
     }
 
-    private record RepositoryKey(String name, NativeGitRepositoryBackend owner) {}
+    private record RepositoryKey(String name, GitRepositorySource source) {}
 }

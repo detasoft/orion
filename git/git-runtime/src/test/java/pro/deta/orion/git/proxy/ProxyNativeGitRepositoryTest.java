@@ -142,7 +142,7 @@ class ProxyNativeGitRepositoryTest {
             assertThat(publications).hasValue(failFetch ? 0 : 1);
             assertThat(repository.refs()).containsEntry(location.refName(), previous);
             assertThat(runtime.syncObservation().status())
-                    .isEqualTo(NativeGitRepositoryFactory.SyncStatus.UNAVAILABLE);
+                    .isEqualTo(GitRepositoryRouter.SyncStatus.UNAVAILABLE);
         }
     }
 

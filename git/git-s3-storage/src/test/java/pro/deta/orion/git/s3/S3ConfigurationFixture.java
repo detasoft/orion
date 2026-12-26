@@ -6,7 +6,7 @@ import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepositoryProvider;
-import pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend;
+import pro.deta.orion.git.nativestorage.GitRepositorySource;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -37,7 +37,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
     final S3Transport transport = new S3Transport();
     final Path localRoot;
     final NativeGitRepositoryProvider local;
-    final ConfiguredNativeGitRepositoryFactory factory;
+    final GitStorageRoutes routes;
     final NativeGitRepositoryProvider provider;
     final OrionKeyMaterial material;
     final ConfigurationSecrets secrets;
@@ -45,12 +45,12 @@ final class S3ConfigurationFixture implements AutoCloseable {
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
         local = NativeGitRepositoryProvider.file(localRoot, EVENTS.events());
-        factory =
-                new ConfiguredNativeGitRepositoryFactory(
-                        NativeGitRepositoryBackend.file(localRoot, EVENTS.events()),
+        routes =
+                new GitStorageRoutes(
+                        GitRepositorySource.file(localRoot, EVENTS.events()),
                         transport,
                         EVENTS.events());
-        provider = new NativeGitRepositoryProvider(factory);
+        provider = new NativeGitRepositoryProvider(routes);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),
@@ -59,7 +59,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
         }
         secrets = new ConfigurationSecrets(current::get,
                 material);
-        factory.activate(current::get, secrets, ignored -> false);
+        routes.activate(current::get, secrets, ignored -> false);
     }
 
     void connection(boolean system, String name, String endpoint, String region, String id, String key, String token) {

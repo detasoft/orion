@@ -30,7 +30,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.proxy.NativeGitRepositoryFactory.SyncStatus.*;
+import static pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus.*;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 class NativeBootstrapGitPusherTest {

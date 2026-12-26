@@ -20,8 +20,8 @@ import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.S3NativeGitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -124,7 +124,7 @@ class S3BootstrapProxyColdStartIT {
                     repository.ref(REF).update(access.baseRevision(), commit);
                 }
 
-                try (NativeGitRepositoryProvider empty = S3NativeGitRepositoryFactory.repositories(
+                try (NativeGitRepositoryProvider empty = S3RepositorySource.repositories(
                         configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                         configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                     assertThat(empty.repositoryNames()).isEmpty();
@@ -137,10 +137,10 @@ class S3BootstrapProxyColdStartIT {
                     assertThat(bootstrap.signingMaterial().active().alias()).isEqualTo(signingKeyId);
                     assertThat(bootstrap.keyMaterial().verify(bootstrap.signingMaterial().active(),
                             payload, signature)).isTrue();
-                    cacheName = bootstrap.repositoryFactory()
-                            .bootstrapRepositoryName(NativeGitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
-                    assertThat(bootstrap.repositoryFactory()
-                            .bootstrapRepositoryName(NativeGitRepositoryFactory.MATERIAL_SOURCE)).contains(cacheName);
+                    cacheName = bootstrap.git().router()
+                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
+                    assertThat(bootstrap.git().router()
+                            .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)).contains(cacheName);
                     OrionComponent component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                     try {
@@ -185,7 +185,7 @@ class S3BootstrapProxyColdStartIT {
                     }
                 }
             }
-            try (NativeGitRepositoryProvider reopened = S3NativeGitRepositoryFactory.repositories(
+            try (NativeGitRepositoryProvider reopened = S3RepositorySource.repositories(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
                 NativeGitRepository persisted = reopened.find(cacheName).valueOrFailure("persisted S3 proxy cache");

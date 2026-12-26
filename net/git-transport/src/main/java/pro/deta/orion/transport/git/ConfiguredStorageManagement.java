@@ -68,7 +68,7 @@ public final class ConfiguredStorageManagement implements StorageManagement {
                 RepositoryAddress address = RepositoryAddress.parse(name);
                 if (name.startsWith("bootstrap/") || name.startsWith("proxy/")) throw new IllegalArgumentException();
                 S3StorageBinding binding = storage.orElseThrow();
-                pro.deta.orion.git.s3.S3NativeGitRepositoryFactory.validateLocation(binding.location().toString());
+                pro.deta.orion.git.s3.S3RepositorySource.validateLocation(binding.location().toString());
                 editor.edit(snapshot,
                     new ChangeMetadata(new UserEmail(actor.getUserIdentity().getUserId(), ""), "Create S3 repository"))
                     .update(document -> {

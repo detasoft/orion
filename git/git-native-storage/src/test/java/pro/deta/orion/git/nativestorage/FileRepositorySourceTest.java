@@ -12,22 +12,22 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class FileNativeGitRepositoryFactoryTest {
+class FileRepositorySourceTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
 
     @Test
     void opensIndependentHandlesAndLeavesTheirLifecycleToTheCaller(@TempDir Path root) {
-        NativeGitRepositoryBackend factory = new FileNativeGitRepositoryFactory(root, testRuntime.events());
+        GitRepositorySource source = new FileRepositorySource(root, testRuntime.events());
         RepositoryName name = RepositoryName.parse("team/repo");
         byte[] content = "persisted".getBytes(StandardCharsets.UTF_8);
         ObjectId blob;
-        try (NativeGitRepository created = factory.create(name).valueOrFailure("create")) {
+        try (NativeGitRepository created = source.create(name).valueOrFailure("create")) {
             blob = created.writeObject(GitObjectType.BLOB, content);
-            try (NativeGitRepository opened = factory.open(name).valueOrFailure("open")) {
+            try (NativeGitRepository opened = source.open(name).valueOrFailure("open")) {
                 assertThat(opened).isNotSameAs(created);
-                factory.close();
+                source.close();
                 assertThat(opened.readObject(blob)).hasValueSatisfying(object ->
                         assertThat(object.data()).isEqualTo(content));
             }
@@ -38,13 +38,13 @@ class FileNativeGitRepositoryFactoryTest {
     @Test
     void missingOpenDoesNotPreventCreationAndDuplicateCreatePreservesContents(@TempDir Path root) {
         RepositoryName name = RepositoryName.parse("team/repo");
-        try (NativeGitRepositoryBackend factory = new FileNativeGitRepositoryFactory(root, testRuntime.events())) {
-            Result<NativeGitRepository> missing = factory.open(name);
+        try (GitRepositorySource source = new FileRepositorySource(root, testRuntime.events())) {
+            Result<NativeGitRepository> missing = source.open(name);
             assertThat(missing).isInstanceOf(Result.Failure.class);
             assertThat(((Result.Failure<?>) missing).code()).isEqualTo(Result.FailureCode.NOT_FOUND);
-            try (NativeGitRepository repository = factory.create(name).valueOrFailure("create")) {
+            try (NativeGitRepository repository = source.create(name).valueOrFailure("create")) {
                 ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1, 2, 3});
-                Result<NativeGitRepository> duplicate = factory.create(name);
+                Result<NativeGitRepository> duplicate = source.create(name);
                 assertThat(duplicate).isInstanceOf(Result.Failure.class);
                 assertThat(((Result.Failure<?>) duplicate).code())
                         .isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS);

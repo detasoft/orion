@@ -29,8 +29,7 @@ import pro.deta.orion.crypto.OrionPasswordHashingService;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.proxy.NativeGitRepositoryFactory;
-import pro.deta.orion.git.s3.S3Transport;
+import pro.deta.orion.GitBootstrap;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.auth.DefaultAccessControl;
@@ -991,17 +990,14 @@ class InternalConfigurationRepositoryLifecycleIT {
             RootPasswordReset rootPasswordReset,
             OrionKeyMaterial serverIdentity) {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
-        pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend backend =
-                pro.deta.orion.git.nativestorage.NativeGitRepositoryBackend.file(
+        pro.deta.orion.git.nativestorage.GitRepositorySource backend =
+                pro.deta.orion.git.nativestorage.GitRepositorySource.file(
                         new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        S3Transport transport = new S3Transport();
-        pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory configured =
-                new pro.deta.orion.git.s3.ConfiguredNativeGitRepositoryFactory(backend, transport, events);
-        NativeGitRepositoryFactory provider = new NativeGitRepositoryFactory(configured);
+        GitBootstrap git = GitBootstrap.open(backend, System.getenv(), events);
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(
-                        ConfigurationBootstrap.prepare(configuration, Map.of(), provider)))
+                        ConfigurationBootstrap.prepare(configuration, Map.of(), git.router())))
                 .rootPasswordReset(rootPasswordReset)
                 .signingMaterial(KeyMaterialBootstrap.signingMaterial(
                         configuration.getBootstrap().getKeyMaterial()))
@@ -1010,9 +1006,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .nativeGitRepositoryProvider(provider)
-                .configuredRepositoryFactory(configured)
-                .s3Transport(transport)
+                .gitRepositoryRouter(git.router())
+                .gitStorageRoutes(git.storage())
                 .build();
     }
 

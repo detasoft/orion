@@ -4,18 +4,19 @@ import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
-import java.util.List;
 import java.nio.file.Path;
+import java.util.List;
 
 /** Opens repositories without retaining them; ownership of successful results passes to the caller. */
-public interface NativeGitRepositoryBackend extends AutoCloseable {
-    static NativeGitRepositoryBackend file(Path rootDirectory, OrionEventManager events) {
-        return new FileNativeGitRepositoryFactory(rootDirectory, events);
+public interface GitRepositorySource extends AutoCloseable {
+    static GitRepositorySource file(Path rootDirectory, OrionEventManager events) {
+        return new FileRepositorySource(rootDirectory, events);
     }
 
-    static NativeGitRepositoryBackend inMemory(OrionEventManager events) {
-        return new InMemoryNativeGitRepositoryFactory(events);
+    static GitRepositorySource inMemory(OrionEventManager events) {
+        return new InMemoryRepositorySource(events);
     }
+
     List<String> repositoryNames();
 
     boolean exists(RepositoryName name);
@@ -24,7 +25,11 @@ public interface NativeGitRepositoryBackend extends AutoCloseable {
 
     Result<NativeGitRepository> create(RepositoryName name);
 
-    default NativeGitRepositoryBackend owner(RepositoryName name) {
+    default GitRepositorySource sourceFor(RepositoryName name) {
+        return this;
+    }
+
+    default GitRepositorySource defaultSource() {
         return this;
     }
 
