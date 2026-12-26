@@ -23,6 +23,42 @@ class GitProxyXmlTest {
     private static final String SECOND_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC";
 
     @Test
+    void publishesConfigurationWithoutCopyingTransportSettings() throws Exception {
+        OrionDocument config = read(document("<proxy alias='bootstrap' bootstrap='configuration'/>"));
+        GitProxyBinding binding = config.system().proxies().getFirst();
+        assertThat(binding.source()).isInstanceOf(GitProxyBinding.Bootstrap.class);
+        assertThat(binding.ref()).isNull();
+        assertThat(binding.secret(config.system())).isEmpty();
+        String xml = write(config);
+        assertThat(xml).contains("bootstrap=\"configuration\"").doesNotContain("<upstream>", "<ref>");
+        assertThat(read(xml)).isEqualTo(config);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<ref>main</ref>", "<upstream>https://git.example/other</upstream>",
+            "<secret>bootstrap-token</secret>", "<username>user</username>",
+            "<credentialKind>NONE</credentialKind>",
+            "<ssh><connection scope='system' name='upstream'/><path>/repo</path></ssh>"})
+    void rejectsOverridesOfBootstrapSettings(String override) {
+        assertThatThrownBy(() -> read(document(
+                "<proxy alias='bootstrap' bootstrap='configuration'>" + override + "</proxy>")))
+                .isInstanceOf(IOException.class).hasMessageContaining("Bootstrap");
+    }
+
+    @Test
+    void rejectsDuplicateConfigurationAliases() {
+        assertThatThrownBy(() -> read(document("<proxy alias='first' bootstrap='configuration'/>"
+                + "<proxy alias='second' bootstrap='configuration'/>")))
+                .isInstanceOf(IOException.class).hasMessageContaining("Duplicate configuration proxy");
+    }
+
+    @Test
+    void rejectsPublicationOfUnknownBootstrapSource() {
+        assertThatThrownBy(() -> read(document("<proxy alias='keys' bootstrap='keyMaterial'/>")))
+                .isInstanceOf(IOException.class).hasMessageContaining("Bootstrap");
+    }
+
+    @Test
     void roundTripsCanonicalSystemBindingAndPreservesItDuringAclUpdates() throws Exception {
         OrionDocument document = read(document(proxy("configuration", "HTTPS://GIT.EXAMPLE:443/a/../repo",
                 "main", "TOKEN", "<secret>bootstrap-token</secret>")));

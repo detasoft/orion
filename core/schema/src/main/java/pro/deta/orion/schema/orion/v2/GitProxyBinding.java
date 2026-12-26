@@ -11,11 +11,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** A system Git proxy separates the repository/ref from its SSH connection or direct HTTP/file source. */
+/** A system proxy uses either the existing configuration repository or an XML-defined upstream and ref. */
 public record GitProxyBinding(RemoteAlias alias, Source source, String ref) {
     public static final String REPOSITORY_PREFIX = "proxy/system/";
 
-    public sealed interface Source permits Direct, Ssh {}
+    public sealed interface Source permits Direct, Ssh, Bootstrap {}
+
+    public record Bootstrap() implements Source {}
 
     public record Direct(URI upstream, GitCredentialKind credentialKind, Optional<String> secret,
             Optional<String> username) implements Source {
@@ -63,7 +65,11 @@ public record GitProxyBinding(RemoteAlias alias, Source source, String ref) {
     public GitProxyBinding {
         Objects.requireNonNull(alias, "proxy alias");
         Objects.requireNonNull(source, "proxy source");
-        ref = canonicalRef(ref);
+        if (source instanceof Bootstrap) {
+            if (ref != null) throw new IllegalArgumentException("Bootstrap proxy inherits its ref");
+        } else {
+            ref = canonicalRef(ref);
+        }
     }
 
     public String publicRepositoryName() {
@@ -80,8 +86,9 @@ public record GitProxyBinding(RemoteAlias alias, Source source, String ref) {
     }
 
     public URI upstream(OrionDocument.SystemConfiguration system) {
-        return source instanceof Direct direct ? direct.upstream()
-                : sshConnection(system).upstream(((Ssh) source).path());
+        if (source instanceof Direct direct) return direct.upstream();
+        if (source instanceof Ssh ssh) return sshConnection(system).upstream(ssh.path());
+        throw new IllegalStateException("Bootstrap upstream is defined by YAML");
     }
 
     public GitCredentialKind credentialKind(OrionDocument.SystemConfiguration system) {
@@ -89,7 +96,8 @@ public record GitProxyBinding(RemoteAlias alias, Source source, String ref) {
     }
 
     public Optional<String> secret(OrionDocument.SystemConfiguration system) {
-        return source instanceof Direct direct ? direct.secret() : sshConnection(system).secret();
+        if (source instanceof Direct direct) return direct.secret();
+        return source instanceof Ssh ? sshConnection(system).secret() : Optional.empty();
     }
 
     public Optional<String> username(OrionDocument.SystemConfiguration system) {
@@ -97,7 +105,7 @@ public record GitProxyBinding(RemoteAlias alias, Source source, String ref) {
     }
 
     public Set<String> knownHosts(OrionDocument.SystemConfiguration system) {
-        return source instanceof Direct ? Set.of() : sshConnection(system).knownHosts();
+        return source instanceof Ssh ? sshConnection(system).knownHosts() : Set.of();
     }
 
     public static Set<String> canonicalKnownHosts(Collection<String> keys) {

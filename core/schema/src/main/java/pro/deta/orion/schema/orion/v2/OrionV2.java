@@ -98,8 +98,9 @@ public class OrionV2 {
     public static final class GitProxy {
         @XmlAttribute(required = true)
         private String alias;
+        @XmlAttribute
+        private String bootstrap;
         private String upstream;
-        @XmlElement(required = true)
         private String ref;
         private GitCredentialKind credentialKind;
         private String secret;

@@ -441,9 +441,15 @@ public final class OrionV2Mapper {
         List<GitProxyBinding> proxies = new ArrayList<>();
         for (OrionV2.GitProxy proxy : listOrEmpty(source)) {
             GitProxyBinding.Source transport;
-            if (proxy.getSsh() != null) {
-                if (proxy.getUpstream() != null || proxy.getCredentialKind() != null
-                        || proxy.getSecret() != null || proxy.getUsername() != null) {
+            boolean direct = proxy.getUpstream() != null || proxy.getCredentialKind() != null
+                    || proxy.getSecret() != null || proxy.getUsername() != null;
+            if (proxy.getBootstrap() != null) {
+                if (!"configuration".equals(proxy.getBootstrap()) || direct || proxy.getSsh() != null) {
+                    throw new IllegalArgumentException("Bootstrap proxy must reference only configuration");
+                }
+                transport = new GitProxyBinding.Bootstrap();
+            } else if (proxy.getSsh() != null) {
+                if (direct) {
                     throw new IllegalArgumentException("SSH proxy cannot contain direct transport settings");
                 }
                 transport = new GitProxyBinding.Ssh(toCurrent(proxy.getSsh().getConnection()), proxy.getSsh().getPath());
@@ -462,14 +468,21 @@ public final class OrionV2Mapper {
         }
         List<OrionV2.GitProxy> proxies = new ArrayList<>();
         for (GitProxyBinding proxy : source) {
-            if (proxy.source() instanceof GitProxyBinding.Direct direct) {
-                proxies.add(new OrionV2.GitProxy(proxy.alias().value(), direct.upstream().toASCIIString(), proxy.ref(),
-                        direct.credentialKind(), direct.secret().orElse(null), direct.username().orElse(null), null));
-            } else {
-                GitProxyBinding.Ssh ssh = (GitProxyBinding.Ssh) proxy.source();
-                proxies.add(new OrionV2.GitProxy(proxy.alias().value(), null, proxy.ref(), null, null, null,
-                        new OrionV2.SshProxy(fromCurrent(ssh.connection()), ssh.path())));
+            OrionV2.GitProxy xml = new OrionV2.GitProxy();
+            xml.setAlias(proxy.alias().value());
+            xml.setRef(proxy.ref());
+            switch (proxy.source()) {
+                case GitProxyBinding.Direct direct -> {
+                    xml.setUpstream(direct.upstream().toASCIIString());
+                    xml.setCredentialKind(direct.credentialKind());
+                    xml.setSecret(direct.secret().orElse(null));
+                    xml.setUsername(direct.username().orElse(null));
+                }
+                case GitProxyBinding.Ssh ssh ->
+                        xml.setSsh(new OrionV2.SshProxy(fromCurrent(ssh.connection()), ssh.path()));
+                case GitProxyBinding.Bootstrap ignored -> xml.setBootstrap("configuration");
             }
+            proxies.add(xml);
         }
         return proxies;
     }

@@ -97,7 +97,15 @@ public record OrionDocument(SystemConfiguration system, List<Organization> organ
             if (acmeSecret.isPresent() && !secretIds.contains(acmeSecret.orElseThrow())) {
                 throw new IllegalArgumentException("ACME EAB secret is unavailable in system scope");
             }
+            boolean configurationPublished = false;
             for (GitProxyBinding proxy : proxies) {
+                if (proxy.source() instanceof GitProxyBinding.Bootstrap) {
+                    if (configurationPublished) {
+                        throw new IllegalArgumentException("Duplicate configuration proxy");
+                    }
+                    configurationPublished = true;
+                    continue;
+                }
                 java.net.URI upstream;
                 Optional<String> secret;
                 if (proxy.source() instanceof GitProxyBinding.Direct direct) {
