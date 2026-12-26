@@ -224,7 +224,7 @@ public class OrionKeyMaterial implements AutoCloseable {
         }
     }
 
-    static KeyPair readRsaPrivateKey(char[] input) {
+    public static KeyPair readRsaPrivateKey(char[] input) {
         try {
             if (input.length > 16384) throw new IllegalArgumentException();
             int start = 0;

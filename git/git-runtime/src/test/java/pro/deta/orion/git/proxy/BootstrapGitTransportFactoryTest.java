@@ -26,22 +26,36 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BootstrapGitTransportFactoryTest {
     @Test
+    void requiresTheGitHubAppKeyBeforeOpeningTheTransport() {
+        BootstrapGitLocation location = location("git+https://github.com/example/repository.git",
+                Map.of("type", "github-app", "appId", "42", "installationId", "123",
+                        "privateKey", "env:APP_KEY"));
+        BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
+                new BootstrapSecretResolver(Map.of()), ignored -> java.util.List.of());
+
+        assertThatThrownBy(() -> factory.withTransport(location, (selected, transport) -> {
+            throw new AssertionError("The transport must not open without a key");
+        })).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("GitHub App private key environment variable is not set");
+    }
+
+    @Test
     void sendsUtf8BasicCredentialsWithoutChangingTheirContent() throws Exception {
         assertHttpAuthorization("password", Map.of("credentialUsername", "user"), "päss🔑",
                 "Basic " + Base64.getEncoder().encodeToString("user:päss🔑".getBytes(StandardCharsets.UTF_8)));
     }
 
     @Test
-    void closesOwnedHttpClientAfterOperationReturns() throws Exception {
-        assertHttpClientClosed(false);
+    void closesCredentialsAfterOperationReturns() throws Exception {
+        assertCredentialsClosed(false);
     }
 
     @Test
-    void closesOwnedHttpClientWhenOperationThrows() throws Exception {
-        assertHttpClientClosed(true);
+    void closesCredentialsWhenOperationThrows() throws Exception {
+        assertCredentialsClosed(true);
     }
 
-    private static void assertHttpClientClosed(boolean failOperation) throws Exception {
+    private static void assertCredentialsClosed(boolean failOperation) throws Exception {
         AtomicInteger requests = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/repository.git", exchange -> {
@@ -75,7 +89,8 @@ class BootstrapGitTransportFactoryTest {
             assertThat(requests).hasValue(1);
             assertThatThrownBy(() -> retained.get().open(
                     GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
-                    .isInstanceOf(Exception.class);
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Git credentials are closed");
             assertThat(requests).hasValue(1);
         } finally {
             server.stop(0);

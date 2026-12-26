@@ -12,6 +12,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BootstrapGitLocationTest {
     @Test
+    void explicitAuthorizationTypeMustMatchTheTransport() {
+        String https = "git+https://example.test/repo.git";
+        assertThat(BootstrapGitLocation.parse(config(https,
+                auth("token", "env:TOKEN", "type", "https"))).credentialKind()).isEqualTo(GitCredentialKind.TOKEN);
+        assertThat(BootstrapGitLocation.parse(config("git+ssh://git@example.test/repo.git",
+                auth("private-key", "env:KEY", "type", "ssh"))).credentialKind())
+                .isEqualTo(GitCredentialKind.PRIVATE_KEY);
+        assertThatThrownBy(() -> BootstrapGitLocation.parse(config(https,
+                auth("token", "env:TOKEN", "type", "ssh"))))
+                .hasMessage("Remote Git auth type does not match transport");
+    }
+
+    @Test
     void classifiesSupportedRemoteSchemes() {
         assertThat(BootstrapGitLocation.isRemote("git+ssh://git@example.test/repo.git"))
                 .isTrue();

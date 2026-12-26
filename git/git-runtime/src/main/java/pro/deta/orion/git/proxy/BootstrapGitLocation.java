@@ -24,6 +24,7 @@ record BootstrapGitLocation(
         GitCredentialKind credentialKind,
         String credentialReference,
         String credentialUsername,
+        GitHubApp githubApp,
         Set<String> knownHosts,
         String proxyName) {
     static final String CACHE_PREFIX = "bootstrap/proxy-";
@@ -47,6 +48,7 @@ record BootstrapGitLocation(
                 && credentialKind == other.credentialKind
                 && Objects.equals(credentialReference, other.credentialReference)
                 && Objects.equals(credentialUsername, other.credentialUsername)
+                && Objects.equals(githubApp, other.githubApp)
                 && Objects.equals(knownHosts, other.knownHosts);
     }
 
@@ -83,14 +85,28 @@ record BootstrapGitLocation(
         }
         Map<String, String> auth = Objects.requireNonNull(config.getAuth(), "auth");
         boolean fileTransport = "git+file".equals(scheme);
-        GitCredentialKind credentialKind = parseCredentialKind(
-                auth.get("credentialKind"),
-                fileTransport);
-        credentialKind.requireTransport(scheme.substring(PREFIX.length()));
-        String credential = credentialKind == GitCredentialKind.NONE
-                ? absentCredential(auth.get("credential"))
-                : externalReference(auth.get("credential"), "Remote Git credential");
-        String credentialUsername = credentialUsername(auth, credentialKind, scheme);
+        String type = auth.get("type");
+        GitHubApp githubApp = null;
+        GitCredentialKind credentialKind;
+        String credential;
+        String credentialUsername;
+        if ("github-app".equals(type)) {
+            githubApp = parseGitHubApp(source, auth);
+            credentialKind = GitCredentialKind.PASSWORD;
+            credential = null;
+            credentialUsername = GitHubApp.USERNAME;
+        } else {
+            if (type != null && !(("https".equals(type) || "ssh".equals(type))
+                    && scheme.equals(PREFIX + type))) {
+                throw new IllegalArgumentException("Remote Git auth type does not match transport");
+            }
+            credentialKind = parseCredentialKind(auth.get("credentialKind"), fileTransport);
+            credentialKind.requireTransport(scheme.substring(PREFIX.length()));
+            credential = credentialKind == GitCredentialKind.NONE
+                    ? absentCredential(auth.get("credential"))
+                    : externalReference(auth.get("credential"), "Remote Git credential");
+            credentialUsername = credentialUsername(auth, credentialKind, scheme);
+        }
         String selectedRef = firstNonBlank(
                 parameters.get("ref"),
                 parameters.get("branch"),
@@ -109,14 +125,32 @@ record BootstrapGitLocation(
                 credentialKind,
                 credential,
                 credentialUsername,
+                githubApp,
                 knownHosts,
                 cacheName(remote, refName, "yaml-"));
+    }
+
+    private static GitHubApp parseGitHubApp(URI source, Map<String, String> auth) {
+        if (!"git+https".equalsIgnoreCase(source.getScheme()) || !"github.com".equalsIgnoreCase(source.getHost())
+                || (source.getPort() != -1 && source.getPort() != 443)) {
+            throw new IllegalArgumentException("GitHub App requires HTTPS on github.com");
+        }
+        if (!auth.keySet().equals(Set.of("type", "appId", "installationId", "privateKey"))) {
+            throw new IllegalArgumentException("GitHub App requires only type, appId, installationId and privateKey");
+        }
+        try {
+            return new GitHubApp(Long.parseLong(auth.get("appId")),
+                    Long.parseLong(auth.get("installationId")),
+                    externalReference(auth.get("privateKey"), "GitHub App private key"));
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Invalid GitHub App identifiers");
+        }
     }
 
     static BootstrapGitLocation persistent(GitProxyBinding binding, OrionDocument.SystemConfiguration system) {
         return new BootstrapGitLocation(binding.upstream(system), binding.ref(), binding.credentialKind(system),
                 binding.secret(system).orElse(null), binding.username(system).orElse(null),
-                binding.knownHosts(system),
+                null, binding.knownHosts(system),
                 cacheName(binding.upstream(system), binding.ref(), ""));
     }
 
