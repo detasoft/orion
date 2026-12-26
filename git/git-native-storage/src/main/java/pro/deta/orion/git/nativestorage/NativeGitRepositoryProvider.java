@@ -24,7 +24,7 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
     private final NativeGitRepositoryBackend factory;
     private final ConcurrentMap<RepositoryKey, RepositoryEntry> repositories = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
-    private volatile boolean closed;
+    private boolean closed;
 
     public NativeGitRepositoryProvider(NativeGitRepositoryBackend factory) {
         this.factory = Objects.requireNonNull(factory, "factory");
@@ -157,24 +157,28 @@ public class NativeGitRepositoryProvider implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         lifecycle.writeLock().lock();
         try {
             if (closed) return;
             closed = true;
-            RuntimeException failure = null;
+        } finally {
+            lifecycle.writeLock().unlock();
+        }
+
+        RuntimeException failure = null;
+        try {
             for (RepositoryEntry entry : repositories.values()) {
                 if (entry.view != null && entry.view != entry.backing) {
                     failure = closeResource(entry.view::close, failure);
                 }
                 if (entry.backing != null) failure = closeResource(entry.backing::close, failure);
             }
-            repositories.clear();
-            failure = closeResource(factory::close, failure);
-            if (failure != null) throw failure;
         } finally {
-            lifecycle.writeLock().unlock();
+            repositories.clear();
         }
+        failure = closeResource(factory::close, failure);
+        if (failure != null) throw failure;
     }
 
     private static RuntimeException closeResource(Runnable close, RuntimeException failure) {

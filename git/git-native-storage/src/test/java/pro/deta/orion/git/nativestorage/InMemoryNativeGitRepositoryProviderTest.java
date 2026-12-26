@@ -1,7 +1,16 @@
 package pro.deta.orion.git.nativestorage;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +34,45 @@ class InMemoryNativeGitRepositoryProviderTest {
                 .isSameAs(created);
         assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
         assertThat(provider.repositoryNames()).containsExactly("team/repo");
+    }
+
+    @Test
+    void rejectsBindingsDuringCleanupWhileAnotherCloseWaits() throws Exception {
+        NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(testRuntime.events());
+        CountDownLatch closing = new CountDownLatch(1);
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        NativeGitRepository view = new NativeGitRepository("repo",
+                NativeGitRepository.createInMemory(RepositoryName.parse("repo"), testRuntime.events())) {
+            @Override
+            public void close() {
+                closing.countDown();
+                release.join();
+                super.close();
+            }
+        };
+        provider.bind("repo", view);
+        try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
+            Future<?> first = executor.submit(provider::close);
+            Future<?> second;
+            try {
+                assertThat(closing.await(5, TimeUnit.SECONDS)).isTrue();
+                CountDownLatch started = new CountDownLatch(1);
+                second = executor.submit(() -> {
+                    started.countDown();
+                    provider.close();
+                });
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                executor.submit(() -> assertThatThrownBy(() -> provider.bind("repo", view))
+                        .isInstanceOf(IllegalStateException.class).hasMessage("Repository provider is closed"))
+                        .get(5, TimeUnit.SECONDS);
+                assertThatThrownBy(() -> second.get(100, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+            } finally {
+                release.complete(null);
+            }
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+        }
     }
 
     @Test
