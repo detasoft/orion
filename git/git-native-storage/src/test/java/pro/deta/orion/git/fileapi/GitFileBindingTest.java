@@ -41,7 +41,7 @@ class GitFileBindingTest {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, "repository", "main", "material");
+        GitFile file = new GitFile(provider, repository.ref("main"), "material");
         seed(repository, REF);
         CommitId first;
         try (GitFileAccess files = repository.ref(REF).open()) {
@@ -80,7 +80,7 @@ class GitFileBindingTest {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, "repository", REF, "material");
+        GitFile file = new GitFile(provider, repository.ref(REF), "material");
         List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
         runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
 
@@ -112,7 +112,7 @@ class GitFileBindingTest {
         runtime.own(right);
         NativeGitRepository local = left.create("same").valueOrFailure("create local");
         NativeGitRepository other = right.create("same").valueOrFailure("create other");
-        GitFile file = new GitFile(left, "same", REF, "material");
+        GitFile file = new GitFile(left, local.ref(REF), "material");
         List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
         runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
 
@@ -139,8 +139,10 @@ class GitFileBindingTest {
         };
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, "repository", REF, "config/material");
+        GitFile file = new GitFile(provider, repository.ref("main"), "config/material");
+        assertThat(opens).hasValue(0);
         assertThat(file.revision()).isEmpty();
+        assertThat(opens).hasValue(1);
         CommitId first = file.write(null, bytes("first"), METADATA);
         CommitId second = file.write(first, bytes("second"), METADATA);
         int refreshed = opens.get();
@@ -164,7 +166,7 @@ class GitFileBindingTest {
         NativeGitRepositoryProvider provider = NativeGitRepositoryProvider.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, "repository", REF, "material");
+        GitFile file = new GitFile(provider, repository.ref("main"), "material");
         CommitId first = file.write(seed(repository, REF), bytes("first"), METADATA);
         runtime.awaitEvents();
         List<CommitId> changes = new CopyOnWriteArrayList<>();

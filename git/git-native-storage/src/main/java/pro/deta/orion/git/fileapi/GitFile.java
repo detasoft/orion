@@ -35,12 +35,11 @@ public final class GitFile {
     private final String ref;
     private final Path path;
 
-    public GitFile(NativeGitRepositoryProvider provider, String repositoryName, String ref, String path) {
+    public GitFile(NativeGitRepositoryProvider provider, GitRef ref, String path) {
         this.provider = Objects.requireNonNull(provider, "provider");
-        this.repositoryName = Objects.requireNonNull(repositoryName, "repositoryName");
+        this.repositoryName = ref.repositoryName();
+        this.ref = ref.id().value();
         this.path = GitFileApiSupport.gitPath(path);
-        this.ref = provider.openForRead(repositoryName).valueOrFailure("Cannot open Git file repository")
-                .ref(ref).id().value();
     }
 
     public Optional<CommitId> revision() {

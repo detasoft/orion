@@ -31,6 +31,10 @@ public final class GitRef {
         new RefId(id.value()).requireFullName();
     }
 
+    public String repositoryName() {
+        return repository.name();
+    }
+
     public VcRevision.Ref id() {
         return id;
     }

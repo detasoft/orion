@@ -169,7 +169,7 @@ class GitFileAccessLifecycleTest {
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
         String path = "docs/api/file.md";
-        GitFile file = new GitFile(provider, "demo", "main", path);
+        GitFile file = new GitFile(provider, repository.ref("main"), path);
         GitFileTestSupport.initialize(repository, "main");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.ref("main").open()) {

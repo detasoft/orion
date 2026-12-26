@@ -164,7 +164,7 @@ class NativeGitFileModesTest {
                 assertThatThrownBy(submodule::readBytes).isInstanceOf(GitOperationException.class);
             }
             for (String path : withGitlink ? List.of("nested", "nested/module") : List.of("nested")) {
-                GitFile bound = new GitFile(provider, "demo", "main", path);
+                GitFile bound = new GitFile(provider, repository.ref("main"), path);
                 assertThatThrownBy(() -> bound.exists(bound.revision().orElseThrow()))
                         .isInstanceOf(GitOperationException.class).hasMessageContaining(path);
             }
