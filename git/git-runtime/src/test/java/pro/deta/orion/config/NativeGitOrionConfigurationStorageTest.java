@@ -21,7 +21,7 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 
@@ -93,7 +93,7 @@ class NativeGitOrionConfigurationStorageTest {
         GitStorage backing = GitStorage.file(root, testRuntime.events());
         GitRepositories repositories = FileTestSupport.projects(backing, "team/repo");
         testRuntime.own(repositories);
-        GitBootstrapSources sources = new GitBootstrapSources(repositories, backing, java.util.Map.of());
+        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, backing, java.util.Map.of());
         NativeGitRepository selected = repositories.create("team/repo")
                 .valueOrFailure("selected repository");
         String ref = "refs/heads/configuration";
@@ -108,8 +108,8 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setLocation("local:team%2Frepo");
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
-        GitFile configurationFile = sources.resolveBootstrap(
-                GitBootstrapSources.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
+        GitFile configurationFile = proxies.resolveBootstrap(
+                GitProxyConfiguration.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
         assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())
                 .isEqualTo("team/repo");
         BlobOrionConfigurationStorage storage =

@@ -1,7 +1,7 @@
 package pro.deta.orion.component;
 
 import pro.deta.orion.git.s3.S3Transport;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.ConfigurationBootstrap;
 
@@ -996,10 +996,10 @@ class InternalConfigurationRepositoryLifecycleIT {
                 pro.deta.orion.git.nativestorage.GitStorage.file(
                         new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
-        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, System.getenv());
+        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, backend, System.getenv());
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), sources, events))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), proxies, events))
                 .rootPasswordReset(rootPasswordReset)
                 .keyMaterial(serverIdentity.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
@@ -1007,7 +1007,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitBootstrapSources(sources)
+                .gitProxies(proxies)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport())

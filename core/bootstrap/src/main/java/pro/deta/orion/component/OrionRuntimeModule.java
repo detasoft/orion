@@ -28,7 +28,6 @@ import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
@@ -65,15 +64,9 @@ public class OrionRuntimeModule {
     }
 
     @Provides
-    @Singleton
-    static GitProxyConfiguration gitProxies(GitBootstrapSources sources, GitRepositories repositories) {
-        return new GitProxyConfiguration(sources, repositories);
-    }
-
-    @Provides
     static GitConfiguration gitConfiguration(
             GitStorage storage, S3Transport transport, OrionEventManager events, GitRepositories repositories,
-            GitBootstrapSources sources, GitProxyConfiguration router,
+            GitProxyConfiguration proxies,
             ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
@@ -81,11 +74,11 @@ public class OrionRuntimeModule {
         Runnable register = () -> {
             synchronized (projects) {
                 projects.apply(editor.current().result().valueOrFailure("Cannot read configuration document"),
-                        sources::referencesBootstrapRepository);
+                        proxies::referencesBootstrapRepository);
             }
         };
         return new GitConfiguration(listener -> {
-            router.connectionFailures(connectionFailures, hostKeyDecisions);
+            proxies.connectionFailures(connectionFailures, hostKeyDecisions);
             Subscription subscription = editor.onRevision(() -> {
                 register.run();
                 listener.run();
@@ -97,7 +90,7 @@ public class OrionRuntimeModule {
                 subscription.close();
                 throw failure;
             }
-        }, executor, () -> router.activate(editor::current, secrets));
+        }, executor, () -> proxies.activate(editor::current, secrets));
     }
 
     @Provides

@@ -28,7 +28,7 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.decision.DecisionRegistry;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -270,17 +270,17 @@ class OrionRuntimeModuleTest {
         OrionEventManager events = testRuntime.unstartedEvents();
         GitStorage backend = GitStorage.inMemory(events);
         GitRepositories repositories = new GitRepositories();
-        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, System.getenv());
+        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, backend, System.getenv());
         OrionComponent component = DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), sources, events))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), proxies, events))
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitBootstrapSources(sources)
+                .gitProxies(proxies)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport())
@@ -384,9 +384,9 @@ class OrionRuntimeModuleTest {
             GitRepositories repositories) {
         testRuntime.own(repositories);
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
-        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, Map.of());
+        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, backend, Map.of());
         BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(
-                configuration, Map.of(), sources, testRuntime.events());
+                configuration, Map.of(), proxies, testRuntime.events());
         testRuntime.own(storage);
         return storage;
     }

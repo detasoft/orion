@@ -12,7 +12,6 @@ import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -45,7 +44,7 @@ class OrionAdminProxiesRouteTest {
     private final GitStorage storage = GitStorage.inMemory(runtime.events());
     private final GitRepositories backend = new GitRepositories();
     private final GitProxyConfiguration provider = new GitProxyConfiguration(
-            new GitBootstrapSources(backend, storage, java.util.Map.of()), backend);
+            backend, storage, java.util.Map.of());
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);
     private final OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(

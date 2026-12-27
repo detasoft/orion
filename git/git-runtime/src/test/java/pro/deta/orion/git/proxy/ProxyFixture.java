@@ -20,7 +20,6 @@ import static org.mockito.Mockito.withSettings;
 final class ProxyFixture {
     final GitRepositories repositories;
     final GitStorage storage;
-    final GitBootstrapSources sources;
     final GitProxyConfiguration proxies;
 
     ProxyFixture(GitStorage storage, Map<String, String> environment,
@@ -31,9 +30,8 @@ final class ProxyFixture {
                      NativeBootstrapGitFetcher.class, fetching(fetcher));
              MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
                      NativeBootstrapGitPusher.class, pushing(pusher))) {
-            sources = new GitBootstrapSources(repositories, storage, environment);
+            proxies = new GitProxyConfiguration(repositories, storage, environment);
         }
-        proxies = new GitProxyConfiguration(sources, repositories);
     }
 
     static MockSettings fetching(BootstrapGitFetcher fetcher) {
@@ -49,6 +47,6 @@ final class ProxyFixture {
     }
 
     Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
-        return sources.resolveBootstrap(id, source, allowMissing);
+        return proxies.resolveBootstrap(id, source, allowMissing);
     }
 }

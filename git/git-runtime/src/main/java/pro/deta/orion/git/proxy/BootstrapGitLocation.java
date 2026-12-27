@@ -1,10 +1,15 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
+import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
+import pro.deta.orion.util.ResourceLocation;
+import pro.deta.orion.util.ResourceScheme;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -59,6 +64,35 @@ record BootstrapGitLocation(
         int separator = value.indexOf(':');
         return separator > 0
                 && REMOTE_SCHEMES.contains(value.substring(0, separator).toLowerCase(Locale.ROOT));
+    }
+
+    static BootstrapGitLocation resolve(
+            boolean configuration, BootstrapSourceConfig source, boolean allowMissing) {
+        String location = source.getLocation();
+        if (isRemote(location)) return parse(source);
+        if (!configuration) return null;
+
+        ResourceLocation parsed = ResourceLocation.parse(location, "Configuration repository");
+        if (!(parsed.scheme() instanceof ResourceScheme.File
+                || parsed.scheme() instanceof ResourceScheme.Empty)) {
+            return null;
+        }
+        if (parsed.uri().getRawAuthority() != null || parsed.uri().getRawQuery() != null
+                || parsed.uri().getRawFragment() != null) {
+            throw new IllegalArgumentException("Configuration location must contain only a repository path");
+        }
+        Path directory = Path.of(parsed.pathOrSchemeSpecificPart("Configuration repository path is required"))
+                .toAbsolutePath().normalize();
+        try {
+            GitFileClientTransport.openOrInitialize(directory, allowMissing);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot initialize external configuration repository", failure);
+        }
+        BootstrapSourceConfig external = new BootstrapSourceConfig();
+        external.setLocation("git+" + directory.toUri());
+        external.setRef(source.selectedRef());
+        external.setAuth(source.getAuth());
+        return parse(external);
     }
 
     static BootstrapGitLocation parse(BootstrapSourceConfig config) {

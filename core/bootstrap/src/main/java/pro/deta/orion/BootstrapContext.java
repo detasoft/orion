@@ -4,7 +4,7 @@ import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitBootstrapSources;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.util.ConfigurationContext;
@@ -32,7 +32,7 @@ public final class BootstrapContext implements AutoCloseable {
     private final S3Transport transport;
     private final GitStorage storage;
     private final GitRepositories repositories;
-    private final GitBootstrapSources sources;
+    private final GitProxyConfiguration proxies;
     private final OrionKeyMaterial keyMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
@@ -63,9 +63,9 @@ public final class BootstrapContext implements AutoCloseable {
         repositories = new GitRepositories();
         BlobOrionConfigurationStorage xml = null;
         try {
-            sources = new GitBootstrapSources(repositories, storage, environment);
-            xml = ConfigurationBootstrap.open(configuration, environment, sources, events);
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, sources,
+            proxies = new GitProxyConfiguration(repositories, storage, environment);
+            xml = ConfigurationBootstrap.open(configuration, environment, proxies, events);
+            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, proxies,
                     createIfMissing, events);
             configurationStorage = xml;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
@@ -94,8 +94,8 @@ public final class BootstrapContext implements AutoCloseable {
         return transport;
     }
 
-    public GitBootstrapSources gitBootstrapSources() {
-        return sources;
+    public GitProxyConfiguration gitProxies() {
+        return proxies;
     }
 
     public GitRepositories repositoryProvider() {

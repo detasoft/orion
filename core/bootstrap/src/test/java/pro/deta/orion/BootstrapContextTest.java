@@ -1461,7 +1461,7 @@ class BootstrapContextTest {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitBootstrapSources(context.gitBootstrapSources())
+                .gitProxies(context.gitProxies())
                 .gitRepositories(context.repositoryProvider())
                 .defaultStorage(context.defaultStorage())
                 .s3Transport(context.s3Transport())

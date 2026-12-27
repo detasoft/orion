@@ -69,7 +69,7 @@ final class RemoteBootstrapTestSupport {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(events)
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitBootstrapSources(context.gitBootstrapSources())
+                .gitProxies(context.gitProxies())
                 .gitRepositories(context.repositoryProvider())
                 .defaultStorage(context.defaultStorage())
                 .s3Transport(context.s3Transport())
