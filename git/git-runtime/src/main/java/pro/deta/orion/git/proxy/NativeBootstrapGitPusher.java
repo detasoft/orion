@@ -28,12 +28,11 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 
-final class NativeBootstrapGitPusher implements BootstrapGitPusher {
+final class NativeBootstrapGitPusher {
     private static final String NULL_ID = "0".repeat(40);
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
-    @Override
-    public List<Boolean> push(
+    List<Boolean> push(
             BootstrapGitLocation location,
             GitClientTransport transport,
             NativeGitRepository repository,

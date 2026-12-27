@@ -17,11 +17,11 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
-final class NativeBootstrapGitFetcher implements BootstrapGitFetcher {
+final class NativeBootstrapGitFetcher {
     private static final String NULL_ID = "0".repeat(40);
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
-    @Override
-    public void fetch(
+
+    void fetch(
             BootstrapGitLocation location,
             GitClientTransport transport,
             NativeGitRepository repository) {

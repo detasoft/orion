@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.*;
 import pro.deta.orion.test.integration.git.FileTestSupport;
@@ -116,7 +117,7 @@ class NativeBootstrapGitPusherTest {
         assertThat(accepted).containsExactly(false);
         var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
                 new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
-                (selected, transport, target) -> { }, new NativeBootstrapGitPusher());
+                mock(NativeBootstrapGitFetcher.class), new NativeBootstrapGitPusher());
         assertThat(proxy.publishReceivedPack(received, update.refUpdates(), true)).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
         assertThat(proxy.syncObservation().status()).isEqualTo(CONFLICT);
@@ -136,12 +137,13 @@ class NativeBootstrapGitPusherTest {
         });
         var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
                 new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
-                (selected, transport, target) -> { },
-                (selected, transport, target, received, updates, atomic) -> new NativeBootstrapGitPusher().push(
-                        selected, (service, uri, options) -> {
-                            throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                                    false, "upstream-secret-response");
-                        }, target, received, updates, atomic));
+                mock(NativeBootstrapGitFetcher.class),
+                mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
+                        (selected, transport, target, received, updates, atomic) ->
+                                new NativeBootstrapGitPusher().push(selected, (service, uri, options) -> {
+                                    throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
+                                            false, "upstream-secret-response");
+                                }, target, received, updates, atomic))));
 
         assertThatThrownBy(() -> proxy.publishReceivedPack(ingest(repository, update), update.refUpdates(), true))
                 .hasMessageNotContaining("upstream-secret-response")

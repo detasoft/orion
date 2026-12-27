@@ -41,6 +41,7 @@ dependencies {
         api 'jakarta.inject:jakarta.inject-api:2.0.1'
         api 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.5'
         api 'net.bytebuddy:byte-buddy:1.17.7'
+        api 'org.mockito:mockito-core:5.20.0'
         api "net.sourceforge.pmd:pmd-cli:$pmd"
         api "net.sourceforge.pmd:pmd-java:$pmd"
         api "org.antlr:antlr4:$antlr"

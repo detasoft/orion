@@ -1,8 +1,14 @@
 dependencies {
+    testImplementation 'org.mockito:mockito-core'
     testImplementation project(':tests:integration-test-support')
     api project(':git:git-native-storage')
     api project(':git:git-client')
     testImplementation 'org.eclipse.jgit:org.eclipse.jgit'
     api project(':core:configuration')
     testImplementation project(':core:acl')
+}
+
+tasks.named('test') {
+    def mockito = configurations.testRuntimeClasspath.filter { it.name.startsWith('mockito-core-') }
+    jvmArgumentProviders.add({ ["-javaagent:${mockito.singleFile}"] } as CommandLineArgumentProvider)
 }

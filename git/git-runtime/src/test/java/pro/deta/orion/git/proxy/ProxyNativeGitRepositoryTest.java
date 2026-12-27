@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -67,9 +68,11 @@ class ProxyNativeGitRepositoryTest {
         AtomicInteger refreshes = new AtomicInteger();
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
                 new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
-                (ignoredLocation, ignoredTransport, ignoredRepository) -> refreshes.incrementAndGet(),
-                (ignoredLocation, ignoredTransport, ignoredRepository, received, updates, atomic) ->
-                        Collections.nCopies(updates.size(), false));
+                mock(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(
+                        (loc, transport, target) -> refreshes.incrementAndGet())),
+                mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
+                        (loc, transport, target, received, updates, atomic) ->
+                                Collections.nCopies(updates.size(), false))));
 
         List<RefUpdateResult> results = proxy.publishReceivedPack(
                 ingest(repository, update),
@@ -124,11 +127,13 @@ class ProxyNativeGitRepositoryTest {
             AtomicInteger publications = new AtomicInteger();
             ProxyNativeGitRepository runtime = new ProxyNativeGitRepository(
                     repository.name(), location, repository, factory,
-                    (selected, transport, target) -> { if (failFetch) throw required; },
-                    (selected, transport, target, received, updates, atomic) -> {
-                        publications.incrementAndGet();
-                        throw required;
-                    });
+                    mock(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(
+                            (selected, transport, target) -> { if (failFetch) throw required; })),
+                    mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
+                            (selected, transport, target, received, updates, atomic) -> {
+                                publications.incrementAndGet();
+                                throw required;
+                            })));
             Optional<PackChecksum> pack = ingest(repository, update);
             assertThatThrownBy(() -> runtime.publishReceivedPack(pack, update.refUpdates(), true))
                     .isInstanceOf(BootstrapGitProxyException.class)

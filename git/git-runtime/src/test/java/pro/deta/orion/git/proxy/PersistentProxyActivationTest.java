@@ -367,7 +367,7 @@ class PersistentProxyActivationTest {
 
         ProxyFixture provider() {
             return new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
-                    new BootstrapSecretResolver(Map.of("TOKEN", "external-token")),
+                    Map.of("TOKEN", "external-token"),
                     (location, transport, repository) -> {
                         if (location.remoteUri().equals(unavailable.get())) {
                             throw new IllegalStateException("Upstream unavailable");

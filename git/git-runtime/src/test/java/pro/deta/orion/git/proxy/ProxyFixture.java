@@ -1,22 +1,43 @@
 package pro.deta.orion.git.proxy;
 
+import org.mockito.MockSettings;
+import org.mockito.MockedConstruction;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 
+import java.util.Map;
 import java.util.Optional;
+
+import static org.mockito.AdditionalAnswers.answer;
+import static org.mockito.AdditionalAnswers.answerVoid;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.withSettings;
 
 final class ProxyFixture {
     final GitRepositories repositories;
     final GitRepositoryFactory factory;
     final GitProxyConfiguration proxies;
 
-    ProxyFixture(GitStorage storage, BootstrapSecretResolver resolver,
+    ProxyFixture(GitStorage storage, Map<String, String> environment,
             BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
         repositories = new GitRepositories(storage);
-        factory = new GitRepositoryFactory(repositories, resolver, fetcher, pusher);
+        try (MockedConstruction<NativeBootstrapGitFetcher> fetch = mockConstruction(
+                     NativeBootstrapGitFetcher.class, fetching(fetcher));
+             MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
+                     NativeBootstrapGitPusher.class, pushing(pusher))) {
+            factory = new GitRepositoryFactory(repositories, environment);
+        }
         proxies = new GitProxyConfiguration(factory, repositories);
+    }
+
+    static MockSettings fetching(BootstrapGitFetcher fetcher) {
+        return withSettings().defaultAnswer(answerVoid(fetcher::fetch));
+    }
+
+    static MockSettings pushing(BootstrapGitPusher pusher) {
+        return withSettings().defaultAnswer(answer(pusher::push));
     }
 
     Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {

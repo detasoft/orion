@@ -161,7 +161,7 @@ class BootstrapSshTrustTest {
             server.setCommandFactory((channel, command) -> new UnknownCommand(command));
             server.start();
             provider = new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
-                    new BootstrapSecretResolver(Map.of("SSH_PASSWORD", "secret-password")),
+                    Map.of("SSH_PASSWORD", "secret-password"),
                     (location, transport, repository) -> {
                         try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,
                                 location.remoteUri(), GitClientOptions.defaults())) {

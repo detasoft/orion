@@ -31,24 +31,17 @@ public final class GitRepositoryFactory {
     public static final String MATERIAL_SOURCE = "material";
     private final GitRepositories provider;
     private final BootstrapGitTransportFactory transportFactory;
-    private final BootstrapGitFetcher fetcher;
-    private final BootstrapGitPusher pusher;
+    private final NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
+    private final NativeBootstrapGitPusher pusher = new NativeBootstrapGitPusher();
     private final ConcurrentMap<String, ProxyNativeGitRepository> bootstrapBindings =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<String, String> bootstrapSources = new ConcurrentHashMap<>();
     private boolean activated;
 
     public GitRepositoryFactory(GitRepositories repositories, Map<String, String> environment) {
-        this(repositories, new BootstrapSecretResolver(environment),
-                new NativeBootstrapGitFetcher(), new NativeBootstrapGitPusher());
-    }
-
-    GitRepositoryFactory(GitRepositories repositories, BootstrapSecretResolver secretResolver,
-            BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
         this.provider = Objects.requireNonNull(repositories);
-        this.fetcher = fetcher;
-        this.pusher = pusher;
-        transportFactory = new BootstrapGitTransportFactory(secretResolver, this::bootstrapSections);
+        transportFactory = new BootstrapGitTransportFactory(
+                new BootstrapSecretResolver(environment), this::bootstrapSections);
     }
 
     synchronized void finishBootstrap() {

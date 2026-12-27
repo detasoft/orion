@@ -23,8 +23,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     private final BootstrapGitLocation location;
     private final NativeGitRepository repository;
     private final BootstrapGitTransportFactory transportFactory;
-    private final BootstrapGitFetcher fetcher;
-    private final BootstrapGitPusher pusher;
+    private final NativeBootstrapGitFetcher fetcher;
+    private final NativeBootstrapGitPusher pusher;
     private volatile AtomicReference<SyncObservation> observation =
             new AtomicReference<>(new SyncObservation(SyncStatus.NOT_CHECKED, null));
     private volatile boolean available = true;
@@ -34,8 +34,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
             BootstrapGitLocation location,
             NativeGitRepository repository,
             BootstrapGitTransportFactory transportFactory,
-            BootstrapGitFetcher fetcher,
-            BootstrapGitPusher pusher) {
+            NativeBootstrapGitFetcher fetcher,
+            NativeBootstrapGitPusher pusher) {
         super(name, repository);
         this.location = Objects.requireNonNull(location, "location");
         this.repository = Objects.requireNonNull(repository, "repository");

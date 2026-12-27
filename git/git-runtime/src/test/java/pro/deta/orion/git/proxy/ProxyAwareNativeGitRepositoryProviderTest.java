@@ -212,7 +212,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         var visited = new ArrayList<String>();
         var unavailable = new AtomicBoolean(true);
         var provider = new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
-                new BootstrapSecretResolver(Map.of()), (location, transport, repository) -> {
+                Map.of(), (location, transport, repository) -> {
                     visited.add(location.remoteUri().getPath());
                     if (location.remoteUri().getPath().equals("/other.git") && unavailable.get()) {
                         throw new BootstrapGitProxyException("authentication", AUTHENTICATION_FAILED);
@@ -265,7 +265,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     void recordsSafeNativeAuthenticationFailureThenRecovery() {
         var failure = new AtomicReference<GitClientFailure>();
         var provider = new ProxyFixture(
-                GitStorage.inMemory(testRuntime.events()), new BootstrapSecretResolver(Map.of()),
+                GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> {
                     if (failure.get() != null) {
                         new NativeBootstrapGitFetcher().fetch(location, (service, uri, options) -> {
@@ -304,7 +304,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     void passesPreparedPackUnchangedToTheUpstreamPusher() throws Exception {
         ArrayList<byte[]> forwarded = new ArrayList<>();
         ProxyFixture provider = new ProxyFixture(
-                GitStorage.inMemory(testRuntime.events()), new BootstrapSecretResolver(Map.of()),
+                GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> { },
                 (location, transport, repository, received, updates, atomic) -> {
                     ByteArrayOutputStream exported = new ByteArrayOutputStream();
@@ -529,7 +529,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         void openProxy() {
             ProxyFixture provider = new ProxyFixture(
                     GitStorage.inMemory(testRuntime.events()),
-                    new BootstrapSecretResolver(Map.of()),
+                    Map.of(),
                     (location, transport, repository) -> refreshes.incrementAndGet(),
                     (location, transport, repository, received, updates, atomic) -> {
                         pushes.incrementAndGet();
@@ -741,7 +741,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     void keepsOrdinaryLocalRepositoriesDirect() throws Exception {
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
         AtomicInteger refreshes = new AtomicInteger();
-        ProxyFixture provider = new ProxyFixture(backend, new BootstrapSecretResolver(Map.of()),
+        ProxyFixture provider = new ProxyFixture(backend, Map.of(),
                 (location, transport, repository) -> refreshes.incrementAndGet(), (location, transport,
                 repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
@@ -888,7 +888,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
         AtomicInteger refreshes = new AtomicInteger();
         ProxyFixture provider = new ProxyFixture(
-                backend, new BootstrapSecretResolver(Map.of("OLD_TOKEN", "old", "NEW_TOKEN", "new")),
+                backend, Map.of("OLD_TOKEN", "old", "NEW_TOKEN", "new"),
                 (location, transport, repository) -> {
                     if (refreshes.incrementAndGet() == 1) {
                         throw new IllegalStateException("upstream unavailable");
@@ -917,7 +917,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     void failedSharedRefreshPreservesOriginalBindingAndReleasesTheNewSource() {
         AtomicInteger refreshes = new AtomicInteger();
         ProxyFixture provider = new ProxyFixture(
-                GitStorage.inMemory(testRuntime.events()), new BootstrapSecretResolver(Map.of()),
+                GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> {
                     if (refreshes.incrementAndGet() == 2) {
                         throw new IllegalStateException("upstream unavailable");
@@ -1069,7 +1069,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
     private static ProxyFixture provider(GitStorage backend) {
         return new ProxyFixture(
-                backend, new BootstrapSecretResolver(Map.of()),
+                backend, Map.of(),
                 (location, transport, repository) -> { },
                 (location, transport, repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
@@ -1087,7 +1087,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             Map<String, String> environment) {
         return new ProxyFixture(
                 GitStorage.inMemory(testRuntime.events()),
-                new BootstrapSecretResolver(environment),
+                environment,
                 (location, transport, repository) -> refreshes.incrementAndGet(),
                 (location, transport, repository, received, updates, atomic) -> {
                     pushes.incrementAndGet();

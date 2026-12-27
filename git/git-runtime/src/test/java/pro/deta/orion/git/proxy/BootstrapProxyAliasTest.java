@@ -89,7 +89,7 @@ class BootstrapProxyAliasTest {
 
     private ProxyFixture factory(Runnable duringFetch) {
         return new ProxyFixture(GitStorage.inMemory(runtime.events()),
-                new BootstrapSecretResolver(Map.of()), (location, transport, repository) -> {
+                Map.of(), (location, transport, repository) -> {
                     fetches.incrementAndGet();
                     duringFetch.run();
                 }, (location, transport, repository, received, updates, atomic) -> List.of());
