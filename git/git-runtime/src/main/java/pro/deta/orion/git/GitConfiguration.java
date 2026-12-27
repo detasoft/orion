@@ -6,7 +6,10 @@ import pro.deta.orion.util.Subscription;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 
-/** Applies the first revision before network startup and later revisions off the editor's event thread. */
+/**
+ * Registers repositories and activates proxies before network startup. On later revisions, registers
+ * repositories synchronously and submits proxy activation to the executor.
+ */
 @Slf4j
 public final class GitConfiguration implements AutoCloseable {
     private final Function<Runnable, Subscription> subscribe;
