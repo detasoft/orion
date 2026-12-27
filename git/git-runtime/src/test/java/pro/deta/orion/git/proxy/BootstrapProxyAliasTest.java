@@ -2,6 +2,7 @@ package pro.deta.orion.git.proxy;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
@@ -18,10 +19,13 @@ import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +50,57 @@ class BootstrapProxyAliasTest {
         source.setPath("orion.xml");
         source.setAuth(Map.of());
         return source;
+    }
+
+    @Test
+    void opensAndClosesLocalGitHubAndProxyRepositories(@TempDir Path root) throws Exception {
+        List<URI> fetched = new ArrayList<>();
+        GitStorage storage = GitStorage.file(root, runtime.events());
+        ProxyFixture fixture = new ProxyFixture(storage, Map.of("GITHUB_TOKEN", "test-token"),
+                (location, transport, repository) -> {
+                    fetched.add(location.remoteUri());
+                    FileTestSupport.initialize(repository, "main");
+                }, (location, transport, repository, received, updates, atomic) -> List.of());
+        NativeGitRepository local;
+        NativeGitRepository github;
+        NativeGitRepository proxy;
+        try (storage; GitRepositoryFactory factory = fixture.bootstrap) {
+            RepositoryName name = RepositoryName.parse("local");
+            try (NativeGitRepository created = storage.create(name).valueOrFailure("create")) {
+                FileTestSupport.initialize(created, "main");
+            }
+            local = factory.open(name.value(), storage).valueOrFailure("open local");
+            fixture.repositories.register(name.value(), local);
+            assertThat(fixture.find(name.value())).isSameAs(local);
+
+            URI upstream = URI.create("https://github.com/octocat/Hello-World.git");
+            BootstrapSourceConfig source = configurationSource();
+            source.setLocation("git+" + upstream);
+            source.setAuth(Map.of("credentialKind", "token", "credential", "env:GITHUB_TOKEN"));
+            factory.initializeBootstrap("configuration", source).orElseThrow();
+            github = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
+
+            URI mirror = URI.create("file:///mirror.git");
+            GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("mirror"),
+                    new GitProxyBinding.Direct(mirror, GitCredentialKind.NONE, Optional.empty(), Optional.empty()),
+                    "main");
+            current.set(revision("r1", List.of(binding)));
+            fixture.proxies.activate(current::get, secrets);
+            proxy = fixture.repositories.registered(binding.publicRepositoryName()).orElseThrow();
+
+            assertThat(fetched).containsExactly(upstream, mirror);
+            assertThat(proxy.repositoryId()).isNotEqualTo(github.repositoryId());
+            for (NativeGitRepository repository : List.of(local, github, proxy)) {
+                assertThat(repository.refs()).containsKey("refs/heads/main");
+            }
+        }
+        assertThatThrownBy(local::head).hasMessageContaining("closed");
+        for (NativeGitRepository remote : List.of(github, proxy)) {
+            assertThatThrownBy(remote::refresh).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Proxy binding is unavailable");
+            assertThatThrownBy(remote.eventSource()::head).hasMessageContaining("closed");
+        }
+        assertThat(fetched).hasSize(2);
     }
 
     @Test
