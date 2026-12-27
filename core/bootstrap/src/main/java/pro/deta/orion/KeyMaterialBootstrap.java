@@ -60,8 +60,9 @@ public final class KeyMaterialBootstrap {
         KeyMaterialResourceResolver resolver = KeyMaterialResourceResolver.standard(environment);
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
-            Optional<GitFile> gitSource = factory.resolveBootstrap(
-                    GitRepositoryFactory.MATERIAL_SOURCE, material, createIfMissing);
+            Optional<GitFile> gitSource = createIfMissing
+                    ? factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material)
+                    : factory.openBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material);
             BlobStorage store = gitSource.isPresent()
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(

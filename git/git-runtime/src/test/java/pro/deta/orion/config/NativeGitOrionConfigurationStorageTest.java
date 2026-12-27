@@ -1,5 +1,6 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.*;
 
 import pro.deta.orion.git.nativestorage.GitRef;
@@ -56,7 +57,8 @@ class NativeGitOrionConfigurationStorageTest {
         String secondaryPath = "config/roles.xml";
         GitStorage backing = GitStorage.inMemory(testRuntime.events());
         testRuntime.own(backing);
-        NativeGitRepository repository = backing.openOrCreate("bootstrap/proxy-alias");
+        NativeGitRepository repository = backing.create(RepositoryName.parse("bootstrap/proxy-alias"))
+                .valueOrFailure("create proxy");
         testRuntime.own(repository);
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
@@ -108,8 +110,8 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setLocation("local:team%2Frepo");
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
-        GitFile configurationFile = factory.resolveBootstrap(
-                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
+        GitFile configurationFile = factory.openBootstrap(
+                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration).orElseThrow();
         assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())
                 .isEqualTo("team/repo");
         BlobOrionConfigurationStorage storage =

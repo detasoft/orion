@@ -49,7 +49,7 @@ class BootstrapProxyAliasTest {
     @Test
     void aliasReportsFirstBootstrapFetchWithoutRefreshing() {
         ProxyFixture factory = factory(() -> {});
-        factory.resolveBootstrap("configuration", configurationSource(), true).orElseThrow();
+        factory.bootstrap.initializeBootstrap("configuration", configurationSource()).orElseThrow();
         GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
                 new GitProxyBinding.Bootstrap(), null);
         current.set(revision("r1", List.of(alias)));
@@ -65,8 +65,8 @@ class BootstrapProxyAliasTest {
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
         ProxyFixture factory = factory(() -> {});
         BootstrapSourceConfig source = configurationSource();
-        GitFile file = factory.resolveBootstrap("configuration", source, true).orElseThrow();
-        factory.resolveBootstrap("material", source, true);
+        GitFile file = factory.bootstrap.initializeBootstrap("configuration", source).orElseThrow();
+        factory.bootstrap.initializeBootstrap("material", source);
         assertThat(fetches).hasValue(2);
         assertThat(factory.find("bootstrap-material-set").repositoryId().name())
                 .isEqualTo("bootstrap");

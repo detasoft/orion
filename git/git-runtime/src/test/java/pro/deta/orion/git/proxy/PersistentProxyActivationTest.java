@@ -381,7 +381,7 @@ class PersistentProxyActivationTest {
         }
 
         String prepareMaterial(ProxyFixture factory) {
-            factory.resolveBootstrap("material", source(), true).orElseThrow();
+            factory.bootstrap.initializeBootstrap("material", source()).orElseThrow();
             return "bootstrap-material-set";
         }
 

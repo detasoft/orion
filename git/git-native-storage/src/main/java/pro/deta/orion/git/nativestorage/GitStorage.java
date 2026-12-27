@@ -22,20 +22,6 @@ public interface GitStorage extends AutoCloseable {
 
     Result<NativeGitRepository> create(RepositoryName name);
 
-    default NativeGitRepository openOrCreate(String repositoryName) {
-        RepositoryName name = RepositoryName.parse(repositoryName);
-        Result<NativeGitRepository> result = open(name);
-        if (result instanceof Result.Failure<NativeGitRepository> missing
-                && missing.code() == Result.FailureCode.NOT_FOUND) {
-            result = create(name);
-            if (result instanceof Result.Failure<NativeGitRepository> raced
-                    && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
-                result = open(name);
-            }
-        }
-        return result.valueOrFailure("Cannot open Git repository");
-    }
-
     @Override
     void close();
 }

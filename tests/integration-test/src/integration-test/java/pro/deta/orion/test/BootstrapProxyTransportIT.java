@@ -80,8 +80,8 @@ class BootstrapProxyTransportIT {
                             new pro.deta.orion.event.OrionEventManager());
                  GitRepositories probe = new GitRepositories()) {
                 GitRepositoryFactory factory = new GitRepositoryFactory(probe, probeStorage, environment);
-                factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
-                        configuration.getBootstrap().getConfiguration(), false).orElseThrow();
+                factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
+                        configuration.getBootstrap().getConfiguration()).orElseThrow();
                 String upstreamCache = probe.find("bootstrap-config")
                         .valueOrFailure("bootstrap-config").repositoryId().name();
                 assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
@@ -258,8 +258,7 @@ class BootstrapProxyTransportIT {
         try (GitStorage storage = GitStorage.inMemory(new pro.deta.orion.event.OrionEventManager());
              GitRepositories repositories = new GitRepositories()) {
             GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, environment);
-            assertThatThrownBy(() -> factory.resolveBootstrap(
-                    GitRepositoryFactory.CONFIGURATION_SOURCE, source, false))
+            assertThatThrownBy(() -> factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Remote Git bootstrap failed during upstream discovery");
         }

@@ -799,7 +799,7 @@ class OrionAdminProxyMutationTest {
             GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
             if (bootstrapSource != null) {
                 GitRepositoryFactory factory = new GitRepositoryFactory(repositories, gitStorage, java.util.Map.of());
-                factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, bootstrapSource, false);
+                factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, bootstrapSource);
             }
             provider = new GitProxyConfiguration(repositories, gitStorage);
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),

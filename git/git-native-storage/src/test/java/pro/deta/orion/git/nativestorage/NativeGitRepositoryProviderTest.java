@@ -23,7 +23,7 @@ class NativeGitRepositoryProviderTest {
     void physicalDataIsAccessibleOnlyWhileRegistered(@TempDir Path directory) {
         GitStorage storage = GitStorage.file(directory, testRuntime.events());
         try (storage; GitRepositories repositories = new GitRepositories()) {
-            NativeGitRepository local = repositories.openBacking("team/repo", storage);
+            NativeGitRepository local = repositories.create("team/repo", storage).valueOrFailure("create");
             repositories.register(RepositoryName.BOOTSTRAP_CONFIG, local);
             assertThat(repositories.registeredNames()).isEmpty();
             assertThat(repositories.find("team/repo").isFailure()).isTrue();
@@ -153,7 +153,7 @@ class NativeGitRepositoryProviderTest {
             }
         };
         GitRepositories provider = new GitRepositories();
-        provider.openBacking("repo", source);
+        provider.open("repo", source).valueOrFailure("open");
         provider.register("repo", failingHandle("view", closed, handleFailure));
 
         assertThatThrownBy(() -> {
@@ -180,8 +180,9 @@ class NativeGitRepositoryProviderTest {
     }
 
     @Test
-    void opensCacheCreatedByAnotherOwnerDuringBootstrap() {
+    void openingAndCreatingAreSeparateWhenAnotherOwnerWinsTheRace() {
         AtomicInteger opens = new AtomicInteger();
+        AtomicInteger creates = new AtomicInteger();
         NativeGitRepository cached =
                 NativeGitRepository.createInMemory(
                         RepositoryName.parse("bootstrap"), testRuntime.events());
@@ -200,6 +201,7 @@ class NativeGitRepositoryProviderTest {
 
             @Override
             public Result<NativeGitRepository> create(RepositoryName name) {
+                creates.incrementAndGet();
                 return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS, "Created concurrently");
             }
 
@@ -208,9 +210,15 @@ class NativeGitRepositoryProviderTest {
             }
         };
         try (backing; GitRepositories provider = new GitRepositories()) {
-            assertThat(provider.openBacking("bootstrap", backing)).isSameAs(cached);
-            assertThat(opens).hasValue(2);
-            assertThat(provider.openBacking("bootstrap", backing)).isSameAs(cached);
+            assertThat(provider.open("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
+            assertThat(creates).hasValue(0);
+            assertThat(provider.create("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+            assertThat(creates).hasValue(1);
+            assertThat(opens).hasValue(1);
+            assertThat(provider.open("bootstrap", backing).valueOrFailure("retry")).isSameAs(cached);
+            assertThat(provider.open("bootstrap", backing).valueOrFailure("cached")).isSameAs(cached);
             assertThat(opens).hasValue(2);
         }
     }

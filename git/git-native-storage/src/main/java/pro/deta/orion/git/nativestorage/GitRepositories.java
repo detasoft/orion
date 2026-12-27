@@ -118,6 +118,18 @@ public class GitRepositories implements AutoCloseable {
             return new Result.Failure<>(create ? Result.FailureCode.NOT_SUPPORTED : Result.FailureCode.NOT_FOUND,
                     "Repository is not registered: " + name.value());
         }
+        return resolve(name, selected, create);
+    }
+
+    public Result<NativeGitRepository> open(String name, GitStorage storage) {
+        return operation(() -> resolve(RepositoryName.parse(name), storage, false));
+    }
+
+    public Result<NativeGitRepository> create(String name, GitStorage storage) {
+        return operation(() -> resolve(RepositoryName.parse(name), storage, true));
+    }
+
+    private Result<NativeGitRepository> resolve(RepositoryName name, GitStorage selected, boolean create) {
         RepositoryKey key = new RepositoryKey(name.value(), selected);
         AtomicReference<Result<NativeGitRepository>> result = new AtomicReference<>();
         opened.compute(key, (ignored, existing) -> {
@@ -135,13 +147,6 @@ public class GitRepositories implements AutoCloseable {
     private static Result<NativeGitRepository> alreadyExists(RepositoryName name) {
         return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS,
                 "Native repository already exists: " + name.value());
-    }
-
-    public NativeGitRepository openBacking(String repositoryName, GitStorage storage) {
-        return operation(() -> {
-            String name = RepositoryName.parse(repositoryName).value();
-            return opened.computeIfAbsent(new RepositoryKey(name, storage), key -> storage.openOrCreate(name));
-        });
     }
 
     public boolean backingExists(String repositoryName, GitStorage storage) {

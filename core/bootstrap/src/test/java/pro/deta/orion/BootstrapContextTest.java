@@ -135,20 +135,19 @@ class BootstrapContextTest {
 
             @Override
             public Result<NativeGitRepository> open(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                if (!exists(name)) {
-                    return new Result.Failure<>(Result.FailureCode.NOT_FOUND, "Missing repository");
-                }
-                return borrowed(owner.openBacking(name.value(), memory));
+                return borrowed(owner.open(name.value(), memory));
             }
 
             @Override
             public Result<NativeGitRepository> create(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(owner.openBacking(name.value(), memory));
+                return borrowed(owner.create(name.value(), memory));
             }
         };
     }
 
-    private Result<NativeGitRepository> borrowed(NativeGitRepository repository) {
+    private Result<NativeGitRepository> borrowed(Result<NativeGitRepository> result) {
+        if (result instanceof Result.Failure<NativeGitRepository>) return result;
+        NativeGitRepository repository = result.valueOrFailure("open test repository");
         return new Result.Success<>(new NativeGitRepository(repository.name(), repository.storage(),
                 repository.index(), testRuntime.unstartedEvents()) {
             @Override
@@ -886,6 +885,18 @@ class BootstrapContextTest {
         configuration.getBootstrap().getConfiguration().setLocation(location);
         assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT,
                 GitStorage.inMemory(testRuntime.unstartedEvents())));
+    }
+
+    @Test
+    void openingMissingLocalConfigurationDoesNotCreateItsRepository() {
+        BootstrapConfiguration configuration = configuration();
+        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
+
+        assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT, true));
+        try (GitStorage storage = GitStorage.file(
+                new ConfigurationContext(configuration).getFileGitStoragePath(), testRuntime.unstartedEvents())) {
+            assertThat(storage.exists(RepositoryName.parse("orion"))).isFalse();
+        }
     }
 
     @Test

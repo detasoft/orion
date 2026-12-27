@@ -180,8 +180,10 @@ class BootstrapProxyEndpointIT {
                         lifecycle.waitForStarting();
                         int port = "http".equals(transport)
                                 ? component.httpTransport().boundHttpPort() : component.sshTransport().boundPort();
-                        NativeGitRepository modifiedRepository = bootstrap.repositoryProvider()
-                                .openBacking("ordinary", bootstrap.defaultStorage());
+                        NativeGitRepository modifiedRepository = (launch == 0
+                                ? bootstrap.repositoryProvider().create("ordinary", bootstrap.defaultStorage())
+                                : bootstrap.repositoryProvider().open("ordinary", bootstrap.defaultStorage()))
+                                .valueOrFailure("ordinary repository");
                         bootstrap.repositoryProvider().register("ordinary", modifiedRepository);
                         if (launch == 0) {
                             var acl = component.orionAccessControlService();

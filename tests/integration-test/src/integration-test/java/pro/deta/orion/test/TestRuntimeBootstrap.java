@@ -97,10 +97,8 @@ final class TestRuntimeBootstrap {
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
         GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, System.getenv());
-        GitFile file = factory.resolveBootstrap(
-                GitRepositoryFactory.CONFIGURATION_SOURCE,
-                configuration.getBootstrap().getConfiguration(),
-                true).orElseThrow();
+        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
+                configuration.getBootstrap().getConfiguration()).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(file))

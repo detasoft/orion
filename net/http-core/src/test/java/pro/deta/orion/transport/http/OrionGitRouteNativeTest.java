@@ -2,6 +2,7 @@ package pro.deta.orion.transport.http;
 
 import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -261,7 +262,8 @@ class OrionGitRouteNativeTest {
                 }
             }
         }
-        NativeGitRepository downloaded = GitStorage.inMemory(testRuntime.events()).openOrCreate("downloaded");
+        NativeGitRepository downloaded = NativeGitRepository.createInMemory(
+                RepositoryName.parse("downloaded"), testRuntime.events());
         testRuntime.own(downloaded);
         try (BufferedByteInputV2 input = new BufferedByteInputV2(
                 new ByteArrayInputStream(packBytes.toByteArray()))) {

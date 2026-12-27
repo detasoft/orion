@@ -1,6 +1,7 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -113,8 +114,8 @@ class GitBlockingWireSessionTest {
                 assertThat(offset).isNotNegative();
                 pack = Arrays.copyOfRange(response, offset, response.length);
             }
-            NativeGitRepository downloaded = GitStorage.inMemory(testRuntime.events())
-                    .openOrCreate("downloaded");
+            NativeGitRepository downloaded = NativeGitRepository.createInMemory(
+                    RepositoryName.parse("downloaded"), testRuntime.events());
             testRuntime.own(downloaded);
             downloaded.publishPack(pack, List.of(), false, GitNativeRepositoryAccessHook.ALLOW_ALL);
             assertThat(downloaded.readObject(new ObjectId(MAIN_ID))).isPresent();

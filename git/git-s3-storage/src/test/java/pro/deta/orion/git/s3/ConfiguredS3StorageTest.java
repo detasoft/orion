@@ -88,7 +88,8 @@ class ConfiguredS3StorageTest {
     @Test
     void retainsLocalBootstrapWithoutReadingItsOwnConfiguration() throws Exception {
         try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
-            NativeGitRepository local = fixture.provider.openBacking("orion", fixture.storage);
+            NativeGitRepository local = fixture.provider.create("orion", fixture.storage)
+                    .valueOrFailure("create local bootstrap");
             GitFile file = local.ref("main").file("orion.xml");
             byte[] content = {1, 2};
             CommitId revision = file.write(null, content, new VcChangeDescription(VcChangeAuthor.EMPTY, "init"));

@@ -33,8 +33,9 @@ public final class ConfigurationBootstrap {
             }
             return new BlobOrionConfigurationStorage(new LocalBlobStorage(file, events), events);
         }
-        GitFile file = factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source,
-                        source.isCreateDefaultIfMissing())
+        GitFile file = (source.isCreateDefaultIfMissing()
+                ? factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source)
+                : factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source))
                 .orElseThrow(() -> new IllegalArgumentException("Configuration requires a Git repository"));
         return storage(file);
     }

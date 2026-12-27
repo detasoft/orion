@@ -49,7 +49,8 @@ final class RemoteBootstrapTestSupport {
         GitStorage storage = GitStorage.file(
                 new ConfigurationContext(upstream.configuration()).getFileGitStoragePath(),
                 repositories.find("bootstrap-config").valueOrFailure("configuration").events());
-        NativeGitRepository repository = repositories.openBacking("bootstrap-inputs", storage);
+        NativeGitRepository repository = repositories.create("bootstrap-inputs", storage)
+                .valueOrFailure("create bootstrap inputs");
         repositories.register(repository.name(), repository);
         return repository;
     }

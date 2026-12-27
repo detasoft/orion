@@ -53,7 +53,7 @@ class GitConfigurationTest {
             BootstrapSourceConfig source = new BootstrapSourceConfig();
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
-            GitFile file = factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, true)
+            GitFile file = factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source)
                     .orElseThrow();
             BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(file);
             runtime.own(storage);

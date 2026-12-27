@@ -9,6 +9,7 @@ import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.IOException;
@@ -35,11 +36,15 @@ public final class GitRepositoryFactory {
         secrets = new BootstrapSecretResolver(environment);
     }
 
-    public Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
-        return repositories.duringBootstrap(() -> openBootstrap(id, source, allowMissing));
+    public Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source) {
+        return repositories.duringBootstrap(() -> bootstrapFile(id, source, false));
     }
 
-    private Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
+    public Optional<GitFile> initializeBootstrap(String id, BootstrapSourceConfig source) {
+        return repositories.duringBootstrap(() -> bootstrapFile(id, source, true));
+    }
+
+    private Optional<GitFile> bootstrapFile(String id, BootstrapSourceConfig source, boolean allowMissing) {
         String alias = switch (id) {
             case CONFIGURATION_SOURCE -> RepositoryName.BOOTSTRAP_CONFIG;
             case MATERIAL_SOURCE -> RepositoryName.BOOTSTRAP_MATERIAL_SET;
@@ -66,7 +71,9 @@ public final class GitRepositoryFactory {
             if (previous != null && !previous.name().equals(local.value())) {
                 throw new IllegalStateException("Bootstrap source binding conflicts");
             }
-            repository = repositories.openBacking(local.value(), defaultStorage);
+            repository = allowMissing ? initialize(local.value())
+                    : repositories.open(local.value(), defaultStorage)
+                            .valueOrFailure("Cannot open Git repository");
         } else {
             ProxyNativeGitRepository proxy = existingProxy(id, previous, remote);
             if (proxy == null) {
@@ -147,8 +154,21 @@ public final class GitRepositoryFactory {
 
     ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
             BootstrapGitTransportFactory transportFactory) {
-        NativeGitRepository cache = repositories.openBacking(name, defaultStorage);
+        NativeGitRepository cache = initialize(name);
         return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
+    }
+
+    private NativeGitRepository initialize(String name) {
+        Result<NativeGitRepository> result = repositories.open(name, defaultStorage);
+        if (result instanceof Result.Failure<NativeGitRepository> missing
+                && missing.code() == Result.FailureCode.NOT_FOUND) {
+            result = repositories.create(name, defaultStorage);
+            if (result instanceof Result.Failure<NativeGitRepository> raced
+                    && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
+                result = repositories.open(name, defaultStorage);
+            }
+        }
+        return result.valueOrFailure("Cannot initialize Git repository");
     }
 
     private static String repositoryPath(String value) {

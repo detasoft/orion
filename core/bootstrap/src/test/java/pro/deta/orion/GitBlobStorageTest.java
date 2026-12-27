@@ -491,7 +491,7 @@ class GitBlobStorageTest {
         source.setPath(MATERIAL_PATH);
         testRuntime.own(repositories);
         GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of());
-        GitFile file = factory.resolveBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source, true)
+        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source)
                 .orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 

@@ -133,6 +133,25 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     }
 
     @Test
+    void writerCannotCreateARegisteredRepositoryOnFirstPush() throws Exception {
+        Grant grant = new Grant("writer", List.of(
+                new GrantExpression(GrantKey.REPOSITORY, "demo"),
+                new GrantExpression(GrantKey.READ_WRITE, "true")));
+        AuthenticatedRepositoryAccessHook hook = new AuthenticatedRepositoryAccessHook(
+                SecurityContext.createContext().withUserIdentity(new InternalUserImpl("writer", List.of(grant))));
+
+        assertThat(backend.isRegistered("demo")).isTrue();
+        assertThatThrownBy(() -> service.open(receiveRequest("demo"), hook))
+                .isInstanceOf(AccessDeniedException.class).hasMessageContaining("repository create");
+        assertThat(backend.exists("demo")).isFalse();
+
+        createRepository(backend, "demo");
+        try (GitRepositoryContext ignored = service.open(receiveRequest("demo"), hook)) {
+            assertThat(backend.exists("demo")).isTrue();
+        }
+    }
+
+    @Test
     void opensExistingReceiveRepositoryAfterReceiveAndWriteHooks() throws Exception {
         NativeGitRepository repository = createRepository(backend, "demo");
         ObjectId object = repository.writeObject(GitObjectType.BLOB, new byte[]{2});

@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.jupiter.api.Test;
@@ -177,7 +178,8 @@ class NativeBootstrapGitPusherTest {
     }
 
     private NativeGitRepository repository(BootstrapGitLocation location) {
-        return GitStorage.inMemory(testRuntime.events()).openOrCreate(location.proxyName());
+        return GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
     }
 
     private Upstream upstream(String name, String content) throws Exception {

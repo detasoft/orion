@@ -61,7 +61,7 @@ class NativeBootstrapGitFetcherTest {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .openOrCreate(location.proxyName());
+                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
 
         try {
@@ -91,7 +91,7 @@ class NativeBootstrapGitFetcherTest {
         Path missing = tempDir.resolve("credential-looking-upstream.git");
         BootstrapGitLocation location = location(missing);
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .openOrCreate(location.proxyName());
+                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
 
         assertThatThrownBy(() -> {
             new NativeBootstrapGitFetcher().fetch(
@@ -109,7 +109,7 @@ class NativeBootstrapGitFetcherTest {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .openOrCreate(location.proxyName());
+                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         String firstId = upstream.git().getRepository().resolve("refs/heads/main").name();
         try {
