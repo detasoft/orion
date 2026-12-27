@@ -14,13 +14,14 @@ import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.data.Head;
+import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
@@ -59,10 +60,7 @@ class BootstrapProxyAliasTest {
         List<URI> fetched = new ArrayList<>();
         Map<String, String> environment = Map.of("GITHUB_TOKEN", "test-token",
                 "ORION_REPO_ROOT", root.resolve("local").toString());
-        BootstrapGitFetcher fetch = (location, transport, repository) -> {
-            fetched.add(location.remoteUri());
-            FileTestSupport.initialize(repository, "main");
-        };
+        BootstrapGitFetcher fetch = (location, transport, repository) -> fetched.add(location.remoteUri());
         NativeGitRepository local;
         NativeGitRepository github;
         NativeGitRepository proxy;
@@ -70,7 +68,6 @@ class BootstrapProxyAliasTest {
                      mockConstruction(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(fetch));
              GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment)) {
             local = factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create local");
-            FileTestSupport.initialize(local, "main");
             assertThat(factory.open("local:local").valueOrFailure("open local")).isSameAs(local);
             factory.repositories().register("local", local);
             assertThat(factory.repositories().find("local").valueOrFailure("find local")).isSameAs(local);
@@ -93,7 +90,8 @@ class BootstrapProxyAliasTest {
             assertThat(fetched).containsExactly(upstream, mirror);
             assertThat(proxy.repositoryId()).isNotEqualTo(github.repositoryId());
             for (NativeGitRepository repository : List.of(local, github, proxy)) {
-                assertThat(repository.refs()).containsKey("refs/heads/main");
+                assertThat(repository.refs()).isEmpty();
+                assertThat(repository.head()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             }
         }
         assertThatThrownBy(local::head).hasMessageContaining("closed");
