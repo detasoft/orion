@@ -1025,6 +1025,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> provider.bootstrap.openBootstrap("material", remoteSource("material.p12")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Bootstrap source path is unavailable: material");
+        assertThat(provider.repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isEmpty();
 
         BootstrapSourceConfig material = remoteSource("material.p12");
         material.setLocation("git+file:///material.git");

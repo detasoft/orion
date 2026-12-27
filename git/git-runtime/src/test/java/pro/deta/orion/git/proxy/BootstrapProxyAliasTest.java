@@ -11,11 +11,13 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
@@ -44,6 +46,30 @@ class BootstrapProxyAliasTest {
         source.setPath("orion.xml");
         source.setAuth(Map.of());
         return source;
+    }
+
+    @Test
+    void closingFactoryRevokesAllFilesSharingOneRemote() {
+        ProxyFixture fixture = factory(() -> {});
+        BootstrapSourceConfig keys = configurationSource();
+        keys.setPath("material.p12");
+        GitFile config = fixture.bootstrap.initializeBootstrap("configuration", configurationSource()).orElseThrow();
+        GitFile material = fixture.bootstrap.initializeBootstrap("material", keys).orElseThrow();
+        GitFile reopened = fixture.bootstrap.initializeBootstrap("material", keys).orElseThrow();
+        NativeGitRepository first = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
+        NativeGitRepository second = fixture.repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)
+                .orElseThrow();
+        assertThat(first).isNotSameAs(second);
+        assertThat(first.repositoryId()).isEqualTo(second.repositoryId());
+        int beforeClose = fetches.get();
+
+        fixture.bootstrap.close();
+
+        for (GitFile file : List.of(config, material, reopened)) {
+            assertThatThrownBy(file::revision).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Proxy binding is unavailable");
+        }
+        assertThat(fetches).hasValue(beforeClose);
     }
 
     @Test

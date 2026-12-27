@@ -99,7 +99,6 @@ public final class GitRepositoryFactory implements AutoCloseable {
 
         NativeGitRepository previous = repositories.registered(alias).orElse(null);
         NativeGitRepository repository;
-        ProxyNativeGitRepository created = null;
         if (remote == null) {
             RepositoryName local = RepositoryName.parse(location.substring("local:".length()));
             if (local.isReserved()) {
@@ -115,11 +114,9 @@ public final class GitRepositoryFactory implements AutoCloseable {
             ProxyNativeGitRepository proxy = existingProxy(id, previous, remote);
             if (proxy == null) {
                 String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : remote.proxyName();
-                created = createProxy(cache, remote, bootstrapTransport(secrets, repositories, id));
-                repository = created;
-            } else {
-                repository = proxy;
+                proxy = createProxy(cache, remote, bootstrapTransport(secrets, repositories, id));
             }
+            repository = previous == null ? proxy.named(alias) : proxy;
         }
 
         try {
@@ -127,13 +124,10 @@ public final class GitRepositoryFactory implements AutoCloseable {
             GitRef ref = repository.ref(remote == null ? source.selectedRef() : remote.refName());
             checkFile(id, ref, path, allowMissing);
             GitFile file = ref.file(path);
-            if (previous == null) {
-                repositories.register(alias, repository instanceof ProxyNativeGitRepository proxy
-                        ? proxy.named(alias) : repository);
-            }
+            if (previous == null) repositories.register(alias, repository);
             return Optional.of(file);
         } catch (RuntimeException failure) {
-            if (created != null) created.revoke();
+            if (previous == null && repository instanceof ProxyNativeGitRepository proxy) proxy.revoke();
             throw failure;
         }
     }
