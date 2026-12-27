@@ -1,0 +1,11 @@
+# Verify Git repository registry and publication regression
+
+Original daily plan: 2026-12-27 (Europe/Amsterdam).
+
+## Request
+Verify the recent explicit repository registry, atomic ref publication and pack lifecycle changes on current main (420604326147a039a2fb7fcac49c276f041a36d8). Exercise first push, project removal and registration, failed transfers and concurrent conditional ref updates.
+
+## Acceptance
+- Authorized first push succeeds; removed or unregistered projects cannot be accessed through stale lookups.
+- Failed transfers do not publish packs or change refs; conflicting conditional updates do not lose accepted commits.
+- Run focused regression checks followed by the documented full release test matrix; record failures, skips, candidate SHA and evidence in release-gates.md.

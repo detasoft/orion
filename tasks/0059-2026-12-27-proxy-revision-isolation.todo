@@ -1,0 +1,12 @@
+# Verify Git proxy revision isolation
+
+Original daily plan: 2026-12-27 (Europe/Amsterdam).
+
+## Request
+On current main (420604326147a039a2fb7fcac49c276f041a36d8), verify the recent Git proxy configuration and credential lifecycle changes using focused integration tests. Cover concurrent configuration replacement, alias revocation and restoration, and bootstrap repository authorization.
+
+## Acceptance
+- Each remote operation uses one consistent address and credential snapshot.
+- Revoked proxy handles reject further access; restored aliases work with the new configuration.
+- Bootstrap Git repositories are accessible only to system administrators.
+- Record candidate SHA, actual test commands, outcomes and blockers in release-gates.md.
