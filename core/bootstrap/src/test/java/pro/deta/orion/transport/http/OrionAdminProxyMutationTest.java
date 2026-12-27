@@ -32,7 +32,8 @@ import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.decision.DecisionRequest;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
@@ -742,9 +743,10 @@ class OrionAdminProxyMutationTest {
         final OrionKeyMaterial material;
         final MemoryStorage storage = new MemoryStorage();
         final pro.deta.orion.git.nativestorage.GitRepositories repositories =
-                pro.deta.orion.git.nativestorage.GitRepositories.inMemory(testRuntime.events());
-        final GitRepositoryFactory factory = new GitRepositoryFactory(repositories, java.util.Map.of());
-        final GitProxyConfiguration provider = new GitProxyConfiguration(factory, repositories);
+                new pro.deta.orion.git.nativestorage.GitRepositories();
+        final GitBootstrapSources sources = new GitBootstrapSources(
+                repositories, GitStorage.inMemory(testRuntime.events()), java.util.Map.of());
+        final GitProxyConfiguration provider = new GitProxyConfiguration(sources, repositories);
         final ConfigurationSecrets secrets;
         final OrionConfigurationEditor editor;
         final Subscription revisions;
@@ -797,8 +799,8 @@ class OrionAdminProxyMutationTest {
                             () -> editor.current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
             if (bootstrapSource != null) {
-                factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
-                        bootstrapSource, false, repositories::register);
+                sources.resolveBootstrap(GitBootstrapSources.CONFIGURATION_SOURCE,
+                        bootstrapSource, false);
             }
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, audit::add));

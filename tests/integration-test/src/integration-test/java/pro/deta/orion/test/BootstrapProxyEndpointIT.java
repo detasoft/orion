@@ -128,7 +128,7 @@ class BootstrapProxyEndpointIT {
         var rootKey = generator.generateKeyPair();
         try (var upstream = RuntimeHttpTestSupport.start(upstreamConfiguration)) {
             var environment = configureSources(tempDir, target, upstream, transport);
-            var repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
+            var repository = RemoteBootstrapTestSupport.registerInputs(upstream);
             var document = OrionDocumentCodec.read(new ByteArrayInputStream(
                     TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor())));
             AccessControl currentAcl = document.system().accessControl();
@@ -180,7 +180,8 @@ class BootstrapProxyEndpointIT {
                         lifecycle.waitForStarting();
                         int port = "http".equals(transport)
                                 ? component.httpTransport().boundHttpPort() : component.sshTransport().boundPort();
-                        NativeGitRepository modifiedRepository = bootstrap.repositoryProvider().openBacking("ordinary");
+                        NativeGitRepository modifiedRepository = bootstrap.repositoryProvider()
+                                .openBacking("ordinary", bootstrap.defaultStorage());
                         bootstrap.repositoryProvider().register("ordinary", modifiedRepository);
                         if (launch == 0) {
                             var acl = component.orionAccessControlService();

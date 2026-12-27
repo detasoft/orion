@@ -13,6 +13,7 @@ import pro.deta.orion.config.*;
 import pro.deta.orion.auth.*;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.wire.GitWireBootstrap;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
@@ -207,8 +208,8 @@ class ConfiguredStorageManagementTest {
     @Test
     void localStorageFailureRetainsRegistrationForAnIdenticalRetry() {
         java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean(true);
-        try (GitRepositories observed = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events())) {
+        try (GitStorage local = GitStorage.inMemory(testRuntime.events());
+             GitRepositories observed = new GitRepositories() {
             @Override
             public Result<NativeGitRepository> create(String name) {
                 assertThat(activeDocument().organizations().getFirst().teams().getFirst().repositories())
@@ -217,6 +218,7 @@ class ConfiguredStorageManagementTest {
                 return super.create(name);
             }
         }) {
+            observed.registerProjects(java.util.Map.of("acme/team/local", local));
             ConfiguredStorageManagement operation = new ConfiguredStorageManagement(acl, editor, material, observed);
             assertFailure(operation.createRepository(actor, "acme/team/local", Optional.empty()),
                     StorageManagement.FailureCode.STORAGE_RETRY);
@@ -384,52 +386,37 @@ class ConfiguredStorageManagementTest {
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
-        pro.deta.orion.git.nativestorage.GitRepositories observed =
-                new pro.deta.orion.git.nativestorage.GitRepositories(
-                        pro.deta.orion.git.nativestorage.GitStorage.inMemory(
-                                testRuntime.events())) {
-                    @Override
-                    public void close() {
-                        repositories.close();
-                    }
+        GitRepositories observed = new GitRepositories() {
+            @Override
+            public boolean isRegistered(String name) {
+                return repositories.isRegistered(name);
+            }
 
-                    @Override
-                    public List<String> registeredProjects() {
-                        return repositories.registeredProjects();
-                    }
+            @Override
+            public boolean exists(String name) {
+                return repositories.exists(name);
+            }
 
-                    @Override
-                    public boolean exists(String name) {
-                        return repositories.exists(name);
-                    }
-
-                    @Override
-                    public Result<pro.deta.orion.git.nativestorage.NativeGitRepository> find(
-                            String name) {
-                        return repositories.find(name);
-                    }
-
-                    @Override
-                    public Result<pro.deta.orion.git.nativestorage.NativeGitRepository> create(
-                            String name) {
-                        assertThat(
-                                        activeDocument()
-                                                .organizations()
-                                                .getFirst()
-                                                .teams()
-                                                .getFirst()
-                                                .repositories()
-                                                .getFirst()
-                                                .storage())
-                                .contains(s3Binding());
-                        if (fail.get() == 1)
-                            return new Result.Failure<>(
-                                    Result.FailureCode.GENERAL, "credential-should-not-leak");
-                        if (fail.get() == 2)
-                            throw new IllegalStateException("credential-should-not-leak");
-                        return repositories.create(name);
-                    }
-                };
+            @Override
+            public Result<NativeGitRepository> create(String name) {
+                assertThat(
+                                activeDocument()
+                                        .organizations()
+                                        .getFirst()
+                                        .teams()
+                                        .getFirst()
+                                        .repositories()
+                                        .getFirst()
+                                        .storage())
+                        .contains(s3Binding());
+                if (fail.get() == 1)
+                    return new Result.Failure<>(
+                            Result.FailureCode.GENERAL, "credential-should-not-leak");
+                if (fail.get() == 2)
+                    throw new IllegalStateException("credential-should-not-leak");
+                return repositories.create(name);
+            }
+        };
         ConfiguredStorageManagement operation = new ConfiguredStorageManagement(acl, editor, material, observed);
         StorageManagement.Outcome<?> failed = operation.createRepository(actor, "acme/team/archive", Optional.of(s3Binding()));
         testRuntime.awaitEvents();

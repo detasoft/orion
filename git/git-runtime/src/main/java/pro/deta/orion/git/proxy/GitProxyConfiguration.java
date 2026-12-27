@@ -23,20 +23,20 @@ import java.util.function.Supplier;
 
 /** Applies accepted proxy definitions and revokes replaced public handles. */
 public final class GitProxyConfiguration {
-    private final GitRepositoryFactory factory;
+    private final GitBootstrapSources sources;
     private final GitRepositories provider;
     private volatile Map<String, ProxyNativeGitRepository> activeBindings = Map.of();
     private volatile OrionDocumentRevision applied;
     private ConnectionFailureHandler connectionFailures;
     private BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    public GitProxyConfiguration(GitRepositoryFactory factory, GitRepositories repositories) {
-        this.factory = factory;
+    public GitProxyConfiguration(GitBootstrapSources sources, GitRepositories repositories) {
+        this.sources = sources;
         this.provider = repositories;
     }
 
     public boolean hasConfigurationProxy() {
-        return factory.configurationProxy() != null;
+        return sources.configurationProxy() != null;
     }
 
     public synchronized void connectionFailures(ConnectionFailureHandler handler,
@@ -83,7 +83,7 @@ public final class GitProxyConfiguration {
     }
 
     public synchronized void activate(Supplier<OrionDocumentRevision> current, ConfigurationSecrets secrets) {
-        factory.finishBootstrap();
+        sources.finishBootstrap();
         OrionDocumentRevision snapshot = current.get();
         if (applied(snapshot.revision())) return;
         OrionDocument.SystemConfiguration previous = applied == null ? null : document(applied).system();
@@ -119,12 +119,12 @@ public final class GitProxyConfiguration {
         for (GitProxyBinding binding : system.proxies()) {
             String name = binding.publicRepositoryName();
             if (!activeBindings.containsKey(name)
-                    && provider.backingExists(name)) {
+                    && sources.backingExists(name)) {
                 throw new IllegalArgumentException("Proxy endpoint repository already exists");
             }
             ProxyNativeGitRepository repository;
             if (binding.source() instanceof GitProxyBinding.Bootstrap) {
-                repository = factory.configurationProxy();
+                repository = sources.configurationProxy();
                 if (repository == null) {
                     throw new IllegalArgumentException("Configuration requires a bootstrap proxy");
                 }
@@ -139,7 +139,7 @@ public final class GitProxyConfiguration {
                             ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
                     BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
                             authorizer, ssh, connectionFailures, hostKeyDecisions);
-                    repository = factory.createProxy(cache, location, transport);
+                    repository = sources.createProxy(cache, location, transport);
                     refresh(repository);
                 }
                 routes.put(cache, repository);

@@ -63,8 +63,7 @@ class OrionGitRouteStreamingFailureTest {
     private void verifyFailure(boolean commit, Exception failure, int expectedStatus) throws Exception {
         AtomicReference<HttpServletResponse> activeResponse = new AtomicReference<>();
         CompletableFuture<Throwable> escaped = new CompletableFuture<>();
-        GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events())) {
+        GitRepositories provider = new GitRepositories() {
             @Override
             public boolean isPublicRepositoryName(String repositoryName) {
                 return true;

@@ -12,6 +12,7 @@ import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -111,7 +112,7 @@ class S3BootstrapProxyColdStartIT {
                     xml = output.toByteArray();
                 }
                 material = materialStore.readBytes(new VcRevision.Latest());
-                NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
+                NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream);
                 FileTestSupport.initialize(repository, REF);
                 try (GitFileAccess access = repository.ref(REF).open()) {
                     access.entry(CONFIGURATION_PATH).write(xml);
@@ -181,10 +182,11 @@ class S3BootstrapProxyColdStartIT {
                     }
                 }
             }
-            try (GitRepositories reopened = S3RepositorySource.repositories(
+            try (S3RepositorySource reopened = S3RepositorySource.standalone(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
-                    configuration.getStorage().getAuth(), environment, testRuntime.events())) {
-                NativeGitRepository persisted = reopened.openBacking(cacheName);
+                    configuration.getStorage().getAuth(), environment, testRuntime.events());
+                 NativeGitRepository persisted = reopened.open(RepositoryName.parse(cacheName))
+                         .valueOrFailure("persisted bootstrap cache")) {
                 assertThat(
                                 persisted.ref(REF).<byte[], Exception>read(
                                                 file -> file.entry(CONFIGURATION_PATH).readBytes()))

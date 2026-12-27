@@ -171,7 +171,7 @@ class S3NativeGitRepositoryProviderIT {
                 assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/first", "acme/dev/second");
                 try (S3Transport reopened = new S3Transport()) {
                     GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
-                    try (GitRepositories reader = GitRepositories.empty(storage)) {
+                    try (storage; GitRepositories reader = new GitRepositories()) {
                         new GitProjectConfiguration(storage, reopened, testRuntime.events(), reader,
                                 fixture.secrets).apply(fixture.current.get(), ignored -> false);
                         reader.find("acme/dev/first").valueOrFailure("reopen persisted metadata");

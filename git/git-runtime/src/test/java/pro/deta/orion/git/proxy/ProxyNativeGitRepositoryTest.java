@@ -14,7 +14,7 @@ import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.decision.DecisionRequiredException;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
@@ -48,8 +48,8 @@ class ProxyNativeGitRepositoryTest {
     @Test
     void rejectedUpstreamCasDoesNotAdvanceLocalRef() throws Exception {
         BootstrapGitLocation location = fileLocation();
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .openBacking(location.proxyName());
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .openOrCreate(location.proxyName());
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {
@@ -98,8 +98,8 @@ class ProxyNativeGitRepositoryTest {
                 Optional.empty(), List.of(), List.of(binding), List.of(),
                 List.of(), List.of()), List.of());
         BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, document.system());
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .openBacking(location.proxyName());
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .openOrCreate(location.proxyName());
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {

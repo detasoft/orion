@@ -9,7 +9,7 @@ import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -81,12 +81,12 @@ final class TestRuntimeBootstrap {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
         GitStorage backend = GitStorage.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        GitRepositories repositories = GitRepositories.empty(backend);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, System.getenv());
-        GitFile file = factory.resolveBootstrap(
-                GitRepositoryFactory.CONFIGURATION_SOURCE,
+        GitRepositories repositories = new GitRepositories();
+        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, System.getenv());
+        GitFile file = sources.resolveBootstrap(
+                GitBootstrapSources.CONFIGURATION_SOURCE,
                 configuration.getBootstrap().getConfiguration(),
-                true, repositories::register).orElseThrow();
+                true).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
@@ -95,7 +95,7 @@ final class TestRuntimeBootstrap {
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
-                .gitRepositoryFactory(factory)
+                .gitBootstrapSources(sources)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport());

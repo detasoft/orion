@@ -28,7 +28,7 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.decision.DecisionRegistry;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -269,18 +269,18 @@ class OrionRuntimeModuleTest {
         BootstrapConfiguration configuration = new BootstrapConfiguration();
         OrionEventManager events = testRuntime.unstartedEvents();
         GitStorage backend = GitStorage.inMemory(events);
-        GitRepositories repositories = GitRepositories.empty(backend);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, System.getenv());
+        GitRepositories repositories = new GitRepositories();
+        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, System.getenv());
         OrionComponent component = DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), factory, repositories, events))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), sources, events))
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitRepositoryFactory(factory)
+                .gitBootstrapSources(sources)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport())
@@ -341,7 +341,7 @@ class OrionRuntimeModuleTest {
     @Test
     void localLocatorUsesConfiguredNativeRepository() {
         BootstrapConfiguration configuration = configurationWithAcl("local:internal/settings");
-        GitRepositories repositories = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories repositories = new GitRepositories();
 
         OrionVersionedConfigurationStorage storage = resolvedStorage(configuration, repositories);
         storage.save(
@@ -376,16 +376,17 @@ class OrionRuntimeModuleTest {
 
     private OrionVersionedConfigurationStorage runtimeOrionVersionedConfigurationStorage(
             BootstrapConfiguration configuration) {
-        return resolvedStorage(configuration, GitRepositories.inMemory(testRuntime.events()));
+        return resolvedStorage(configuration, new GitRepositories());
     }
 
     private OrionVersionedConfigurationStorage resolvedStorage(
             BootstrapConfiguration configuration,
             GitRepositories repositories) {
         testRuntime.own(repositories);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, Map.of());
+        GitStorage backend = GitStorage.inMemory(testRuntime.events());
+        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, Map.of());
         BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(
-                configuration, Map.of(), factory, repositories, testRuntime.events());
+                configuration, Map.of(), sources, testRuntime.events());
         testRuntime.own(storage);
         return storage;
     }

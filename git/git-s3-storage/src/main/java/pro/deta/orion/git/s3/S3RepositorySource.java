@@ -97,12 +97,12 @@ public final class S3RepositorySource implements GitStorage {
 
     public static GitRepositories repositories(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, OrionEventManager events) {
-        return new GitRepositories(standalone(location, endpoint, auth, environment, events));
+        return GitRepositories.standalone(standalone(location, endpoint, auth, environment, events));
     }
 
     static GitRepositories repositories(String location, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
-        return new GitRepositories(shared(location, transport, overrides, events));
+        return GitRepositories.standalone(shared(location, transport, overrides, events));
     }
 
     static S3RepositorySource shared(String location, S3Transport transport,

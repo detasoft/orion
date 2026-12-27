@@ -186,8 +186,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
 
     @Test
     void authorizesAndRegistersANewProjectBeforeItsFirstPush() throws Exception {
-        GitStorage storage = GitStorage.inMemory(testRuntime.events());
-        try (GitRepositories repositories = GitRepositories.empty(storage)) {
+        try (GitStorage storage = GitStorage.inMemory(testRuntime.events());
+             GitRepositories repositories = new GitRepositories()) {
             DefaultGitNativeRepositoryService transport = new DefaultGitNativeRepositoryService(repositories);
             String name = "acme/dev/new";
             try (GitRepositoryContext ignored = transport.open(receiveRequest(name), this, Optional.empty(), () -> {
@@ -597,10 +597,6 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     }
 
     private final class RecordingProvider extends GitRepositories {
-        private RecordingProvider() {
-            super(pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events()));
-        }
-
         @Override
         public void close() {
             backend.close();

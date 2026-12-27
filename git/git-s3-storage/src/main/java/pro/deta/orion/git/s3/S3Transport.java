@@ -56,7 +56,7 @@ public final class S3Transport implements AutoCloseable {
             boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials, OrionEventManager events) {
         S3RepositorySource source = operation(() -> S3RepositorySource.shared(location, this,
                 overrides(endpoint, region, pathStyleAccess, credentials), events));
-        return new GitRepositories(source);
+        return GitRepositories.standalone(source);
     }
 
     AwsRequestOverrideConfiguration overrides(String endpoint, String region, boolean pathStyleAccess,

@@ -1,7 +1,7 @@
 package pro.deta.orion.component;
 
 import pro.deta.orion.git.s3.S3Transport;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.ConfigurationBootstrap;
 
@@ -186,8 +186,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                 assertThat(first.orionAccessControlService().authenticateUserAndIssueToken(
                         "root", new String(rootPassword).getBytes(StandardCharsets.UTF_8), 600))
                         .isInstanceOf(TokenIssueResult.Failure.class);
-                assertThat(first.nativeGitRepositoryProvider().registeredProjects())
-                        .containsExactly(REPOSITORY_NAME);
+                assertThat(first.nativeGitRepositoryProvider().registeredProjects()).isEmpty();
+                assertThat(repository(first).repositoryId().name()).isEqualTo(REPOSITORY_NAME);
                 byte[] content =
                         repository(first).ref(CONFIGURATION_REF).read(
                                         file -> file.entry(ACL_PATH).readBytes());
@@ -995,11 +995,11 @@ class InternalConfigurationRepositoryLifecycleIT {
         pro.deta.orion.git.nativestorage.GitStorage backend =
                 pro.deta.orion.git.nativestorage.GitStorage.file(
                         new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        GitRepositories repositories = GitRepositories.empty(backend);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, System.getenv());
+        GitRepositories repositories = new GitRepositories();
+        GitBootstrapSources sources = new GitBootstrapSources(repositories, backend, System.getenv());
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), factory, repositories, events))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), sources, events))
                 .rootPasswordReset(rootPasswordReset)
                 .keyMaterial(serverIdentity.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
@@ -1007,7 +1007,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitRepositoryFactory(factory)
+                .gitBootstrapSources(sources)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport())

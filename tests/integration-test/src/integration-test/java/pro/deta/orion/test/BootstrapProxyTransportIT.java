@@ -19,7 +19,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -63,7 +63,7 @@ class BootstrapProxyTransportIT {
         boolean stopped = false;
         try {
             Map<String, String> environment = configureSources(tempDir, configuration, upstream, transport);
-            NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
+            NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream);
             OrionConfigurationEditor editor = upstream.component().configurationEditor();
             byte[] originalConfiguration = TestRuntimeBootstrap.configurationXml(editor);
             FileTestSupport.initialize(repository, REF);
@@ -75,13 +75,13 @@ class BootstrapProxyTransportIT {
                 repository.ref(REF).update(fileAccess.baseRevision(), commit);
             }
 
-            try (GitRepositories probe = GitRepositories.empty(
-                    GitStorage.file(
+            try (GitStorage probeStorage = GitStorage.file(
                             new ConfigurationContext(upstreamConfiguration).getFileGitStoragePath(),
-                            new pro.deta.orion.event.OrionEventManager()))) {
-                GitRepositoryFactory upstreamProvider = new GitRepositoryFactory(probe, environment);
-                upstreamProvider.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
-                        configuration.getBootstrap().getConfiguration(), false, probe::register).orElseThrow();
+                            new pro.deta.orion.event.OrionEventManager());
+                 GitRepositories probe = new GitRepositories()) {
+                GitBootstrapSources upstreamProvider = new GitBootstrapSources(probe, probeStorage, environment);
+                upstreamProvider.resolveBootstrap(GitBootstrapSources.CONFIGURATION_SOURCE,
+                        configuration.getBootstrap().getConfiguration(), false).orElseThrow();
                 String upstreamCache = probe.find("bootstrap-config")
                         .valueOrFailure("bootstrap-config").repositoryId().name();
                 assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
@@ -255,10 +255,11 @@ class BootstrapProxyTransportIT {
                 .replace("bootstrap-inputs.git", cache + ".git"));
         source.setAuth(configuration.getBootstrap().getConfiguration().getAuth());
         source.setPath("orion.xml");
-        try (GitRepositories repositories = GitRepositories.inMemory(new pro.deta.orion.event.OrionEventManager())) {
-            GitRepositoryFactory client = new GitRepositoryFactory(repositories, environment);
+        try (GitStorage storage = GitStorage.inMemory(new pro.deta.orion.event.OrionEventManager());
+             GitRepositories repositories = new GitRepositories()) {
+            GitBootstrapSources client = new GitBootstrapSources(repositories, storage, environment);
             assertThatThrownBy(() -> client.resolveBootstrap(
-                    GitRepositoryFactory.CONFIGURATION_SOURCE, source, false, repositories::register))
+                    GitBootstrapSources.CONFIGURATION_SOURCE, source, false))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Remote Git bootstrap failed during upstream discovery");
         }

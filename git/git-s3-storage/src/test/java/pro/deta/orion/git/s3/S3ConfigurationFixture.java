@@ -47,7 +47,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
         localRoot = directory.resolve("local-repositories");
         local = GitRepositories.file(localRoot, EVENTS.events());
         storage = GitStorage.file(localRoot, EVENTS.events());
-        provider = new GitRepositories(storage);
+        provider = new GitRepositories();
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),
@@ -123,20 +123,8 @@ final class S3ConfigurationFixture implements AutoCloseable {
 
     @Override
     public void close() {
-        try {
-            provider.close();
-            transport.close();
-        } finally {
-            try {
-                local.close();
-            } finally {
-                try {
-                    transport.close();
-                } finally {
-                    material.close();
-                    EVENTS.close();
-                }
-            }
+        try (EVENTS; material; local; transport; storage; provider) {
+            // Close repositories before their storage and transport.
         }
     }
 }

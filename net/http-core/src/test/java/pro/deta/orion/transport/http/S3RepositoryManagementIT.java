@@ -37,10 +37,9 @@ class S3RepositoryManagementIT {
                      testRuntime.pkcs12Store("test-password".toCharArray()),
                      new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                      testRuntime.unstartedEvents()));
-             S3Transport transport = new S3Transport()) {
-            GitStorage storage = GitStorage.file(directory, testRuntime.events());
-            GitRepositories configured = GitRepositories.empty(storage);
-            testRuntime.own(configured);
+             S3Transport transport = new S3Transport();
+             GitStorage storage = GitStorage.file(directory, testRuntime.events());
+             GitRepositories configured = new GitRepositories()) {
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
@@ -84,16 +83,16 @@ class S3RepositoryManagementIT {
                                     .getFirst()
                                     .storage())
                     .contains(binding);
-            GitStorage fresh = GitStorage.file(directory, testRuntime.events());
-            GitRepositories reopened = GitRepositories.empty(fresh);
-            testRuntime.own(reopened);
-            new GitProjectConfiguration(fresh, transport, testRuntime.events(), reopened, secrets)
-                    .apply(fixture.desired().editor().current().result()
-                            .valueOrFailure("Cannot read configuration document"), name -> false);
-            NativeGitRepository repository = reopened.find("acme/team/archive").valueOrFailure("reopen");
-            assertThat(repository.name()).isEqualTo("acme/team/archive");
-            assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
-            assertThat(repository.refs()).isEmpty();
+            try (GitStorage fresh = GitStorage.file(directory, testRuntime.events());
+                 GitRepositories reopened = new GitRepositories()) {
+                new GitProjectConfiguration(fresh, transport, testRuntime.events(), reopened, secrets)
+                        .apply(fixture.desired().editor().current().result()
+                                .valueOrFailure("Cannot read configuration document"), name -> false);
+                NativeGitRepository repository = reopened.find("acme/team/archive").valueOrFailure("reopen");
+                assertThat(repository.name()).isEqualTo("acme/team/archive");
+                assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
+                assertThat(repository.refs()).isEmpty();
+            }
             assertThat(management.createRepository(actor, "acme/team/archive", Optional.of(binding)))
                     .isEqualTo(new StorageManagement.Success<>(new StorageManagement.Created(false)));
         }

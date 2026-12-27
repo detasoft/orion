@@ -18,6 +18,7 @@ import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -58,8 +59,8 @@ class NativeBootstrapGitFetcherTest {
     void fetchesAndRefreshesSelectedRefIntoNativeRepository() throws Exception {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .openBacking(location.proxyName());
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .openOrCreate(location.proxyName());
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
 
         try {
@@ -88,8 +89,8 @@ class NativeBootstrapGitFetcherTest {
     void missingUpstreamFailsWithoutDisclosingItsPath() {
         Path missing = tempDir.resolve("credential-looking-upstream.git");
         BootstrapGitLocation location = location(missing);
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .openBacking(location.proxyName());
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .openOrCreate(location.proxyName());
 
         assertThatThrownBy(() -> {
             new NativeBootstrapGitFetcher().fetch(
@@ -106,8 +107,8 @@ class NativeBootstrapGitFetcherTest {
     void rewindsSelectedRefToObjectAlreadyPresentWithoutPackData() throws Exception {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .openBacking(location.proxyName());
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .openOrCreate(location.proxyName());
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         String firstId = upstream.git().getRepository().resolve("refs/heads/main").name();
         try {

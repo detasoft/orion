@@ -202,8 +202,7 @@ class OrionHttpRouteServletRoutingTest {
 
     @Test
     void repositoryValidationIs400ButProviderArgumentFailureIs500() throws Exception {
-        GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitStorage.inMemory(events.events())) {
+        GitRepositories provider = new GitRepositories() {
             @Override
             public Result<NativeGitRepository> create(String repositoryName) {
                 throw new IllegalArgumentException("private provider details");

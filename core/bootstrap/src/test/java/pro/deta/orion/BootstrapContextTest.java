@@ -113,6 +113,8 @@ class BootstrapContextTest {
     @TempDir
     private Path tempDir;
 
+    private final GitStorage memory = GitStorage.inMemory(testRuntime.unstartedEvents());
+
     private GitStorage borrow(
             GitRepositories owner) {
         return backend(owner, false);
@@ -128,35 +130,31 @@ class BootstrapContextTest {
 
             @Override
             public boolean exists(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return owner.exists(name.value());
+                return owner.backingExists(name.value(), memory);
             }
 
             @Override
             public Result<NativeGitRepository> open(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                if (owner.backingExists(name.value())) {
-                    return borrowed(new Result.Success<>(owner.openBacking(name.value())));
+                if (!exists(name)) {
+                    return new Result.Failure<>(Result.FailureCode.NOT_FOUND, "Missing repository");
                 }
-                return new Result.Failure<>(Result.FailureCode.NOT_FOUND, "Missing repository");
+                return borrowed(owner.openBacking(name.value(), memory));
             }
 
             @Override
             public Result<NativeGitRepository> create(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(new Result.Success<>(owner.openBacking(name.value())));
+                return borrowed(owner.openBacking(name.value(), memory));
             }
         };
     }
 
-    private Result<NativeGitRepository> borrowed(Result<NativeGitRepository> result) {
-        if (result instanceof Result.Success<NativeGitRepository> success) {
-            NativeGitRepository repository = success.value();
-            return new Result.Success<>(new NativeGitRepository(repository.name(), repository.storage(),
-                    repository.index(), testRuntime.unstartedEvents()) {
-                @Override
-                public void close() {
-                }
-            });
-        }
-        return result;
+    private Result<NativeGitRepository> borrowed(NativeGitRepository repository) {
+        return new Result.Success<>(new NativeGitRepository(repository.name(), repository.storage(),
+                repository.index(), testRuntime.unstartedEvents()) {
+            @Override
+            public void close() {
+            }
+        });
     }
 
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment) {
@@ -539,7 +537,7 @@ class BootstrapContextTest {
         String location = "git+" + upstream.bare().toUri();
         configuration.getBootstrap().getConfiguration().setLocation(location);
         configuration.getBootstrap().getKeyMaterial().setLocation(location);
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
+        GitStorage backend = GitStorage.inMemory(testRuntime.unstartedEvents());
         try {
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
                 NativeGitRepository configRepo = context.repositoryProvider()
@@ -550,7 +548,7 @@ class BootstrapContextTest {
                 String materialRepository = keysRepo.repositoryId().name();
 
                 assertThat(materialRepository).isEqualTo(configurationRepository);
-                assertThat(backend.backingExists(configurationRepository)).isTrue();
+                assertThat(context.repositoryProvider().backingExists(configurationRepository, backend)).isTrue();
                 assertThat(configRepo.eventSource())
                         .isSameAs(keysRepo.eventSource());
                 assertThat(context.repositoryProvider().registeredProjects()).doesNotContain(configurationRepository);
@@ -573,7 +571,7 @@ class BootstrapContextTest {
                 "git+" + configurationUpstream.bare().toUri());
         configuration.getBootstrap().getKeyMaterial().setLocation(
                 "git+" + materialUpstream.bare().toUri());
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
+        GitStorage backend = GitStorage.inMemory(testRuntime.unstartedEvents());
         try {
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
                 NativeGitRepository configRepo = context.repositoryProvider()
@@ -584,8 +582,8 @@ class BootstrapContextTest {
                 String materialRepository = keysRepo.repositoryId().name();
 
                 assertThat(materialRepository).isNotEqualTo(configurationRepository);
-                assertThat(backend.backingExists(configurationRepository)).isTrue();
-                assertThat(backend.backingExists(materialRepository)).isTrue();
+                assertThat(context.repositoryProvider().backingExists(configurationRepository, backend)).isTrue();
+                assertThat(context.repositoryProvider().backingExists(materialRepository, backend)).isTrue();
                 assertThat(configRepo.eventSource())
                         .isNotSameAs(keysRepo.eventSource());
                 assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
@@ -684,14 +682,14 @@ class BootstrapContextTest {
     void closesOwnedS3BackendWhenBootstrapFails() {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getConfiguration().setPath("");
-        GitRepositories backend =
-                S3RepositorySource.repositories("s3://bucket/repositories", null,
+        GitStorage backend =
+                S3RepositorySource.standalone("s3://bucket/repositories", null,
                         Map.of("accessKeyId", "test", "secretAccessKey", "env:S3_SECRET"),
                         Map.of("S3_SECRET", "test"), testRuntime.unstartedEvents());
         assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, backend))
                 .isInstanceOf(IllegalStateException.class)
                 .hasRootCauseMessage("Bootstrap source path must not be blank");
-        assertThatThrownBy(backend::registeredProjects).hasMessageContaining("closed");
+        assertThatThrownBy(() -> backend.exists(RepositoryName.parse("orion"))).hasMessageContaining("closed");
         backend.close();
     }
 
@@ -887,7 +885,7 @@ class BootstrapContextTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getConfiguration().setLocation(location);
         assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT,
-                GitRepositories.inMemory(testRuntime.unstartedEvents())));
+                GitStorage.inMemory(testRuntime.unstartedEvents())));
     }
 
     @Test
@@ -900,7 +898,7 @@ class BootstrapContextTest {
         assertBootstrapFailure(() -> openContext(
                 configuration,
                 ENVIRONMENT,
-                GitRepositories.inMemory(testRuntime.unstartedEvents())));
+                GitStorage.inMemory(testRuntime.unstartedEvents())));
     }
 
     @Test
@@ -965,7 +963,7 @@ class BootstrapContextTest {
         assertBootstrapFailure(() -> openContext(
                 configuration,
                 ENVIRONMENT,
-                GitRepositories.inMemory(testRuntime.unstartedEvents())));
+                GitStorage.inMemory(testRuntime.unstartedEvents())));
     }
 
     @Test
@@ -1312,7 +1310,7 @@ class BootstrapContextTest {
         String location = "git+" + upstream.bare().toUri();
         configuration.getBootstrap().getConfiguration().setLocation(location);
         configuration.getBootstrap().getKeyMaterial().setLocation(location);
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
+        GitStorage backend = GitStorage.inMemory(testRuntime.unstartedEvents());
 
         try (Git ignored = upstream.git();
              Git ignoredUnrelated = unrelatedUpstream.git();
@@ -1463,7 +1461,7 @@ class BootstrapContextTest {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitRepositoryFactory(context.gitRepositoryFactory())
+                .gitBootstrapSources(context.gitBootstrapSources())
                 .gitRepositories(context.repositoryProvider())
                 .defaultStorage(context.defaultStorage())
                 .s3Transport(context.s3Transport())
@@ -1484,7 +1482,7 @@ class BootstrapContextTest {
     private GitRepositories repositoryWith(
             BootstrapConfiguration configuration,
             Map<String, byte[]> files) throws Exception {
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
+        GitRepositories backend = GitRepositories.standalone(memory);
         NativeGitRepository repository = backend.create("orion").valueOrFailure("create repository");
         String branch = configuration.getBootstrap().getConfiguration().selectedRef();
         FileTestSupport.initialize(repository, branch);

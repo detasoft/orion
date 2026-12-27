@@ -11,7 +11,7 @@ import jakarta.inject.Singleton;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
@@ -58,7 +58,7 @@ public interface OrionComponent {
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder sshHostKeyProvider(KeyPairProvider provider);
-        @BindsInstance Builder gitRepositoryFactory(GitRepositoryFactory factory);
+        @BindsInstance Builder gitBootstrapSources(GitBootstrapSources sources);
         @BindsInstance Builder gitRepositories(GitRepositories repositories);
         @BindsInstance Builder eventManager(OrionEventManager events);
         @BindsInstance Builder defaultStorage(GitStorage storage);

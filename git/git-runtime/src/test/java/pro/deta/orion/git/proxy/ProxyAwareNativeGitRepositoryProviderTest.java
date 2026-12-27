@@ -186,7 +186,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         var first = proxyDocument("first", "file:///first.git");
         provider.proxies.activate(() -> revision(first), secrets(first));
         var retained = provider.repositories.find("proxy/system/first").valueOrFailure("active proxy");
-        NativeGitRepository local = provider.repositories.openBacking("proxy/system/occupied");
+        NativeGitRepository local = provider.repositories.openBacking(
+                "proxy/system/occupied", provider.storage);
         FileTestSupport.initialize(local, "refs/heads/main");
         try (GitFileAccess fileAccess = local.ref("refs/heads/main").open()) {
             fileAccess.entry("local").write(new byte[] {2});
@@ -741,7 +742,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> refreshes.incrementAndGet(), (location, transport,
                 repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
-        provider.repositories.openBacking("local");
+        provider.repositories.openBacking("local", provider.storage);
 
         {
             NativeGitRepository modifiedRepository = provider.repositories.find("local").valueOrFailure("repository");
@@ -897,7 +898,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> prepare(provider, "configuration", source))
                 .isInstanceOf(BootstrapGitProxyException.class);
         String name = "bootstrap";
-        assertThat(provider.repositories.backingExists(name)).isTrue();
+        assertThat(provider.repositories.backingExists(name, provider.storage)).isTrue();
         assertUnavailableCache(provider, name);
 
         BootstrapSourceConfig replacement = remoteHttpSource(
@@ -961,7 +962,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         BootstrapSourceConfig source = remoteSource("orion.xml");
         String name = "bootstrap";
         ProxyFixture provider = provider(backend);
-        NativeGitRepository repository = provider.repositories.openBacking(name);
+        NativeGitRepository repository = provider.repositories.openBacking(name, provider.storage);
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("other.xml").write(new byte[] {1});
@@ -998,7 +999,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         String name = "bootstrap";
         ProxyFixture provider = provider(backend);
         {
-            NativeGitRepository modifiedRepository = provider.repositories.openBacking(name);
+            NativeGitRepository modifiedRepository = provider.repositories.openBacking(name, provider.storage);
             FileTestSupport.initialize(modifiedRepository, "main");
             try (GitFileAccess fileAccess =
                     modifiedRepository.ref("main").open()) {

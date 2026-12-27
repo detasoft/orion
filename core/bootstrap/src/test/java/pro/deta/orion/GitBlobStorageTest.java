@@ -59,7 +59,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -481,14 +482,15 @@ class GitBlobStorageTest {
             // Bare fixture is ready.
         }
 
-        GitRepositories repositories = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories repositories = new GitRepositories();
+        GitStorage storage = GitStorage.inMemory(testRuntime.events());
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+" + bare.toUri());
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
         testRuntime.own(repositories);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, Map.of());
-        GitFile file = factory.resolveBootstrap("material", source, true, repositories::register).orElseThrow();
+        GitBootstrapSources sources = new GitBootstrapSources(repositories, storage, Map.of());
+        GitFile file = sources.resolveBootstrap("material", source, true).orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 
         VcRevision base = open(store).revision();

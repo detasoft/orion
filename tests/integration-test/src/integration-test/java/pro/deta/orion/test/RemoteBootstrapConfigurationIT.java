@@ -72,7 +72,7 @@ class RemoteBootstrapConfigurationIT {
             var environment = configureSources(tempDir, target, upstream, transport);
             byte[] xml = TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor());
             byte[] material = materialBytes(target, environment);
-            var repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
+            var repository = RemoteBootstrapTestSupport.registerInputs(upstream);
             FileTestSupport.initialize(repository, "refs/heads/bootstrap");
             try (GitFileAccess fileAccess =
                     repository.ref("refs/heads/bootstrap").open()) {
@@ -212,8 +212,8 @@ class RemoteBootstrapConfigurationIT {
             material.setAuth(materialSource.getBootstrap().getKeyMaterial().getAuth());
             acl.setRef("refs/heads/configuration");
             material.setRef("refs/heads/keys");
-            var configurationRepository = RemoteBootstrapTestSupport.registerInputs(configurationServer.repositoryProvider());
-            var materialRepository = RemoteBootstrapTestSupport.registerInputs(materialServer.repositoryProvider());
+            var configurationRepository = RemoteBootstrapTestSupport.registerInputs(configurationServer);
+            var materialRepository = RemoteBootstrapTestSupport.registerInputs(materialServer);
             FileTestSupport.initialize(configurationRepository, acl.getRef());
             try (GitFileAccess fileAccess =
                     configurationRepository.ref(acl.getRef()).open()) {

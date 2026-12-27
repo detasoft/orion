@@ -28,7 +28,7 @@ import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
@@ -66,14 +66,14 @@ public class OrionRuntimeModule {
 
     @Provides
     @Singleton
-    static GitProxyConfiguration gitProxies(GitRepositoryFactory factory, GitRepositories repositories) {
-        return new GitProxyConfiguration(factory, repositories);
+    static GitProxyConfiguration gitProxies(GitBootstrapSources sources, GitRepositories repositories) {
+        return new GitProxyConfiguration(sources, repositories);
     }
 
     @Provides
     static GitConfiguration gitConfiguration(
             GitStorage storage, S3Transport transport, OrionEventManager events, GitRepositories repositories,
-            GitRepositoryFactory factory, GitProxyConfiguration router,
+            GitBootstrapSources sources, GitProxyConfiguration router,
             ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
@@ -81,7 +81,7 @@ public class OrionRuntimeModule {
         Runnable register = () -> {
             synchronized (projects) {
                 projects.apply(editor.current().result().valueOrFailure("Cannot read configuration document"),
-                        factory::referencesBootstrapRepository);
+                        sources::referencesBootstrapRepository);
             }
         };
         return new GitConfiguration(listener -> {

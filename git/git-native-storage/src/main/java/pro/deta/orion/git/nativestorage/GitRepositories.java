@@ -23,29 +23,33 @@ import java.util.function.Supplier;
 
 /** Owns registered repositories and opens configured projects on demand. */
 public class GitRepositories implements AutoCloseable {
-    private final GitStorage storage;
     private final ConcurrentMap<String, NativeGitRepository> registrations = new ConcurrentHashMap<>();
     private final ConcurrentMap<RepositoryKey, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private volatile Map<String, GitStorage> projects;
     private boolean closed;
 
-    public GitRepositories(GitStorage storage) {
-        this.storage = Objects.requireNonNull(storage);
+    /** Owns one storage and allows direct access to its ordinary repository names. */
+    public static GitRepositories standalone(GitStorage storage) {
+        Objects.requireNonNull(storage);
+        return new GitRepositories() {
+            @Override
+            GitStorage standaloneStorage() {
+                return storage;
+            }
+        };
     }
 
-    public static GitRepositories empty(GitStorage storage) {
-        GitRepositories repositories = new GitRepositories(storage);
-        repositories.projects = Map.of();
-        return repositories;
+    GitStorage standaloneStorage() {
+        return null;
     }
 
     public static GitRepositories file(Path rootDirectory, OrionEventManager events) {
-        return new GitRepositories(GitStorage.file(rootDirectory, events));
+        return standalone(GitStorage.file(rootDirectory, events));
     }
 
     public static GitRepositories inMemory(OrionEventManager events) {
-        return new GitRepositories(GitStorage.inMemory(events));
+        return standalone(GitStorage.inMemory(events));
     }
 
     public void registerProjects(Map<String, GitStorage> registrations) {
@@ -72,9 +76,10 @@ public class GitRepositories implements AutoCloseable {
             TreeSet<String> names = new TreeSet<>();
             if (snapshot != null) {
                 names.addAll(snapshot.keySet());
-            } else {
+            } else if (standaloneStorage() != null) {
+                GitStorage standalone = standaloneStorage();
                 for (RepositoryKey key : opened.keySet()) {
-                    if (!reserved(key.name())) names.add(key.name());
+                    if (key.storage() == standalone && !reserved(key.name())) names.add(key.name());
                 }
             }
             for (String name : registrations.keySet()) {
@@ -103,7 +108,7 @@ public class GitRepositories implements AutoCloseable {
     private GitStorage storageFor(String name) {
         if (reserved(name)) return null;
         Map<String, GitStorage> snapshot = projects;
-        return snapshot == null ? storage : snapshot.get(name);
+        return snapshot == null ? standaloneStorage() : snapshot.get(name);
     }
 
     public boolean exists(String repositoryName) {
@@ -111,8 +116,7 @@ public class GitRepositories implements AutoCloseable {
             RepositoryName name = RepositoryName.parse(repositoryName);
             if (registrations.containsKey(name.value())) return true;
             GitStorage selected = storageFor(name.value());
-            return selected != null && (opened.containsKey(new RepositoryKey(name.value(), selected))
-                    || selected.exists(name));
+            return selected != null && backingExists(name, selected);
         });
     }
 
@@ -155,19 +159,19 @@ public class GitRepositories implements AutoCloseable {
                 "Native repository already exists: " + name.value());
     }
 
-    public NativeGitRepository openBacking(String repositoryName) {
+    public NativeGitRepository openBacking(String repositoryName, GitStorage storage) {
         return operation(() -> {
             String name = RepositoryName.parse(repositoryName).value();
             return opened.computeIfAbsent(new RepositoryKey(name, storage), key -> storage.openOrCreate(name));
         });
     }
 
-    public boolean backingExists(String repositoryName) {
-        return operation(() -> {
-            RepositoryName name = RepositoryName.parse(repositoryName);
-            return opened.containsKey(new RepositoryKey(name.value(), storage))
-                    || storage.exists(name);
-        });
+    public boolean backingExists(String repositoryName, GitStorage storage) {
+        return operation(() -> backingExists(RepositoryName.parse(repositoryName), storage));
+    }
+
+    private boolean backingExists(RepositoryName name, GitStorage storage) {
+        return opened.containsKey(new RepositoryKey(name.value(), storage)) || storage.exists(name);
     }
 
     public List<RefUpdateResult> publishPack(String repositoryName, byte[] pack,
@@ -200,7 +204,8 @@ public class GitRepositories implements AutoCloseable {
         projects = Map.of();
         RuntimeException failure = null;
         for (NativeGitRepository repository : owned) failure = closeResource(repository::close, failure);
-        failure = closeResource(storage::close, failure);
+        GitStorage standalone = standaloneStorage();
+        if (standalone != null) failure = closeResource(standalone::close, failure);
         if (failure != null) throw failure;
     }
 

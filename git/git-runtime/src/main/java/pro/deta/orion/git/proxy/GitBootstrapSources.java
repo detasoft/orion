@@ -8,6 +8,7 @@ import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.ResourceLocation;
@@ -24,11 +25,12 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
-/** Opens Git repositories using explicit connection settings and the shared physical cache. */
-public final class GitRepositoryFactory {
+/** Resolves bootstrap files and keeps their Git bindings available to configured proxies. */
+public final class GitBootstrapSources {
     public static final String CONFIGURATION_SOURCE = "configuration";
     public static final String MATERIAL_SOURCE = "material";
-    private final GitRepositories provider;
+    private final GitRepositories repositories;
+    private final GitStorage defaultStorage;
     private final BootstrapGitTransportFactory transportFactory;
     private final NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
     private final NativeBootstrapGitPusher pusher = new NativeBootstrapGitPusher();
@@ -37,8 +39,10 @@ public final class GitRepositoryFactory {
     private final ConcurrentMap<String, String> bootstrapSources = new ConcurrentHashMap<>();
     private boolean activated;
 
-    public GitRepositoryFactory(GitRepositories repositories, Map<String, String> environment) {
-        this.provider = Objects.requireNonNull(repositories);
+    public GitBootstrapSources(GitRepositories repositories, GitStorage defaultStorage,
+            Map<String, String> environment) {
+        this.repositories = Objects.requireNonNull(repositories);
+        this.defaultStorage = Objects.requireNonNull(defaultStorage);
         transportFactory = new BootstrapGitTransportFactory(
                 new BootstrapSecretResolver(environment), this::bootstrapSections);
     }
@@ -54,7 +58,7 @@ public final class GitRepositoryFactory {
     public synchronized Optional<GitFile> resolveBootstrap(
             String sourceId,
             BootstrapSourceConfig source,
-            boolean allowMissing, java.util.function.BiConsumer<String, NativeGitRepository> register) {
+            boolean allowMissing) {
         if (activated) {
             throw new IllegalStateException("Bootstrap sources are fixed after activation");
         }
@@ -88,7 +92,7 @@ public final class GitRepositoryFactory {
         try {
             NativeGitRepository repository;
             if (remote == null) {
-                repository = provider.openBacking(name);
+                repository = repositories.openBacking(name, defaultStorage);
             } else {
                 if (created) {
                     proxy = createProxy(name, remote, transportFactory);
@@ -109,7 +113,8 @@ public final class GitRepositoryFactory {
                 default -> name;
             };
             if (previous == null) {
-                register.accept(alias, proxy == null || alias.equals(name) ? repository : proxy.named(alias));
+                repositories.register(alias,
+                        proxy == null || alias.equals(name) ? repository : proxy.named(alias));
             }
             return Optional.of(file);
         } catch (RuntimeException failure) {
@@ -178,9 +183,13 @@ public final class GitRepositoryFactory {
         return bootstrapSources.containsValue(repositoryName);
     }
 
+    boolean backingExists(String name) {
+        return repositories.backingExists(name, defaultStorage);
+    }
+
     ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
             BootstrapGitTransportFactory transportFactory) {
-        NativeGitRepository cache = provider.openBacking(name);
+        NativeGitRepository cache = repositories.openBacking(name, defaultStorage);
         return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
     }
 

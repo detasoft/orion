@@ -387,7 +387,6 @@ class OrionGitPackfileRouteTest {
         }
 
         private RecordingProvider(GitRepositories backend) {
-            super(pro.deta.orion.git.nativestorage.GitStorage.inMemory(events.events()));
             this.backend = backend;
         }
 

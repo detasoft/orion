@@ -17,7 +17,8 @@ import pro.deta.orion.event.OrionEventManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.storage.LocalBlobStorage;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import org.junit.jupiter.api.AfterEach;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -42,7 +43,8 @@ class KeyMaterialBootstrapTest {
     private static final String PASSWORD_ENV = "ORION_TEST_KEY_MATERIAL_PASSWORD";
     private final OrionEventManager events = new OrionEventManager();
 
-    private final GitRepositories repositories = GitRepositories.inMemory(events);
+    private final GitStorage storage = GitStorage.inMemory(events);
+    private final GitRepositories repositories = GitRepositories.standalone(storage);
 
     @org.junit.jupiter.api.BeforeEach
     void startEvents() {
@@ -241,7 +243,7 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             boolean createIfMissing) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                new GitRepositoryFactory(repositories, environment), repositories, createIfMissing, events);
+                new GitBootstrapSources(repositories, storage, environment), createIfMissing, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

@@ -657,8 +657,7 @@ class SshCommandFactoryTest {
         events.start();
         logger.addAppender(events);
         try {
-            GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events())) {
+            GitRepositories provider = new GitRepositories() {
                 @Override
                 public boolean isPublicRepositoryName(String repositoryName) {
                     throw failure;

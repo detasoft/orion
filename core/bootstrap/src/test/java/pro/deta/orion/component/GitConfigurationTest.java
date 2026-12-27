@@ -14,7 +14,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitBootstrapSources;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -46,15 +46,14 @@ class GitConfigurationTest {
             GitStorage sourceStorage = GitStorage.inMemory(runtime.events());
             S3Transport transport = new S3Transport();
             runtime.own(transport);
-            GitRepositories repositories = GitRepositories.empty(sourceStorage);
+            GitRepositories repositories = new GitRepositories();
             runtime.own(repositories);
-            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, Map.of());
-            GitProxyConfiguration router = new GitProxyConfiguration(factory, repositories);
+            GitBootstrapSources sources = new GitBootstrapSources(repositories, sourceStorage, Map.of());
+            GitProxyConfiguration router = new GitProxyConfiguration(sources, repositories);
             BootstrapSourceConfig source = new BootstrapSourceConfig();
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
-            GitFile file = factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, true,
-                    repositories::register)
+            GitFile file = sources.resolveBootstrap(GitBootstrapSources.CONFIGURATION_SOURCE, source, true)
                     .orElseThrow();
             BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(file);
             runtime.own(storage);
@@ -73,7 +72,7 @@ class GitConfigurationTest {
             DecisionRegistry decisions = new DecisionRegistry(10, Runnable::run, (actor, scope) -> true);
             runtime.own(decisions);
             GitConfiguration git = OrionRuntimeModule.gitConfiguration(sourceStorage, transport, runtime.events(),
-                    repositories, factory, router,
+                    repositories, sources, router,
                     secrets, editor,
                     runtime.executor(), OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, record -> { }));

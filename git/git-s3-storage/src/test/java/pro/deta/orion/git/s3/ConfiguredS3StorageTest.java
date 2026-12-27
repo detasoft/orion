@@ -55,7 +55,7 @@ class ConfiguredS3StorageTest {
     void closesWhenRegisteringProjectsDuringTransportShutdown() throws Exception {
         S3Transport transport = new S3Transport();
         GitStorage storage = GitStorage.inMemory(testRuntime.events());
-        GitRepositories repositories = GitRepositories.empty(storage);
+        GitRepositories repositories = new GitRepositories();
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl()),
                 List.of());
         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, new OrionKeyMaterial());
@@ -80,13 +80,14 @@ class ConfiguredS3StorageTest {
         operation.get(5, TimeUnit.SECONDS);
         close.get(5, TimeUnit.SECONDS);
         repositories.close();
+        storage.close();
         assertThatThrownBy(() -> transport.operation(() -> null)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void retainsLocalBootstrapWithoutReadingItsOwnConfiguration() throws Exception {
         try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
-            NativeGitRepository local = fixture.provider.openBacking("orion");
+            NativeGitRepository local = fixture.provider.openBacking("orion", fixture.storage);
             GitFile file = local.ref("main").file("orion.xml");
             byte[] content = {1, 2};
             CommitId revision = file.write(null, content, new VcChangeDescription(VcChangeAuthor.EMPTY, "init"));
@@ -113,8 +114,8 @@ class ConfiguredS3StorageTest {
             OrionDocumentCodec.write(fixture.current.get(), xml);
             OrionDocument persisted = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
             GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
-            try (S3Transport transport = new S3Transport();
-                 GitRepositories reopened = GitRepositories.empty(storage)) {
+            try (S3Transport transport = new S3Transport(); storage;
+                 GitRepositories reopened = new GitRepositories()) {
                 new GitProjectConfiguration(storage, transport, testRuntime.events(), reopened,
                         new ConfigurationSecrets(() -> persisted, fixture.material)).apply(persisted, ignored -> false);
                 NativeGitRepository repository = reopened.find("acme/dev/repo").valueOrFailure("reopen");
