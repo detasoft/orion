@@ -47,24 +47,30 @@ class BootstrapProxyAliasTest {
         source.setAuth(Map.of());
         GitFile file = factory.resolveBootstrap("configuration", source, true).orElseThrow();
         factory.resolveBootstrap("material", source, true);
-        assertThat(factory.factory.bootstrapRepositoryName("material")).contains("bootstrap");
+        assertThat(fetches).hasValue(2);
+        assertThat(factory.find("bootstrap-material-set").repositoryId().name())
+                .isEqualTo("bootstrap");
         assertThat(factory.proxies.hasConfigurationProxy()).isTrue();
-        var internal = factory.repositories.retained("bootstrap-config");
+        var internal = factory.find("bootstrap-config");
+        int beforeAlias = fetches.get();
         GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
                 new GitProxyBinding.Bootstrap(), null);
         current.set(revision("r1", List.of(alias)));
         factory.proxies.activate(current::get, secrets);
-        var external = (ProxyNativeGitRepository) factory.repositories.retained(alias.publicRepositoryName());
+        assertThat(fetches).hasValue(beforeAlias);
+        var external = factory.find(alias.publicRepositoryName());
         assertThat(external.eventSource()).isSameAs(internal.eventSource());
-        assertThat(fetches).hasValue(2);
+        int beforeRemoval = fetches.get();
 
         current.set(revision("r2", List.of()));
         factory.proxies.activate(current::get, secrets);
         assertThatThrownBy(external::refresh).isInstanceOf(IllegalStateException.class);
         assertThat(factory.repositories.find(alias.publicRepositoryName()).isFailure()).isTrue();
-        assertThat(factory.repositories.retained("bootstrap-config")).isSameAs(internal);
+        assertThat(fetches).hasValue(beforeRemoval);
+        assertThat(factory.find("bootstrap-config")).isSameAs(internal);
+        int beforeRevision = fetches.get();
         assertThat(file.revision()).isEmpty();
-        assertThat(fetches).hasValue(3);
+        assertThat(fetches).hasValue(beforeRevision + 1);
     }
 
     @ParameterizedTest

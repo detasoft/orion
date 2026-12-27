@@ -244,10 +244,11 @@ class BootstrapProxyEndpointIT {
                                 }
                             }
                         }
-                        String cache = bootstrap.repositoryProvider()
-                                .retained("bootstrap-config").repositoryId().name();
-                        assertThat(bootstrap.repositoryProvider().retained(ENDPOINT).eventSource())
-                                .isSameAs(bootstrap.repositoryProvider().retained("bootstrap-config").eventSource());
+                        NativeGitRepository config = bootstrap.repositoryProvider().find("bootstrap-config")
+                                .valueOrFailure("bootstrap-config");
+                        String cache = config.repositoryId().name();
+                        assertThat(bootstrap.repositoryProvider().find(ENDPOINT).valueOrFailure(ENDPOINT)
+                                .eventSource()).isSameAs(config.eventSource());
                         if (launch == 0 && "http".equals(transport)) {
                             URL base = new URL("http", target.getTransport().getHttp().getAddress(),
                                     port, "/r/");

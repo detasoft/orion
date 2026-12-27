@@ -35,6 +35,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
+import static pro.deta.orion.test.RemoteBootstrapTestSupport.cacheName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
@@ -243,10 +244,8 @@ class RemoteBootstrapConfigurationIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (var bootstrap = BootstrapContext.open(target, environment, false, bootstrapEvents3)) {
                     var provider = bootstrap.repositoryProvider();
-                    String configurationCache = bootstrap.repositoryProvider()
-                            .retained("bootstrap-config").repositoryId().name();
-                    String materialCache = bootstrap.repositoryProvider()
-                            .retained("bootstrap-material-set").repositoryId().name();
+                    String configurationCache = cacheName(bootstrap, "bootstrap-config");
+                    String materialCache = cacheName(bootstrap, "bootstrap-material-set");
                     assertThat(configurationCache).isNotEqualTo(materialCache);
                     var component = runtimeComponent(target, bootstrap, bootstrapEvents3);
                     var lifecycle = component.orionApplicationLifecycle();

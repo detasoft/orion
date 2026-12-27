@@ -66,8 +66,8 @@ class PersistentProxyActivationTest {
             fixture.configureProxy();
             factory.proxies.activate(fixture::revision, fixture.secrets);
             assertThat(fixture.authorization).containsExactly("Bearer external-token", "Bearer stored-token");
-            var internal = factory.repositories.retained(name);
-            var external = factory.repositories.retained("proxy/system/material");
+            var internal = factory.find(name);
+            var external = factory.find("proxy/system/material");
             assertThat(internal.eventSource()).isNotSameAs(external.eventSource());
             fixture.authorization.clear();
             fixture.rotate("updated-token");
@@ -78,7 +78,7 @@ class PersistentProxyActivationTest {
             fixture.current.set(withProxies(fixture.current.get(), List.of()));
             factory.proxies.activate(fixture::revision, fixture.secrets);
             assertThatThrownBy(external::refs).isInstanceOf(IllegalStateException.class);
-            assertThat(factory.repositories.retained(name)).isSameAs(internal);
+            assertThat(factory.find(name)).isSameAs(internal);
             factory.repositories.close();
             assertThatThrownBy(internal::refs).isInstanceOf(IllegalStateException.class);
         }
@@ -91,10 +91,10 @@ class PersistentProxyActivationTest {
             fixture.configureProxy();
             provider.proxies.activate(fixture::revision, fixture.secrets);
             String name = "proxy/system/material";
-            var retained = provider.repositories.retained(name);
+            var retained = provider.find(name);
             fixture.rotate("rotated-token");
             provider.proxies.activate(fixture::revision, fixture.secrets);
-            var replacement = provider.repositories.retained(name);
+            var replacement = provider.find(name);
             assertThat(replacement.eventSource()).isSameAs(retained.eventSource());
             assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
             fixture.authorization.clear();
@@ -180,7 +180,7 @@ class PersistentProxyActivationTest {
                         .system()) + "/other"), previous.credentialKind(fixture.current.get().system()),
                         previous.secret(fixture.current.get().system()),
                         previous.username(fixture.current.get().system())), previous.ref());
-            var original = provider.repositories.retained(name);
+            var original = provider.find(name);
             fixture.current.set(withProxies(fixture.current.get(), List.of(redirected)));
             provider.proxies.activate(fixture::revision, fixture.secrets);
             fixture.authorization.clear();
@@ -287,7 +287,7 @@ class PersistentProxyActivationTest {
             String name = "proxy/system/material";
             fixture.configureProxy();
             provider.proxies.activate(fixture::revision, fixture.secrets);
-            var retained = provider.repositories.retained(name);
+            var retained = provider.find(name);
             ObjectId id = retained.eventSource().writeObject(GitObjectType.BLOB, new byte[]{7});
             try (GitReader reader = retained.openReader()) {
                 fixture.current.set(withProxies(fixture.current.get(), List.of()));

@@ -8,7 +8,6 @@ import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.ResourceLocation;
@@ -173,11 +172,6 @@ public final class GitRepositoryFactory {
         } catch (IOException failure) {
             throw new IllegalStateException("Bootstrap source path is unavailable: " + id, failure);
         }
-    }
-
-    @TestOnly
-    public Optional<String> bootstrapRepositoryName(String sourceId) {
-        return Optional.ofNullable(bootstrapSources.get(requireSourceId(sourceId)));
     }
 
     public boolean referencesBootstrapRepository(String repositoryName) {

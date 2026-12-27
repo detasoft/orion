@@ -6,6 +6,7 @@ import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
 
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +39,10 @@ final class ProxyFixture {
 
     static MockSettings pushing(BootstrapGitPusher pusher) {
         return withSettings().defaultAnswer(answer(pusher::push));
+    }
+
+    NativeGitRepository find(String name) {
+        return repositories.find(name).valueOrFailure(name);
     }
 
     Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {

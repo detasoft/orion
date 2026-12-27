@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import static pro.deta.orion.test.RemoteBootstrapTestSupport.cacheName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
@@ -81,7 +82,8 @@ class BootstrapProxyTransportIT {
                 GitRepositoryFactory upstreamProvider = new GitRepositoryFactory(probe, environment);
                 upstreamProvider.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
                         configuration.getBootstrap().getConfiguration(), false, probe::register).orElseThrow();
-                String upstreamCache = probe.retained("bootstrap-config").repositoryId().name();
+                String upstreamCache = probe.find("bootstrap-config")
+                        .valueOrFailure("bootstrap-config").repositoryId().name();
                 assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
                 ConfigurationSecrets secrets = new ConfigurationSecrets(
@@ -97,10 +99,8 @@ class BootstrapProxyTransportIT {
                 try (BootstrapContext bootstrap =
                         BootstrapContext.open(configuration, environment, false, bootstrapEvents1)) {
                     var provider = bootstrap.repositoryProvider();
-                    String cache = bootstrap.repositoryProvider()
-                            .retained("bootstrap-config").repositoryId().name();
-                    assertThat(bootstrap.repositoryProvider()
-                            .retained("bootstrap-material-set").repositoryId().name()).isEqualTo(cache);
+                    String cache = cacheName(bootstrap, "bootstrap-config");
+                    assertThat(cacheName(bootstrap, "bootstrap-material-set")).isEqualTo(cache);
                     assertThat(provider.registeredProjects()).doesNotContain(cache);
                     signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
 
@@ -210,8 +210,7 @@ class BootstrapProxyTransportIT {
                         BootstrapContext.open(configuration, environment, false, bootstrapEvents2)) {
                     assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
-                    String cache = restarted.repositoryProvider()
-                            .retained("bootstrap-config").repositoryId().name();
+                    String cache = cacheName(restarted, "bootstrap-config");
                     var provider = restarted.repositoryProvider();
                     OrionVersionedConfigurationStorage storage = restarted.configurationStorage();
                     VcRevision before = storage.load().revision();

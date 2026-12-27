@@ -34,8 +34,9 @@ class NativeGitRepositoryProviderTest {
             assertThat(repositories.find("team%2Frepo").valueOrFailure("project")).isSameAs(local);
             repositories.registerProjects(Map.of());
             assertThat(repositories.exists("team/repo")).isFalse();
-            assertThatThrownBy(() -> repositories.retained("team/repo")).isInstanceOf(IllegalStateException.class);
-            assertThat(repositories.retained(RepositoryName.BOOTSTRAP_CONFIG)).isSameAs(local);
+            assertThat(repositories.find("team/repo")).isInstanceOf(Result.Failure.class);
+            assertThat(repositories.find(RepositoryName.BOOTSTRAP_CONFIG).valueOrFailure("bootstrap"))
+                    .isSameAs(local);
             assertThat(storage.exists(RepositoryName.parse("team/repo"))).isTrue();
         }
     }

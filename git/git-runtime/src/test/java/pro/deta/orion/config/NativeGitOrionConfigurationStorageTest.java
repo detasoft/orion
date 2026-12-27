@@ -105,8 +105,8 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setCreateDefaultIfMissing(false);
         GitFile configurationFile = provider.resolveBootstrap(
                 GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false, repositories::register).orElseThrow();
-        assertThat(provider.bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE))
-                .contains("team/repo");
+        assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())
+                .isEqualTo("team/repo");
         OrionVersionedConfigurationStorage storage =
                 new BlobOrionConfigurationStorage(new GitBlobStorage(configurationFile),
                         testRuntime.unstartedEvents());

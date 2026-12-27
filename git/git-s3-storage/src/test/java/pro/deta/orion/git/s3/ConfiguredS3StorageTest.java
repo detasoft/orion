@@ -195,7 +195,7 @@ class ConfiguredS3StorageTest {
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
             NativeGitRepository original = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
             fixture.apply(fixture.current.get().replaceAccessControl(new AccessControl()));
-            assertThat(fixture.provider.retained("acme/dev/repo")).isSameAs(original);
+            assertThat(fixture.provider.find("acme/dev/repo").valueOrFailure("unchanged")).isSameAs(original);
             fixture.connection(true, "archive", endpoint, "us-east-1", "id", "new-key", null);
             assertThat(fixture.provider.find("acme/dev/repo").valueOrFailure("rotate")).isNotSameAs(original);
         }

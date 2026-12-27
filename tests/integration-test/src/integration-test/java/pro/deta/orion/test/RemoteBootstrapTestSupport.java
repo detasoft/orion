@@ -38,6 +38,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Native upstream authentication, material and runtime wiring shared by remote bootstrap scenarios. */
 final class RemoteBootstrapTestSupport {
+    static String cacheName(BootstrapContext context, String name) {
+        return context.repositoryProvider().find(name).valueOrFailure(name).repositoryId().name();
+    }
+
     static NativeGitRepository registerInputs(GitRepositories repositories) {
         NativeGitRepository repository = repositories.openBacking("bootstrap-inputs");
         repositories.register(repository.name(), repository);

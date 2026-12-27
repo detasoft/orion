@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import static pro.deta.orion.test.RemoteBootstrapTestSupport.cacheName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
 import static pro.deta.orion.test.RemoteBootstrapTestSupport.PASSWORD_ENV;
@@ -134,10 +135,8 @@ class S3BootstrapProxyColdStartIT {
                     assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                     assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
-                    cacheName = bootstrap.repositoryProvider()
-                            .retained("bootstrap-config").repositoryId().name();
-                    assertThat(bootstrap.repositoryProvider()
-                            .retained("bootstrap-material-set").repositoryId().name()).isEqualTo(cacheName);
+                    cacheName = cacheName(bootstrap, "bootstrap-config");
+                    assertThat(cacheName(bootstrap, "bootstrap-material-set")).isEqualTo(cacheName);
                     OrionComponent component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                     try {

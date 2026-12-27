@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import static pro.deta.orion.test.RemoteBootstrapTestSupport.cacheName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
 import static pro.deta.orion.test.RemoteBootstrapTestSupport.PASSWORD_ENV;
@@ -110,8 +111,7 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
                         assertThat(userIds(initialAcl.body().getBytes(StandardCharsets.UTF_8)))
                                 .contains("root", expectedUser);
                         assertUserAuthenticates(component.orionAccessControlService(), expectedUser);
-                        String cache = bootstrap.repositoryProvider()
-                                .retained("bootstrap-config").repositoryId().name();
+                        String cache = cacheName(bootstrap, "bootstrap-config");
                         assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cache);
 
                         if (launch == 0) {

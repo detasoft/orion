@@ -421,7 +421,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 true);
 
         assertThat(file).isPresent();
-        assertThat(provider.factory.bootstrapRepositoryName("configuration")).contains("team/repo");
+        assertThat(provider.find("bootstrap-config").repositoryId().name())
+                .isEqualTo("team/repo");
         assertThat(provider.proxies.hasConfigurationProxy()).isFalse();
         assertThat(provider.repositories.exists("team/repo")).isTrue();
     }
@@ -477,9 +478,9 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                         "material.p12",
                         "env:BOOTSTRAP_TOKEN"));
 
-        assertThat(provider.repositories.retained(materialRepository).eventSource())
-                .isSameAs(provider.repositories.retained(configurationRepository).eventSource());
         assertThat(refreshes).hasValue(2);
+        assertThat(provider.find(materialRepository).eventSource())
+                .isSameAs(provider.find(configurationRepository).eventSource());
     }
 
     @Test
@@ -832,7 +833,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         ProxyFixture provider = provider(new AtomicInteger(), pushes);
         OrionDocument document = proxyDocument("material", "file:///material.git");
         provider.proxies.activate(() -> revision(document), secrets(document));
-        NativeGitRepository retained = provider.repositories.retained("proxy/system/material");
+        NativeGitRepository retained = provider.find("proxy/system/material");
         IllegalArgumentException failure = new IllegalArgumentException("reader failed");
         assertThatThrownBy(() -> retained.readFiles(new VcRevision.Absent(), files -> {
             throw failure;
@@ -915,23 +916,23 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
     @Test
     void failedSharedRefreshPreservesOriginalBindingAndReleasesTheNewSource() {
-        AtomicInteger refreshes = new AtomicInteger();
+        AtomicBoolean failNext = new AtomicBoolean();
         ProxyFixture provider = new ProxyFixture(
                 GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> {
-                    if (refreshes.incrementAndGet() == 2) {
+                    if (failNext.getAndSet(false)) {
                         throw new IllegalStateException("upstream unavailable");
                     }
                 },
                 (location, transport, repository, received, updates, atomic) -> List.of());
         String name = prepare(provider, "configuration", remoteSource("orion.xml"));
 
-        NativeGitRepository original = provider.repositories.retained(name);
+        NativeGitRepository original = provider.find(name);
+        failNext.set(true);
         assertThatThrownBy(() -> prepare(provider, "aaa-material", remoteSource("material.p12")))
                 .isInstanceOf(BootstrapGitProxyException.class);
 
-        assertThat(provider.repositories.retained(name)).isSameAs(original);
-        assertThat(provider.repositories.find(name)).isInstanceOf(Result.Success.class);
+        assertThat(provider.find(name)).isSameAs(original);
         BootstrapSourceConfig replacement = remoteSource("material.p12");
         replacement.setLocation("git+file:///material.git");
         assertThat(prepare(provider, "aaa-material", replacement))
@@ -1025,21 +1026,19 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(resolved.read(saved)).containsExactly(1);
         assertThat(resolved.revision()).contains(saved);
         assertThat(provider.resolveBootstrap("material", material, true)).isPresent();
-        assertThat(provider.factory.bootstrapRepositoryName("material"))
-                .hasValue(BootstrapGitLocation.parse(material).proxyName());
+        assertThat(provider.find("bootstrap-material-set").repositoryId().name())
+                .isEqualTo(BootstrapGitLocation.parse(material).proxyName());
         assertThatThrownBy(() -> provider.resolveBootstrap(
                 "configuration", remoteSource("missing.xml"), false))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Bootstrap source path is unavailable: configuration");
         assertThat(retained.refs().get("refs/heads/main")).isNotNull();
-        assertThat(provider.repositories.retained("bootstrap-config")).isSameAs(retained);
+        assertThat(provider.find("bootstrap-config")).isSameAs(retained);
     }
 
     private static void assertUnavailableCache(ProxyFixture provider, String name) {
-        assertThatThrownBy(() -> provider.repositories.retained(name)).isInstanceOf(IllegalStateException.class);
         for (String spelling : List.of(name, name.replace("/", "%2F"))) {
             assertThat(provider.repositories.exists(spelling)).isFalse();
-            assertThat(provider.repositories.find(spelling)).isInstanceOf(Result.Failure.class);
             assertThat(provider.repositories.find(spelling)).isInstanceOf(Result.Failure.class);
             assertThat(provider.repositories.create(spelling)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
@@ -1132,7 +1131,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         return switch (id) {
             case "configuration" -> "bootstrap-config";
             case "material" -> "bootstrap-material-set";
-            default -> factory.factory.bootstrapRepositoryName(id).orElseThrow();
+            default -> factory.find(BootstrapGitLocation.parse(source).proxyName()).name();
         };
     }
 

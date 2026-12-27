@@ -155,17 +155,6 @@ public class GitRepositories implements AutoCloseable {
                 "Native repository already exists: " + name.value());
     }
 
-    public NativeGitRepository retained(String repositoryName) {
-        return operation(() -> {
-            String name = RepositoryName.parse(repositoryName).value();
-            NativeGitRepository registered = registrations.get(name);
-            if (registered != null) return registered;
-            NativeGitRepository repository = opened.get(new RepositoryKey(name, storageFor(name)));
-            if (repository == null) throw new IllegalStateException("Repository has not been opened: " + name);
-            return repository;
-        });
-    }
-
     public NativeGitRepository openBacking(String repositoryName) {
         return operation(() -> {
             String name = RepositoryName.parse(repositoryName).value();
