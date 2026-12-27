@@ -143,7 +143,8 @@ class FileNativeGitRepositoryProviderTest {
 
         Result<NativeGitRepository> result = provider.find("missing");
 
-        assertThat(result).isInstanceOf(Result.Failure.class);
+        assertThat(result).isInstanceOfSatisfying(Result.Failure.class,
+                failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
         assertThat(provider.exists("missing")).isFalse();
     }
 
@@ -182,8 +183,10 @@ class FileNativeGitRepositoryProviderTest {
         GitRepositories reopened = projects(rootDirectory, "team/repo");
 
         assertThat(reopened.registeredNames()).containsExactly("team/repo");
-        assertThatThrownBy(() -> reopened.find("team/repo"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(reopened.find("team/repo")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
+            assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);
+            assertThat(failure.throwable()).isInstanceOf(IllegalArgumentException.class);
+        });
     }
 
     @Test
@@ -203,9 +206,11 @@ class FileNativeGitRepositoryProviderTest {
 
         try (GitRepositories reopened = projects(destinationRoot, "team/destination")) {
             assertThat(reopened.registeredNames()).containsExactly("team/destination");
-            assertThatThrownBy(() -> reopened.find("team/destination"))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("does not match its directory");
+            assertThat(reopened.find("team/destination")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
+                assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);
+                assertThat(failure.throwable()).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("does not match its directory");
+            });
         }
     }
 

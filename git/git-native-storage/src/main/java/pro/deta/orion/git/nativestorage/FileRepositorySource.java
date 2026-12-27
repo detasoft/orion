@@ -44,9 +44,14 @@ final class FileRepositorySource implements GitStorage {
                     "Native repository does not exist: " + name.value());
         }
         Path directory = repositoryDirectory(name);
-        RepositoryMetadata metadata = readMetadata(directory);
-        return new Result.Success<>(NativeGitRepository.openLocal(
-                metadata.name(), directory, metadata.defaultHead(), events));
+        try {
+            RepositoryMetadata metadata = readMetadata(directory);
+            return new Result.Success<>(NativeGitRepository.openLocal(
+                    metadata.name(), directory, metadata.defaultHead(), events));
+        } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException failure) {
+            return new Result.Failure<>(Result.FailureCode.GENERAL,
+                    "Cannot open native repository: " + name.value(), failure);
+        }
     }
 
     @Override
