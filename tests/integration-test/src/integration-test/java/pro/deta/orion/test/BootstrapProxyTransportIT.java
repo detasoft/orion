@@ -9,6 +9,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.BootstrapContext;
+import pro.deta.orion.config.ConfigurationSecrets;
+import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -61,8 +63,8 @@ class BootstrapProxyTransportIT {
         try {
             Map<String, String> environment = configureSources(tempDir, configuration, upstream, transport);
             NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
-            byte[] originalConfiguration =
-                    TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor());
+            OrionConfigurationEditor editor = upstream.component().configurationEditor();
+            byte[] originalConfiguration = TestRuntimeBootstrap.configurationXml(editor);
             FileTestSupport.initialize(repository, REF);
             try (GitFileAccess fileAccess = repository.ref(REF).open()) {
                 fileAccess.entry("orion.xml").write(originalConfiguration);
@@ -82,8 +84,10 @@ class BootstrapProxyTransportIT {
                 String upstreamCache = probe.retained("bootstrap-config").repositoryId().name();
                 assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
-                new GitProxyConfiguration(upstreamProvider, probe).activate(upstream.component().configurationEditor()::current,
-                        upstream.component().configurationSecrets());
+                ConfigurationSecrets secrets = new ConfigurationSecrets(
+                        () -> editor.current().result().valueOrFailure("Cannot read upstream configuration"),
+                        upstream.identity().material());
+                new GitProxyConfiguration(upstreamProvider, probe).activate(editor::current, secrets);
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
 
                 byte[] payload = bytes("bootstrap identity survives restart");

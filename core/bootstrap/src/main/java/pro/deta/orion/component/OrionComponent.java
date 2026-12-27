@@ -9,7 +9,6 @@ import dagger.Component;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
-import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
@@ -36,9 +35,6 @@ public interface OrionComponent {
 
     @TestOnly
     OrionConfigurationEditor configurationEditor();
-
-    @TestOnly
-    ConfigurationSecrets configurationSecrets();
 
     @TestOnly
     GitRepositories nativeGitRepositoryProvider();
