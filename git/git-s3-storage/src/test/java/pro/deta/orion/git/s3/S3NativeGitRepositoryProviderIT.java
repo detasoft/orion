@@ -1,6 +1,7 @@
 package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -169,8 +170,9 @@ class S3NativeGitRepositoryProviderIT {
                 fixture.provider.create("acme/dev/second").valueOrFailure("second bucket");
                 assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/first", "acme/dev/second");
                 try (S3Transport reopened = new S3Transport()) {
-                    try (GitRepositories reader = new GitRepositories()) {
-                        new GitProjectConfiguration(fixture.storage, reopened, testRuntime.events(), reader,
+                    GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
+                    try (GitRepositories reader = GitRepositories.empty(storage)) {
+                        new GitProjectConfiguration(storage, reopened, testRuntime.events(), reader,
                                 fixture.secrets).apply(fixture.current.get(), ignored -> false);
                         reader.find("acme/dev/first").valueOrFailure("reopen persisted metadata");
                     }

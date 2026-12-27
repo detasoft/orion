@@ -30,11 +30,6 @@ public class GitRepositories implements AutoCloseable {
     private volatile Map<String, GitStorage> projects;
     private boolean closed;
 
-    public GitRepositories() {
-        storage = null;
-        projects = Map.of();
-    }
-
     public GitRepositories(GitStorage storage) {
         this.storage = Objects.requireNonNull(storage);
     }
@@ -174,7 +169,6 @@ public class GitRepositories implements AutoCloseable {
     public NativeGitRepository openBacking(String repositoryName) {
         return operation(() -> {
             String name = RepositoryName.parse(repositoryName).value();
-            if (storage == null) throw new IllegalStateException("No cache storage");
             return opened.computeIfAbsent(new RepositoryKey(name, storage), key -> storage.openOrCreate(name));
         });
     }
@@ -182,8 +176,8 @@ public class GitRepositories implements AutoCloseable {
     public boolean backingExists(String repositoryName) {
         return operation(() -> {
             RepositoryName name = RepositoryName.parse(repositoryName);
-            return storage != null && (opened.containsKey(new RepositoryKey(name.value(), storage))
-                    || storage.exists(name));
+            return opened.containsKey(new RepositoryKey(name.value(), storage))
+                    || storage.exists(name);
         });
     }
 
@@ -217,7 +211,7 @@ public class GitRepositories implements AutoCloseable {
         projects = Map.of();
         RuntimeException failure = null;
         for (NativeGitRepository repository : owned) failure = closeResource(repository::close, failure);
-        if (storage != null) failure = closeResource(storage::close, failure);
+        failure = closeResource(storage::close, failure);
         if (failure != null) throw failure;
     }
 

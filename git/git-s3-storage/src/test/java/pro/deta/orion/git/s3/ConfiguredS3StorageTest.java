@@ -54,7 +54,8 @@ class ConfiguredS3StorageTest {
     @Test
     void closesWhenRegisteringProjectsDuringTransportShutdown() throws Exception {
         S3Transport transport = new S3Transport();
-        GitRepositories repositories = new GitRepositories();
+        GitStorage storage = GitStorage.inMemory(testRuntime.events());
+        GitRepositories repositories = GitRepositories.empty(storage);
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl()),
                 List.of());
         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, new OrionKeyMaterial());
@@ -63,7 +64,7 @@ class ConfiguredS3StorageTest {
         FutureTask<Void> operation = new FutureTask<>(() -> transport.operation(() -> {
             entered.complete(null);
             activate.join();
-            new GitProjectConfiguration(GitStorage.inMemory(testRuntime.events()), transport,
+            new GitProjectConfiguration(storage, transport,
                     testRuntime.events(), repositories, secrets).apply(document, ignored -> false);
             return null;
         }));
@@ -111,8 +112,10 @@ class ConfiguredS3StorageTest {
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
             OrionDocumentCodec.write(fixture.current.get(), xml);
             OrionDocument persisted = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
-            try (S3Transport transport = new S3Transport(); GitRepositories reopened = new GitRepositories()) {
-                new GitProjectConfiguration(fixture.storage, transport, testRuntime.events(), reopened,
+            GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
+            try (S3Transport transport = new S3Transport();
+                 GitRepositories reopened = GitRepositories.empty(storage)) {
+                new GitProjectConfiguration(storage, transport, testRuntime.events(), reopened,
                         new ConfigurationSecrets(() -> persisted, fixture.material)).apply(persisted, ignored -> false);
                 NativeGitRepository repository = reopened.find("acme/dev/repo").valueOrFailure("reopen");
                 assertThat(repository).isNotSameAs(created);

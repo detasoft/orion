@@ -37,9 +37,9 @@ class S3RepositoryManagementIT {
                      testRuntime.pkcs12Store("test-password".toCharArray()),
                      new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                      testRuntime.unstartedEvents()));
-             S3Transport transport = new S3Transport();
-             GitStorage storage = GitStorage.file(directory, testRuntime.events())) {
-            GitRepositories configured = new GitRepositories();
+             S3Transport transport = new S3Transport()) {
+            GitStorage storage = GitStorage.file(directory, testRuntime.events());
+            GitRepositories configured = GitRepositories.empty(storage);
             testRuntime.own(configured);
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
@@ -84,9 +84,10 @@ class S3RepositoryManagementIT {
                                     .getFirst()
                                     .storage())
                     .contains(binding);
-            GitRepositories reopened = new GitRepositories();
+            GitStorage fresh = GitStorage.file(directory, testRuntime.events());
+            GitRepositories reopened = GitRepositories.empty(fresh);
             testRuntime.own(reopened);
-            new GitProjectConfiguration(storage, transport, testRuntime.events(), reopened, secrets)
+            new GitProjectConfiguration(fresh, transport, testRuntime.events(), reopened, secrets)
                     .apply(fixture.desired().editor().current().result()
                             .valueOrFailure("Cannot read configuration document"), name -> false);
             NativeGitRepository repository = reopened.find("acme/team/archive").valueOrFailure("reopen");
