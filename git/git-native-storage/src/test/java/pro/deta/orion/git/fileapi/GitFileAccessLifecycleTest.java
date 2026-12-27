@@ -5,13 +5,11 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import org.junit.jupiter.params.ParameterizedTest;
-import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
-import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -148,28 +146,23 @@ class GitFileAccessLifecycleTest {
     @Test
     void readsEachOriginalDirectoryOncePerOperation() throws Exception {
         List<Range> reads = new ArrayList<>();
-        GitRepositories provider = new GitRepositories(
-                GitStorage.inMemory(testRuntime.events())) {
-            @Override
-            public Result<NativeGitRepository> find(String name) {
-                NativeGitRepository source = retained(name);
-                GitStorageApi storage = proxy(GitStorageApi.class, (ignored, method, args) -> {
-                    Object delegate = invoke(source.storage(), method, args);
-                    if (!method.getName().equals("createAccess")) return delegate;
-                    return proxy(GitStorageAccess.class, (access, call, values) -> {
-                        if (call.getName().equals("readPack")) {
-                            reads.add(new Range((PackId) values[0], (long) values[1], (long) values[2]));
-                        }
-                        return invoke(delegate, call, values);
-                    });
-                });
-                return new Result.Success<>(new NativeGitRepository(name, storage, source.index(), source.events()));
-            }
-        };
+        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
         testRuntime.own(provider);
         NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        GitStorageApi storage = proxy(GitStorageApi.class, (ignored, method, args) -> {
+            Object delegate = invoke(repository.storage(), method, args);
+            if (!method.getName().equals("createAccess")) return delegate;
+            return proxy(GitStorageAccess.class, (access, call, values) -> {
+                if (call.getName().equals("readPack")) {
+                    reads.add(new Range((PackId) values[0], (long) values[1], (long) values[2]));
+                }
+                return invoke(delegate, call, values);
+            });
+        });
+        NativeGitRepository observed = new NativeGitRepository(
+                "demo", storage, repository.index(), repository.events());
         String path = "docs/api/file.md";
-        GitFile file = new GitFile(provider, repository.ref("main"), path);
+        GitFile file = observed.ref("main").file(path);
         GitFileTestSupport.initialize(repository, "main");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.ref("main").open()) {
@@ -192,7 +185,6 @@ class GitFileAccessLifecycleTest {
             assertThat(files.entry("docs/api").list().getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
         }
         reads.clear();
-        NativeGitRepository observed = provider.find("demo").valueOrFailure("repository");
         try (GitFileAccess files = observed.openFiles(commit)) {
             assertThat(files.entry("docs/api").list()).hasSize(2);
             assertThat(files.entry(path).readBytes()).containsExactly(1);

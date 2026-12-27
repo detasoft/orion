@@ -6,7 +6,6 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 
-import pro.deta.orion.git.fileapi.GitFile;
 
 import pro.deta.orion.util.VcChangeAuthor;
 
@@ -55,10 +54,7 @@ class NativeSshCredentialPersistenceTest {
                 GitRepositories.file(root, testRuntime.events());
         NativeGitRepository repository = provider.create("acl").valueOrFailure("create repository");
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFile(
-                    provider,
-                    repository.ref("main"),
-                    "users.xml")), testRuntime.unstartedEvents());
+                repository.ref("main").file("users.xml")), testRuntime.unstartedEvents());
         User alice = new User("alice", null, null, "alice@example.test",
                 List.of(), List.of(), List.of());
         AccessControl primary = new AccessControl(List.of(alice), List.of(), List.of());
@@ -111,10 +107,8 @@ class NativeSshCredentialPersistenceTest {
         GitRepositories reopenedProvider = GitRepositories.file(root, testRuntime.events());
         OrionConfigurationEditor reopenedEditor = new OrionConfigurationEditor(
                         new BlobOrionConfigurationStorage(new GitBlobStorage(
-                                new GitFile(
-                                    reopenedProvider,
-                                    reopenedProvider.find("acl").valueOrFailure("acl").ref("main"),
-                                    "users.xml")), testRuntime.unstartedEvents()),
+                                reopenedProvider.find("acl").valueOrFailure("acl")
+                                        .ref("main").file("users.xml")), testRuntime.unstartedEvents()),
                         new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                         testRuntime.events());
         OrionAccessControlServiceImpl reopened = service(reopenedEditor);

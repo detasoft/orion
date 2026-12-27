@@ -1119,8 +1119,8 @@ class BootstrapContextTest {
         testRuntime.own(provider);
         testRuntime.awaitEvents();
         GitRef branch = provider.retained("orion").ref("main");
-        GitFile config = new GitFile(provider, branch, "orion.xml");
-        GitFile keys = new GitFile(provider, branch, "material.p12");
+        GitFile config = branch.file("orion.xml");
+        GitFile keys = branch.file("material.p12");
         GitBlobStorage first = new GitBlobStorage(xmlFirst ? config : keys);
         GitBlobStorage second = new GitBlobStorage(xmlFirst ? keys : config);
         OrionEventManager events = testRuntime.events();
@@ -1160,7 +1160,7 @@ class BootstrapContextTest {
     }
 
     private static GitBlobStorage materialStorage(GitRepositories provider) {
-        return new GitBlobStorage(new GitFile(provider, provider.retained("orion").ref("main"), "material.p12"));
+        return new GitBlobStorage(provider.retained("orion").ref("main").file("material.p12"));
     }
 
     private static VcRevision materialRevision(GitRepositories provider) {

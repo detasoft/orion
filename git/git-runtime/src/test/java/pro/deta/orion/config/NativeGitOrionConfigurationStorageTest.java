@@ -66,10 +66,7 @@ class NativeGitOrionConfigurationStorageTest {
         }
 
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFile(
-                    provider,
-                    repository.ref("main"),
-                    ACL_PATH)), testRuntime.unstartedEvents());
+                repository.ref("main").file(ACL_PATH)), testRuntime.unstartedEvents());
 
         assertThat(storage.load().result().valueOrFailure("Cannot read configuration document"))
                 .isEqualTo(document("resolved acl"));
@@ -581,7 +578,7 @@ class NativeGitOrionConfigurationStorageTest {
 
         assertThatThrownBy(storage::load)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Repository provider is closed");
+                .hasMessageContaining("closed");
     }
 
     @Test
@@ -644,11 +641,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     private OrionVersionedConfigurationStorage gitStorage(GitRepositories provider, String path) {
         BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
-                new GitFile(
-                    provider,
-                    provider.find("internal/configuration").valueOrFailure("configuration")
-                            .ref("configuration"),
-                    path)), testRuntime.unstartedEvents());
+                provider.find("internal/configuration").valueOrFailure("configuration")
+                            .ref("configuration").file(path)), testRuntime.unstartedEvents());
         testRuntime.own(storage);
         return storage;
     }

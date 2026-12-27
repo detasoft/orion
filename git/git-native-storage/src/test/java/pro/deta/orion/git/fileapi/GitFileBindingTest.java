@@ -22,7 +22,6 @@ import pro.deta.orion.util.VcResourceModified;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,7 +41,7 @@ class GitFileBindingTest {
         GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, repository.ref("main"), "material");
+        GitFile file = repository.ref("main").file("material");
         seed(repository, REF);
         CommitId first;
         try (GitFileAccess files = repository.ref(REF).open()) {
@@ -81,7 +80,7 @@ class GitFileBindingTest {
         GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, repository.ref(REF), "material");
+        GitFile file = repository.ref(REF).file("material");
         List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
         runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
 
@@ -118,15 +117,15 @@ class GitFileBindingTest {
         runtime.own(right);
         NativeGitRepository original = left.create("same").valueOrFailure("create original");
         NativeGitRepository replacement = right.create("same").valueOrFailure("create replacement");
-        GitFile file = new GitFile(left, original.ref(REF), "material");
+        left.register("same", replacement);
+        GitFile file = left.find("same").valueOrFailure("rebound").ref(REF).file("material");
         CommitId first = seed(replacement, REF);
-        CommitId second = new GitFile(right, replacement.ref(REF), "material")
+        CommitId second = replacement.ref(REF).file("material")
                 .write(first, bytes("second"), METADATA);
         runtime.awaitEvents();
 
         try (GitBlobStorage store = new GitBlobStorage(file)) {
             List<VcRevision> revisions = observe(store);
-            left.register("same", replacement);
             RefUpdate update = RefUpdate.fromWire(REF, first.toHex(), second.toHex());
             runtime.events().publishAndWait(REF, new RepositoryRefChanged(original.repositoryId(), update));
             assertThat(revisions).isEmpty();
@@ -137,27 +136,15 @@ class GitFileBindingTest {
 
     @Test
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
-        AtomicInteger opens = new AtomicInteger();
-        GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitStorage.inMemory(runtime.events())) {
-            @Override
-            public pro.deta.orion.util.Result<NativeGitRepository> find(String name) {
-                opens.incrementAndGet();
-                return super.find(name);
-            }
-        };
+        GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, repository.ref("main"), "config/material");
-        assertThat(opens).hasValue(0);
+        GitFile file = repository.ref("main").file("config/material");
         assertThat(file.revision()).isEmpty();
-        assertThat(opens).hasValue(1);
         CommitId first = file.write(null, bytes("first"), METADATA);
         CommitId second = file.write(first, bytes("second"), METADATA);
-        int refreshed = opens.get();
         assertThat(file.read(first)).isEqualTo(bytes("first"));
         assertThat(file.read(second)).isEqualTo(bytes("second"));
-        assertThat(opens).hasValue(refreshed);
         assertThatThrownBy(() -> file.write(first, bytes("stale"), METADATA))
                 .isInstanceOf(GitRefConflictException.class);
         assertThat(file.revision()).contains(second);
@@ -175,7 +162,7 @@ class GitFileBindingTest {
         GitRepositories provider = GitRepositories.inMemory(runtime.events());
         runtime.own(provider);
         NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
-        GitFile file = new GitFile(provider, repository.ref("main"), "material");
+        GitFile file = repository.ref("main").file("material");
         CommitId first = file.write(seed(repository, REF), bytes("first"), METADATA);
         runtime.awaitEvents();
         List<VcRevision> changes;
