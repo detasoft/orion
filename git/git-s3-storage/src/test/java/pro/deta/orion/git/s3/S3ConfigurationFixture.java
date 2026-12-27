@@ -6,7 +6,7 @@ import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -37,7 +37,8 @@ final class S3ConfigurationFixture implements AutoCloseable {
     final S3Transport transport = new S3Transport();
     final Path localRoot;
     final GitRepositories local;
-    final GitStorageRoutes routes;
+    final GitStorage storage;
+    final GitProjectConfiguration projects;
     final GitRepositories provider;
     final OrionKeyMaterial material;
     final ConfigurationSecrets secrets;
@@ -45,12 +46,8 @@ final class S3ConfigurationFixture implements AutoCloseable {
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
         local = GitRepositories.file(localRoot, EVENTS.events());
-        routes =
-                new GitStorageRoutes(
-                        GitRepositorySource.file(localRoot, EVENTS.events()),
-                        transport,
-                        EVENTS.events());
-        provider = new GitRepositories(routes);
+        storage = GitStorage.file(localRoot, EVENTS.events());
+        provider = new GitRepositories(storage);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),
@@ -59,7 +56,13 @@ final class S3ConfigurationFixture implements AutoCloseable {
         }
         secrets = new ConfigurationSecrets(current::get,
                 material);
-        routes.activate(current::get, secrets, ignored -> false);
+        projects = new GitProjectConfiguration(storage, transport, EVENTS.events(), provider, secrets);
+        apply(current.get());
+    }
+
+    void apply(OrionDocument document) {
+        current.set(document);
+        projects.apply(document, ignored -> false);
     }
 
     void connection(boolean system, String name, String endpoint, String region, String id, String key, String token) {
@@ -85,7 +88,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
                     owner.displayName(), owner.users(), owner.grants(), owner.roles(), owner.teams(), owner.secrets(),
                     owner.oidcProviders(), owner.invitations(), connections)));
         }
-        current.set(document);
+        apply(document);
     }
 
     void bind(String repository, boolean system, String connection, String location) {
@@ -94,11 +97,13 @@ final class S3ConfigurationFixture implements AutoCloseable {
         OrionDocument.Team team = organization.teams().getFirst();
         List<OrionDocument.Repository> repositories = new ArrayList<>(team.repositories());
         repositories.removeIf(value -> value.id().equals(repository));
+        ConnectionReference.Scope scope = system
+                ? ConnectionReference.Scope.SYSTEM : ConnectionReference.Scope.ORGANIZATION;
         repositories.add(new OrionDocument.Repository(repository, "", "refs/heads/main",
                 List.of(), List.of(), List.of(), List.of(),
-                Optional.of(new S3StorageBinding(new ConnectionReference(system ? ConnectionReference.Scope.SYSTEM
-                        : ConnectionReference.Scope.ORGANIZATION, connection), URI.create(location)))));
-        current.set(new OrionDocument(document.system(), List.of(new OrionDocument.Organization(organization.id(),
+                location == null ? Optional.empty() : Optional.of(new S3StorageBinding(
+                        new ConnectionReference(scope, connection), URI.create(location)))));
+        apply(new OrionDocument(document.system(), List.of(new OrionDocument.Organization(organization.id(),
                 organization.displayName(), organization.users(), organization.grants(), organization.roles(),
                 List.of(new OrionDocument.Team(team.id(), team.displayName(), team.grants(), team.roles(), repositories)),
                 organization.secrets(), organization.oidcProviders(), organization.invitations(), organization.connections()))));

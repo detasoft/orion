@@ -30,7 +30,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus.*;
+import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.*;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 class NativeBootstrapGitPusherTest {
@@ -176,8 +176,7 @@ class NativeBootstrapGitPusherTest {
 
     private NativeGitRepository repository(BootstrapGitLocation location) {
         return GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName())
-                .valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
     }
 
     private Upstream upstream(String name, String content) throws Exception {

@@ -1351,9 +1351,8 @@ class OrionOidcOnboardingTest {
     }
 
     private final class Fixture implements AutoCloseable {
-        final pro.deta.orion.git.proxy.GitRepositoryRouter repositories =
-                new pro.deta.orion.git.proxy.GitRepositoryRouter(
-                        pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
+        final pro.deta.orion.git.nativestorage.GitRepositories repositories =
+                pro.deta.orion.git.nativestorage.GitRepositories.inMemory(testRuntime.events());
         final ObjectMapper mapper = new ObjectMapper();
         final MemoryStorage storage = new MemoryStorage();
         final OrionKeyMaterial material;
@@ -1386,9 +1385,8 @@ class OrionOidcOnboardingTest {
         final URI issuer;
 
         Fixture() throws Exception {
-            repositories.provider().create("project").valueOrFailure("create invitation test repository");
-            repositories.resolveBootstrap(pro.deta.orion.git.proxy.GitRepositoryRouter.CONFIGURATION_SOURCE,
-                    new pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig(), true);
+            repositories.create("project").valueOrFailure("create invitation test repository");
+            repositories.register("bootstrap-config", repositories.openBacking("bootstrap"));
             KeyPair tlsKey = TestCertificateChain.keyPair();
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
             keyStore.load(null, null);
@@ -1720,7 +1718,7 @@ class OrionOidcOnboardingTest {
         }
 
         @Override public void close() {
-            repositories.provider().close();
+            repositories.close();
             acl.onStop();
             editor.onStop();
             provider.stop(0);

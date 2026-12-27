@@ -6,7 +6,8 @@ import pro.deta.orion.auth.*;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.s3.GitStorageRoutes;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.orion.v2.*;
@@ -29,21 +30,17 @@ class S3RepositoryManagementIT {
             new pro.deta.orion.test.util.OrionTestRuntime();
 
     @Test
-    void encryptedManagementPersistsActivatesCreatesAndReopensMetadataInMinio() throws Exception {
+    void encryptedManagementPersistsActivatesCreatesAndReopensMetadataInMinio(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-management-" + UUID.randomUUID());
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                      testRuntime.pkcs12Store("test-password".toCharArray()),
                      new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                      testRuntime.unstartedEvents()));
              S3Transport transport = new S3Transport();
-             GitRepositories local = GitRepositories.inMemory(testRuntime.events())) {
-            GitStorageRoutes configuredRoutes =
-                    new GitStorageRoutes(
-                            pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
-                                    testRuntime.events()),
-                            transport,
-                            testRuntime.events());
-            GitRepositories configured = new GitRepositories(configuredRoutes);
+             GitStorage storage = GitStorage.file(directory, testRuntime.events())) {
+            GitRepositories configured = new GitRepositories();
+            testRuntime.own(configured);
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
@@ -54,11 +51,12 @@ class S3RepositoryManagementIT {
                     new ConfigurationSecrets(
                             () -> fixture.desired().editor().current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
-            configuredRoutes.activate(
-                    () -> fixture.desired().editor().current().result()
-                            .valueOrFailure("Cannot read configuration document"),
-                    secrets,
-                    name -> false);
+            GitProjectConfiguration projects = new GitProjectConfiguration(
+                    storage, transport, testRuntime.events(), configured, secrets);
+            Runnable apply = () -> projects.apply(fixture.desired().editor().current().result()
+                    .valueOrFailure("Cannot read configuration document"), name -> false);
+            testRuntime.own(fixture.desired().editor().onRevision(apply));
+            apply.run();
             SecurityContext actor = SecurityContext.createContext().withUserIdentity(new InternalUserImpl("root",
                     pro.deta.orion.auth.DefaultAccessControl.create("unused").grants()));
             StorageManagement management = fixture.management();
@@ -73,7 +71,7 @@ class S3RepositoryManagementIT {
             String json = "{\"name\":\"acme/team/archive\",\"connectionScope\":\"system\","
                     + "\"connection\":\"minio\",\"location\":\"" + binding.location() + "\"}";
             assertThat(http.doPost(StorageManagementFixture.request(json, actor, null)).status()).isEqualTo(201);
-            assertThat(local.registeredProjects()).isEmpty();
+            assertThat(storage.exists(RepositoryName.parse("acme/team/archive"))).isFalse();
             assertThat(
                             fixture.desired()
                                     .editor().current()
@@ -86,18 +84,11 @@ class S3RepositoryManagementIT {
                                     .getFirst()
                                     .storage())
                     .contains(binding);
-            GitStorageRoutes reopenedRoutes =
-                    new GitStorageRoutes(
-                            pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
-                                    testRuntime.events()),
-                            transport,
-                            testRuntime.events());
-            GitRepositories reopened = new GitRepositories(reopenedRoutes);
-            reopenedRoutes.activate(
-                    () -> fixture.desired().editor().current().result()
-                            .valueOrFailure("Cannot read configuration document"),
-                    secrets,
-                    name -> false);
+            GitRepositories reopened = new GitRepositories();
+            testRuntime.own(reopened);
+            new GitProjectConfiguration(storage, transport, testRuntime.events(), reopened, secrets)
+                    .apply(fixture.desired().editor().current().result()
+                            .valueOrFailure("Cannot read configuration document"), name -> false);
             NativeGitRepository repository = reopened.find("acme/team/archive").valueOrFailure("reopen");
             assertThat(repository.name()).isEqualTo("acme/team/archive");
             assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));

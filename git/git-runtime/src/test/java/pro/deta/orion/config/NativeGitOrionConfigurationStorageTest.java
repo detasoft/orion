@@ -20,7 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 
@@ -55,8 +55,8 @@ class NativeGitOrionConfigurationStorageTest {
     void resolverUsesRepositoryBackedSourceAlias() throws Exception {
         String secondaryPath = "config/roles.xml";
         GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        NativeGitRepository repository = provider.create("bootstrap/proxy-alias")
-                .valueOrFailure("create proxy alias");
+        NativeGitRepository repository = provider.openBacking("bootstrap/proxy-alias");
+        provider.register(repository.name(), repository);
         FileTestSupport.initialize(repository, "refs/heads/main");
         try (GitFileAccess fileAccess =
                 repository.ref("refs/heads/main").open()) {
@@ -91,9 +91,9 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void usesOneCanonicalResolvedIdentityForEncodedReadsAndWrites(@TempDir Path root)
             throws Exception {
-        GitRepositoryRouter provider = new GitRepositoryRouter(
-                pro.deta.orion.git.nativestorage.GitRepositorySource.file(root, testRuntime.events()));
-        NativeGitRepository selected = provider.provider().create("team/repo")
+        GitRepositories repositories = GitRepositories.file(root, testRuntime.events());
+        GitRepositoryFactory provider = new GitRepositoryFactory(repositories, java.util.Map.of());
+        NativeGitRepository selected = repositories.create("team/repo")
                 .valueOrFailure("selected repository");
         String ref = "refs/heads/configuration";
         FileTestSupport.initialize(selected, ref);
@@ -108,8 +108,8 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
         GitFile configurationFile = provider.resolveBootstrap(
-                GitRepositoryRouter.CONFIGURATION_SOURCE, configuration, false).orElseThrow();
-        assertThat(provider.bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE))
+                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, false, repositories::register).orElseThrow();
+        assertThat(provider.bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE))
                 .contains("team/repo");
         OrionVersionedConfigurationStorage storage =
                 new BlobOrionConfigurationStorage(new GitBlobStorage(configurationFile),
@@ -126,7 +126,7 @@ class NativeGitOrionConfigurationStorageTest {
         assertThat(
                         selected.ref(ref).<byte[], Exception>read(file -> file.entry(ACL_PATH).readBytes()))
                 .isEqualTo(bytes("versioned update"));
-        assertThat(provider.provider().registeredProjects()).containsExactly("team/repo");
+        assertThat(repositories.registeredProjects()).containsExactly("team/repo");
     }
 
     @Test
@@ -589,7 +589,7 @@ class NativeGitOrionConfigurationStorageTest {
     void loadsThroughProviderReadOperation(@TempDir Path rootDirectory) throws Exception {
         RecordingProvider provider =
                 new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.GitRepositorySource.file(
+                        pro.deta.orion.git.nativestorage.GitStorage.file(
                                 rootDirectory, testRuntime.events()));
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         {
@@ -615,7 +615,7 @@ class NativeGitOrionConfigurationStorageTest {
     void savesConfiguredRefThroughProviderOperation(@TempDir Path rootDirectory) {
         RecordingProvider provider =
                 new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.GitRepositorySource.file(
+                        pro.deta.orion.git.nativestorage.GitStorage.file(
                                 rootDirectory, testRuntime.events()));
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
 
@@ -682,7 +682,7 @@ class NativeGitOrionConfigurationStorageTest {
         private final AtomicInteger reads = new AtomicInteger();
         private final AtomicInteger saves = new AtomicInteger();
 
-        private RecordingProvider(pro.deta.orion.git.nativestorage.GitRepositorySource backend) {
+        private RecordingProvider(pro.deta.orion.git.nativestorage.GitStorage backend) {
             super(backend);
         }
 

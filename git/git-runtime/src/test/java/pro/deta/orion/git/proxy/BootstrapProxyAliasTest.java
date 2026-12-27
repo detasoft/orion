@@ -10,7 +10,7 @@ import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -39,7 +39,7 @@ class BootstrapProxyAliasTest {
 
     @Test
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
-        GitRepositoryRouter factory = factory(() -> {});
+        ProxyFixture factory = factory(() -> {});
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+file:///configuration.git");
         source.setRef("main");
@@ -47,22 +47,22 @@ class BootstrapProxyAliasTest {
         source.setAuth(Map.of());
         GitFile file = factory.resolveBootstrap("configuration", source, true).orElseThrow();
         factory.resolveBootstrap("material", source, true);
-        assertThat(factory.bootstrapRepositoryName("material")).contains("bootstrap");
-        assertThat(factory.hasConfigurationProxy()).isTrue();
-        var internal = factory.provider().retained("bootstrap");
+        assertThat(factory.factory.bootstrapRepositoryName("material")).contains("bootstrap");
+        assertThat(factory.proxies.hasConfigurationProxy()).isTrue();
+        var internal = factory.repositories.retained("bootstrap-config");
         GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
                 new GitProxyBinding.Bootstrap(), null);
         current.set(revision("r1", List.of(alias)));
-        factory.activate(current::get, secrets);
-        var external = (ProxyNativeGitRepository) factory.provider().retained(alias.publicRepositoryName());
+        factory.proxies.activate(current::get, secrets);
+        var external = (ProxyNativeGitRepository) factory.repositories.retained(alias.publicRepositoryName());
         assertThat(external.eventSource()).isSameAs(internal.eventSource());
         assertThat(fetches).hasValue(2);
 
         current.set(revision("r2", List.of()));
-        factory.activate(current::get, secrets);
+        factory.proxies.activate(current::get, secrets);
         assertThatThrownBy(external::refresh).isInstanceOf(IllegalStateException.class);
-        assertThat(factory.provider().openForRead(alias.publicRepositoryName()).isFailure()).isTrue();
-        assertThat(factory.provider().retained("bootstrap")).isSameAs(internal);
+        assertThat(factory.repositories.openForRead(alias.publicRepositoryName()).isFailure()).isTrue();
+        assertThat(factory.repositories.retained("bootstrap-config")).isSameAs(internal);
         assertThat(file.revision()).isEmpty();
         assertThat(fetches).hasValue(3);
     }
@@ -76,19 +76,19 @@ class BootstrapProxyAliasTest {
                         Optional.empty(), Optional.empty()), "main");
         current.set(revision("r1", List.of(alias)));
         OrionDocumentRevision second = revision("r2", removed ? List.of() : List.of(alias));
-        GitRepositoryRouter factory = factory(() -> current.set(second));
-        factory.activate(current::get, secrets);
+        ProxyFixture factory = factory(() -> current.set(second));
+        factory.proxies.activate(current::get, secrets);
         assertThat(fetches).hasValue(1);
-        assertThat(factory.applied(new VcRevision.Stored("r2"))).isTrue();
-        assertThat(factory.provider().isPublicRepositoryName(alias.publicRepositoryName())).isEqualTo(!removed);
+        assertThat(factory.proxies.applied(new VcRevision.Stored("r2"))).isTrue();
+        assertThat(factory.repositories.isPublicRepositoryName(alias.publicRepositoryName())).isEqualTo(!removed);
         current.set(revision("r3", removed ? List.of() : List.of(alias)));
-        factory.activate(current::get, secrets);
-        assertThat(factory.applied(new VcRevision.Stored("r3"))).isTrue();
+        factory.proxies.activate(current::get, secrets);
+        assertThat(factory.proxies.applied(new VcRevision.Stored("r3"))).isTrue();
         assertThat(fetches).hasValue(1);
     }
 
-    private GitRepositoryRouter factory(Runnable duringFetch) {
-        return new GitRepositoryRouter(GitRepositorySource.inMemory(runtime.events()),
+    private ProxyFixture factory(Runnable duringFetch) {
+        return new ProxyFixture(GitStorage.inMemory(runtime.events()),
                 new BootstrapSecretResolver(Map.of()), (location, transport, repository) -> {
                     fetches.incrementAndGet();
                     duringFetch.run();

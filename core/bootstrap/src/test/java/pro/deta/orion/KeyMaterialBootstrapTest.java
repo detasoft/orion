@@ -1,5 +1,6 @@
 package pro.deta.orion;
 
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
@@ -16,8 +17,7 @@ import pro.deta.orion.event.OrionEventManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.storage.LocalBlobStorage;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import org.junit.jupiter.api.AfterEach;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -42,8 +42,7 @@ class KeyMaterialBootstrapTest {
     private static final String PASSWORD_ENV = "ORION_TEST_KEY_MATERIAL_PASSWORD";
     private final OrionEventManager events = new OrionEventManager();
 
-    private final GitRepositoryRouter repositories = new GitRepositoryRouter(
-            GitRepositorySource.inMemory(events));
+    private final GitRepositories repositories = GitRepositories.inMemory(events);
 
     @org.junit.jupiter.api.BeforeEach
     void startEvents() {
@@ -52,7 +51,7 @@ class KeyMaterialBootstrapTest {
 
     @AfterEach
     void closeRepositories() {
-        repositories.provider().close();
+        repositories.close();
         events.onStop();
     }
 
@@ -137,7 +136,7 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getKeyMaterial().setLocation("local:material");
         configuration.getBootstrap().getKeyMaterial().setPath("security/material.p12");
-        repositories.provider().create("material").valueOrFailure("create material repository");
+        repositories.create("material").valueOrFailure("create material repository");
 
         try (OrionKeyMaterial material = openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true))) {
@@ -242,7 +241,7 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             KeyMaterialCreation creation) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                repositories, creation, events);
+                new GitRepositoryFactory(repositories, environment), repositories, creation, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

@@ -145,7 +145,7 @@ class S3BootstrapRestartIT {
                     ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                             bootstrap.keyMaterial());
                     assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
-                    NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
+                    NativeGitRepository repository = bootstrap.repositoryProvider().find("bootstrap-config")
                             .valueOrFailure("loaded S3 bootstrap repository");
                     assertThat(
                                     repository.ref(MATERIAL_REF).<byte[], Exception>read(
@@ -202,7 +202,7 @@ class S3BootstrapRestartIT {
                                     component.configurationEditor());
                     assertThat(new String(savedConfiguration, StandardCharsets.UTF_8))
                             .contains(SECRET_ID).doesNotContain(SECRET_VALUE);
-                    NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
+                    NativeGitRepository repository = bootstrap.repositoryProvider().find("bootstrap-config")
                             .valueOrFailure("S3 bootstrap repository");
                     savedMaterial =
                             repository.ref(MATERIAL_REF).read(
@@ -256,7 +256,7 @@ class S3BootstrapRestartIT {
                     ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                             bootstrap.keyMaterial());
                     assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
-                    NativeGitRepository repository = bootstrap.repositoryProvider().find("orion")
+                    NativeGitRepository repository = bootstrap.repositoryProvider().find("bootstrap-config")
                             .valueOrFailure("reopened S3 bootstrap repository");
                     assertThat(
                                     repository.ref(MATERIAL_REF).<byte[], Exception>read(

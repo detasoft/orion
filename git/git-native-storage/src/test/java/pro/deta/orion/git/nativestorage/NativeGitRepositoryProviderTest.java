@@ -8,6 +8,7 @@ import pro.deta.orion.util.Result;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +18,27 @@ class NativeGitRepositoryProviderTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @Test
+    void physicalDataIsAccessibleOnlyWhileRegistered(@TempDir Path directory) {
+        GitStorage storage = GitStorage.file(directory, testRuntime.events());
+        try (GitRepositories repositories = GitRepositories.empty(storage)) {
+            NativeGitRepository local = repositories.openBacking("team/repo");
+            repositories.register(RepositoryName.BOOTSTRAP_CONFIG, local);
+            assertThat(repositories.registeredProjects()).isEmpty();
+            assertThat(repositories.find("team/repo").isFailure()).isTrue();
+            assertThat(repositories.create("other").isFailure()).isTrue();
+            assertThat(storage.exists(RepositoryName.parse("other"))).isFalse();
+            repositories.registerProjects(Map.of("team/repo", storage));
+            assertThat(repositories.registeredProjects()).containsExactly("team/repo");
+            assertThat(repositories.find("team%2Frepo").valueOrFailure("project")).isSameAs(local);
+            repositories.registerProjects(Map.of());
+            assertThat(repositories.exists("team/repo")).isFalse();
+            assertThatThrownBy(() -> repositories.retained("team/repo")).isInstanceOf(IllegalStateException.class);
+            assertThat(repositories.retained(RepositoryName.BOOTSTRAP_CONFIG)).isSameAs(local);
+            assertThat(storage.exists(RepositoryName.parse("team/repo"))).isTrue();
+        }
+    }
 
     @Test
     void retainsOneFileHandleAndFindsItAfterCreation(@TempDir Path directory) {
@@ -38,7 +60,7 @@ class NativeGitRepositoryProviderTest {
 
     @Test
     void inMemorySourceDoesNotKeepASecondRepositoryRegistry() {
-        GitRepositorySource source = new InMemoryRepositorySource(testRuntime.events());
+        GitStorage source = new InMemoryRepositorySource(testRuntime.events());
         try (GitRepositories provider = new GitRepositories(source)) {
             assertThat(provider.find("team/repo")).isInstanceOf(Result.Failure.class);
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
@@ -53,7 +75,7 @@ class NativeGitRepositoryProviderTest {
         List<String> closed = new ArrayList<>();
         RuntimeException handleFailure = new IllegalStateException("handle");
         RuntimeException sourceFailure = new IllegalStateException("source");
-        GitRepositorySource source = new GitRepositorySource() {
+        GitStorage source = new GitStorage() {
             @Override
             public boolean exists(RepositoryName name) {
                 return true;
@@ -77,7 +99,7 @@ class NativeGitRepositoryProviderTest {
         };
         GitRepositories provider = new GitRepositories(source);
         provider.openBacking("repo");
-        provider.bind("repo", failingHandle("view", closed, handleFailure));
+        provider.register("repo", failingHandle("view", closed, handleFailure));
 
         assertThatThrownBy(provider::close).isSameAs(handleFailure);
         provider.close();
@@ -100,18 +122,11 @@ class NativeGitRepositoryProviderTest {
 
     @Test
     void opensCacheCreatedByAnotherOwnerDuringBootstrap() {
-        AtomicInteger selections = new AtomicInteger();
         AtomicInteger opens = new AtomicInteger();
         NativeGitRepository cached =
                 NativeGitRepository.createInMemory(
                         RepositoryName.parse("bootstrap"), testRuntime.events());
-        GitRepositorySource backing = new GitRepositorySource() {
-            @Override
-            public GitRepositorySource sourceFor(RepositoryName name) {
-                selections.incrementAndGet();
-                return this;
-            }
-
+        GitStorage backing = new GitStorage() {
             @Override
             public boolean exists(RepositoryName name) {
                 return true;
@@ -136,7 +151,6 @@ class NativeGitRepositoryProviderTest {
         try (GitRepositories provider = new GitRepositories(backing)) {
             assertThat(provider.openBacking("bootstrap")).isSameAs(cached);
             assertThat(opens).hasValue(2);
-            assertThat(selections).hasValue(1);
             assertThat(provider.openBacking("bootstrap")).isSameAs(cached);
             assertThat(opens).hasValue(2);
         }

@@ -2,7 +2,7 @@ package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.id.RefId;
@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** Opens S3 repositories and owns its transport only when configured standalone. */
-public final class S3RepositorySource implements GitRepositorySource {
+public final class S3RepositorySource implements GitStorage {
     private static final String METADATA_FILE = "orion-native-repository.properties";
     private static final String DEFAULT_HEAD = "refs/heads/main";
     private static final int MAX_METADATA_BYTES = 8192;
@@ -42,7 +42,7 @@ public final class S3RepositorySource implements GitRepositorySource {
     private final String bucket;
     private final String prefix;
     private final S3Transport transport;
-    private volatile AwsRequestOverrideConfiguration overrides;
+    private final AwsRequestOverrideConfiguration overrides;
     private final boolean ownsTransport;
     private final OrionEventManager events;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -115,10 +115,6 @@ public final class S3RepositorySource implements GitRepositorySource {
         parseLocation(location);
     }
 
-    void configure(AwsRequestOverrideConfiguration overrides) {
-        this.overrides = Objects.requireNonNull(overrides, "request configuration");
-    }
-
     @Override
     public boolean exists(RepositoryName repositoryName) {
         return operation(() -> existsUnchecked(repositoryName));
@@ -147,7 +143,7 @@ public final class S3RepositorySource implements GitRepositorySource {
                     ? new Result.Failure<>(Result.FailureCode.NOT_FOUND,
                             "S3 repository does not exist: " + name)
                     : new Result.Success<>(repository(metadata.name(), metadata.initialHead()));
-        } catch (IOException | SdkException failure) {
+        } catch (IOException | SdkException | IllegalStateException failure) {
             return new Result.Failure<>(Result.FailureCode.GENERAL,
                     "Cannot read S3 repository metadata", failure);
         }
@@ -181,7 +177,7 @@ public final class S3RepositorySource implements GitRepositorySource {
             }
             return new Result.Failure<>(Result.FailureCode.GENERAL,
                     "Cannot create S3 repository metadata", failure);
-        } catch (IOException | SdkException failure) {
+        } catch (IOException | SdkException | IllegalStateException failure) {
             return new Result.Failure<>(Result.FailureCode.GENERAL,
                     "Cannot create S3 repository metadata", failure);
         }

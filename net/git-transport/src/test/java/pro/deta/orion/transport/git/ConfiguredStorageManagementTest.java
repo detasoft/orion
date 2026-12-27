@@ -208,7 +208,7 @@ class ConfiguredStorageManagementTest {
     void localStorageFailureRetainsRegistrationForAnIdenticalRetry() {
         java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean(true);
         try (GitRepositories observed = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events())) {
+                pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events())) {
             @Override
             public Result<NativeGitRepository> create(String name) {
                 assertThat(activeDocument().organizations().getFirst().teams().getFirst().repositories())
@@ -386,7 +386,7 @@ class ConfiguredStorageManagementTest {
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
         pro.deta.orion.git.nativestorage.GitRepositories observed =
                 new pro.deta.orion.git.nativestorage.GitRepositories(
-                        pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(
+                        pro.deta.orion.git.nativestorage.GitStorage.inMemory(
                                 testRuntime.events())) {
                     @Override
                     public void close() {

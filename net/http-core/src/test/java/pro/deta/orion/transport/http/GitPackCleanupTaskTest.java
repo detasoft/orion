@@ -73,7 +73,7 @@ class GitPackCleanupTaskTest {
 
     private GitRepositories provider(NativeGitRepository repository) {
         return new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events())) {
+                pro.deta.orion.git.nativestorage.GitStorage.inMemory(runtime.events())) {
             public List<String> registeredProjects() { return List.of(repository.name()); }
             public boolean exists(String name) { return repository.name().equals(name); }
             public Result<NativeGitRepository> find(String name) { return Result.of(repository); }

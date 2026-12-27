@@ -39,7 +39,7 @@ import pro.deta.orion.auth.AccessControlCredentialUpdate;
 import pro.deta.orion.auth.AccessControlRepositoryGrantUpdate;
 import pro.deta.orion.auth.AccessControlUserUpdate;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Credential;
 import pro.deta.orion.schema.acl.CredentialType;
@@ -129,8 +129,7 @@ class BootstrapProxyEndpointIT {
         var rootKey = generator.generateKeyPair();
         try (var upstream = RuntimeHttpTestSupport.start(upstreamConfiguration)) {
             var environment = configureSources(tempDir, target, upstream, transport);
-            var repository = upstream.repositoryProvider().create("bootstrap-inputs")
-                    .valueOrFailure("bootstrap upstream");
+            var repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
             var document = OrionDocumentCodec.read(new ByteArrayInputStream(
                     TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor())));
             AccessControl currentAcl = document.system().accessControl();
@@ -182,6 +181,8 @@ class BootstrapProxyEndpointIT {
                         lifecycle.waitForStarting();
                         int port = "http".equals(transport)
                                 ? component.httpTransport().boundHttpPort() : component.sshTransport().boundPort();
+                        NativeGitRepository modifiedRepository = bootstrap.repositoryProvider().openBacking("ordinary");
+                        bootstrap.repositoryProvider().register("ordinary", modifiedRepository);
                         if (launch == 0) {
                             var acl = component.orionAccessControlService();
                             String staleRevision = ((pro.deta.orion.util.VcRevision.Stored)
@@ -232,11 +233,6 @@ class BootstrapProxyEndpointIT {
                                         });
                             }
                             {
-                                NativeGitRepository modifiedRepository =
-                                        bootstrap
-                                                .repositoryProvider()
-                                                .create("ordinary")
-                                                .valueOrFailure("ordinary repository");
                                 FileTestSupport.initialize(modifiedRepository, REF);
                                 try (GitFileAccess fileAccess =
                                         modifiedRepository.ref(REF).open()) {
@@ -247,13 +243,13 @@ class BootstrapProxyEndpointIT {
                                                     "ordinary seed"));
                                     modifiedRepository.ref(REF).update(fileAccess.baseRevision(), commit);
                                 }
-        }
+                            }
                         }
-                        String cache = bootstrap.git().router()
-                                .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
+                        String cache = bootstrap.gitRepositoryFactory()
+                                .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
                                         .orElseThrow();
                         assertThat(bootstrap.repositoryProvider().retained(ENDPOINT).eventSource())
-                                .isSameAs(bootstrap.repositoryProvider().retained(cache).eventSource());
+                                .isSameAs(bootstrap.repositoryProvider().retained("bootstrap-config").eventSource());
                         if (launch == 0 && "http".equals(transport)) {
                             URL base = new URL("http", target.getTransport().getHttp().getAddress(),
                                     port, "/r/");

@@ -61,6 +61,23 @@ class OrionKeyMaterialApiTest {
     private final KeyMaterialId ROOT = new KeyMaterialId("root", 1);
 
     @Test
+    void registersTheStoreOnceAndKeepsTheBootstrapSigningSelection() throws Exception {
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+             OrionKeyMaterial keys = new OrionKeyMaterial().selectSigningKeys(List.of(SIGNING))) {
+            assertThat(keys.signingKey()).isEqualTo(SIGNING);
+            assertThatThrownBy(keys::revision).isInstanceOf(IllegalStateException.class);
+            KeyMaterialRepository store = new KeyMaterialRepository(
+                    new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events);
+            keys.register(store);
+            assertThat(keys.revision()).isNotBlank();
+            assertThat(keys.signingKey()).isEqualTo(SIGNING);
+            assertThatThrownBy(() -> keys.register(store)).isInstanceOf(IllegalStateException.class);
+            keys.close();
+            assertThatThrownBy(() -> keys.register(store)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
     void releasesStateMonitorDuringStoreWriteAndChangePublication() throws Exception {
         AtomicReference<OrionKeyMaterial> materialRef =
                 new AtomicReference<>();

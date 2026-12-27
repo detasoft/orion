@@ -55,7 +55,8 @@ public class OrionKeyMaterial implements AutoCloseable {
     private static final int GCM_NONCE_BYTES = 12;
 
     private final SecureRandom secureRandom = new SecureRandom();
-    private final KeyMaterialService owner;
+    private volatile KeyMaterialService owner;
+    private boolean closed;
     private volatile List<KeyMaterialId> signingKeys = List.of();
 
     public OrionKeyMaterial selectSigningKeys(List<KeyMaterialId> keys) {
@@ -72,16 +73,18 @@ public class OrionKeyMaterial implements AutoCloseable {
         return signingKeys;
     }
 
-    private OrionKeyMaterial(KeyMaterialService owner) {
-        this.owner = owner;
+    public OrionKeyMaterial() {
+    }
+
+    public synchronized void register(KeyMaterialRepository store) {
+        if (closed || owner != null) throw new IllegalStateException("Key material cannot be registered twice");
+        owner = new KeyMaterialService(Objects.requireNonNull(store));
     }
 
     public static OrionKeyMaterial open(KeyMaterialRepository store) {
-        return new OrionKeyMaterial(new KeyMaterialService(store));
-    }
-
-    protected OrionKeyMaterial() {
-        this(null);
+        OrionKeyMaterial keys = new OrionKeyMaterial();
+        keys.register(store);
+        return keys;
     }
 
     public static OrionKeyMaterial unavailable() {
@@ -375,7 +378,9 @@ public class OrionKeyMaterial implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        if (closed) return;
+        closed = true;
         if (owner != null) owner.close();
     }
 

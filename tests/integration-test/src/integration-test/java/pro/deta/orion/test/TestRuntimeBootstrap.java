@@ -1,14 +1,15 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.git.s3.S3Transport;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.ConfigurationBootstrap;
 import pro.deta.orion.KeyMaterialBootstrap;
 
 import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.git.fileapi.GitFile;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
-import pro.deta.orion.GitBootstrap;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -78,13 +79,14 @@ final class TestRuntimeBootstrap {
             KeyPairProvider sshHostKeys,
             RootPasswordReset rootPasswordReset) {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
-        GitRepositorySource backend = GitRepositorySource.file(
+        GitStorage backend = GitStorage.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        GitBootstrap git = GitBootstrap.open(backend, System.getenv(), events);
-        GitFile file = git.router().resolveBootstrap(
-                GitRepositoryRouter.CONFIGURATION_SOURCE,
+        GitRepositories repositories = GitRepositories.empty(backend);
+        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, System.getenv());
+        GitFile file = factory.resolveBootstrap(
+                GitRepositoryFactory.CONFIGURATION_SOURCE,
                 configuration.getBootstrap().getConfiguration(),
-                true).orElseThrow();
+                true, repositories::register).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
@@ -93,7 +95,9 @@ final class TestRuntimeBootstrap {
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
-                .gitRepositoryRouter(git.router())
-                .gitStorageRoutes(git.storage());
+                .gitRepositoryFactory(factory)
+                .gitRepositories(repositories)
+                .defaultStorage(backend)
+                .s3Transport(new S3Transport());
     }
 }

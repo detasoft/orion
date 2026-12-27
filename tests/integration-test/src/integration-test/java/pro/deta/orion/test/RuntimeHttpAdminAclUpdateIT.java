@@ -94,7 +94,7 @@ class RuntimeHttpAdminAclUpdateIT {
             assertThat(orion.accessControlService().verifyToken(userToken))
                     .isInstanceOf(TokenAuthenticationResult.Failure.class);
 
-            NativeGitRepository repository = orion.repositoryProvider().openForRead("orion")
+            NativeGitRepository repository = orion.repositoryProvider().openForRead("bootstrap-config")
                     .valueOrFailure("configuration repository");
             RevCommit rollback = RevCommit.parse(repository.readObject(
                     new ObjectId(rollbackEtag.replace("\"", ""))).orElseThrow().data());
@@ -173,7 +173,7 @@ class RuntimeHttpAdminAclUpdateIT {
 
     private static void assertConfigurationCommitAuthor(
             RuntimeHttpTestSupport.StartedOrion orion, String expectedAuthor) {
-        NativeGitRepository repository = orion.repositoryProvider().openForRead("orion")
+        NativeGitRepository repository = orion.repositoryProvider().openForRead("bootstrap-config")
                 .valueOrFailure("configuration repository");
         String revision = repository.refs().get(
                 orion.configuration().getBootstrap().getConfiguration().selectedRef());
@@ -392,7 +392,7 @@ class RuntimeHttpAdminAclUpdateIT {
 
     private static byte[] readFileFromAclRepository(RuntimeHttpTestSupport.StartedOrion orion) throws Exception {
         pro.deta.orion.git.nativestorage.NativeGitRepository repository = orion.repositoryProvider()
-                .openForRead("orion").valueOrFailure("repository");
+                .openForRead("bootstrap-config").valueOrFailure("repository");
         return repository.ref(orion.configuration().getBootstrap().getConfiguration().selectedRef()).read(
                         file -> file.entry(ACL_FILE).readBytes());
     }

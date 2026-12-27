@@ -1,5 +1,8 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.git.s3.S3Transport;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.ConfigurationBootstrap;
 
 import pro.deta.orion.test.integration.git.FileTestSupport;
@@ -29,7 +32,6 @@ import pro.deta.orion.crypto.OrionPasswordHashingService;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.GitBootstrap;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.auth.DefaultAccessControl;
@@ -559,7 +561,7 @@ class InternalConfigurationRepositoryLifecycleIT {
         byte[] secondaryAcl = defaultAclBytes("old-root-password");
         OrionComponent reset = component(configuration, new RootPasswordReset(true));
         NativeGitRepository repository = reset.nativeGitRepositoryProvider()
-                .openForWrite(REPOSITORY_NAME)
+                .openForWrite("bootstrap-config")
                 .valueOrFailure("configuration repository");
         FileTestSupport.initialize(repository, CONFIGURATION_REF);
         try (GitFileAccess fileAccess =
@@ -990,14 +992,14 @@ class InternalConfigurationRepositoryLifecycleIT {
             RootPasswordReset rootPasswordReset,
             OrionKeyMaterial serverIdentity) {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
-        pro.deta.orion.git.nativestorage.GitRepositorySource backend =
-                pro.deta.orion.git.nativestorage.GitRepositorySource.file(
+        pro.deta.orion.git.nativestorage.GitStorage backend =
+                pro.deta.orion.git.nativestorage.GitStorage.file(
                         new ConfigurationContext(configuration).getFileGitStoragePath(), events);
-        GitBootstrap git = GitBootstrap.open(backend, System.getenv(), events);
+        GitRepositories repositories = GitRepositories.empty(backend);
+        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, System.getenv());
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.storage(
-                        ConfigurationBootstrap.prepare(configuration, Map.of(), git.router())))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), factory, repositories, events))
                 .rootPasswordReset(rootPasswordReset)
                 .keyMaterial(serverIdentity.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
@@ -1005,13 +1007,15 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitRepositoryRouter(git.router())
-                .gitStorageRoutes(git.storage())
+                .gitRepositoryFactory(factory)
+                .gitRepositories(repositories)
+                .defaultStorage(backend)
+                .s3Transport(new S3Transport())
                 .build();
     }
 
     private static NativeGitRepository repository(OrionComponent component) {
-        return component.nativeGitRepositoryProvider().find(REPOSITORY_NAME)
+        return component.nativeGitRepositoryProvider().find("bootstrap-config")
                 .valueOrFailure("internal configuration repository");
     }
 

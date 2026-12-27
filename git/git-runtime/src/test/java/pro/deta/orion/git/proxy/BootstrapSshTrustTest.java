@@ -10,7 +10,7 @@ import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -95,17 +95,17 @@ class BootstrapSshTrustTest {
     void keepsAcceptedKeyInMemoryAfterActivation(String sourceId) throws Exception {
         try (Fixture fixture = new Fixture(); OrionKeyMaterial material = material()) {
             fixture.provider.resolveBootstrap(sourceId, fixture.source(""), true);
-            String repository = fixture.provider.bootstrapRepositoryName(sourceId).orElseThrow();
+            String repository = sourceId.equals("configuration") ? "bootstrap-config" : "bootstrap-material-set";
             AtomicReference<OrionDocument> current = new AtomicReference<>(
                     OrionDocument.withAccessControl(new AccessControl()));
             ConfigurationSecrets secrets = new ConfigurationSecrets(current::get, material);
             fixture.events.list.clear();
-            fixture.provider.activate(() -> new OrionDocumentRevision(Result.of(current.get()),
+            fixture.provider.proxies.activate(() -> new OrionDocumentRevision(Result.of(current.get()),
                     new VcRevision.Stored("r1")), secrets);
             assertThat(current.get().system().proxies()).isEmpty();
             fixture.keyPair.set(KeyPairGenerator.getInstance("EC").generateKeyPair());
             int authenticated = fixture.authentications.get();
-            assertThatThrownBy(() -> fixture.provider.provider().openForRead(repository))
+            assertThatThrownBy(() -> fixture.provider.repositories.openForRead(repository))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(authenticated);
             assertThat(fixture.messages()).contains("rejected");
@@ -146,7 +146,7 @@ class BootstrapSshTrustTest {
                 }
             }
         };
-        private final GitRepositoryRouter provider;
+        private final ProxyFixture provider;
 
         private Fixture() throws Exception {
             events.start();
@@ -160,7 +160,7 @@ class BootstrapSshTrustTest {
             });
             server.setCommandFactory((channel, command) -> new UnknownCommand(command));
             server.start();
-            provider = new GitRepositoryRouter(GitRepositorySource.inMemory(testRuntime.events()),
+            provider = new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
                     new BootstrapSecretResolver(Map.of("SSH_PASSWORD", "secret-password")),
                     (location, transport, repository) -> {
                         try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,

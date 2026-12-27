@@ -7,8 +7,8 @@ import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.git.proxy.GitRepositoryRouter.SyncObservation;
-import pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus;
+import pro.deta.orion.git.proxy.GitProxyConfiguration.SyncObservation;
+import pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -141,6 +141,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
 
     @Override
     public void close() {
+        revoke();
     }
 
     @Override

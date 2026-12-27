@@ -11,10 +11,12 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
-import pro.deta.orion.GitBootstrap;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -41,14 +43,18 @@ class GitConfigurationTest {
     void removingThePublicAliasKeepsTheEditorAndItsSubscriptionAlive(@TempDir Path directory) throws Exception {
         try (Git ignored = Git.init().setDirectory(directory.toFile()).setBare(true).setInitialBranch("main").call();
                 OrionTestRuntime runtime = new OrionTestRuntime()) {
-            GitBootstrap bootstrap = GitBootstrap.open(
-                    GitRepositorySource.inMemory(runtime.events()), Map.of(), runtime.events());
-            GitRepositoryRouter router = bootstrap.router();
-            runtime.own(router.provider());
+            GitStorage sourceStorage = GitStorage.inMemory(runtime.events());
+            S3Transport transport = new S3Transport();
+            runtime.own(transport);
+            GitRepositories repositories = GitRepositories.empty(sourceStorage);
+            runtime.own(repositories);
+            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, Map.of());
+            GitProxyConfiguration router = new GitProxyConfiguration(factory, repositories);
             BootstrapSourceConfig source = new BootstrapSourceConfig();
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
-            GitFile file = router.resolveBootstrap(GitRepositoryRouter.CONFIGURATION_SOURCE, source, true)
+            GitFile file = factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, true,
+                    repositories::register)
                     .orElseThrow();
             BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(file);
             runtime.own(storage);
@@ -66,7 +72,8 @@ class GitConfigurationTest {
             ConfigurationSecrets secrets = OrionRuntimeModule.configurationSecrets(editor, keys);
             DecisionRegistry decisions = new DecisionRegistry(10, Runnable::run, (actor, scope) -> true);
             runtime.own(decisions);
-            GitConfiguration git = OrionRuntimeModule.gitConfiguration(bootstrap.storage(), router,
+            GitConfiguration git = OrionRuntimeModule.gitConfiguration(sourceStorage, transport, runtime.events(),
+                    repositories, factory, router,
                     secrets, editor,
                     runtime.executor(), OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, record -> { }));
@@ -74,8 +81,8 @@ class GitConfigurationTest {
             git.start();
             assertThat(router.applied(first)).isTrue();
             String alias = binding.publicRepositoryName();
-            NativeGitRepository handle = router.provider().openForWrite(alias).valueOrFailure("public alias");
-            GitFile publicFile = new GitFile(router.provider(), handle.ref("main"), "orion.xml");
+            NativeGitRepository handle = repositories.openForWrite(alias).valueOrFailure("public alias");
+            GitFile publicFile = new GitFile(repositories, handle.ref("main"), "orion.xml");
             CommitId firstId = new CommitId(first.value());
             byte[] original = publicFile.read(firstId);
             VcRevision.Stored second;
@@ -86,13 +93,13 @@ class GitConfigurationTest {
                 assertThatThrownBy(() -> publicFile.read(firstId)).isInstanceOf(IllegalStateException.class);
                 assertThat(file.read(firstId)).isEqualTo(original);
             }
-            assertThat(router.provider().openForRead(alias).isFailure()).isTrue();
+            assertThat(repositories.openForRead(alias).isFailure()).isTrue();
             assertThatThrownBy(handle::refs).isInstanceOf(IllegalStateException.class);
             VcRevision.Stored third = storage.save(second, published, ChangeMetadata.EMPTY);
             assertThat(OrionUtils.waitForCondition(() -> router.applied(third))).isTrue();
             assertThat(editor.current().revision()).isEqualTo(third);
             assertThat(publicFile.read(firstId)).isEqualTo(original);
-            assertThat(router.provider().openForRead(alias).isFailure()).isFalse();
+            assertThat(repositories.openForRead(alias).isFailure()).isFalse();
         }
     }
 

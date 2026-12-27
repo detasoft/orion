@@ -7,7 +7,7 @@ import pro.deta.orion.util.Result;
 import java.util.Objects;
 
 /** Creates ephemeral repositories; their owner keeps the only registry. */
-final class InMemoryRepositorySource implements GitRepositorySource {
+final class InMemoryRepositorySource implements GitStorage {
     private final OrionEventManager events;
 
     InMemoryRepositorySource(OrionEventManager events) {

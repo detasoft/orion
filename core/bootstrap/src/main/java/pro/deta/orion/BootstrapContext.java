@@ -3,7 +3,12 @@ package pro.deta.orion;
 import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.s3.S3RepositorySource;
+import pro.deta.orion.git.s3.S3Transport;
+import pro.deta.orion.util.ConfigurationContext;
+import pro.deta.orion.util.ResourceLocation;
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
@@ -24,18 +29,12 @@ import java.util.Objects;
 public final class BootstrapContext implements AutoCloseable {
     private static final String FAILURE_MESSAGE = "Bootstrap inputs are unavailable or invalid";
 
-    private final GitBootstrap git;
+    private final S3Transport transport;
+    private final GitStorage storage;
+    private final GitRepositories repositories;
+    private final GitRepositoryFactory factory;
     private final OrionKeyMaterial keyMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
-
-    private BootstrapContext(
-            GitBootstrap git,
-            OrionKeyMaterial keyMaterial,
-            BlobOrionConfigurationStorage configurationStorage) {
-        this.git = git;
-        this.keyMaterial = keyMaterial;
-        this.configurationStorage = configurationStorage;
-    }
 
     public static BootstrapContext open(
             BootstrapConfiguration configuration,
@@ -52,34 +51,59 @@ public final class BootstrapContext implements AutoCloseable {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(environment, "environment");
         Objects.requireNonNull(events, "events");
-        return open(configuration, environment, GitBootstrap.open(configuration, environment, events),
-                creation, events);
+        return new BootstrapContext(configuration, environment, creation, events, null);
     }
 
-    static BootstrapContext open(BootstrapConfiguration configuration, Map<String, String> environment,
-            GitBootstrap git, KeyMaterialCreation creation, OrionEventManager events) {
-        OrionKeyMaterial keyMaterial = null;
+    BootstrapContext(BootstrapConfiguration configuration, Map<String, String> environment,
+            KeyMaterialCreation creation, OrionEventManager events, GitStorage supplied) {
+        transport = new S3Transport();
         try {
-            GitFile file = ConfigurationBootstrap.prepare(configuration, environment, git.router());
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, git.router(),
-                    creation, events);
-            return new BootstrapContext(git, keyMaterial, ConfigurationBootstrap.storage(file));
-        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            try {
-                closeResources(git.router().provider(), keyMaterial, null);
-            } catch (RuntimeException cleanup) {
-                if (failure != cleanup) failure.addSuppressed(cleanup);
+            storage = supplied == null ? defaultStorage(configuration, environment, events, transport) : supplied;
+        } catch (RuntimeException failure) {
+            try (transport) {
+                throw failure;
             }
-            throw new IllegalStateException(FAILURE_MESSAGE, failure);
+        }
+        repositories = GitRepositories.empty(storage);
+        BlobOrionConfigurationStorage xml = null;
+        try {
+            factory = new GitRepositoryFactory(repositories, environment);
+            xml = ConfigurationBootstrap.open(configuration, environment, factory, repositories, events);
+            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory, repositories,
+                    creation, events);
+            configurationStorage = xml;
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+            try (transport; repositories; BlobOrionConfigurationStorage opened = xml) {
+                throw new IllegalStateException(FAILURE_MESSAGE, failure);
+            }
         }
     }
 
-    public GitBootstrap git() {
-        return git;
+    static GitStorage defaultStorage(BootstrapConfiguration configuration, Map<String, String> environment,
+            OrionEventManager events, S3Transport transport) {
+        String location = configuration.getStorage().getLocation();
+        if (ResourceLocation.parse(location, "Storage location").scheme().value().equals("s3")) {
+            return S3RepositorySource.shared(location, configuration.getStorage().getEndpoint(),
+                    configuration.getStorage().getAuth(), environment, transport, events);
+        }
+        ConfigurationContext context = new ConfigurationContext(configuration, environment);
+        return GitStorage.file(context.getFileGitStoragePath(), events);
+    }
+
+    public GitStorage defaultStorage() {
+        return storage;
+    }
+
+    public S3Transport s3Transport() {
+        return transport;
+    }
+
+    public GitRepositoryFactory gitRepositoryFactory() {
+        return factory;
     }
 
     public GitRepositories repositoryProvider() {
-        return git.router().provider();
+        return repositories;
     }
 
     public OrionVersionedConfigurationStorage configurationStorage() {
@@ -118,13 +142,8 @@ public final class BootstrapContext implements AutoCloseable {
 
     @Override
     public void close() {
-        closeResources(repositoryProvider(), keyMaterial, configurationStorage);
-    }
-
-    private static void closeResources(GitRepositories provider, OrionKeyMaterial material,
-            BlobOrionConfigurationStorage storage) {
-        try (provider; material) {
-            if (storage != null) storage.close();
+        try (transport; repositories; keyMaterial; configurationStorage) {
+            // Close subscriptions before repositories and their shared transport.
         }
     }
 }

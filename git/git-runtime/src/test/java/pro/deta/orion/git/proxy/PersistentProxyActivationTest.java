@@ -22,7 +22,7 @@ import java.util.Set;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
@@ -61,26 +61,26 @@ class PersistentProxyActivationTest {
     @Test
     void sameUpstreamKeepsIndependentYamlAndXmlCredentials() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            GitRepositoryRouter factory = fixture.provider();
+            ProxyFixture factory = fixture.provider();
             String name = fixture.prepareMaterial(factory);
             fixture.configureProxy();
-            factory.activate(fixture::revision, fixture.secrets);
+            factory.proxies.activate(fixture::revision, fixture.secrets);
             assertThat(fixture.authorization).containsExactly("Bearer external-token", "Bearer stored-token");
-            var internal = factory.provider().retained(name);
-            var external = factory.provider().retained("proxy/system/material");
+            var internal = factory.repositories.retained(name);
+            var external = factory.repositories.retained("proxy/system/material");
             assertThat(internal.eventSource()).isNotSameAs(external.eventSource());
             fixture.authorization.clear();
             fixture.rotate("updated-token");
-            factory.activate(fixture::revision, fixture.secrets);
-            factory.provider().openForRead(name).valueOrFailure("private material");
+            factory.proxies.activate(fixture::revision, fixture.secrets);
+            factory.repositories.openForRead(name).valueOrFailure("private material");
             assertThat(fixture.authorization).containsExactly("Bearer updated-token", "Bearer external-token");
 
             fixture.current.set(withProxies(fixture.current.get(), List.of()));
-            factory.activate(fixture::revision, fixture.secrets);
+            factory.proxies.activate(fixture::revision, fixture.secrets);
             assertThatThrownBy(external::refs).isInstanceOf(IllegalStateException.class);
-            assertThat(factory.provider().retained(name)).isSameAs(internal);
-            factory.provider().close();
-            assertThat(factory.bootstrapRepositoryName("material")).isEmpty();
+            assertThat(factory.repositories.retained(name)).isSameAs(internal);
+            factory.repositories.close();
+            assertThatThrownBy(internal::refs).isInstanceOf(IllegalStateException.class);
         }
     }
 
@@ -89,12 +89,12 @@ class PersistentProxyActivationTest {
         try (Fixture fixture = new Fixture()) {
             var provider = fixture.provider();
             fixture.configureProxy();
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             String name = "proxy/system/material";
-            var retained = provider.provider().retained(name);
+            var retained = provider.repositories.retained(name);
             fixture.rotate("rotated-token");
-            provider.activate(fixture::revision, fixture.secrets);
-            var replacement = provider.provider().retained(name);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
+            var replacement = provider.repositories.retained(name);
             assertThat(replacement.eventSource()).isSameAs(retained.eventSource());
             assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
             fixture.authorization.clear();
@@ -108,8 +108,8 @@ class PersistentProxyActivationTest {
 
             assertThat(fixture.authorization).containsExactly("Bearer rotated-token", "Bearer rotated-token");
             assertThat(replacement.name()).isEqualTo(name);
-            assertThat(provider.provider().registeredProjects()).doesNotContain(name);
-            assertThat(provider.provider().isPublicRepositoryName(name)).isTrue();
+            assertThat(provider.repositories.registeredProjects()).doesNotContain(name);
+            assertThat(provider.repositories.isPublicRepositoryName(name)).isTrue();
         }
     }
 
@@ -129,16 +129,16 @@ class PersistentProxyActivationTest {
             ConfigurationSecrets secrets = new ConfigurationSecrets(() -> {
                 throw new AssertionError("Credentials must use the applied revision");
             }, fixture.material);
-            GitRepositoryRouter router = fixture.provider();
+            ProxyFixture router = fixture.provider();
             for (OrionDocument snapshot : List.of(first, second)) {
                 fixture.current.set(snapshot);
-                router.activate(() -> {
+                router.proxies.activate(() -> {
                     reads.incrementAndGet();
                     return fixture.revision();
                 }, secrets);
                 fixture.authorization.clear();
                 reads.set(0);
-                router.provider().openForRead(original.publicRepositoryName()).valueOrFailure("registered proxy");
+                router.repositories.openForRead(original.publicRepositoryName()).valueOrFailure("registered proxy");
                 assertThat(reads).hasValue(0);
                 assertThat(fixture.authorization).containsExactly(
                         snapshot == first ? "Bearer stored-token" : "Bearer next-token");
@@ -152,16 +152,16 @@ class PersistentProxyActivationTest {
             var provider = fixture.provider();
             String name = "proxy/system/material";
             fixture.configureProxy();
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             OrionDocument changed = fixture.secrets.createSystem(fixture.current.get(), "basic", "password".toCharArray());
             GitProxyBinding previous = changed.system().proxies().getFirst();
             GitProxyBinding basic = new GitProxyBinding(previous.alias(),
                 new GitProxyBinding.Direct(previous.upstream(fixture.current.get().system()),
                         GitCredentialKind.PASSWORD, Optional.of("basic"), Optional.of("user")), previous.ref());
             fixture.current.set(withProxies(changed, List.of(basic)));
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
 
-            provider.provider().openForRead(name).valueOrFailure("reloaded proxy");
+            provider.repositories.openForRead(name).valueOrFailure("reloaded proxy");
 
             assertThat(fixture.authorization.getLast()).isEqualTo("Basic dXNlcjpwYXNzd29yZA==");
         }
@@ -173,16 +173,16 @@ class PersistentProxyActivationTest {
             var provider = fixture.provider();
             String name = "proxy/system/material";
             fixture.configureProxy();
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             GitProxyBinding previous = fixture.current.get().system().proxies().getFirst();
             GitProxyBinding redirected = new GitProxyBinding(previous.alias(),
                 new GitProxyBinding.Direct(URI.create(previous.upstream(fixture.current.get()
                         .system()) + "/other"), previous.credentialKind(fixture.current.get().system()),
                         previous.secret(fixture.current.get().system()),
                         previous.username(fixture.current.get().system())), previous.ref());
-            var original = provider.provider().retained(name);
+            var original = provider.repositories.retained(name);
             fixture.current.set(withProxies(fixture.current.get(), List.of(redirected)));
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             fixture.authorization.clear();
 
             assertThatThrownBy(original::refs).isInstanceOf(IllegalStateException.class);
@@ -205,15 +205,15 @@ class PersistentProxyActivationTest {
             fixture.current.set(withProxies(fixture.current.get(), List.of(first, unavailable)));
             fixture.unavailable.set(unavailable.upstream(fixture.current.get().system()));
 
-            assertThatThrownBy(() -> provider.activate(fixture::revision, fixture.secrets))
+            assertThatThrownBy(() -> provider.proxies.activate(fixture::revision, fixture.secrets))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("upstream synchronization");
 
-            provider.provider().openForRead(name).valueOrFailure("YAML source after failed activation");
+            provider.repositories.openForRead(name).valueOrFailure("YAML source after failed activation");
             assertThat(fixture.authorization.getLast()).isEqualTo("Bearer external-token");
             String failedCache = BootstrapGitLocation.persistent(unavailable, fixture.current.get().system()).proxyName();
-            assertThat(provider.provider().openForRead(failedCache)).isInstanceOf(Result.Failure.class);
-            assertThat(provider.provider().isPublicRepositoryName(failedCache)).isFalse();
-            assertThat(provider.provider().registeredProjects()).isEmpty();
+            assertThat(provider.repositories.openForRead(failedCache)).isInstanceOf(Result.Failure.class);
+            assertThat(provider.repositories.isPublicRepositoryName(failedCache)).isFalse();
+            assertThat(provider.repositories.registeredProjects()).isEmpty();
         }
     }
 
@@ -222,11 +222,11 @@ class PersistentProxyActivationTest {
         try (Fixture fixture = new Fixture()) {
             var provider = fixture.provider();
             String name = fixture.prepareMaterial(provider);
-            provider.activate(fixture::revision, fixture.secrets);
-            assertThat(provider.provider().isPublicRepositoryName("proxy/system/material")).isFalse();
-            assertThat(provider.provider().openForRead(name)).isInstanceOf(Result.Success.class);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
+            assertThat(provider.repositories.isPublicRepositoryName("proxy/system/material")).isFalse();
+            assertThat(provider.repositories.openForRead(name)).isInstanceOf(Result.Success.class);
             assertThat(fixture.authorization.getLast()).isEqualTo("Bearer external-token");
-            assertThat(provider.provider().isPublicRepositoryName(name)).isFalse();
+            assertThat(provider.repositories.isPublicRepositoryName(name)).isTrue();
         }
     }
 
@@ -243,19 +243,19 @@ class PersistentProxyActivationTest {
                     valid.system().proxies(), valid.system().connections(),
                     valid.system().oidcProviders(), valid.system().invitations()), valid.organizations()));
 
-            assertThatThrownBy(() -> provider.activate(fixture::revision, fixture.secrets))
+            assertThatThrownBy(() -> provider.proxies.activate(fixture::revision, fixture.secrets))
                     .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("invalid-envelope");
-            provider.provider().openForRead(name).valueOrFailure("YAML source");
+            provider.repositories.openForRead(name).valueOrFailure("YAML source");
             assertThat(fixture.authorization.getLast()).isEqualTo("Bearer external-token");
             OrionDocument corrupt = fixture.current.get();
             fixture.current.set(valid);
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             fixture.current.set(corrupt);
             fixture.authorization.clear();
 
-            assertThatThrownBy(() -> provider.activate(fixture::revision, fixture.secrets))
+            assertThatThrownBy(() -> provider.proxies.activate(fixture::revision, fixture.secrets))
                     .isInstanceOf(IllegalStateException.class).hasMessageNotContaining("invalid-envelope");
-            provider.provider().openForRead("proxy/system/material").valueOrFailure("last valid revision");
+            provider.repositories.openForRead("proxy/system/material").valueOrFailure("last valid revision");
             assertThat(fixture.authorization).containsExactly("Bearer stored-token");
         }
     }
@@ -266,17 +266,17 @@ class PersistentProxyActivationTest {
             var provider = fixture.provider();
             String name = "proxy/system/material";
             fixture.configureProxy();
-            provider.activate(fixture::revision, fixture.secrets);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
             OrionDocument invalid = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                     Optional.empty(), List.of(new ConfigurationSecret("broken", "invalid-envelope")), List.of(), List.of(),
                     List.of(), List.of()),
                     List.of());
 
-            assertThatThrownBy(() -> provider.activate(() -> new OrionDocumentRevision(
+            assertThatThrownBy(() -> provider.proxies.activate(() -> new OrionDocumentRevision(
                     Result.of(invalid), new VcRevision.Stored("invalid")), fixture.secrets))
                     .isInstanceOf(IllegalStateException.class);
 
-            assertThat(provider.provider().openForRead(name)).isInstanceOf(Result.Success.class);
+            assertThat(provider.repositories.openForRead(name)).isInstanceOf(Result.Success.class);
         }
     }
 
@@ -286,17 +286,17 @@ class PersistentProxyActivationTest {
             var provider = fixture.provider();
             String name = "proxy/system/material";
             fixture.configureProxy();
-            provider.activate(fixture::revision, fixture.secrets);
-            var retained = provider.provider().retained(name);
+            provider.proxies.activate(fixture::revision, fixture.secrets);
+            var retained = provider.repositories.retained(name);
             ObjectId id = retained.eventSource().writeObject(GitObjectType.BLOB, new byte[]{7});
             try (GitReader reader = retained.openReader()) {
                 fixture.current.set(withProxies(fixture.current.get(), List.of()));
-                provider.activate(fixture::revision, fixture.secrets);
+                provider.proxies.activate(fixture::revision, fixture.secrets);
                 assertThat(reader.<Integer>read(id, (type, size, base, input) ->
                         input.readUnsignedByte())).contains(7);
             }
 
-            assertThat(provider.provider().openForRead(name)).isInstanceOf(Result.Failure.class);
+            assertThat(provider.repositories.openForRead(name)).isInstanceOf(Result.Failure.class);
             assertThatThrownBy(retained::refs).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(retained::openReader).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(retained::newPack).isInstanceOf(IllegalStateException.class);
@@ -313,8 +313,8 @@ class PersistentProxyActivationTest {
                                 }
                             })
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(provider.provider().registeredProjects()).doesNotContain(name);
-            assertThat(provider.provider().isPublicRepositoryName(name)).isFalse();
+            assertThat(provider.repositories.registeredProjects()).doesNotContain(name);
+            assertThat(provider.repositories.isPublicRepositoryName(name)).isFalse();
         }
     }
 
@@ -365,8 +365,8 @@ class PersistentProxyActivationTest {
             return source;
         }
 
-        GitRepositoryRouter provider() {
-            return new GitRepositoryRouter(GitRepositorySource.inMemory(testRuntime.events()),
+        ProxyFixture provider() {
+            return new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
                     new BootstrapSecretResolver(Map.of("TOKEN", "external-token")),
                     (location, transport, repository) -> {
                         if (location.remoteUri().equals(unavailable.get())) {
@@ -380,9 +380,9 @@ class PersistentProxyActivationTest {
                     });
         }
 
-        String prepareMaterial(GitRepositoryRouter factory) {
+        String prepareMaterial(ProxyFixture factory) {
             factory.resolveBootstrap("material", source(), true).orElseThrow();
-            return factory.bootstrapRepositoryName("material").orElseThrow();
+            return "bootstrap-material-set";
         }
 
         OrionDocumentRevision revision() {

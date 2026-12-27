@@ -10,12 +10,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -58,8 +60,7 @@ class BootstrapProxyTransportIT {
         boolean stopped = false;
         try {
             Map<String, String> environment = configureSources(tempDir, configuration, upstream, transport);
-            NativeGitRepository repository = upstream.repositoryProvider().create("bootstrap-inputs")
-                    .valueOrFailure("upstream repository");
+            NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
             byte[] originalConfiguration =
                     TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor());
             FileTestSupport.initialize(repository, REF);
@@ -71,19 +72,18 @@ class BootstrapProxyTransportIT {
                 repository.ref(REF).update(fileAccess.baseRevision(), commit);
             }
 
-            var upstreamProvider = GitRepositoryRouter.bootstrap(
-                    GitRepositorySource.file(
+            try (GitRepositories probe = GitRepositories.empty(
+                    GitStorage.file(
                             new ConfigurationContext(upstreamConfiguration).getFileGitStoragePath(),
-                            new pro.deta.orion.event.OrionEventManager()),
-                    environment);
-            try (var probe = upstreamProvider.provider()) {
-                upstreamProvider.resolveBootstrap(GitRepositoryRouter.CONFIGURATION_SOURCE,
-                        configuration.getBootstrap().getConfiguration(), false).orElseThrow();
+                            new pro.deta.orion.event.OrionEventManager()))) {
+                GitRepositoryFactory upstreamProvider = new GitRepositoryFactory(probe, environment);
+                upstreamProvider.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
+                        configuration.getBootstrap().getConfiguration(), false, probe::register).orElseThrow();
                 String upstreamCache = upstreamProvider
-                        .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
+                        .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                 assertThat(probe.isPublicRepositoryName(upstreamCache)).isFalse();
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
-                upstreamProvider.activate(upstream.component().configurationEditor()::current,
+                new GitProxyConfiguration(upstreamProvider, probe).activate(upstream.component().configurationEditor()::current,
                         upstream.component().configurationSecrets());
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
 
@@ -94,14 +94,14 @@ class BootstrapProxyTransportIT {
                 try (BootstrapContext bootstrap =
                         BootstrapContext.open(configuration, environment, bootstrapEvents1)) {
                     var provider = bootstrap.repositoryProvider();
-                    String cache = bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
-                    assertThat(bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)).contains(cache);
+                    String cache = bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
+                    assertThat(bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)).contains(cache);
                     assertThat(provider.registeredProjects()).doesNotContain(cache);
                     signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
 
-                    NativeGitRepository retained = provider.openForRead(cache).valueOrFailure("bootstrap handle");
+                    NativeGitRepository retained = provider.openForRead("bootstrap-config").valueOrFailure("bootstrap handle");
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     var lifecycle = component.orionApplicationLifecycle();
                     try {
@@ -128,7 +128,7 @@ class BootstrapProxyTransportIT {
                             repository.ref(REF).update(fileAccess.baseRevision(), commit);
                         }
 
-                        provider.openForRead(cache).valueOrFailure("refreshed proxy");
+                        provider.openForRead("bootstrap-config").valueOrFailure("refreshed proxy");
                         assertThat(
                                         retained.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("orion.xml").readBytes()))
@@ -139,7 +139,7 @@ class BootstrapProxyTransportIT {
                         String external = Files.readString(credentialFile);
                         Files.writeString(credentialFile, "invalid-external-credential");
                         try {
-                            assertThatThrownBy(() -> provider.openForRead(cache))
+                            assertThatThrownBy(() -> provider.openForRead("bootstrap-config"))
                                     .isInstanceOf(IllegalStateException.class);
                             assertThatThrownBy(
                                             () ->
@@ -155,7 +155,7 @@ class BootstrapProxyTransportIT {
                         }
 
                         configureSources(tempDir, configuration, upstream, transport);
-                        provider.openForRead(cache).valueOrFailure("rotated credential");
+                        provider.openForRead("bootstrap-config").valueOrFailure("rotated credential");
 
                         FileTestSupport.initialize(retained, REF);
                         try (GitFileAccess fileAccess = retained.ref(REF).open()) {
@@ -187,7 +187,7 @@ class BootstrapProxyTransportIT {
                         }
 
                         String upstreamRevision = repository.refs().get(REF);
-                        assertThat(provider.publishPack(cache, stale.pack(), stale.refUpdates(), true,
+                        assertThat(provider.publishPack("bootstrap-config", stale.pack(), stale.refUpdates(), true,
                                 GitNativeRepositoryAccessHook.ALLOW_ALL))
                                 .extracting(RefUpdateResult::status)
                                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
@@ -207,8 +207,8 @@ class BootstrapProxyTransportIT {
                         BootstrapContext.open(configuration, environment, bootstrapEvents2)) {
                     assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
-                    String cache = restarted.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
+                    String cache = restarted.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                     var provider = restarted.repositoryProvider();
                     OrionVersionedConfigurationStorage storage = restarted.configurationStorage();
                     VcRevision before = storage.load().revision();
@@ -218,10 +218,10 @@ class BootstrapProxyTransportIT {
                         assertThat(lifecycle.runApplication())
                                 .isEqualTo(RUNNING);
                         assertThat(storage.load().revision()).isEqualTo(before);
-                        assertThat(provider.openForRead(cache)).isNotNull();
+                        assertThat(provider.openForRead("bootstrap-config")).isNotNull();
                         stopped = true;
                         upstream.close();
-                        assertThatThrownBy(() -> restarted.repositoryProvider().openForRead(cache))
+                        assertThatThrownBy(() -> restarted.repositoryProvider().openForRead("bootstrap-config"))
                                 .isInstanceOf(IllegalStateException.class);
                         assertThatThrownBy(
                                         () ->
@@ -253,12 +253,10 @@ class BootstrapProxyTransportIT {
                 .replace("bootstrap-inputs.git", cache + ".git"));
         source.setAuth(configuration.getBootstrap().getConfiguration().getAuth());
         source.setPath("orion.xml");
-        var client = GitRepositoryRouter.bootstrap(
-                GitRepositorySource.inMemory(new pro.deta.orion.event.OrionEventManager()), environment);
-
-        try (var ignored = client.provider()) {
+        try (GitRepositories repositories = GitRepositories.inMemory(new pro.deta.orion.event.OrionEventManager())) {
+            GitRepositoryFactory client = new GitRepositoryFactory(repositories, environment);
             assertThatThrownBy(() -> client.resolveBootstrap(
-                    GitRepositoryRouter.CONFIGURATION_SOURCE, source, false))
+                    GitRepositoryFactory.CONFIGURATION_SOURCE, source, false, repositories::register))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Remote Git bootstrap failed during upstream discovery");
         }

@@ -9,7 +9,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -22,7 +22,6 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
-import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.OrionUtils;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
@@ -39,7 +38,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,10 +52,9 @@ class ConfiguredS3StorageTest {
     Path directory;
 
     @Test
-    void closesWhenActivationNeedsRoutesDuringTransportShutdown() throws Exception {
+    void closesWhenRegisteringProjectsDuringTransportShutdown() throws Exception {
         S3Transport transport = new S3Transport();
-        GitStorageRoutes routes = new GitStorageRoutes(
-                GitRepositorySource.inMemory(testRuntime.events()), transport, testRuntime.events());
+        GitRepositories repositories = new GitRepositories();
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl()),
                 List.of());
         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
@@ -66,10 +63,11 @@ class ConfiguredS3StorageTest {
         FutureTask<Void> operation = new FutureTask<>(() -> transport.operation(() -> {
             entered.complete(null);
             activate.join();
-            routes.activate(() -> document, secrets, ignored -> false);
+            new GitProjectConfiguration(GitStorage.inMemory(testRuntime.events()), transport,
+                    testRuntime.events(), repositories, secrets).apply(document, ignored -> false);
             return null;
         }));
-        FutureTask<Void> close = new FutureTask<>(routes::close, null);
+        FutureTask<Void> close = new FutureTask<>(transport::close, null);
         Thread.ofPlatform().daemon().start(operation);
         try {
             entered.get(5, TimeUnit.SECONDS);
@@ -80,36 +78,25 @@ class ConfiguredS3StorageTest {
         }
         operation.get(5, TimeUnit.SECONDS);
         close.get(5, TimeUnit.SECONDS);
-        assertThatThrownBy(() -> routes.exists(RepositoryName.parse("repo"))).isInstanceOf(IllegalStateException.class);
+        repositories.close();
+        assertThatThrownBy(() -> transport.operation(() -> null)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void retainsLocalBootstrapWithoutReadingItsOwnConfiguration() throws Exception {
         try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
             NativeGitRepository local = fixture.provider.openBacking("orion");
-            GitFile file = new GitFile(fixture.provider, local.ref("main"), "orion.xml");
+            GitFile file = local.ref("main").file("orion.xml");
             byte[] content = {1, 2};
             CommitId revision = file.write(null, content, new VcChangeDescription(VcChangeAuthor.EMPTY, "init"));
             fixture.connection(true, "archive", null, "us-east-1", "id", "key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
-            AtomicInteger reads = new AtomicInteger();
-            fixture.routes.activate(() -> {
-                reads.incrementAndGet();
-                return fixture.current.get();
-            }, fixture.secrets, "orion"::equals);
-            reads.set(0);
-
-            assertThat(fixture.provider.retained("orion")).isSameAs(local);
+            assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/repo");
+            assertThat(fixture.provider.find("orion").isFailure()).isTrue();
             assertThat(file.events()).isSameAs(local.events());
+            assertThat(file.revision()).contains(revision);
             assertThat(file.read(revision)).isEqualTo(content);
-            assertThat(reads).hasValue(0);
-            assertThat(fixture.routes.sourceFor(RepositoryName.parse("acme/dev/repo")))
-                    .isInstanceOf(S3RepositorySource.class);
-            assertThat(reads.get()).isPositive();
-
-            reads.set(0);
             assertThat(fixture.provider.exists("acme/dev/missing")).isFalse();
-            assertThat(reads).hasValue(1);
         }
     }
 
@@ -124,12 +111,9 @@ class ConfiguredS3StorageTest {
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
             OrionDocumentCodec.write(fixture.current.get(), xml);
             OrionDocument persisted = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
-            GitStorageRoutes routes = new GitStorageRoutes(
-                    GitRepositorySource.inMemory(testRuntime.events()), new S3Transport(),
-                    testRuntime.events());
-            try (GitRepositories reopened = new GitRepositories(routes)) {
-                routes.activate(() -> persisted, new ConfigurationSecrets(() -> persisted, fixture.material),
-                        ignored -> false);
+            try (S3Transport transport = new S3Transport(); GitRepositories reopened = new GitRepositories()) {
+                new GitProjectConfiguration(fixture.storage, transport, testRuntime.events(), reopened,
+                        new ConfigurationSecrets(() -> persisted, fixture.material)).apply(persisted, ignored -> false);
                 NativeGitRepository repository = reopened.find("acme/dev/repo").valueOrFailure("reopen");
                 assertThat(repository).isNotSameAs(created);
                 assertThat(repository.name()).isEqualTo("acme/dev/repo");
@@ -140,25 +124,27 @@ class ConfiguredS3StorageTest {
         }
     }
     @Test
-    void retainsTheIndexOwnerThroughCredentialRotationAndSeparatesChangedLocations() throws Exception {
+    void replacesRotatedCredentialsAndRetainsTheIndexAtAnUnchangedAddress() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
              S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
             String endpoint = "http://127.0.0.1:" + wire.server.getAddress().getPort();
             fixture.connection(true, "archive", endpoint, "us-east-1", "old-id", "old-key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
             NativeGitRepository first = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
-            GitIndexAccess reader = first.index().createAccess();
+            fixture.connection(true, "archive", endpoint, "eu-west-1", "new-id", "new-key", "new-token");
+            NativeGitRepository rotated = fixture.provider.find("acme/dev/repo").valueOrFailure("rotate");
+            assertThat(rotated).isNotSameAs(first);
+            GitIndexAccess reader = rotated.index().createAccess();
             PackId pack = PackId.create();
-            GitIndexAccess writer = first.index().createAccess(Optional.of(pack));
+            GitIndexAccess writer = rotated.index().createAccess(Optional.of(pack));
             try (AutoCloseable completion = () -> { reader.discard(); writer.discard(); }) {
                 assertThat(reader.packs()).isEmpty();
                 IndexedObject object = new IndexedObject(pack, new ObjectId("a".repeat(40)),
                         GitObjectType.BLOB, 1, 0, 4, Optional.empty());
                 writer.addObject(object);
-                fixture.connection(true, "archive", endpoint, "eu-west-1", "new-id", "new-key", "new-token");
                 fixture.bind("repo", true, "archive", "s3://bucket/prefix/");
                 NativeGitRepository next = fixture.provider.find("acme%2Fdev%2Frepo").valueOrFailure("find");
-                assertThat(next).isSameAs(first);
+                assertThat(next).isSameAs(rotated);
                 assertThat(next.index().withAccess(access -> access.packs()).isEmpty()).isTrue();
                 writer.publishIndex(new PackMetadata(pack, new PackChecksum("b".repeat(40)),
                         pack.toString(), 1, 40));
@@ -170,30 +156,45 @@ class ConfiguredS3StorageTest {
                 assertThat(wire.indexLists).hasValue(1);
                 assertThat(wire.indexGets).hasValue(0);
                 PackId laterPack = PackId.create();
-                GitIndexAccess laterWriter = first.index().createAccess(Optional.of(laterPack));
+                GitIndexAccess laterWriter = rotated.index().createAccess(Optional.of(laterPack));
                 fixture.bind("repo", true, "archive", "s3://bucket/other");
                 NativeGitRepository other = fixture.provider.create("acme/dev/repo").valueOrFailure("other");
-                assertThat(other).isNotSameAs(first);
+                assertThat(other).isNotSameAs(rotated);
                 IndexedObject later = new IndexedObject(laterPack, new ObjectId("c".repeat(40)),
                         GitObjectType.BLOB, 1, 0, 4, Optional.empty());
                 try (AutoCloseable laterCompletion = laterWriter::discard) {
                     laterWriter.addObject(later);
+                    fixture.bind("repo", true, "archive", "s3://bucket/prefix");
+                    GitRepositories repositories = fixture.provider;
+                    NativeGitRepository returned = repositories.find("acme/dev/repo").valueOrFailure("return");
+                    assertThat(returned).isSameAs(rotated);
+                    assertThat(returned.index().withAccess(a -> a.locations(later.objectId())).isEmpty()).isTrue();
                     laterWriter.publishIndex(new PackMetadata(laterPack, new PackChecksum("d".repeat(40)),
                             laterPack.toString(), 1, 40));
+                    List<IndexedObject> published = returned.index().withAccess(a -> a.locations(later.objectId()));
+                    assertThat(published).containsExactly(later);
                 }
-                fixture.bind("repo", true, "archive", "s3://bucket/prefix");
-                assertThat(fixture.provider.find("acme/dev/repo").valueOrFailure("return to first"))
-                        .isSameAs(first);
-                first.index().withAccess(access -> {
-                    assertThat(access.locations(later.objectId())).containsExactly(later);
-                    return null;
-                });
                 assertThat(reader.locations(object.objectId())).containsExactly(object);
                 assertThat(other.index().withAccess(access -> access.packs()).isEmpty()).isTrue();
                 fixture.provider.close();
                 assertThatThrownBy(other.index()::createAccess).isInstanceOf(IOException.class);
-                assertThatThrownBy(first.index()::createAccess).isInstanceOf(IOException.class);
+                assertThatThrownBy(rotated.index()::createAccess).isInstanceOf(IOException.class);
             }
+        }
+    }
+
+    @Test
+    void rotatingOnlyTheSecretReplacesTheRepositoryWithoutARefreshOnUnrelatedChanges() throws Exception {
+        try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
+             S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
+            String endpoint = "http://127.0.0.1:" + wire.server.getAddress().getPort();
+            fixture.connection(true, "archive", endpoint, "us-east-1", "id", "old-key", null);
+            fixture.bind("repo", true, "archive", "s3://bucket/prefix");
+            NativeGitRepository original = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
+            fixture.apply(fixture.current.get().replaceAccessControl(new AccessControl()));
+            assertThat(fixture.provider.retained("acme/dev/repo")).isSameAs(original);
+            fixture.connection(true, "archive", endpoint, "us-east-1", "id", "new-key", null);
+            assertThat(fixture.provider.find("acme/dev/repo").valueOrFailure("rotate")).isNotSameAs(original);
         }
     }
 
@@ -207,11 +208,11 @@ class ConfiguredS3StorageTest {
                 fixture.bind("repo", true, "archive", "s3://bucket/prefix");
                 NativeGitRepository repository = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
                 OrionDocument bound = fixture.current.get();
-                fixture.current.set(new OrionDocument(bound.system(), List.of()));
+                fixture.apply(new OrionDocument(bound.system(), List.of()));
                 if (listing) assertThat(fixture.provider.registeredProjects()).isEmpty();
                 else assertThat(fixture.provider.exists("acme/dev/repo")).isFalse();
                 assertThat(fixture.provider.find("acme/dev/repo").isFailure()).isTrue();
-                fixture.current.set(bound);
+                fixture.apply(bound);
                 assertThat(fixture.provider.find("acme/dev/repo").valueOrFailure("readd binding"))
                         .isSameAs(repository);
             }
@@ -253,18 +254,20 @@ class ConfiguredS3StorageTest {
             fixture.bind("system", true, "archive", "s3://bucket/system");
             fixture.bind("organization", false, "archive", "s3://bucket/organization");
             fixture.connection(false, "archive", server.endpoint(), "eu-west-1", "organization-id", "changed-key", null);
-            fixture.current.set(fixture.current.get().replaceAccessControl(new AccessControl()));
+            fixture.apply(fixture.current.get().replaceAccessControl(new AccessControl()));
             ByteArrayOutputStream xml = new ByteArrayOutputStream();
             OrionDocumentCodec.write(fixture.current.get(), xml);
             assertThat(xml.toString(java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("system-key", "changed-key");
-            fixture.current.set(OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray())));
+            fixture.apply(OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray())));
             fixture.local.create("acme/dev/system").valueOrFailure("local data");
-            fixture.provider.create("local-repo").valueOrFailure("unbound data");
+            fixture.bind("local", true, null, null);
+            fixture.provider.create("acme/dev/local").valueOrFailure("local data");
             assertThat(fixture.provider.exists("acme%2Fdev%2Fsystem")).isFalse();
             assertThat(fixture.provider.exists("acme/dev/organization")).isFalse();
             assertThat(server.requests.get(0).authorization()).contains("Credential=system-id/");
             assertThat(server.requests.get(1).authorization()).contains("Credential=organization-id/", "/eu-west-1/s3/");
-            assertThat(fixture.provider.registeredProjects()).containsExactly("local-repo");
+            assertThat(fixture.provider.registeredProjects()).containsExactly(
+                    "acme/dev/local", "acme/dev/organization", "acme/dev/system");
             assertThat(fixture.provider.find("acme/dev/system").isFailure()).isTrue();
         }
     }
@@ -274,17 +277,19 @@ class ConfiguredS3StorageTest {
         try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
             fixture.connection(true, "unavailable", "http://127.0.0.1:1", "us-east-1", "id", "key", null);
             fixture.bind("remote", true, "unavailable", "s3://bucket/prefix");
-            fixture.local.create("local-repo").valueOrFailure("local data");
+            fixture.bind("local", true, null, null);
+            fixture.local.create("acme/dev/local").valueOrFailure("local data");
             ConfigurationSecrets unavailable = new ConfigurationSecrets(fixture.current::get,
                     OrionKeyMaterial.unavailable());
-            fixture.routes.activate(fixture.current::get, unavailable, ignored -> false);
-            assertThat(fixture.provider.exists("local-repo")).isTrue();
-            fixture.provider.find("local-repo").valueOrFailure("local read");
+            new GitProjectConfiguration(fixture.storage, fixture.transport, testRuntime.events(),
+                    fixture.provider, unavailable).apply(fixture.current.get(), ignored -> false);
+            assertThat(fixture.provider.exists("acme/dev/local")).isTrue();
+            fixture.provider.find("acme/dev/local").valueOrFailure("local read");
             assertThatThrownBy(() -> fixture.provider.exists("acme/dev/remote"))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(fixture.provider.find("acme/dev/remote").isFailure()).isTrue();
             assertThat(fixture.provider.create("acme/dev/remote").isFailure()).isTrue();
-            assertThat(fixture.provider.exists("local-repo")).isTrue();
+            assertThat(fixture.provider.exists("acme/dev/local")).isTrue();
         }
     }
 
@@ -293,7 +298,7 @@ class ConfiguredS3StorageTest {
         try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
             fixture.connection(true, "archive", "http://127.0.0.1:1", "us-east-1", "id", "key", null);
             fixture.bind("config", true, "archive", "s3://bucket/config");
-            assertThatThrownBy(() -> fixture.routes.activate(fixture.current::get, fixture.secrets,
+            assertThatThrownBy(() -> fixture.projects.apply(fixture.current.get(),
                     "acme/dev/config"::equals)).hasMessageContaining("must use the default storage");
         }
     }

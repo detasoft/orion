@@ -15,8 +15,8 @@ import pro.deta.orion.command.audit.CommandAuditSink;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.git.proxy.GitRepositoryRouter.SyncObservation;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitProxyConfiguration.SyncObservation;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -40,14 +40,14 @@ import java.util.UUID;
 
 /** Administers system proxy bindings through revision-checked configuration updates and safe audit records. */
 public final class OrionAdminProxiesRoute extends BaseAdminRoute {
-    private final GitRepositoryRouter provider;
+    private final GitProxyConfiguration provider;
     private final OrionConfigurationEditor editor;
     private final ConfigurationSecrets secrets;
     private final CommandAuditSink audit;
     private final ObjectMapper mapper;
 
     @Inject
-    public OrionAdminProxiesRoute(GitRepositoryRouter provider,
+    public OrionAdminProxiesRoute(GitProxyConfiguration provider,
             OrionConfigurationEditor editor, ConfigurationSecrets secrets,
             CommandAuditSink audit, ObjectMapper mapper) {
         super(OrionAdminPaths.PROXIES, OrionHttpRouteDefinition.Method.GET, OrionHttpRouteDefinition.Method.POST);

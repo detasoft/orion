@@ -27,10 +27,14 @@ import pro.deta.orion.util.Result;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
-import pro.deta.orion.git.s3.GitStorageRoutes;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
+import pro.deta.orion.util.Subscription;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import java.util.function.BiFunction;
@@ -61,17 +65,38 @@ public class OrionRuntimeModule {
     }
 
     @Provides
+    @Singleton
+    static GitProxyConfiguration gitProxies(GitRepositoryFactory factory, GitRepositories repositories) {
+        return new GitProxyConfiguration(factory, repositories);
+    }
+
+    @Provides
     static GitConfiguration gitConfiguration(
-            GitStorageRoutes storage, GitRepositoryRouter router,
+            GitStorage storage, S3Transport transport, OrionEventManager events, GitRepositories repositories,
+            GitRepositoryFactory factory, GitProxyConfiguration router,
             ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
+        GitProjectConfiguration projects = new GitProjectConfiguration(storage, transport, events, repositories, secrets);
+        Runnable register = () -> {
+            synchronized (projects) {
+                projects.apply(editor.current().result().valueOrFailure("Cannot read configuration document"),
+                        factory::referencesBootstrapRepository);
+            }
+        };
         return new GitConfiguration(listener -> {
             router.connectionFailures(connectionFailures, hostKeyDecisions);
-            storage.activate(() -> editor.current().result()
-                    .valueOrFailure("Cannot read configuration document"), secrets,
-                    router::referencesBootstrapRepository);
-            return editor.onRevision(listener);
+            Subscription subscription = editor.onRevision(() -> {
+                register.run();
+                listener.run();
+            });
+            try {
+                register.run();
+                return subscription;
+            } catch (RuntimeException | Error failure) {
+                subscription.close();
+                throw failure;
+            }
         }, executor, () -> router.activate(editor::current, secrets));
     }
 
@@ -160,16 +185,6 @@ public class OrionRuntimeModule {
             OrionKeyMaterial keyMaterial) {
         return new ConfigurationSecrets(() -> editor.current().result()
                 .valueOrFailure("Cannot read configuration document"), keyMaterial);
-    }
-
-    @Provides
-    static S3Transport s3Transport(GitStorageRoutes storage) {
-        return storage.transport();
-    }
-
-    @Provides
-    static GitRepositories nativeGitRepositoryProvider(GitRepositoryRouter router) {
-        return router.provider();
     }
 
     @Provides

@@ -17,7 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.bootstrap.config.location.BootstrapConfigurationReader;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -72,8 +72,7 @@ class RemoteBootstrapConfigurationIT {
             var environment = configureSources(tempDir, target, upstream, transport);
             byte[] xml = TestRuntimeBootstrap.configurationXml(upstream.component().configurationEditor());
             byte[] material = materialBytes(target, environment);
-            var repository = upstream.repositoryProvider().create("bootstrap-inputs")
-                    .valueOrFailure("native bootstrap repository");
+            var repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
             FileTestSupport.initialize(repository, "refs/heads/bootstrap");
             try (GitFileAccess fileAccess =
                     repository.ref("refs/heads/bootstrap").open()) {
@@ -213,10 +212,8 @@ class RemoteBootstrapConfigurationIT {
             material.setAuth(materialSource.getBootstrap().getKeyMaterial().getAuth());
             acl.setRef("refs/heads/configuration");
             material.setRef("refs/heads/keys");
-            var configurationRepository = configurationServer.repositoryProvider().create("bootstrap-inputs")
-                    .valueOrFailure("configuration upstream");
-            var materialRepository = materialServer.repositoryProvider().create("bootstrap-inputs")
-                    .valueOrFailure("material upstream");
+            var configurationRepository = RemoteBootstrapTestSupport.registerInputs(configurationServer.repositoryProvider());
+            var materialRepository = RemoteBootstrapTestSupport.registerInputs(materialServer.repositoryProvider());
             FileTestSupport.initialize(configurationRepository, acl.getRef());
             try (GitFileAccess fileAccess =
                     configurationRepository.ref(acl.getRef()).open()) {
@@ -247,11 +244,11 @@ class RemoteBootstrapConfigurationIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (var bootstrap = BootstrapContext.open(target, environment, bootstrapEvents3)) {
                     var provider = bootstrap.repositoryProvider();
-                    String configurationCache = bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
+                    String configurationCache = bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
                                     .orElseThrow();
-                    String materialCache = bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE).orElseThrow();
+                    String materialCache = bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE).orElseThrow();
                     assertThat(configurationCache).isNotEqualTo(materialCache);
                     var component = runtimeComponent(target, bootstrap, bootstrapEvents3);
                     var lifecycle = component.orionApplicationLifecycle();
@@ -279,7 +276,7 @@ class RemoteBootstrapConfigurationIT {
                             var materialRefs = materialRepository.refs();
                             {
                                 NativeGitRepository modifiedRepository =
-                                        provider.openForWrite(configurationCache)
+                                        provider.openForWrite("bootstrap-config")
                                                 .valueOrFailure("configuration proxy");
                                 FileTestSupport.initialize(modifiedRepository, acl.getRef());
                                 try (GitFileAccess fileAccess =
@@ -302,7 +299,7 @@ class RemoteBootstrapConfigurationIT {
                             var configurationRefs = configurationRepository.refs();
                             {
                                 NativeGitRepository modifiedRepository =
-                                        provider.openForWrite(materialCache)
+                                        provider.openForWrite("bootstrap-material-set")
                                                 .valueOrFailure("material proxy");
                                 FileTestSupport.initialize(modifiedRepository, material.getRef());
                                 try (GitFileAccess fileAccess =

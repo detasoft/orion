@@ -101,7 +101,7 @@ class PlaywrightExternalServicesIT {
 
     private static void configureAcme(OrionComponent component, BootstrapConfiguration configuration)
             throws Exception {
-        String revision = component.nativeGitRepositoryProvider().find("orion")
+        String revision = component.nativeGitRepositoryProvider().find("bootstrap-config")
                 .valueOrFailure("test configuration repository")
                 .refs().get(configuration.getBootstrap().getConfiguration().selectedRef());
         OrionAcmeConfiguration acme = new OrionAcmeConfiguration(

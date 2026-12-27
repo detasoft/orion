@@ -18,7 +18,8 @@ import pro.deta.orion.bootstrap.config.KeyMaterialConfig;
 import pro.deta.orion.bootstrap.config.ServerSigningConfig;
 import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
 import pro.deta.orion.storage.BlobStorage;
@@ -48,28 +49,25 @@ public final class KeyMaterialBootstrap {
     static OrionKeyMaterial open(
             BootstrapConfiguration configuration,
             Map<String, String> environment,
-            GitRepositoryRouter repositories,
+            GitRepositoryFactory factory, GitRepositories repositories,
             KeyMaterialCreation creation,
             OrionEventManager events) throws IOException, GeneralSecurityException {
         if (configuration == null) {
             throw new IllegalArgumentException("Orion configuration must not be null");
         }
         KeyMaterialConfig material = configuration.getBootstrap().getKeyMaterial();
-        List<KeyMaterialId> signingKeys = signingKeys(material);
+        OrionKeyMaterial keys = new OrionKeyMaterial().selectSigningKeys(signingKeys(material));
         Path baseDirectory = ConfigurationContext.baseDirectory(configuration, environment);
         KeyMaterialResourceResolver resolver = KeyMaterialResourceResolver.standard(environment);
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
-            Optional<GitFile> gitSource = repositories.resolveBootstrap(
-                    GitRepositoryRouter.MATERIAL_SOURCE, material, creation.allowed());
+            Optional<GitFile> gitSource = factory.resolveBootstrap(
+                    GitRepositoryFactory.MATERIAL_SOURCE, material, creation.allowed(), repositories::register);
             BlobStorage store = gitSource.isPresent()
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
                             material.getLocation(), baseDirectory, "location"), events);
-            OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
-                    store,
-                    new KeyMaterialCodec(options),
-                    events)).selectSigningKeys(signingKeys);
+            keys.register(new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
             try {
                 if (!keys.hasDurableSnapshot()) {
                     if (!creation.allowed()) {

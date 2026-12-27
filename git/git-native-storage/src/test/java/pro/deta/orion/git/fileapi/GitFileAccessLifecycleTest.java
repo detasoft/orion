@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import org.junit.jupiter.params.ParameterizedTest;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -149,7 +149,7 @@ class GitFileAccessLifecycleTest {
     void readsEachOriginalDirectoryOncePerOperation() throws Exception {
         List<Range> reads = new ArrayList<>();
         GitRepositories provider = new GitRepositories(
-                GitRepositorySource.inMemory(testRuntime.events())) {
+                GitStorage.inMemory(testRuntime.events())) {
             @Override
             public Result<NativeGitRepository> openForWrite(String name) {
                 NativeGitRepository source = retained(name);

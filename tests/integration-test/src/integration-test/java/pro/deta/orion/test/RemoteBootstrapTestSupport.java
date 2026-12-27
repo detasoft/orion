@@ -1,5 +1,7 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
@@ -36,6 +38,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Native upstream authentication, material and runtime wiring shared by remote bootstrap scenarios. */
 final class RemoteBootstrapTestSupport {
+    static NativeGitRepository registerInputs(GitRepositories repositories) {
+        NativeGitRepository repository = repositories.openBacking("bootstrap-inputs");
+        repositories.register(repository.name(), repository);
+        return repository;
+    }
+
     static final String PASSWORD_ENV = "BOOTSTRAP_TEST_PASSWORD";
 
     private RemoteBootstrapTestSupport() {
@@ -51,8 +59,10 @@ final class RemoteBootstrapTestSupport {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(events)
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitRepositoryRouter(context.git().router())
-                .gitStorageRoutes(context.git().storage())
+                .gitRepositoryFactory(context.gitRepositoryFactory())
+                .gitRepositories(context.repositoryProvider())
+                .defaultStorage(context.defaultStorage())
+                .s3Transport(context.s3Transport())
                 .build();
     }
 

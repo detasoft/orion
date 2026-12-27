@@ -19,7 +19,7 @@ class FileRepositorySourceTest {
 
     @Test
     void opensIndependentHandlesAndLeavesTheirLifecycleToTheCaller(@TempDir Path root) {
-        GitRepositorySource source = new FileRepositorySource(root, testRuntime.events());
+        GitStorage source = new FileRepositorySource(root, testRuntime.events());
         RepositoryName name = RepositoryName.parse("team/repo");
         byte[] content = "persisted".getBytes(StandardCharsets.UTF_8);
         ObjectId blob;
@@ -38,7 +38,7 @@ class FileRepositorySourceTest {
     @Test
     void missingOpenDoesNotPreventCreationAndDuplicateCreatePreservesContents(@TempDir Path root) {
         RepositoryName name = RepositoryName.parse("team/repo");
-        try (GitRepositorySource source = new FileRepositorySource(root, testRuntime.events())) {
+        try (GitStorage source = new FileRepositorySource(root, testRuntime.events())) {
             Result<NativeGitRepository> missing = source.open(name);
             assertThat(missing).isInstanceOf(Result.Failure.class);
             assertThat(((Result.Failure<?>) missing).code()).isEqualTo(Result.FailureCode.NOT_FOUND);

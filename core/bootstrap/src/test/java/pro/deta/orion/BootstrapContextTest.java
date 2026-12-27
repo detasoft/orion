@@ -1,5 +1,7 @@
 package pro.deta.orion;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -58,12 +60,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.config.OrionConfigurationConcurrentUpdateException;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.git.s3.S3RepositorySource;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -112,14 +114,14 @@ class BootstrapContextTest {
     @TempDir
     private Path tempDir;
 
-    private GitRepositorySource borrow(
+    private GitStorage borrow(
             GitRepositories owner) {
         return backend(owner, false);
     }
 
-    private GitRepositorySource backend(
+    private GitStorage backend(
             GitRepositories owner, boolean closeOwner) {
-        return new GitRepositorySource() {
+        return new GitStorage() {
             @Override
             public void close() {
                 if (closeOwner) owner.close();
@@ -132,12 +134,15 @@ class BootstrapContextTest {
 
             @Override
             public Result<NativeGitRepository> open(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(owner.find(name.value()));
+                if (owner.backingExists(name.value())) {
+                    return borrowed(new Result.Success<>(owner.openBacking(name.value())));
+                }
+                return new Result.Failure<>(Result.FailureCode.NOT_FOUND, "Missing repository");
             }
 
             @Override
             public Result<NativeGitRepository> create(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(owner.create(name.value()));
+                return borrowed(new Result.Success<>(owner.openBacking(name.value())));
             }
         };
     }
@@ -179,16 +184,15 @@ class BootstrapContextTest {
     }
 
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment,
-            GitRepositorySource backing) {
+            GitStorage backing) {
         return openContext(configuration, environment, backing, false);
     }
 
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment,
-            GitRepositorySource source, boolean createIfMissing) {
+            GitStorage source, boolean createIfMissing) {
         OrionEventManager events = testRuntime.unstartedEvents();
-        GitBootstrap git = GitBootstrap.open(source, environment, events);
-        return BootstrapContext.open(configuration, environment, git,
-                new KeyMaterialCreation(createIfMissing), events);
+        return new BootstrapContext(configuration, environment, new KeyMaterialCreation(createIfMissing),
+                events, source);
     }
 
     @Test
@@ -198,13 +202,26 @@ class BootstrapContextTest {
                 "orion.xml", xml(), "material.p12", materialBytes(configuration)));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
             OrionComponent component = runtimeComponent(configuration, context);
-            assertThat(component.s3Transport()).isSameAs(context.git().storage().transport());
-            pro.deta.orion.schema.orion.v2.RepositoryName name =
-                    pro.deta.orion.schema.orion.v2.RepositoryName.parse("orion");
-            context.git().storage().exists(name);
-            component.s3Transport().close();
-            assertThatThrownBy(() -> context.git().storage().exists(name))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
+            assertThat(component.s3Transport()).isSameAs(context.s3Transport());
+        }
+    }
+
+    @Test
+    void plainFilesLeaveTheProjectRegistryEmptyEvenWhenAGitRepositoryExists() throws Exception {
+        BootstrapConfiguration configuration = configuration();
+        configuration.getBootstrap().getConfiguration().setLocation("localfile:orion.xml");
+        configuration.getBootstrap().getKeyMaterial().setLocation("file:material.p12");
+        makeOwnerOnly(Files.write(tempDir.resolve("orion.xml"), xml()));
+        makeOwnerOnly(Files.write(tempDir.resolve("material.p12"), materialBytes(configuration)));
+        try (GitRepositories backend = repositoryWith(configuration, Map.of("other", bytes("hidden")));
+             BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
+            assertThat(context.configurationStorage().load().result().isFailure()).isFalse();
+            assertThat(context.keyMaterial().contains(context.keyMaterial().signingKey())).isTrue();
+            GitRepositories repositories = context.repositoryProvider();
+            assertThat(repositories.registeredProjects()).isEmpty();
+            assertThat(repositories.find("orion").isFailure()).isTrue();
+            assertThat(repositories.exists(RepositoryName.BOOTSTRAP_CONFIG)).isFalse();
+            assertThat(repositories.exists(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
         }
     }
 
@@ -220,17 +237,17 @@ class BootstrapContextTest {
                 .refs().get("refs/heads/main");
 
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            String configurationRepository = context.git().router()
-                    .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
+            String configurationRepository = context.gitRepositoryFactory()
+                    .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
                     .orElseThrow();
-            String materialRepository = context.git().router()
-                    .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)
+            String materialRepository = context.gitRepositoryFactory()
+                    .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)
                     .orElseThrow();
 
             assertThat(configurationRepository).isEqualTo("orion");
             assertThat(materialRepository).isEqualTo(configurationRepository);
-            assertThat(context.repositoryProvider().registeredProjects()).containsExactly("orion");
-            assertThat(context.repositoryProvider().find(configurationRepository)
+            assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
+            assertThat(context.repositoryProvider().find("bootstrap-config")
                     .valueOrFailure("configuration repository").refs().get("refs/heads/main"))
                     .isEqualTo(initialRevision);
             assertThat(context.keyMaterial().signingKey().alias()).isNotBlank();
@@ -528,15 +545,17 @@ class BootstrapContextTest {
         GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
         try {
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-                String configurationRepository = context.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
+                String configurationRepository = context.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
                         .orElseThrow();
-                String materialRepository = context.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)
+                String materialRepository = context.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)
                         .orElseThrow();
 
                 assertThat(materialRepository).isEqualTo(configurationRepository);
-                assertThat(backend.registeredProjects()).containsExactly(configurationRepository);
+                assertThat(backend.backingExists(configurationRepository)).isTrue();
+                assertThat(context.repositoryProvider().retained(RepositoryName.BOOTSTRAP_CONFIG).eventSource())
+                        .isSameAs(context.repositoryProvider().retained(RepositoryName.BOOTSTRAP_MATERIAL_SET).eventSource());
                 assertThat(context.repositoryProvider().registeredProjects()).doesNotContain(configurationRepository);
             }
         } finally {
@@ -560,16 +579,18 @@ class BootstrapContextTest {
         GitRepositories backend = GitRepositories.inMemory(testRuntime.unstartedEvents());
         try {
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-                String configurationRepository = context.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)
+                String configurationRepository = context.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
                         .orElseThrow();
-                String materialRepository = context.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)
+                String materialRepository = context.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)
                         .orElseThrow();
 
                 assertThat(materialRepository).isNotEqualTo(configurationRepository);
-                assertThat(backend.registeredProjects())
-                        .containsExactlyInAnyOrder(configurationRepository, materialRepository);
+                assertThat(backend.backingExists(configurationRepository)).isTrue();
+                assertThat(backend.backingExists(materialRepository)).isTrue();
+                assertThat(context.repositoryProvider().retained(RepositoryName.BOOTSTRAP_CONFIG).eventSource())
+                        .isNotSameAs(context.repositoryProvider().retained(RepositoryName.BOOTSTRAP_MATERIAL_SET).eventSource());
                 assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
             }
         } finally {
@@ -583,16 +604,16 @@ class BootstrapContextTest {
         BootstrapConfiguration configuration = configuration();
         assertThat(new BootstrapConfiguration().getStorage().getLocation()).isEqualTo("file:orion/repos");
         assertThat(new BootstrapConfiguration().getStorage().getEndpoint()).isNull();
-        GitBootstrap local = GitBootstrap.open(configuration, ENVIRONMENT, testRuntime.unstartedEvents());
-        try (GitRepositories provider = local.router().provider()) {
-            assertThat(provider.registeredProjects()).isEmpty();
-        }
-        configuration.getStorage().setLocation("s3://bucket/repositories");
-        configuration.getStorage().setAuth(Map.of("accessKeyId", "test", "secretAccessKey", "env:S3_SECRET"));
-        GitBootstrap remote = GitBootstrap.open(configuration, Map.of("S3_SECRET", "test"),
-                testRuntime.unstartedEvents());
-        try (GitRepositories ignored = remote.router().provider()) {
-            assertThat(remote.storage().defaultSource()).isInstanceOf(S3RepositorySource.class);
+        try (S3Transport transport = new S3Transport();
+             GitStorage local = BootstrapContext.defaultStorage(configuration, ENVIRONMENT,
+                     testRuntime.unstartedEvents(), transport)) {
+            assertThat(local).isNotInstanceOf(S3RepositorySource.class);
+            configuration.getStorage().setLocation("s3://bucket/repositories");
+            configuration.getStorage().setAuth(Map.of("accessKeyId", "test", "secretAccessKey", "env:S3_SECRET"));
+            try (GitStorage remote = BootstrapContext.defaultStorage(configuration, Map.of("S3_SECRET", "test"),
+                    testRuntime.unstartedEvents(), transport)) {
+                assertThat(remote).isInstanceOf(S3RepositorySource.class);
+            }
         }
     }
 
@@ -609,8 +630,7 @@ class BootstrapContextTest {
                 """);
         BootstrapConfiguration configuration = new BootstrapConfigurationReader(yaml.toString()).readConfiguration();
         assertThat(configuration.getStorage().getEndpoint()).isEqualTo("file:/tmp/not-an-s3-endpoint");
-        assertThatThrownBy(() -> GitBootstrap.open(configuration, Map.of("S3_SECRET", "test"),
-                testRuntime.unstartedEvents()).router().provider().close())
+        assertThatThrownBy(() -> openContext(configuration, Map.of("S3_SECRET", "test")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("S3 endpoint");
     }
 
@@ -642,18 +662,20 @@ class BootstrapContextTest {
             BootstrapConfiguration configuration = new BootstrapConfigurationReader(yaml.toString())
                     .readConfiguration();
             assertThat(configuration.getStorage().getEndpoint()).isEqualTo(url);
-            try (GitRepositories backend = GitBootstrap.open(configuration,
-                    Map.of("S3_SECRET", "test"), testRuntime.unstartedEvents()).router().provider()) {
-                assertThat(backend.find("missing"))
+            try (S3Transport transport = new S3Transport();
+                 GitStorage backend = BootstrapContext.defaultStorage(configuration, Map.of("S3_SECRET", "test"),
+                         testRuntime.unstartedEvents(), transport)) {
+                assertThat(backend.open(RepositoryName.parse("missing")))
                         .isInstanceOf(Result.Failure.class);
-                assertThat(backend.exists("missing"))
+                assertThat(backend.exists(RepositoryName.parse("missing")))
                         .isFalse();
                 assertThat(requests.get()).isEqualTo(2);
             }
             Files.writeString(yaml, Files.readString(yaml).replace("  endpoint: " + url + "\n", ""));
             configuration = new BootstrapConfigurationReader(yaml.toString()).readConfiguration();
-            try (GitRepositories ignored = GitBootstrap.open(configuration,
-                    Map.of("S3_SECRET", "test"), testRuntime.unstartedEvents()).router().provider()) {
+            try (S3Transport transport = new S3Transport();
+                 GitStorage ignored = BootstrapContext.defaultStorage(configuration, Map.of("S3_SECRET", "test"),
+                         testRuntime.unstartedEvents(), transport)) {
                 assertThat(configuration.getStorage().getEndpoint()).isNull();
             }
         } finally {
@@ -808,8 +830,8 @@ class BootstrapContextTest {
                 Map.of("material.p12", materialBytes(configuration)))) {
             VcRevision firstRevision;
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
-                assertThat(context.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE)).isPresent();
+                assertThat(context.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)).isPresent();
                 OrionVersionedConfigurationStorage storage = context.configurationStorage();
                 storage.save(
                         new VcRevision.Absent(),
@@ -901,8 +923,8 @@ class BootstrapContextTest {
                 Map.of("material.p12", materialBytes(configuration)));
 
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            var source = context.git().router()
-                    .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE);
+            var source = context.gitRepositoryFactory()
+                    .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE);
 
             assertThat(source).isPresent();
             assertThat(context.configurationStorage().load().result().valueOrFailure("configuration"))
@@ -1061,8 +1083,8 @@ class BootstrapContextTest {
             }
             try (BootstrapContext restarted = openContext(configuration, ENVIRONMENT)) {
                 assertThat(restarted.configurationStorage().load()).isEqualTo(original);
-                String cache = restarted.git().router()
-                        .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
+                String cache = restarted.gitRepositoryFactory()
+                        .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
                 assertThat(restarted.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
             }
         }
@@ -1298,9 +1320,9 @@ class BootstrapContextTest {
         try (Git ignored = upstream.git();
              Git ignoredUnrelated = unrelatedUpstream.git();
              BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            String cache = context.git().router()
-                    .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
-            NativeGitRepository source = context.repositoryProvider().openForWrite(cache)
+            String cache = context.gitRepositoryFactory()
+                    .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
+            NativeGitRepository source = context.repositoryProvider().openForWrite("bootstrap-config")
                     .valueOrFailure("remote configuration source");
             OrionComponent component = runtimeComponent(configuration, context);
             var lifecycle = component.orionApplicationLifecycle();
@@ -1324,7 +1346,7 @@ class BootstrapContextTest {
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
                 assertThat(context.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
 
-                assertThat(context.git().router().retry(unrelated.alias()).isFailure()).isFalse();
+                assertThat(component.gitProxies().retry(unrelated.alias()).isFailure()).isFalse();
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
 
                 AccessControl acl = new AccessControl(List.of(new User(
@@ -1444,8 +1466,10 @@ class BootstrapContextTest {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitRepositoryRouter(context.git().router())
-                .gitStorageRoutes(context.git().storage())
+                .gitRepositoryFactory(context.gitRepositoryFactory())
+                .gitRepositories(context.repositoryProvider())
+                .defaultStorage(context.defaultStorage())
+                .s3Transport(context.s3Transport())
                 .build();
     }
 

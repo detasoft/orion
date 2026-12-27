@@ -126,7 +126,7 @@ class GitFileBindingTest {
 
         try (GitBlobStorage store = new GitBlobStorage(file)) {
             List<VcRevision> revisions = observe(store);
-            left.bind("same", replacement);
+            left.register("same", replacement);
             RefUpdate update = RefUpdate.fromWire(REF, first.toHex(), second.toHex());
             runtime.events().publishAndWait(REF, new RepositoryRefChanged(original.repositoryId(), update));
             assertThat(revisions).isEmpty();
@@ -139,7 +139,7 @@ class GitFileBindingTest {
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
         AtomicInteger opens = new AtomicInteger();
         GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(runtime.events())) {
+                pro.deta.orion.git.nativestorage.GitStorage.inMemory(runtime.events())) {
             @Override
             public pro.deta.orion.util.Result<NativeGitRepository> openForRead(String name) {
                 opens.incrementAndGet();

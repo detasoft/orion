@@ -4,7 +4,7 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositorySource;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -70,7 +70,7 @@ class S3RepositorySourceTest {
             AwsRequestOverrideConfiguration overrides = transport.overrides(
                     "http://127.0.0.1:" + server.getAddress().getPort(), "us-east-1", true,
                     Optional.of(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test"))));
-            GitRepositorySource factory = new S3RepositorySource("bucket", "prefix/",
+            GitStorage factory = new S3RepositorySource("bucket", "prefix/",
                     transport, overrides, testRuntime.events());
             RepositoryName name = RepositoryName.parse("team/repo");
             Result<NativeGitRepository> missing = factory.open(name);

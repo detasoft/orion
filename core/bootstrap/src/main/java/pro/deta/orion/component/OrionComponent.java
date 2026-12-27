@@ -12,8 +12,9 @@ import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
-import pro.deta.orion.git.s3.GitStorageRoutes;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
@@ -52,6 +53,9 @@ public interface OrionComponent {
     @Named("runtime")
     AggregateStateMachine runtimeStateMachine();
 
+    @TestOnly
+    GitProxyConfiguration gitProxies();
+
     S3Transport s3Transport();
 
     @Component.Builder
@@ -62,8 +66,10 @@ public interface OrionComponent {
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder sshHostKeyProvider(KeyPairProvider provider);
-        @BindsInstance Builder gitRepositoryRouter(GitRepositoryRouter router);
+        @BindsInstance Builder gitRepositoryFactory(GitRepositoryFactory factory);
+        @BindsInstance Builder gitRepositories(GitRepositories repositories);
         @BindsInstance Builder eventManager(OrionEventManager events);
-        @BindsInstance Builder gitStorageRoutes(GitStorageRoutes storage);
+        @BindsInstance Builder defaultStorage(GitStorage storage);
+        @BindsInstance Builder s3Transport(S3Transport transport);
     }
 }

@@ -495,7 +495,7 @@ class GitNativeTransportStateMachineTest {
         private RecordingNativeGitRepositoryProvider(
                 CountDownLatch handled,
                 AtomicBoolean virtualThread) {
-            super(pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events()));
+            super(pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events()));
             this.handled = handled;
             this.virtualThread = virtualThread;
             delegate.create("repo");

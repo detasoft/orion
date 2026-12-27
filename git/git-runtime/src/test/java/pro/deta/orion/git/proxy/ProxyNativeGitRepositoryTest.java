@@ -48,7 +48,7 @@ class ProxyNativeGitRepositoryTest {
     void rejectedUpstreamCasDoesNotAdvanceLocalRef() throws Exception {
         BootstrapGitLocation location = fileLocation();
         NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName()).valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {
@@ -96,7 +96,7 @@ class ProxyNativeGitRepositoryTest {
                 List.of(), List.of()), List.of());
         BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, document.system());
         NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName()).valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {
@@ -140,7 +140,7 @@ class ProxyNativeGitRepositoryTest {
             assertThat(publications).hasValue(failFetch ? 0 : 1);
             assertThat(repository.refs()).containsEntry(location.refName(), previous);
             assertThat(runtime.syncObservation().status())
-                    .isEqualTo(GitRepositoryRouter.SyncStatus.UNAVAILABLE);
+                    .isEqualTo(GitProxyConfiguration.SyncStatus.UNAVAILABLE);
         }
     }
 

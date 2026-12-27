@@ -164,19 +164,14 @@ class S3NativeGitRepositoryProviderIT {
                         server.secretAccessKey(), null);
                 fixture.bind("first", false, "archive", "s3://" + server.bucketName() + "/first");
                 fixture.bind("second", false, "archive", "s3://" + secondBucket + "/second");
-                assertThat(fixture.provider.registeredProjects()).isEmpty();
+                assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/first", "acme/dev/second");
                 fixture.provider.create("acme/dev/first").valueOrFailure("first bucket");
                 fixture.provider.create("acme/dev/second").valueOrFailure("second bucket");
                 assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/first", "acme/dev/second");
                 try (S3Transport reopened = new S3Transport()) {
-                    GitStorageRoutes readerRoutes =
-                            new GitStorageRoutes(
-                                    pro.deta.orion.git.nativestorage.GitRepositorySource
-                                            .file(fixture.localRoot, testRuntime.events()),
-                                    reopened,
-                                    testRuntime.events());
-                    try (GitRepositories reader = new GitRepositories(readerRoutes)) {
-                        readerRoutes.activate(fixture.current::get, fixture.secrets, ignored -> false);
+                    try (GitRepositories reader = new GitRepositories()) {
+                        new GitProjectConfiguration(fixture.storage, reopened, testRuntime.events(), reader,
+                                fixture.secrets).apply(fixture.current.get(), ignored -> false);
                         reader.find("acme/dev/first").valueOrFailure("reopen persisted metadata");
                     }
                 }

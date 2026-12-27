@@ -16,8 +16,8 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus.AUTHENTICATION_FAILED;
-import static pro.deta.orion.git.proxy.GitRepositoryRouter.SyncStatus.UNAVAILABLE;
+import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.AUTHENTICATION_FAILED;
+import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.UNAVAILABLE;
 
 class BootstrapGitProxyExceptionTest {
     @Test

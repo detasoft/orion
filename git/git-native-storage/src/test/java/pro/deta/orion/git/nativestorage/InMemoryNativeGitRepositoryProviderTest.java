@@ -50,7 +50,7 @@ class InMemoryNativeGitRepositoryProviderTest {
                 super.close();
             }
         };
-        provider.bind("repo", view);
+        provider.register("repo", view);
         try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
             Future<?> first = executor.submit(provider::close);
             Future<?> second;
@@ -62,7 +62,7 @@ class InMemoryNativeGitRepositoryProviderTest {
                     provider.close();
                 });
                 assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-                executor.submit(() -> assertThatThrownBy(() -> provider.bind("repo", view))
+                executor.submit(() -> assertThatThrownBy(() -> provider.register("repo", view))
                         .isInstanceOf(IllegalStateException.class).hasMessage("Repository provider is closed"))
                         .get(5, TimeUnit.SECONDS);
                 assertThatThrownBy(() -> second.get(100, TimeUnit.MILLISECONDS))

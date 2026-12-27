@@ -92,8 +92,10 @@ public class App {
                         .keyMaterial(bootstrap.keyMaterial())
                         .sshHostKeyProvider(sshHostKeys)
                         .configurationStorage(bootstrap.configurationStorage())
-                        .gitRepositoryRouter(bootstrap.git().router())
-                        .gitStorageRoutes(bootstrap.git().storage())
+                        .gitRepositoryFactory(bootstrap.gitRepositoryFactory())
+                        .gitRepositories(bootstrap.repositoryProvider())
+                        .defaultStorage(bootstrap.defaultStorage())
+                        .s3Transport(bootstrap.s3Transport())
                         .eventManager(events)
                         .build();
                 return run(orionComponent.orionApplicationLifecycle(), true);

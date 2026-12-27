@@ -112,23 +112,25 @@ public final class ConfigurationSecrets {
 
     private char[] resolve(OrionDocument document, Optional<ConfigurationScope> owner, String id) {
         for (ConfigurationSecret secret : entries(document, owner)) {
-            if (secret.id().equals(id)) {
-                byte[] plaintext = null;
-                try {
-                    ConfigurationSecretEnvelope envelope = codec.parse(secret.envelope());
-                    KeyMaterialId selected = new KeyMaterialId(envelope.keyAlias(), envelope.keyVersion());
-                    plaintext = keyMaterial.open(selected, envelope, context(owner, id));
-                    return decode(plaintext);
-                } catch (GeneralSecurityException | CharacterCodingException failure) {
-                    throw new IllegalStateException("Configuration secret cannot be decrypted");
-                } finally {
-                    if (plaintext != null) {
-                        Arrays.fill(plaintext, (byte) 0);
-                    }
-                }
-            }
+            if (secret.id().equals(id)) return decrypt(owner, secret);
         }
         throw new IllegalArgumentException("Configuration secret is unavailable in the requested scope");
+    }
+
+    public char[] decrypt(Optional<ConfigurationScope> owner, ConfigurationSecret secret) {
+        byte[] plaintext = null;
+        try {
+            ConfigurationSecretEnvelope envelope = codec.parse(secret.envelope());
+            KeyMaterialId selected = new KeyMaterialId(envelope.keyAlias(), envelope.keyVersion());
+            plaintext = keyMaterial.open(selected, envelope, context(owner, secret.id()));
+            return decode(plaintext);
+        } catch (GeneralSecurityException | CharacterCodingException failure) {
+            throw new IllegalStateException("Configuration secret cannot be decrypted");
+        } finally {
+            if (plaintext != null) {
+                Arrays.fill(plaintext, (byte) 0);
+            }
+        }
     }
 
     private OrionDocument update(

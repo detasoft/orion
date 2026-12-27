@@ -59,7 +59,7 @@ class NativeBootstrapGitFetcherTest {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
         NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName()).valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
 
         try {
@@ -89,7 +89,7 @@ class NativeBootstrapGitFetcherTest {
         Path missing = tempDir.resolve("credential-looking-upstream.git");
         BootstrapGitLocation location = location(missing);
         NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName()).valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
 
         assertThatThrownBy(() -> {
             new NativeBootstrapGitFetcher().fetch(
@@ -107,7 +107,7 @@ class NativeBootstrapGitFetcherTest {
         Upstream upstream = upstream("first");
         BootstrapGitLocation location = location(upstream.bare());
         NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create(location.proxyName()).valueOrFailure("create proxy");
+                .openBacking(location.proxyName());
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         String firstId = upstream.git().getRepository().resolve("refs/heads/main").name();
         try {
@@ -301,7 +301,7 @@ class NativeBootstrapGitFetcherTest {
             assertThatThrownBy(() -> new NativeBootstrapGitFetcher().fetch(location, transport, repository))
                     .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure ->
                             assertThat(failure.status())
-                                    .isEqualTo(GitRepositoryRouter.SyncStatus.CONFLICT));
+                                    .isEqualTo(GitProxyConfiguration.SyncStatus.CONFLICT));
             assertThat(repository.refs()).containsExactlyInAnyOrderEntriesOf(Map.of(
                     "refs/heads/main", concurrent, "refs/heads/incoming", concurrent));
         } finally {

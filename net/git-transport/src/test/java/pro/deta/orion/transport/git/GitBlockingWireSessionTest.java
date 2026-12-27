@@ -327,7 +327,7 @@ class GitBlockingWireSessionTest {
         });
         byte[] original = prepared.pack();
         GitRepositories provider = new GitRepositories(
-                pro.deta.orion.git.nativestorage.GitRepositorySource.inMemory(testRuntime.events())) {
+                pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events())) {
             @Override
             public boolean isPublicRepositoryName(String name) {
                 return backend.isPublicRepositoryName(name);

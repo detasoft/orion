@@ -20,7 +20,7 @@ import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.proxy.GitRepositoryRouter;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -112,8 +112,7 @@ class S3BootstrapProxyColdStartIT {
                     xml = output.toByteArray();
                 }
                 material = materialStore.readBytes(new VcRevision.Latest());
-                NativeGitRepository repository = upstream.repositoryProvider().create("bootstrap-inputs")
-                        .valueOrFailure("seed remote bootstrap repository");
+                NativeGitRepository repository = RemoteBootstrapTestSupport.registerInputs(upstream.repositoryProvider());
                 FileTestSupport.initialize(repository, REF);
                 try (GitFileAccess access = repository.ref(REF).open()) {
                     access.entry(CONFIGURATION_PATH).write(xml);
@@ -137,10 +136,10 @@ class S3BootstrapProxyColdStartIT {
                     assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                     assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
-                    cacheName = bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.CONFIGURATION_SOURCE).orElseThrow();
-                    assertThat(bootstrap.git().router()
-                            .bootstrapRepositoryName(GitRepositoryRouter.MATERIAL_SOURCE)).contains(cacheName);
+                    cacheName = bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
+                    assertThat(bootstrap.gitRepositoryFactory()
+                            .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)).contains(cacheName);
                     OrionComponent component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                     try {
@@ -154,7 +153,7 @@ class S3BootstrapProxyColdStartIT {
                                 bootstrap.keyMaterial());
                         assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
                         assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cacheName);
-                        NativeGitRepository cache = bootstrap.repositoryProvider().openForRead(cacheName)
+                        NativeGitRepository cache = bootstrap.repositoryProvider().openForRead("bootstrap-config")
                                 .valueOrFailure("hydrated S3 proxy cache");
                         assertThat(
                                         cache.ref(REF).<byte[], Exception>read(
@@ -173,7 +172,7 @@ class S3BootstrapProxyColdStartIT {
 
                         refreshedRevision = repository.refs().get(REF);
                         assertThat(refreshedRevision).isNotEqualTo(initialRevision);
-                        bootstrap.repositoryProvider().openForRead(cacheName).valueOrFailure("refresh S3 proxy cache");
+                        bootstrap.repositoryProvider().openForRead("bootstrap-config").valueOrFailure("refresh S3 proxy cache");
                         assertThat(
                                         cache.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("marker.txt").readBytes()))
@@ -188,7 +187,7 @@ class S3BootstrapProxyColdStartIT {
             try (GitRepositories reopened = S3RepositorySource.repositories(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                     configuration.getStorage().getAuth(), environment, testRuntime.events())) {
-                NativeGitRepository persisted = reopened.find(cacheName).valueOrFailure("persisted S3 proxy cache");
+                NativeGitRepository persisted = reopened.openBacking(cacheName);
                 assertThat(
                                 persisted.ref(REF).<byte[], Exception>read(
                                                 file -> file.entry(CONFIGURATION_PATH).readBytes()))
