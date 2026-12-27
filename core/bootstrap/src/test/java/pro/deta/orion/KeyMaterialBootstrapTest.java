@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.storage.LocalBlobStorage;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import org.junit.jupiter.api.AfterEach;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -244,7 +244,7 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             boolean createIfMissing) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                new GitProxyConfiguration(repositories, storage, environment), createIfMissing, events);
+                new GitRepositoryFactory(repositories, storage, environment), createIfMissing, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

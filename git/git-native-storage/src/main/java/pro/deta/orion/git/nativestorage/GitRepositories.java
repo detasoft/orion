@@ -25,6 +25,7 @@ public class GitRepositories implements AutoCloseable {
     private final ConcurrentMap<RepositoryKey, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private volatile Map<String, GitStorage> projects = Map.of();
+    private boolean bootstrapFixed;
     private boolean closed;
 
     public void registerProjects(Map<String, GitStorage> storageByProject) {
@@ -60,6 +61,24 @@ public class GitRepositories implements AutoCloseable {
         RepositoryName name = RepositoryName.parse(repositoryName);
         if (name.value().equals("bootstrap") || name.value().startsWith("bootstrap/proxy-")) return false;
         return !name.isReserved() || repositoriesByName.containsKey(name);
+    }
+
+    public <T> T duringBootstrap(Supplier<T> action) {
+        synchronized (repositoriesByName) {
+            if (bootstrapFixed) throw new IllegalStateException("Bootstrap sources are fixed after activation");
+            return operation(action);
+        }
+    }
+
+    public void finishBootstrap() {
+        synchronized (repositoriesByName) {
+            bootstrapFixed = true;
+        }
+    }
+
+    public Optional<NativeGitRepository> bootstrapRepository(String alias) {
+        if (!RepositoryName.isBootstrap(alias)) throw new IllegalArgumentException("Invalid bootstrap alias");
+        return operation(() -> Optional.ofNullable(repositoriesByName.get(RepositoryName.parse(alias))));
     }
 
     public boolean isRegistered(String repositoryName) {

@@ -12,7 +12,7 @@ import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -96,9 +96,9 @@ final class TestRuntimeBootstrap {
         GitStorage backend = GitStorage.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
-        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, backend, System.getenv());
-        GitFile file = proxies.resolveBootstrap(
-                GitProxyConfiguration.CONFIGURATION_SOURCE,
+        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, System.getenv());
+        GitFile file = factory.resolveBootstrap(
+                GitRepositoryFactory.CONFIGURATION_SOURCE,
                 configuration.getBootstrap().getConfiguration(),
                 true).orElseThrow();
         return DaggerOrionComponent.builder()
@@ -109,7 +109,6 @@ final class TestRuntimeBootstrap {
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
-                .gitProxies(proxies)
                 .gitRepositories(repositories)
                 .defaultStorage(backend)
                 .s3Transport(new S3Transport());

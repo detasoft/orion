@@ -4,7 +4,7 @@ import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.util.ConfigurationContext;
@@ -32,7 +32,6 @@ public final class BootstrapContext implements AutoCloseable {
     private final S3Transport transport;
     private final GitStorage storage;
     private final GitRepositories repositories;
-    private final GitProxyConfiguration proxies;
     private final OrionKeyMaterial keyMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
@@ -63,9 +62,9 @@ public final class BootstrapContext implements AutoCloseable {
         repositories = new GitRepositories();
         BlobOrionConfigurationStorage xml = null;
         try {
-            proxies = new GitProxyConfiguration(repositories, storage, environment);
-            xml = ConfigurationBootstrap.open(configuration, environment, proxies, events);
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, proxies,
+            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, environment);
+            xml = ConfigurationBootstrap.open(configuration, environment, factory, events);
+            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory,
                     createIfMissing, events);
             configurationStorage = xml;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
@@ -92,10 +91,6 @@ public final class BootstrapContext implements AutoCloseable {
 
     public S3Transport s3Transport() {
         return transport;
-    }
-
-    public GitProxyConfiguration gitProxies() {
-        return proxies;
     }
 
     public GitRepositories repositoryProvider() {

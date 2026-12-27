@@ -14,6 +14,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -47,11 +48,11 @@ class GitConfigurationTest {
             runtime.own(transport);
             GitRepositories repositories = new GitRepositories();
             runtime.own(repositories);
-            GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, sourceStorage, Map.of());
+            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, sourceStorage, Map.of());
             BootstrapSourceConfig source = new BootstrapSourceConfig();
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
-            GitFile file = proxies.resolveBootstrap(GitProxyConfiguration.CONFIGURATION_SOURCE, source, true)
+            GitFile file = factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, true)
                     .orElseThrow();
             BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(file);
             runtime.own(storage);
@@ -69,6 +70,7 @@ class GitConfigurationTest {
             ConfigurationSecrets secrets = OrionRuntimeModule.configurationSecrets(editor, keys);
             DecisionRegistry decisions = new DecisionRegistry(10, Runnable::run, (actor, scope) -> true);
             runtime.own(decisions);
+            GitProxyConfiguration proxies = OrionRuntimeModule.gitProxyConfiguration(repositories, sourceStorage);
             GitConfiguration git = OrionRuntimeModule.gitConfiguration(sourceStorage, transport, runtime.events(),
                     repositories, proxies,
                     secrets, editor,

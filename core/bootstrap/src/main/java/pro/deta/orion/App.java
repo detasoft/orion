@@ -92,7 +92,6 @@ public class App {
                         .keyMaterial(bootstrap.keyMaterial())
                         .sshHostKeyProvider(sshHostKeys)
                         .configurationStorage(bootstrap.configurationStorage())
-                        .gitProxies(bootstrap.gitProxies())
                         .gitRepositories(bootstrap.repositoryProvider())
                         .defaultStorage(bootstrap.defaultStorage())
                         .s3Transport(bootstrap.s3Transport())

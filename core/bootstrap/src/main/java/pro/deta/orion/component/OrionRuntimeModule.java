@@ -64,6 +64,12 @@ public class OrionRuntimeModule {
     }
 
     @Provides
+    @Singleton
+    static GitProxyConfiguration gitProxyConfiguration(GitRepositories repositories, GitStorage storage) {
+        return new GitProxyConfiguration(repositories, storage);
+    }
+
+    @Provides
     static GitConfiguration gitConfiguration(
             GitStorage storage, S3Transport transport, OrionEventManager events, GitRepositories repositories,
             GitProxyConfiguration proxies,

@@ -37,14 +37,34 @@ class BootstrapProxyAliasTest {
     private final ConfigurationSecrets secrets = new ConfigurationSecrets(
             () -> current.get().result().valueOrFailure("document"), new OrionKeyMaterial());
 
-    @Test
-    void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
-        ProxyFixture factory = factory(() -> {});
+    private static BootstrapSourceConfig configurationSource() {
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+file:///configuration.git");
         source.setRef("main");
         source.setPath("orion.xml");
         source.setAuth(Map.of());
+        return source;
+    }
+
+    @Test
+    void aliasReportsFirstBootstrapFetchWithoutRefreshing() {
+        ProxyFixture factory = factory(() -> {});
+        factory.resolveBootstrap("configuration", configurationSource(), true).orElseThrow();
+        GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
+                new GitProxyBinding.Bootstrap(), null);
+        current.set(revision("r1", List.of(alias)));
+
+        factory.proxies.activate(current::get, secrets);
+
+        assertThat(factory.proxies.syncObservation(alias).status())
+                .isEqualTo(GitProxyConfiguration.SyncStatus.SUCCESS);
+        assertThat(fetches).hasValue(1);
+    }
+
+    @Test
+    void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
+        ProxyFixture factory = factory(() -> {});
+        BootstrapSourceConfig source = configurationSource();
         GitFile file = factory.resolveBootstrap("configuration", source, true).orElseThrow();
         factory.resolveBootstrap("material", source, true);
         assertThat(fetches).hasValue(2);

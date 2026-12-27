@@ -43,8 +43,7 @@ class OrionAdminProxiesRouteTest {
     private final TestConfiguration desired = new TestConfiguration(runtime);
     private final GitStorage storage = GitStorage.inMemory(runtime.events());
     private final GitRepositories backend = new GitRepositories();
-    private final GitProxyConfiguration provider = new GitProxyConfiguration(
-            backend, storage, java.util.Map.of());
+    private final GitProxyConfiguration provider = new GitProxyConfiguration(backend, storage);
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);
     private final OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(

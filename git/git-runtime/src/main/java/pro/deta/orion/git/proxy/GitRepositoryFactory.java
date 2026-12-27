@@ -1,0 +1,164 @@
+package pro.deta.orion.git.proxy;
+
+import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
+import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.nativestorage.GitRef;
+import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitRepositoryFileNotFoundException;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.util.VcRevision;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Opens Git repositories for bootstrap files and configured proxies. */
+public final class GitRepositoryFactory {
+    public static final String CONFIGURATION_SOURCE = "configuration";
+    public static final String MATERIAL_SOURCE = "material";
+    private final GitRepositories repositories;
+    private final GitStorage defaultStorage;
+    private final BootstrapSecretResolver secrets;
+    private final NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
+    private final NativeBootstrapGitPusher pusher = new NativeBootstrapGitPusher();
+
+    public GitRepositoryFactory(GitRepositories repositories, GitStorage defaultStorage,
+            Map<String, String> environment) {
+        this.repositories = Objects.requireNonNull(repositories);
+        this.defaultStorage = Objects.requireNonNull(defaultStorage);
+        secrets = new BootstrapSecretResolver(environment);
+    }
+
+    public Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
+        return repositories.duringBootstrap(() -> openBootstrap(id, source, allowMissing));
+    }
+
+    private Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
+        String alias = switch (id) {
+            case CONFIGURATION_SOURCE -> RepositoryName.BOOTSTRAP_CONFIG;
+            case MATERIAL_SOURCE -> RepositoryName.BOOTSTRAP_MATERIAL_SET;
+            default -> throw new IllegalArgumentException("Unknown bootstrap source: " + id);
+        };
+        Objects.requireNonNull(source, "source");
+        String location = Objects.requireNonNull(source.getLocation(), "location");
+        String path = repositoryPath(source.getPath());
+        BootstrapGitLocation remote = BootstrapGitLocation.resolve(
+                CONFIGURATION_SOURCE.equals(id), source, allowMissing);
+        if (remote == null && !location.startsWith("local:")) {
+            source.selectedRef();
+            return Optional.empty();
+        }
+
+        NativeGitRepository previous = repositories.bootstrapRepository(alias).orElse(null);
+        NativeGitRepository repository;
+        ProxyNativeGitRepository created = null;
+        if (remote == null) {
+            RepositoryName local = RepositoryName.parse(location.substring("local:".length()));
+            if (local.isReserved()) {
+                throw new IllegalArgumentException("Local bootstrap requires a native repository");
+            }
+            if (previous != null && !previous.name().equals(local.value())) {
+                throw new IllegalStateException("Bootstrap source binding conflicts");
+            }
+            repository = repositories.openBacking(local.value(), defaultStorage);
+        } else {
+            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote);
+            if (proxy == null) {
+                String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : remote.proxyName();
+                created = createProxy(cache, remote, bootstrapTransport(secrets, repositories, id));
+                repository = created;
+            } else {
+                repository = proxy;
+            }
+        }
+
+        try {
+            if (remote != null) repository.refresh();
+            GitRef ref = repository.ref(remote == null ? source.selectedRef() : remote.refName());
+            checkFile(id, ref, path, allowMissing);
+            GitFile file = ref.file(path);
+            if (previous == null) {
+                repositories.register(alias, repository instanceof ProxyNativeGitRepository proxy
+                        ? proxy.named(alias) : repository);
+            }
+            return Optional.of(file);
+        } catch (RuntimeException failure) {
+            if (created != null) created.revoke();
+            throw failure;
+        }
+    }
+
+    private ProxyNativeGitRepository existingProxy(
+            String id, NativeGitRepository previous, BootstrapGitLocation remote) {
+        ProxyNativeGitRepository proxy = null;
+        if (previous != null) {
+            if (!(previous instanceof ProxyNativeGitRepository existing)
+                    || !existing.location().proxyName().equals(remote.proxyName())) {
+                throw new IllegalStateException("Bootstrap source binding conflicts");
+            }
+            proxy = existing;
+        } else if (MATERIAL_SOURCE.equals(id)) {
+            NativeGitRepository configuration = repositories.bootstrapRepository(
+                    RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
+            if (configuration instanceof ProxyNativeGitRepository shared
+                    && shared.location().proxyName().equals(remote.proxyName())) {
+                proxy = shared;
+            }
+        }
+        if (proxy != null && !proxy.location().isBindingCompatibleWith(remote)) {
+            throw new IllegalStateException("Bootstrap proxy binding configuration conflicts");
+        }
+        return proxy;
+    }
+
+    private static BootstrapGitTransportFactory bootstrapTransport(
+            BootstrapSecretResolver secrets, GitRepositories repositories, String id) {
+        return new BootstrapGitTransportFactory(secrets, location -> {
+            if (MATERIAL_SOURCE.equals(id)) return List.of("keyMaterial");
+            NativeGitRepository material = repositories.bootstrapRepository(
+                    RepositoryName.BOOTSTRAP_MATERIAL_SET).orElse(null);
+            if (material instanceof ProxyNativeGitRepository proxy && proxy.location().equals(location)) {
+                return List.of("configuration", "keyMaterial");
+            }
+            return List.of("configuration");
+        });
+    }
+
+    private static void checkFile(String id, GitRef ref, String path, boolean allowMissing) {
+        try (GitFileAccess files = ref.openOrEmpty()) {
+            if (files.baseRevision() instanceof VcRevision.Absent) {
+                if (allowMissing) return;
+                throw new IllegalStateException("Bootstrap source ref is unavailable: " + id);
+            }
+            files.entry(path).read((type, size, base, input) -> Boolean.TRUE);
+        } catch (GitRepositoryFileNotFoundException failure) {
+            if (allowMissing) return;
+            throw new IllegalStateException("Bootstrap source path is unavailable: " + id);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Bootstrap source path is unavailable: " + id, failure);
+        }
+    }
+
+    ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
+            BootstrapGitTransportFactory transportFactory) {
+        NativeGitRepository cache = repositories.openBacking(name, defaultStorage);
+        return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
+    }
+
+    private static String repositoryPath(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Bootstrap source path must not be blank");
+        }
+        Path path = Path.of(value).normalize();
+        if (path.isAbsolute() || path.startsWith("..") || path.toString().equals(".")) {
+            throw new IllegalArgumentException("Bootstrap source path must stay inside the repository");
+        }
+        return path.toString().replace('\\', '/');
+    }
+}

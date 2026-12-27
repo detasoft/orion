@@ -21,6 +21,7 @@ final class ProxyFixture {
     final GitRepositories repositories;
     final GitStorage storage;
     final GitProxyConfiguration proxies;
+    private final GitRepositoryFactory factory;
 
     ProxyFixture(GitStorage storage, Map<String, String> environment,
             BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
@@ -30,7 +31,8 @@ final class ProxyFixture {
                      NativeBootstrapGitFetcher.class, fetching(fetcher));
              MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
                      NativeBootstrapGitPusher.class, pushing(pusher))) {
-            proxies = new GitProxyConfiguration(repositories, storage, environment);
+            factory = new GitRepositoryFactory(repositories, storage, environment);
+            proxies = new GitProxyConfiguration(repositories, storage);
         }
     }
 
@@ -47,6 +49,6 @@ final class ProxyFixture {
     }
 
     Optional<GitFile> resolveBootstrap(String id, BootstrapSourceConfig source, boolean allowMissing) {
-        return proxies.resolveBootstrap(id, source, allowMissing);
+        return factory.resolveBootstrap(id, source, allowMissing);
     }
 }

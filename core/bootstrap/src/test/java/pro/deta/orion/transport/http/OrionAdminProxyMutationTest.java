@@ -32,6 +32,7 @@ import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.decision.DecisionRequest;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -743,8 +744,7 @@ class OrionAdminProxyMutationTest {
         final MemoryStorage storage = new MemoryStorage();
         final pro.deta.orion.git.nativestorage.GitRepositories repositories =
                 new pro.deta.orion.git.nativestorage.GitRepositories();
-        final GitProxyConfiguration provider = new GitProxyConfiguration(
-                repositories, GitStorage.inMemory(testRuntime.events()), java.util.Map.of());
+        final GitProxyConfiguration provider;
         final ConfigurationSecrets secrets;
         final OrionConfigurationEditor editor;
         final Subscription revisions;
@@ -796,10 +796,12 @@ class OrionAdminProxyMutationTest {
                     new ConfigurationSecrets(
                             () -> editor.current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
+            GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
             if (bootstrapSource != null) {
-                provider.resolveBootstrap(GitProxyConfiguration.CONFIGURATION_SOURCE,
-                        bootstrapSource, false);
+                GitRepositoryFactory factory = new GitRepositoryFactory(repositories, gitStorage, java.util.Map.of());
+                factory.resolveBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, bootstrapSource, false);
             }
+            provider = new GitProxyConfiguration(repositories, gitStorage);
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, audit::add));
             revisions = editor.onRevision(() -> provider.activate(editor::current, secrets));

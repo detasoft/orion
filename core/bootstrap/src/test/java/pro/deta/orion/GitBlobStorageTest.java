@@ -61,7 +61,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -490,8 +490,8 @@ class GitBlobStorageTest {
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
         testRuntime.own(repositories);
-        GitProxyConfiguration proxies = new GitProxyConfiguration(repositories, storage, Map.of());
-        GitFile file = proxies.resolveBootstrap(GitProxyConfiguration.MATERIAL_SOURCE, source, true)
+        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of());
+        GitFile file = factory.resolveBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source, true)
                 .orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 
