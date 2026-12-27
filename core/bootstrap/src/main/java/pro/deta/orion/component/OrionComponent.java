@@ -13,7 +13,6 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
-import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
@@ -52,9 +51,6 @@ public interface OrionComponent {
 
     @Named("runtime")
     AggregateStateMachine runtimeStateMachine();
-
-    @TestOnly
-    GitProxyConfiguration gitProxies();
 
     S3Transport s3Transport();
 

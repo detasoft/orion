@@ -1346,7 +1346,7 @@ class BootstrapContextTest {
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
                 assertThat(context.repositoryProvider().isPublicRepositoryName(cache)).isFalse();
 
-                assertThat(component.gitProxies().retry(unrelated.alias()).isFailure()).isFalse();
+                assertThat(context.repositoryProvider().find(unrelated.publicRepositoryName()).isFailure()).isFalse();
                 assertThat(source.refs().get("refs/heads/main")).isEqualTo(invalidB);
 
                 AccessControl acl = new AccessControl(List.of(new User(
