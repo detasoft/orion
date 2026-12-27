@@ -151,7 +151,7 @@ public final class ConfiguredStorageManagement implements StorageManagement {
         if (!OrionUtils.waitForCondition(() -> repository(editor.current().result()
                 .valueOrFailure("Cannot read configuration document"), name)
                 .map(entry -> entry.storage().equals(storage)).orElse(false)
-                && repositories.isPublicRepositoryName(name))) {
+                && repositories.isRegistered(name))) {
             throw new IllegalStateException("Repository registration was not activated");
         }
     }

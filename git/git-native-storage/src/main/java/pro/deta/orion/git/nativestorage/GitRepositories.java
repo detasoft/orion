@@ -97,6 +97,11 @@ public class GitRepositories implements AutoCloseable {
     public boolean isPublicRepositoryName(String repositoryName) {
         String name = RepositoryName.parse(repositoryName).value();
         if (name.equals("bootstrap") || name.startsWith("bootstrap/proxy-")) return false;
+        return !reserved(name) || registrations.containsKey(name);
+    }
+
+    public boolean isRegistered(String repositoryName) {
+        String name = RepositoryName.parse(repositoryName).value();
         return registrations.containsKey(name) || storageFor(name) != null;
     }
 

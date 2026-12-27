@@ -1,6 +1,7 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
+import pro.deta.orion.git.nativestorage.GitStorage;
 
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
@@ -181,6 +182,22 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         assertThatThrownBy(() -> service.open(receiveRequest("demo"), this)).isInstanceOf(AccessDeniedException.class);
         assertThat(lookups).isZero();
         assertThat(backend.exists("demo")).isFalse();
+    }
+
+    @Test
+    void authorizesAndRegistersANewProjectBeforeItsFirstPush() throws Exception {
+        GitStorage storage = GitStorage.inMemory(testRuntime.events());
+        try (GitRepositories repositories = GitRepositories.empty(storage)) {
+            DefaultGitNativeRepositoryService transport = new DefaultGitNativeRepositoryService(repositories);
+            String name = "acme/dev/new";
+            try (GitRepositoryContext ignored = transport.open(receiveRequest(name), this, Optional.empty(), () -> {
+                assertThat(calls).containsExactly("receive " + name, "create " + name);
+                repositories.registerProjects(Map.of(name, storage));
+                return new pro.deta.orion.auth.StorageManagement.Success<>(null);
+            })) {
+                assertThat(repositories.exists(name)).isTrue();
+            }
+        }
     }
 
     @Test
