@@ -1,6 +1,8 @@
 package pro.deta.orion.git.s3;
 
+import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.util.Result;
 
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -25,7 +27,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-/** Translates one accepted document into registrations without accessing repository data. */
+/** Opens existing repositories and registers their storage for subsequent access and explicit creation. */
+@Slf4j
 public final class GitProjectConfiguration {
     private final GitStorage defaultStorage;
     private final S3Transport client;
@@ -78,6 +81,11 @@ public final class GitProjectConfiguration {
             }
         }
         repositories.replaceStorageBindings(projects);
+        projects.forEach((name, storage) -> repositories.open(name, storage).onFailure(failure -> {
+            if (failure.code() != Result.FailureCode.NOT_FOUND) {
+                log.warn("Cannot open Git repository {} during configuration, will retry on access", name);
+            }
+        }));
     }
 
     private static Optional<ConfigurationSecret> secret(List<ConfigurationSecret> entries, Optional<String> id) {

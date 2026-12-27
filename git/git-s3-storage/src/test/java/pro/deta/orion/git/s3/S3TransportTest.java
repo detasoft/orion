@@ -146,6 +146,10 @@ class S3TransportTest {
         final ConcurrentHashMap<String, byte[]> refs = new ConcurrentHashMap<>();
 
         Server(CountDownLatch entered, CountDownLatch release) throws IOException {
+            this(entered, release, 0);
+        }
+
+        Server(CountDownLatch entered, CountDownLatch release, int skip) throws IOException {
             server.setExecutor(executor);
             server.createContext("/", exchange -> {
                 requests.add(new Request(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
@@ -155,12 +159,14 @@ class S3TransportTest {
                 if ("aws-chunked".equals(exchange.getRequestHeaders().getFirst("Content-Encoding"))) {
                     body = S3GitIndexTest.Wire.chunks(body);
                 }
-                entered.countDown();
-                try {
-                    if (!release.await(8, TimeUnit.SECONDS)) throw new IOException("Request release timed out");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException(interrupted);
+                if (requests.size() > skip) {
+                    entered.countDown();
+                    try {
+                        if (!release.await(8, TimeUnit.SECONDS)) throw new IOException("Request release timed out");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(interrupted);
+                    }
                 }
                 if (exchange.getRequestMethod().equals("PUT")) {
                     if (exchange.getRequestURI().getPath().endsWith("/refs")) {

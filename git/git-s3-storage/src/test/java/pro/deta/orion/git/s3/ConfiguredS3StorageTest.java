@@ -87,13 +87,15 @@ class ConfiguredS3StorageTest {
 
     @Test
     void retainsLocalBootstrapWithoutReadingItsOwnConfiguration() throws Exception {
-        try (S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
+        try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
+             S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
             NativeGitRepository local = fixture.provider.create("orion", fixture.storage)
                     .valueOrFailure("create local bootstrap");
             GitFile file = local.ref("main").file("orion.xml");
             byte[] content = {1, 2};
             CommitId revision = file.write(null, content, new VcChangeDescription(VcChangeAuthor.EMPTY, "init"));
-            fixture.connection(true, "archive", null, "us-east-1", "id", "key", null);
+            String endpoint = "http://127.0.0.1:" + wire.server.getAddress().getPort();
+            fixture.connection(true, "archive", endpoint, "us-east-1", "id", "key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
             assertThat(fixture.provider.registeredNames()).containsExactly("acme/dev/repo");
             assertThat(fixture.provider.find("orion").isFailure()).isTrue();
@@ -118,9 +120,13 @@ class ConfiguredS3StorageTest {
             GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
             try (S3Transport transport = new S3Transport(); storage;
                  GitRepositories reopened = new GitRepositories()) {
+                wire.authorizations.clear();
                 new GitProjectConfiguration(storage, transport, testRuntime.events(), reopened,
                         new ConfigurationSecrets(() -> persisted, fixture.material)).apply(persisted, ignored -> false);
+                assertThat(wire.authorizations).isNotEmpty();
+                int requests = wire.authorizations.size();
                 NativeGitRepository repository = reopened.find("acme/dev/repo").valueOrFailure("reopen");
+                assertThat(wire.authorizations).hasSize(requests);
                 assertThat(repository).isNotSameAs(created);
                 assertThat(repository.name()).isEqualTo("acme/dev/repo");
                 assertThat(repository.index().getHEAD()).isEqualTo(created.index().getHEAD());
@@ -229,7 +235,7 @@ class ConfiguredS3StorageTest {
     void changedEndpointRegionAndEncryptedCredentialsApplyOnlyToSubsequentOperations() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        try (S3TransportTest.Server old = new S3TransportTest.Server(entered, release);
+        try (S3TransportTest.Server old = new S3TransportTest.Server(entered, release, 1);
              S3TransportTest.Server next = new S3TransportTest.Server(new CountDownLatch(0), new CountDownLatch(0));
              S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory);
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -244,8 +250,8 @@ class ConfiguredS3StorageTest {
                 release.countDown();
             }
             assertThat(inFlight.get()).isFalse();
-            assertThat(old.requests.getFirst().authorization()).contains("Credential=old-id/", "/eu-west-1/s3/");
-            assertThat(old.requests.getFirst().token()).isEqualTo("old-token");
+            assertThat(old.requests.getLast().authorization()).contains("Credential=old-id/", "/eu-west-1/s3/");
+            assertThat(old.requests.getLast().token()).isEqualTo("old-token");
             assertThat(next.requests.getFirst().authorization()).contains("Credential=new-id/", "/ap-south-1/s3/");
             assertThat(next.requests.getFirst().token()).isEqualTo("new-token");
         }
@@ -268,6 +274,7 @@ class ConfiguredS3StorageTest {
             fixture.createLocal("acme/dev/system");
             fixture.bind("local", true, null, null);
             fixture.provider.create("acme/dev/local").valueOrFailure("local data");
+            server.requests.clear();
             assertThat(fixture.provider.exists("acme%2Fdev%2Fsystem")).isFalse();
             assertThat(fixture.provider.exists("acme/dev/organization")).isFalse();
             assertThat(server.requests.get(0).authorization()).contains("Credential=system-id/");
