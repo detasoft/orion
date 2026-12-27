@@ -61,7 +61,7 @@ class BootstrapProxyAliasTest {
         current.set(revision("r2", List.of()));
         factory.proxies.activate(current::get, secrets);
         assertThatThrownBy(external::refresh).isInstanceOf(IllegalStateException.class);
-        assertThat(factory.repositories.openForRead(alias.publicRepositoryName()).isFailure()).isTrue();
+        assertThat(factory.repositories.find(alias.publicRepositoryName()).isFailure()).isTrue();
         assertThat(factory.repositories.retained("bootstrap-config")).isSameAs(internal);
         assertThat(file.revision()).isEmpty();
         assertThat(fetches).hasValue(3);

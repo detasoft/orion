@@ -105,7 +105,7 @@ class BootstrapSshTrustTest {
             assertThat(current.get().system().proxies()).isEmpty();
             fixture.keyPair.set(KeyPairGenerator.getInstance("EC").generateKeyPair());
             int authenticated = fixture.authentications.get();
-            assertThatThrownBy(() -> fixture.provider.repositories.openForRead(repository))
+            assertThatThrownBy(() -> fixture.provider.repositories.find(repository))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(authenticated);
             assertThat(fixture.messages()).contains("rejected");
