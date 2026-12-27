@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.data.Head;
+import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.util.Result;
 
 import java.nio.file.Path;
@@ -28,7 +30,7 @@ class GitRepositoryFactoryTest {
     }
 
     @Test
-    void reopensAnAbsolutePathWithADifferentRoot(@TempDir Path root) {
+    void reopensAnAbsolutePathWithADifferentRoot(@TempDir Path root) throws Exception {
         Path directory = root.resolve("project");
         Map<String, String> environment = Map.of("ORION_REPO_ROOT", directory.toString());
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
@@ -37,7 +39,10 @@ class GitRepositoryFactoryTest {
         }
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
                 root.resolve("second"), events, Map.of())) {
-            assertThat(factory.open("local:" + directory).valueOrFailure("reopen").name()).isEqualTo("project");
+            NativeGitRepository reopened = factory.open("local:" + directory).valueOrFailure("reopen");
+            assertThat(reopened.name()).isEqualTo("project");
+            assertThat(reopened.refs()).isEmpty();
+            assertThat(reopened.head()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
         }
     }
 
