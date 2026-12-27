@@ -32,7 +32,7 @@ import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
-import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.decision.ConnectionFailureHandler;
@@ -65,18 +65,29 @@ public class OrionRuntimeModule {
 
     @Provides
     @Singleton
-    static GitProxyConfiguration gitProxyConfiguration(GitRepositories repositories, GitStorage storage) {
-        return new GitProxyConfiguration(repositories, storage);
+    static GitProxyConfiguration gitProxyConfiguration(GitRepositoryFactory factory) {
+        return new GitProxyConfiguration(factory);
+    }
+
+    @Provides
+    static GitRepositories repositories(GitRepositoryFactory factory) {
+        return factory.repositories();
+    }
+
+    @Provides
+    @Singleton
+    static GitProjectConfiguration gitProjects(GitRepositoryFactory factory, S3Transport transport,
+            OrionEventManager events, ConfigurationSecrets secrets) {
+        return new GitProjectConfiguration(factory, transport, events, secrets);
     }
 
     @Provides
     static GitConfiguration gitConfiguration(
-            GitStorage storage, S3Transport transport, OrionEventManager events, GitRepositories repositories,
+            GitProjectConfiguration projects,
             GitProxyConfiguration proxies,
             ConfigurationSecrets secrets, OrionConfigurationEditor editor, OrionExecutor executor,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        GitProjectConfiguration projects = new GitProjectConfiguration(storage, transport, events, repositories, secrets);
         Runnable register = () -> {
             synchronized (projects) {
                 projects.apply(editor.current().result().valueOrFailure("Cannot read configuration document"),

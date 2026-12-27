@@ -1,7 +1,5 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -39,7 +37,7 @@ class S3GitDataIT {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-data-" + UUID.randomUUID())) {
             PackId orphan = PackId.create();
             ObjectId id;
-            try (GitRepositories provider = provider(server);
+            try (GitProjectConfiguration provider = provider(server);
                  NativeGitRepository repository = provider.create("repo").valueOrFailure("create")) {
                 GitStorageAccess storage = repository.storage().createAccess();
                 try {
@@ -58,7 +56,7 @@ class S3GitDataIT {
                     storage.discard();
                 }
             }
-            try (GitRepositories provider = provider(server);
+            try (GitProjectConfiguration provider = provider(server);
                  NativeGitRepository repository = provider.find("repo").valueOrFailure("reopen")) {
                 GitStorageAccess storage = repository.storage().createAccess();
                 try {
@@ -80,8 +78,8 @@ class S3GitDataIT {
     @Test
     void appliesAllChangedRefsAtomicallyAcrossIndependentProvidersAndMergesOtherRefs() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-refs-" + UUID.randomUUID());
-             GitRepositories one = provider(server);
-             GitRepositories two = provider(server);
+             GitProjectConfiguration one = provider(server);
+             GitProjectConfiguration two = provider(server);
              NativeGitRepository first = one.create("repo").valueOrFailure("create");
              NativeGitRepository second = two.find("repo").valueOrFailure("open")) {
             RefId main = new RefId("refs/heads/main");
@@ -104,7 +102,7 @@ class S3GitDataIT {
             });
             assertThatThrownBy(stale::apply).isInstanceOf(GitRefConflictException.class);
             assertThat(second.refs()).containsExactlyEntriesOf(Map.of(other.value(), b.toHex()));
-            try (GitRepositories reopened = provider(server);
+            try (GitProjectConfiguration reopened = provider(server);
                  NativeGitRepository persisted = reopened.find("repo").valueOrFailure("reopen after conflict")) {
                 assertThat(persisted.readObject(a).orElseThrow().data()).containsExactly(1);
                 assertThat(persisted.readObject(b).orElseThrow().data()).containsExactly(2);
@@ -123,7 +121,7 @@ class S3GitDataIT {
     @Test
     void uploadsLargeStagingFilesInPartsAndReadsTheirTailAfterReopen() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-multipart-" + UUID.randomUUID());
-             GitRepositories provider = provider(server);
+             GitProjectConfiguration provider = provider(server);
              NativeGitRepository repository = provider.create("repo").valueOrFailure("create")) {
             PackId id = PackId.create();
             long offset = 65L * 1024 * 1024;
@@ -137,7 +135,7 @@ class S3GitDataIT {
             } finally {
                 storage.discard();
             }
-            try (GitRepositories reopened = provider(server);
+            try (GitProjectConfiguration reopened = provider(server);
                  NativeGitRepository other = reopened.find("repo").valueOrFailure("reopen")) {
                 GitStorageAccess reader = other.storage().createAccess();
                 try {
@@ -153,7 +151,7 @@ class S3GitDataIT {
     @Test
     void existingAccessSeesPublicationThroughAnotherHandleOfTheSameProvider() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-publication-" + UUID.randomUUID());
-             GitRepositories first = provider(server);
+             GitProjectConfiguration first = provider(server);
              NativeGitRepository writer = first.create("repo").valueOrFailure("create");
              NativeGitRepository reader = first.find("repo").valueOrFailure("open")) {
             reader.index().withAccess(access -> {
@@ -171,8 +169,8 @@ class S3GitDataIT {
         }
     }
 
-    private GitRepositories provider(MinioS3TestServer server) {
-        return FileTestSupport.projects(S3RepositorySource.standalone(
+    private GitProjectConfiguration provider(MinioS3TestServer server) {
+        return GitProjectConfiguration.forTests(S3RepositorySource.standalone(
                 "s3://" + server.bucketName() + "/repos", server.endpoint(),
                 Map.of("accessKeyId", server.accessKeyId(), "secretAccessKey", "env:SECRET"),
                 Map.of("SECRET", server.secretAccessKey()), testRuntime.events()), "repo");

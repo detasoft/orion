@@ -107,8 +107,7 @@ final class TestRuntimeBootstrap {
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
-                .gitRepositories(repositories)
-                .defaultStorage(backend)
+                .gitRepositoryFactory(factory)
                 .s3Transport(new S3Transport());
     }
 }

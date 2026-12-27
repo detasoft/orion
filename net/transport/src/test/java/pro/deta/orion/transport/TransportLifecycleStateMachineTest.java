@@ -1,7 +1,8 @@
 package pro.deta.orion.transport;
 
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -188,7 +189,8 @@ class TransportLifecycleStateMachineTest {
             super(
                     configuration.getTransport().getGit(),
                     new DefaultGitNativeRepositoryService(
-                            new GitRepositories()));
+                            GitProjectConfiguration.forTests(
+                                    GitStorage.inMemory(new pro.deta.orion.event.OrionEventManager()))));
             enabled = configuration.getTransport().getGit().isEnabled();
         }
 

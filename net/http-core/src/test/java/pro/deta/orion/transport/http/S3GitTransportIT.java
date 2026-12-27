@@ -1,6 +1,5 @@
 package pro.deta.orion.transport.http;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
@@ -20,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.schema.acl.Grant;
@@ -63,7 +62,7 @@ class S3GitTransportIT {
             Files.writeString(directory.resolve("source/file.txt"), original);
             source.add().addFilepattern("file.txt").call();
             source.commit().setMessage("first").setAuthor("Tester", "test@example.com").call();
-            try (GitRepositories provider = provider(minio); Http server = new Http(provider)) {
+            try (GitProjectConfiguration provider = provider(minio); Http server = new Http(provider)) {
                 provider.create("repo").valueOrFailure("create");
                 push(source, server.url());
                 try (Git clone = Git.cloneRepository().setURI(server.url())
@@ -88,7 +87,7 @@ class S3GitTransportIT {
                     });
                 }
             }
-            try (GitRepositories reopened = provider(minio); Http server = new Http(reopened);
+            try (GitProjectConfiguration reopened = provider(minio); Http server = new Http(reopened);
                  Git clone = Git.cloneRepository().setURI(server.url())
                          .setDirectory(directory.resolve("reopened").toFile()).call()) {
                 assertThat(Files.readString(directory.resolve("reopened/file.txt"))).isEqualTo(updated);
@@ -107,8 +106,8 @@ class S3GitTransportIT {
         }
     }
 
-    private GitRepositories provider(MinioS3TestServer server) {
-        return FileTestSupport.projects(S3RepositorySource.standalone(
+    private GitProjectConfiguration provider(MinioS3TestServer server) {
+        return GitProjectConfiguration.forTests(S3RepositorySource.standalone(
                 "s3://" + server.bucketName() + "/repos", server.endpoint(),
                 Map.of("accessKeyId", server.accessKeyId(), "secretAccessKey", "env:SECRET"),
                 Map.of("SECRET", server.secretAccessKey()), testRuntime.events()), "repo");
@@ -118,7 +117,7 @@ class S3GitTransportIT {
         private final Server server = new Server();
         private final ServerConnector connector = new ServerConnector(server);
 
-        Http(GitRepositories provider) throws Exception {
+        Http(GitProjectConfiguration provider) throws Exception {
             connector.setHost("127.0.0.1");
             connector.setPort(0);
             server.addConnector(connector);

@@ -18,12 +18,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Supplier;
 
-/** Opens Git repositories for bootstrap files and configured proxies. */
-public final class GitRepositoryFactory {
+/** Opens, creates and owns Git repositories by name and storage. */
+public final class GitRepositoryFactory implements AutoCloseable {
     public static final String CONFIGURATION_SOURCE = "configuration";
     public static final String MATERIAL_SOURCE = "material";
     private final GitRepositories repositories;
+    private final ConcurrentMap<RepositoryKey, NativeGitRepository> opened = new ConcurrentHashMap<>();
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
+    private boolean closed;
+    private boolean bootstrapFixed;
     private final GitStorage defaultStorage;
     private final BootstrapSecretResolver secrets;
     private final NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
@@ -36,15 +45,43 @@ public final class GitRepositoryFactory {
         secrets = new BootstrapSecretResolver(environment);
     }
 
-    public Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source) {
-        return repositories.duringBootstrap(() -> bootstrapFile(id, source, false));
+    public GitRepositories repositories() {
+        return repositories;
     }
 
-    public Optional<GitFile> initializeBootstrap(String id, BootstrapSourceConfig source) {
-        return repositories.duringBootstrap(() -> bootstrapFile(id, source, true));
+    public GitStorage defaultStorage() {
+        return defaultStorage;
+    }
+
+    public Result<NativeGitRepository> open(String name, GitStorage storage) {
+        return operation(() -> resolve(RepositoryName.parse(name), storage, false));
+    }
+
+    public Result<NativeGitRepository> create(String name, GitStorage storage) {
+        return operation(() -> resolve(RepositoryName.parse(name), storage, true));
+    }
+
+    public boolean backingExists(String name, GitStorage storage) {
+        return operation(() -> {
+            RepositoryName parsed = RepositoryName.parse(name);
+            return opened.containsKey(new RepositoryKey(parsed, storage)) || storage.exists(parsed);
+        });
+    }
+
+    public synchronized Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source) {
+        return operation(() -> bootstrapFile(id, source, false));
+    }
+
+    public synchronized Optional<GitFile> initializeBootstrap(String id, BootstrapSourceConfig source) {
+        return operation(() -> bootstrapFile(id, source, true));
+    }
+
+    synchronized void finishBootstrap() {
+        bootstrapFixed = true;
     }
 
     private Optional<GitFile> bootstrapFile(String id, BootstrapSourceConfig source, boolean allowMissing) {
+        if (bootstrapFixed) throw new IllegalStateException("Bootstrap sources are fixed after activation");
         String alias = switch (id) {
             case CONFIGURATION_SOURCE -> RepositoryName.BOOTSTRAP_CONFIG;
             case MATERIAL_SOURCE -> RepositoryName.BOOTSTRAP_MATERIAL_SET;
@@ -60,7 +97,7 @@ public final class GitRepositoryFactory {
             return Optional.empty();
         }
 
-        NativeGitRepository previous = repositories.bootstrapRepository(alias).orElse(null);
+        NativeGitRepository previous = repositories.registered(alias).orElse(null);
         NativeGitRepository repository;
         ProxyNativeGitRepository created = null;
         if (remote == null) {
@@ -72,7 +109,7 @@ public final class GitRepositoryFactory {
                 throw new IllegalStateException("Bootstrap source binding conflicts");
             }
             repository = allowMissing ? initialize(local.value())
-                    : repositories.open(local.value(), defaultStorage)
+                    : open(local.value(), defaultStorage)
                             .valueOrFailure("Cannot open Git repository");
         } else {
             ProxyNativeGitRepository proxy = existingProxy(id, previous, remote);
@@ -111,7 +148,7 @@ public final class GitRepositoryFactory {
             }
             proxy = existing;
         } else if (MATERIAL_SOURCE.equals(id)) {
-            NativeGitRepository configuration = repositories.bootstrapRepository(
+            NativeGitRepository configuration = repositories.registered(
                     RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
             if (configuration instanceof ProxyNativeGitRepository shared
                     && shared.location().proxyName().equals(remote.proxyName())) {
@@ -128,7 +165,7 @@ public final class GitRepositoryFactory {
             BootstrapSecretResolver secrets, GitRepositories repositories, String id) {
         return new BootstrapGitTransportFactory(secrets, location -> {
             if (MATERIAL_SOURCE.equals(id)) return List.of("keyMaterial");
-            NativeGitRepository material = repositories.bootstrapRepository(
+            NativeGitRepository material = repositories.registered(
                     RepositoryName.BOOTSTRAP_MATERIAL_SET).orElse(null);
             if (material instanceof ProxyNativeGitRepository proxy && proxy.location().equals(location)) {
                 return List.of("configuration", "keyMaterial");
@@ -159,17 +196,63 @@ public final class GitRepositoryFactory {
     }
 
     private NativeGitRepository initialize(String name) {
-        Result<NativeGitRepository> result = repositories.open(name, defaultStorage);
+        Result<NativeGitRepository> result = open(name, defaultStorage);
         if (result instanceof Result.Failure<NativeGitRepository> missing
                 && missing.code() == Result.FailureCode.NOT_FOUND) {
-            result = repositories.create(name, defaultStorage);
+            result = create(name, defaultStorage);
             if (result instanceof Result.Failure<NativeGitRepository> raced
                     && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
-                result = repositories.open(name, defaultStorage);
+                result = open(name, defaultStorage);
             }
         }
         return result.valueOrFailure("Cannot initialize Git repository");
     }
+
+    private Result<NativeGitRepository> resolve(RepositoryName name, GitStorage storage, boolean create) {
+        RepositoryKey key = new RepositoryKey(name, storage);
+        AtomicReference<Result<NativeGitRepository>> result = new AtomicReference<>();
+        opened.compute(key, (ignored, existing) -> {
+            if (existing != null) {
+                result.set(create
+                        ? new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS,
+                                "Native repository already exists: " + name.value())
+                        : new Result.Success<>(existing));
+                return existing;
+            }
+            Result<NativeGitRepository> value = create ? storage.create(name) : storage.open(name);
+            result.set(value);
+            return value instanceof Result.Success<NativeGitRepository> success ? success.value() : null;
+        });
+        return result.get();
+    }
+
+    private <T> T operation(Supplier<T> action) {
+        lifecycle.readLock().lock();
+        try {
+            if (closed) throw new IllegalStateException("Repository factory is closed");
+            return action.get();
+        } finally {
+            lifecycle.readLock().unlock();
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        lifecycle.writeLock().lock();
+        try {
+            if (closed) return;
+            closed = true;
+        } finally {
+            lifecycle.writeLock().unlock();
+        }
+        try {
+            repositories.close(opened.values());
+        } finally {
+            opened.clear();
+        }
+    }
+
+    private record RepositoryKey(RepositoryName name, GitStorage storage) {}
 
     private static String repositoryPath(String value) {
         if (value == null || value.isBlank()) {

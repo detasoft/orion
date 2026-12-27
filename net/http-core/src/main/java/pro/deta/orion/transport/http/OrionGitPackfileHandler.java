@@ -7,7 +7,7 @@ import pro.deta.orion.auth.check.resource.RepositoryResource;
 import pro.deta.orion.auth.check.rule.RepositoryAccessRules;
 import pro.deta.orion.auth.check.rule.SubjectAccessRules;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
@@ -41,10 +41,10 @@ final class OrionGitPackfileHandler {
             new OrionHttpRouteDefinition("objects/pack/*", GIT, GET);
     private static final String PACK_SUFFIX = ".pack";
 
-    private final GitRepositories repositoryProvider;
+    private final GitProjectConfiguration repositoryProvider;
 
     OrionGitPackfileHandler(
-            GitRepositories repositoryProvider) {
+            GitProjectConfiguration repositoryProvider) {
         this.repositoryProvider = Objects.requireNonNull(
                 repositoryProvider,
                 "repositoryProvider");

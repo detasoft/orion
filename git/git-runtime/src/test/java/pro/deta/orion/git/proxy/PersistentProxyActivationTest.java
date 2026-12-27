@@ -79,7 +79,7 @@ class PersistentProxyActivationTest {
             factory.proxies.activate(fixture::revision, fixture.secrets);
             assertThatThrownBy(external::refs).isInstanceOf(IllegalStateException.class);
             assertThat(factory.find(name)).isSameAs(internal);
-            factory.repositories.close();
+            factory.bootstrap.close();
             assertThatThrownBy(internal::refs).isInstanceOf(IllegalStateException.class);
         }
     }

@@ -1,7 +1,6 @@
 package pro.deta.orion.transport.http;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.util.VcChangeDescription;
 
@@ -1355,7 +1354,7 @@ class OrionOidcOnboardingTest {
 
     private final class Fixture implements AutoCloseable {
         final GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
-        final GitRepositories repositories = FileTestSupport.projects(gitStorage, "project");
+        final GitProjectConfiguration repositories = GitProjectConfiguration.forTests(gitStorage, "project");
         final ObjectMapper mapper = new ObjectMapper();
         final MemoryStorage storage = new MemoryStorage();
         final OrionKeyMaterial material;
@@ -1389,8 +1388,8 @@ class OrionOidcOnboardingTest {
 
         Fixture() throws Exception {
             repositories.create("project").valueOrFailure("create invitation test repository");
-            repositories.register("bootstrap-config",
-                    repositories.create("bootstrap", gitStorage).valueOrFailure("create bootstrap"));
+            repositories.repositories().register("bootstrap-config",
+                    repositories.factory().create("bootstrap", gitStorage).valueOrFailure("create bootstrap"));
             KeyPair tlsKey = TestCertificateChain.keyPair();
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
             keyStore.load(null, null);

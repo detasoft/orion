@@ -104,7 +104,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         provider.proxies.activate(() -> revision(document), secrets(document));
 
         assertThat(provider.repositories.isPublicRepositoryName(endpoint)).isTrue();
-        assertThat(provider.repositories.exists(endpoint)).isTrue();
+        assertThat(provider.repositories.isRegistered(endpoint)).isTrue();
         var repository = provider.repositories.find(endpoint).valueOrFailure("public proxy");
         assertThat(repository.name()).isEqualTo(endpoint);
         assertThat(refreshes).hasValue(2);
@@ -114,7 +114,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             return null;
         });
         var authorizedNames = new ArrayList<String>();
-        var statuses = provider.repositories.publishPack(endpoint, update.pack(), update.refUpdates(), true,
+        var statuses = repository.publishPack(update.pack(), update.refUpdates(), true,
                 new GitNativeRepositoryAccessHook() {
                     @Override
                     public void beforeUpdate(String repositoryName, String refName, boolean force) {
@@ -136,7 +136,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     void removedOrReboundAliasCannotUseItsOldHandleOrCreateALocalRepository(@TempDir Path root) throws Exception {
         GitStorage backend = GitStorage.file(root, testRuntime.events());
         ProxyFixture provider = provider(backend);
-        testRuntime.own(provider.repositories);
+        testRuntime.own(provider.bootstrap);
         String endpoint = "proxy/system/configuration";
         var first = proxyDocument("configuration", "file:///first.git");
         provider.proxies.activate(() -> revision(first), secrets(first));
@@ -161,8 +161,6 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         var replacement = provider.repositories.find(endpoint).valueOrFailure("rebound proxy");
         RepositoryName cache = RepositoryName.parse(replacement.repositoryId().name());
         RepositoryName alias = RepositoryName.parse(endpoint);
-        assertThat(provider.repositories.create(endpoint)).isInstanceOfSatisfying(Result.Failure.class,
-                failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
         assertThat(backend.exists(cache)).isTrue();
         assertThat(backend.exists(alias)).isFalse();
         var empty = OrionDocument.withAccessControl(new AccessControl());
@@ -170,9 +168,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(replacement::refs).isInstanceOf(IllegalStateException.class);
         for (String name : List.of(endpoint, "proxy/system/missing", "proxy%2fsystem%2fmissing")) {
             assertThat(provider.repositories.isPublicRepositoryName(name)).isFalse();
-            assertThat(provider.repositories.exists(name)).isFalse();
-            assertThat(provider.repositories.create(name)).isInstanceOfSatisfying(Result.Failure.class,
-                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
+            assertThat(provider.repositories.isRegistered(name)).isFalse();
             assertThat(provider.repositories.find(name)).isInstanceOf(Result.Failure.class);
         }
         assertThat(backend.exists(cache)).isTrue();
@@ -186,7 +182,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         var first = proxyDocument("first", "file:///first.git");
         provider.proxies.activate(() -> revision(first), secrets(first));
         var retained = provider.repositories.find("proxy/system/first").valueOrFailure("active proxy");
-        NativeGitRepository local = provider.repositories.create(
+        NativeGitRepository local = provider.bootstrap.create(
                 "proxy/system/occupied", provider.storage).valueOrFailure("create local");
         FileTestSupport.initialize(local, "refs/heads/main");
         try (GitFileAccess fileAccess = local.ref("refs/heads/main").open()) {
@@ -200,7 +196,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
         assertThatThrownBy(() -> provider.proxies.activate(() -> revision(collision), secrets(collision)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already exists");
-        assertThat(provider.repositories.exists("proxy/system/first")).isTrue();
+        assertThat(provider.repositories.isRegistered("proxy/system/first")).isTrue();
         assertThat(retained.refs()).isEmpty();
         assertThat(
                         local.ref("refs/heads/main").<byte[], Exception>read(
@@ -324,8 +320,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             return null;
         });
 
-        GitOperationException.requireSuccess(provider.repositories.publishPack(
-                name, prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
+        GitOperationException.requireSuccess(repository.publishPack(
+                prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
 
         assertThat(forwarded).hasSize(1);
         assertThat(forwarded.getFirst()).isEqualTo(prepared.pack());
@@ -351,13 +347,13 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             }
         };
 
-        assertThat(provider.repositories.publishPack(name, prepared.pack(), prepared.refUpdates(), true, denied))
+        assertThat(repository.publishPack(prepared.pack(), prepared.refUpdates(), true, denied))
                 .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.REJECTED);
         assertThat(pushes).hasValue(0);
         assertThat(repository.refs()).isEqualTo(initialRefs);
 
-        GitOperationException.requireSuccess(provider.repositories.publishPack(
-                name, prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
+        GitOperationException.requireSuccess(repository.publishPack(
+                prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
         assertThat(pushes).hasValue(1);
     }
 
@@ -419,8 +415,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.find("bootstrap-config").repositoryId().name())
                 .isEqualTo("team/repo");
         assertThat(provider.proxies.hasConfigurationProxy()).isFalse();
-        assertThat(provider.repositories.exists("team/repo")).isFalse();
-        assertThat(provider.repositories.backingExists("team/repo", provider.storage)).isTrue();
+        assertThat(provider.repositories.isRegistered("team/repo")).isFalse();
+        assertThat(provider.bootstrap.backingExists("team/repo", provider.storage)).isTrue();
     }
 
     @Test
@@ -430,7 +426,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> provider.bootstrap.initializeBootstrap("other", localSource("ordinary")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Unknown bootstrap source");
-        assertThat(provider.repositories.backingExists("ordinary", provider.storage)).isFalse();
+        assertThat(provider.bootstrap.backingExists("ordinary", provider.storage)).isFalse();
     }
 
     @Test
@@ -751,8 +747,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> refreshes.incrementAndGet(), (location, transport,
                 repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
-        provider.repositories.replaceStorageBindings(Map.of("local", provider.storage));
-        provider.repositories.create("local").valueOrFailure("local");
+        provider.repositories.register("local",
+                provider.bootstrap.create("local", backend).valueOrFailure("local"));
 
         {
             NativeGitRepository modifiedRepository = provider.repositories.find("local").valueOrFailure("repository");
@@ -908,7 +904,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> prepare(provider, "configuration", source))
                 .isInstanceOf(BootstrapGitProxyException.class);
         String name = "bootstrap";
-        assertThat(provider.repositories.backingExists(name, provider.storage)).isTrue();
+        assertThat(provider.bootstrap.backingExists(name, provider.storage)).isTrue();
         assertUnavailableCache(provider, name);
 
         BootstrapSourceConfig replacement = remoteHttpSource(
@@ -973,7 +969,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         BootstrapSourceConfig source = remoteSource("orion.xml");
         String name = "bootstrap";
         ProxyFixture provider = provider(backend);
-        NativeGitRepository repository = provider.repositories.create(name, provider.storage)
+        NativeGitRepository repository = provider.bootstrap.create(name, provider.storage)
                     .valueOrFailure("create cache");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -1011,7 +1007,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         String name = "bootstrap";
         ProxyFixture provider = provider(backend);
         {
-            NativeGitRepository modifiedRepository = provider.repositories.create(name, provider.storage)
+            NativeGitRepository modifiedRepository = provider.bootstrap.create(name, provider.storage)
                     .valueOrFailure("create cache");
             FileTestSupport.initialize(modifiedRepository, "main");
             try (GitFileAccess fileAccess =
@@ -1047,10 +1043,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
 
     private static void assertUnavailableCache(ProxyFixture provider, String name) {
         for (String spelling : List.of(name, name.replace("/", "%2F"))) {
-            assertThat(provider.repositories.exists(spelling)).isFalse();
+            assertThat(provider.repositories.isRegistered(spelling)).isFalse();
             assertThat(provider.repositories.find(spelling)).isInstanceOf(Result.Failure.class);
-            assertThat(provider.repositories.create(spelling)).isInstanceOfSatisfying(Result.Failure.class,
-                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
             assertThatThrownBy(
                             () -> {
                                 NativeGitRepository modifiedRepository =

@@ -1,6 +1,5 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import org.mockito.MockSettings;
 import org.mockito.MockedConstruction;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -23,13 +22,13 @@ final class ProxyFixture {
     ProxyFixture(GitStorage storage, Map<String, String> environment,
             BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
         this.storage = storage;
-        repositories = FileTestSupport.projects(storage);
+        repositories = new GitRepositories();
         try (MockedConstruction<NativeBootstrapGitFetcher> fetch = mockConstruction(
                      NativeBootstrapGitFetcher.class, fetching(fetcher));
              MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
                      NativeBootstrapGitPusher.class, pushing(pusher))) {
             bootstrap = new GitRepositoryFactory(repositories, storage, environment);
-            proxies = new GitProxyConfiguration(repositories, storage);
+            proxies = new GitProxyConfiguration(bootstrap);
         }
     }
 

@@ -18,7 +18,6 @@ import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -144,9 +143,9 @@ class NativeBootstrapGitFetcherTest {
     @ParameterizedTest
     @CsvSource({"100664, true", "100664, false", "300644, true", "150000, true"})
     void validatesTreeModesInParentBeforePublishingFetchedTip(String mode, boolean includeBlob) throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "proxy");
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("proxy").valueOrFailure("create proxy");
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("proxy")).valueOrFailure("create proxy");
+        testRuntime.own(repository);
         byte[] content = {42};
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ObjectId blob;

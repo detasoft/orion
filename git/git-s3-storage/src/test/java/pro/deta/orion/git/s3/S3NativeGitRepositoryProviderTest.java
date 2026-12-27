@@ -1,7 +1,5 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
@@ -41,7 +39,7 @@ class S3NativeGitRepositoryProviderTest {
     @Test
     void freshProvidersRejectCorruptMetadataWithoutReusingAnOpenRepository() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
-             GitRepositories retained = provider(wire)) {
+             GitProjectConfiguration retained = provider(wire)) {
             NativeGitRepository repository = retained.create("repo").valueOrFailure("create");
             String metadata = wire.contents.keySet().stream()
                     .filter(key -> key.endsWith("/orion-native-repository.properties")).findFirst().orElseThrow();
@@ -49,7 +47,7 @@ class S3NativeGitRepositoryProviderTest {
                     "name=../bad\ndefaultHead=refs/heads/main\n", "x".repeat(8193))) {
                 wire.contents.put(metadata, invalid.getBytes(StandardCharsets.UTF_8));
                 assertThat(retained.find("repo").valueOrFailure("retained owner")).isSameAs(repository);
-                try (GitRepositories fresh = provider(wire)) {
+                try (GitProjectConfiguration fresh = provider(wire)) {
                     assertThat(fresh.find("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL));
                     assertThatThrownBy(() -> fresh.exists("repo")).isInstanceOf(java.io.UncheckedIOException.class);
@@ -61,8 +59,8 @@ class S3NativeGitRepositoryProviderTest {
         }
     }
 
-    private GitRepositories provider(S3GitIndexTest.Wire wire) {
-        return FileTestSupport.projects(S3RepositorySource.standalone("s3://bucket/repos",
+    private GitProjectConfiguration provider(S3GitIndexTest.Wire wire) {
+        return GitProjectConfiguration.forTests(S3RepositorySource.standalone("s3://bucket/repos",
                 "http://127.0.0.1:" + wire.server.getAddress().getPort(),
                 Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
                 Map.of("SECRET", "test"), testRuntime.events()), "repo");
@@ -113,9 +111,9 @@ class S3NativeGitRepositoryProviderTest {
 
     @Test
     void validatesNamesBeforeAnyRequestAndClosesIdempotently() {
-        GitRepositories provider = FileTestSupport.projects(S3RepositorySource.standalone(
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(S3RepositorySource.standalone(
                 "s3://bucket/", null, Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
-                Map.of("SECRET", "test"), testRuntime.events()), "repo");
+                Map.of("SECRET", "test"), testRuntime.events()));
         try (provider) {
             for (String name : List.of("../escape", "a//b", "repo.git", "/absolute", "bad%XX")) {
                 assertThatThrownBy(() -> provider.create(name)).isInstanceOf(IllegalArgumentException.class);

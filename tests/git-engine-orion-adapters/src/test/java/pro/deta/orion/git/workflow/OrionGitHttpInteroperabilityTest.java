@@ -34,7 +34,7 @@ import pro.deta.orion.git.client.GitUploadPackClient;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.git.client.GitUploadPackResult;
 import pro.deta.orion.util.VcChangeAuthor;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.schema.acl.Grant;
@@ -79,8 +79,7 @@ class OrionGitHttpInteroperabilityTest {
     @Execution(ExecutionMode.CONCURRENT)
     void discoversAndFetchesInitialAndUpdatedHistory(String engine, int divergence) throws Exception {
         GitStorage storage = GitStorage.file(directory.resolve("server"), testRuntime.events());
-        GitRepositories provider = new GitRepositories();
-        provider.replaceStorageBindings(Map.of("project", storage));
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(storage, "project");
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         List<String> versions = new CopyOnWriteArrayList<>();
         AtomicInteger uploadRequests = new AtomicInteger();

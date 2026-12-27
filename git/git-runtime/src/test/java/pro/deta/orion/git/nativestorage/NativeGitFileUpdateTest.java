@@ -1,7 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
 import pro.deta.orion.schema.orion.v2.RepositoryName;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -301,9 +300,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void fileSavePublishesAReadablePack() throws Exception {
-        try (GitRepositories provider =
-                FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo")) {
-            NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("config.txt").write(bytes("first"));
@@ -324,9 +322,8 @@ class NativeGitFileUpdateTest {
                 return null;
             });
         }
-        try (GitRepositories provider =
-                FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo")) {
-            NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
+        try (NativeGitRepository reopened = GitStorage.file(directory, testRuntime.events())
+                .open(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             assertThat(
                             reopened.ref("main").<byte[], Exception>read(
                                             file -> file.entry("config.txt").readBytes()))

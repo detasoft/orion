@@ -3,7 +3,8 @@ package pro.deta.orion.transport.http;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.auth.*;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -28,7 +29,8 @@ class OrionStorageConnectionsRouteTest {
                 new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                 events.unstartedEvents()))) {
             StorageManagementFixture.State fixture = StorageManagementFixture.open(events,
-                    new GitRepositories(), List.of(), material);
+                    GitProjectConfiguration.forTests(
+                            GitStorage.inMemory(events.events())), List.of(), material);
             OrionStorageConnectionsRoute route = new OrionStorageConnectionsRoute(fixture.management(), mapper);
             String body = """
                     {"revision":"v1","create":true,"connection":{"name":"archive","region":"us-east-1",
@@ -48,7 +50,8 @@ class OrionStorageConnectionsRouteTest {
     void anonymousAndOrganizationIdentitiesCannotManageSystemConnections() throws Exception {
         StorageManagement management =
                 StorageManagementFixture.create(
-                        events, new GitRepositories(), List.of());
+                        events, GitProjectConfiguration.forTests(
+                                GitStorage.inMemory(events.events())), List.of());
         OrionStorageConnectionsRoute route = new OrionStorageConnectionsRoute(management, mapper);
         for (SecurityContext context : List.of(SecurityContext.createContext(), SecurityContext.createContext()
                 .withUserIdentity(new InternalUserImpl("alice", new OrganizationId("acme"),

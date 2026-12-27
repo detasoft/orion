@@ -3,7 +3,10 @@ package pro.deta.orion.git.s3;
 import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.util.Result;
-
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.lifecycle.state.TestOnly;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
@@ -25,11 +28,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 
 /** Opens existing repositories and registers their storage for subsequent access and explicit creation. */
 @Slf4j
-public final class GitProjectConfiguration {
+public class GitProjectConfiguration implements AutoCloseable {
+    private final GitRepositoryFactory factory;
+    private volatile Map<String, GitStorage> bindings = Map.of();
     private final GitStorage defaultStorage;
     private final S3Transport client;
     private final OrionEventManager events;
@@ -37,13 +43,99 @@ public final class GitProjectConfiguration {
     private final ConfigurationSecrets secrets;
     private final Map<Binding, GitStorage> sources = new HashMap<>();
 
-    public GitProjectConfiguration(GitStorage defaultStorage, S3Transport client, OrionEventManager events,
-            GitRepositories repositories, ConfigurationSecrets secrets) {
-        this.defaultStorage = defaultStorage;
+    public GitProjectConfiguration(GitRepositoryFactory factory, S3Transport client, OrionEventManager events,
+            ConfigurationSecrets secrets) {
+        this.factory = factory;
+        this.defaultStorage = factory.defaultStorage();
         this.client = client;
         this.events = events;
-        this.repositories = repositories;
+        this.repositories = factory.repositories();
         this.secrets = secrets;
+    }
+
+    @TestOnly
+    public static GitProjectConfiguration forTests(GitStorage storage, String... names) {
+        return new GitProjectConfiguration(storage, names);
+    }
+
+    protected GitProjectConfiguration(GitStorage storage, String... names) {
+        this(new GitRepositoryFactory(new GitRepositories(), storage, Map.of()), null, null, null);
+        Map<String, GitStorage> projects = new HashMap<>();
+        for (String name : names) projects.put(name, storage);
+        bind(projects);
+    }
+
+    @TestOnly
+    public void bindForTests(Map<String, GitStorage> projects) {
+        bind(projects);
+    }
+
+    @TestOnly
+    public GitRepositoryFactory factory() {
+        return factory;
+    }
+
+    public GitRepositories repositories() {
+        return repositories;
+    }
+
+    public boolean isPublicRepositoryName(String name) {
+        return repositories.isPublicRepositoryName(name);
+    }
+
+    public boolean isRegistered(String name) {
+        return bindings.containsKey(RepositoryName.parse(name).value()) || repositories.isRegistered(name);
+    }
+
+    public List<String> registeredNames() {
+        TreeSet<String> names = new TreeSet<>(bindings.keySet());
+        names.addAll(repositories.registeredNames());
+        return List.copyOf(names);
+    }
+
+    public boolean exists(String name) {
+        String canonical = RepositoryName.parse(name).value();
+        GitStorage storage = bindings.get(canonical);
+        return repositories.isRegistered(canonical) || storage != null && factory.backingExists(canonical, storage);
+    }
+
+    public Result<NativeGitRepository> find(String name) {
+        String canonical = RepositoryName.parse(name).value();
+        Result<NativeGitRepository> result = repositories.find(canonical);
+        if (!result.isFailure()) return result;
+        synchronized (this) {
+            GitStorage storage = bindings.get(canonical);
+            return storage == null ? result : open(canonical, storage);
+        }
+    }
+
+    public synchronized Result<NativeGitRepository> create(String name) {
+        String canonical = RepositoryName.parse(name).value();
+        if (repositories.isRegistered(canonical)) {
+            return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS, "Already registered: " + canonical);
+        }
+        GitStorage storage = bindings.get(canonical);
+        if (storage == null) {
+            return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Unknown repository: " + canonical);
+        }
+        Result<NativeGitRepository> result = factory.create(canonical, storage);
+        if (result instanceof Result.Failure<?> failure
+                && failure.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
+            open(canonical, storage);
+        }
+        return result.onSuccess(repository -> repositories.register(canonical, repository));
+    }
+
+    private Result<NativeGitRepository> open(String name, GitStorage storage) {
+        return factory.open(name, storage).onSuccess(repository -> repositories.register(name, repository));
+    }
+
+    @Override
+    @TestOnly
+    public void close() {
+        try (defaultStorage; factory) {
+            // Test fixtures own both resources.
+        }
     }
 
     public synchronized void apply(OrionDocument document, Predicate<String> bootstrapRepository) {
@@ -80,8 +172,21 @@ public final class GitProjectConfiguration {
                 }
             }
         }
-        repositories.replaceStorageBindings(projects);
-        projects.forEach((name, storage) -> repositories.open(name, storage).onFailure(failure -> {
+        bind(projects);
+    }
+
+    private synchronized void bind(Map<String, GitStorage> projects) {
+        for (String key : projects.keySet()) {
+            RepositoryName name = RepositoryName.parse(key);
+            if (name.isReserved() || !name.value().equals(key)) {
+                throw new IllegalArgumentException("Invalid repository name: " + key);
+            }
+        }
+        bindings.forEach((name, storage) -> {
+            if (storage != projects.get(name)) repositories.unregister(name);
+        });
+        bindings = Map.copyOf(projects);
+        projects.forEach((name, storage) -> open(name, storage).onFailure(failure -> {
             if (failure.code() != Result.FailureCode.NOT_FOUND) {
                 log.warn("Cannot open Git repository {} during configuration, will retry on access", name);
             }

@@ -54,7 +54,7 @@ class GitCompatibilityExportIT {
             TestRuntimeBootstrap.updateConfiguration(orion.component(),
                     orion.component().configurationEditor().current().revision(), ChangeMetadata.EMPTY,
                     document -> TestRuntimeBootstrap.withProject(document, REPOSITORY, "main"));
-            assertThat(OrionUtils.waitForCondition(() -> orion.repositoryProvider().isRegistered(REPOSITORY)))
+            assertThat(OrionUtils.waitForCondition(() -> orion.component().gitProjects().isRegistered(REPOSITORY)))
                     .isTrue();
             String rootToken = TestBearerTokens.issueRootToken(orion.accessControlService(),
                     orion.component().configurationEditor(), 600);

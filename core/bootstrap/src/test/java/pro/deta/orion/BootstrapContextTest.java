@@ -130,17 +130,21 @@ class BootstrapContextTest {
 
             @Override
             public boolean exists(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return owner.backingExists(name.value(), memory);
+                return owner.isRegistered(name.value());
             }
 
             @Override
             public Result<NativeGitRepository> open(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(owner.open(name.value(), memory));
+                return borrowed(owner.find(name.value()));
             }
 
             @Override
             public Result<NativeGitRepository> create(pro.deta.orion.schema.orion.v2.RepositoryName name) {
-                return borrowed(owner.create(name.value(), memory));
+                Result<NativeGitRepository> result = memory.create(name);
+                if (result instanceof Result.Success<NativeGitRepository> created) {
+                    owner.register(name.value(), created.value());
+                }
+                return borrowed(result);
             }
         };
     }
@@ -216,8 +220,8 @@ class BootstrapContextTest {
             GitRepositories repositories = context.repositoryProvider();
             assertThat(repositories.registeredNames()).isEmpty();
             assertThat(repositories.find("orion").isFailure()).isTrue();
-            assertThat(repositories.exists(RepositoryName.BOOTSTRAP_CONFIG)).isFalse();
-            assertThat(repositories.exists(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
+            assertThat(repositories.isRegistered(RepositoryName.BOOTSTRAP_CONFIG)).isFalse();
+            assertThat(repositories.isRegistered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
         }
     }
 
@@ -547,7 +551,8 @@ class BootstrapContextTest {
                 String materialRepository = keysRepo.repositoryId().name();
 
                 assertThat(materialRepository).isEqualTo(configurationRepository);
-                assertThat(context.repositoryProvider().backingExists(configurationRepository, backend)).isTrue();
+                assertThat(context.gitRepositoryFactory().backingExists(configurationRepository, backend))
+                        .isTrue();
                 assertThat(configRepo.eventSource())
                         .isSameAs(keysRepo.eventSource());
                 assertThat(context.repositoryProvider().registeredNames()).doesNotContain(configurationRepository);
@@ -581,8 +586,9 @@ class BootstrapContextTest {
                 String materialRepository = keysRepo.repositoryId().name();
 
                 assertThat(materialRepository).isNotEqualTo(configurationRepository);
-                assertThat(context.repositoryProvider().backingExists(configurationRepository, backend)).isTrue();
-                assertThat(context.repositoryProvider().backingExists(materialRepository, backend)).isTrue();
+                assertThat(context.gitRepositoryFactory().backingExists(configurationRepository, backend))
+                        .isTrue();
+                assertThat(context.gitRepositoryFactory().backingExists(materialRepository, backend)).isTrue();
                 assertThat(configRepo.eventSource())
                         .isNotSameAs(keysRepo.eventSource());
                 assertThat(context.repositoryProvider().registeredNames()).isEmpty();
@@ -824,7 +830,7 @@ class BootstrapContextTest {
                 Map.of("material.p12", materialBytes(configuration)))) {
             VcRevision firstRevision;
             try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
-                assertThat(context.repositoryProvider().exists(RepositoryName.BOOTSTRAP_CONFIG)).isTrue();
+                assertThat(context.repositoryProvider().isRegistered(RepositoryName.BOOTSTRAP_CONFIG)).isTrue();
                 OrionVersionedConfigurationStorage storage = context.configurationStorage();
                 storage.save(
                         new VcRevision.Absent(),
@@ -928,7 +934,7 @@ class BootstrapContextTest {
                 Map.of("material.p12", materialBytes(configuration)));
 
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            assertThat(context.repositoryProvider().exists(RepositoryName.BOOTSTRAP_CONFIG)).isTrue();
+            assertThat(context.repositoryProvider().isRegistered(RepositoryName.BOOTSTRAP_CONFIG)).isTrue();
             assertThat(context.configurationStorage().load().result().valueOrFailure("configuration"))
                     .isEqualTo(OrionDocument.withAccessControl(new AccessControl()));
         }
@@ -1472,8 +1478,7 @@ class BootstrapContextTest {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitRepositories(context.repositoryProvider())
-                .defaultStorage(context.defaultStorage())
+                .gitRepositoryFactory(context.gitRepositoryFactory())
                 .s3Transport(context.s3Transport())
                 .build();
     }
@@ -1492,8 +1497,10 @@ class BootstrapContextTest {
     private GitRepositories repositoryWith(
             BootstrapConfiguration configuration,
             Map<String, byte[]> files) throws Exception {
-        GitRepositories backend = FileTestSupport.projects(memory, "orion");
-        NativeGitRepository repository = backend.create("orion").valueOrFailure("create repository");
+        GitRepositories backend = new GitRepositories();
+        NativeGitRepository repository = memory.create(RepositoryName.parse("orion"))
+                .valueOrFailure("create repository");
+        backend.register("orion", repository);
         String branch = configuration.getBootstrap().getConfiguration().selectedRef();
         FileTestSupport.initialize(repository, branch);
         try (GitFileAccess fileAccess = repository.ref(branch).open()) {

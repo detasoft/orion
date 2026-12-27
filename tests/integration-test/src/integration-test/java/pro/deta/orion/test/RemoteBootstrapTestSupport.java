@@ -1,8 +1,6 @@
 package pro.deta.orion.test;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.util.ConfigurationContext;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.util.VcChangeDescription;
 
@@ -45,13 +43,10 @@ final class RemoteBootstrapTestSupport {
     }
 
     static NativeGitRepository registerInputs(RuntimeHttpTestSupport.StartedOrion upstream) {
-        GitRepositories repositories = upstream.repositoryProvider();
-        GitStorage storage = GitStorage.file(
-                new ConfigurationContext(upstream.configuration()).getFileGitStoragePath(),
-                repositories.find("bootstrap-config").valueOrFailure("configuration").events());
-        NativeGitRepository repository = repositories.create("bootstrap-inputs", storage)
+        GitRepositoryFactory factory = upstream.component().gitProjects().factory();
+        NativeGitRepository repository = factory.create("bootstrap-inputs", factory.defaultStorage())
                 .valueOrFailure("create bootstrap inputs");
-        repositories.register(repository.name(), repository);
+        factory.repositories().register(repository.name(), repository);
         return repository;
     }
 
@@ -70,8 +65,7 @@ final class RemoteBootstrapTestSupport {
                 .keyMaterial(context.keyMaterial())
                 .eventManager(events)
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
-                .gitRepositories(context.repositoryProvider())
-                .defaultStorage(context.defaultStorage())
+                .gitRepositoryFactory(context.gitRepositoryFactory())
                 .s3Transport(context.s3Transport())
                 .build();
     }

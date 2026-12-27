@@ -1,6 +1,5 @@
 package pro.deta.orion.transport.git;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -10,7 +9,7 @@ import com.sun.management.UnixOperatingSystemMXBean;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.bootstrap.config.GitTransportConfig;
 import pro.deta.orion.lifecycle.state.*;
@@ -62,7 +61,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(false),
                 new DefaultGitNativeRepositoryService(
-                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
+                        GitProjectConfiguration.forTests(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         service.onStart();
 
@@ -75,7 +74,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
+                        GitProjectConfiguration.forTests(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try {
             service.onStart();
@@ -96,7 +95,8 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
+                                GitProjectConfiguration.forTests(
+                                        GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try {
             try (ServerSocket occupied = new ServerSocket()) {
@@ -137,7 +137,8 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
+                                GitProjectConfiguration.forTests(
+                                        GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try (ServerSocket occupied = new ServerSocket()) {
             occupied.bind(new InetSocketAddress("127.0.0.1", 0));
@@ -222,7 +223,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
+                        GitProjectConfiguration.forTests(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try (ConnectionFailureLogCapture logs = new ConnectionFailureLogCapture()) {
             service.onStart();
@@ -483,45 +484,24 @@ class GitNativeTransportStateMachineTest {
     }
 
     private final class RecordingNativeGitRepositoryProvider
-            extends GitRepositories {
-        @Override
-        public void close() {
-            delegate.close();
-        }
-
-        private final GitRepositories delegate =
-                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo");
+            extends GitProjectConfiguration {
         private final CountDownLatch handled;
         private final AtomicBoolean virtualThread;
 
         private RecordingNativeGitRepositoryProvider(
                 CountDownLatch handled,
                 AtomicBoolean virtualThread) {
+            super(GitStorage.inMemory(testRuntime.events()), "repo");
             this.handled = handled;
             this.virtualThread = virtualThread;
-            delegate.create("repo");
-        }
-
-        @Override
-        public boolean isPublicRepositoryName(String repositoryName) {
-            return delegate.isPublicRepositoryName(repositoryName);
-        }
-
-        @Override
-        public boolean exists(String repositoryName) {
-            return delegate.exists(repositoryName);
+            create("repo");
         }
 
         @Override
         public Result<NativeGitRepository> find(String repositoryName) {
             virtualThread.set(Thread.currentThread().isVirtual());
             handled.countDown();
-            return delegate.find(repositoryName);
-        }
-
-        @Override
-        public Result<NativeGitRepository> create(String repositoryName) {
-            return delegate.create(repositoryName);
+            return super.find(repositoryName);
         }
     }
 

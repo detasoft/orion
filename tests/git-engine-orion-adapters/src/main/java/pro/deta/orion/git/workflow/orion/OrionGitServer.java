@@ -19,7 +19,7 @@ import org.eclipse.jgit.transport.RefSpec;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.client.GitTransportScheme;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.workflow.GitCapability;
 import pro.deta.orion.git.workflow.GitClients;
@@ -78,7 +78,7 @@ final class OrionGitServer implements GitServer {
     private Path root;
     private Path storageRoot;
     private GitStorage storage;
-    private final GitRepositories provider = new GitRepositories();
+    private GitProjectConfiguration provider;
     private GitNativeTransportService service;
     private int boundPort;
     private boolean closed;
@@ -138,7 +138,7 @@ final class OrionGitServer implements GitServer {
     private String registerProject(String repositoryName) {
         String name = RepositoryName.fromGitPath(repositoryName).value();
         projects.put(name, storage);
-        provider.replaceStorageBindings(projects);
+        provider.bindForTests(projects);
         return name;
     }
 
@@ -225,8 +225,8 @@ final class OrionGitServer implements GitServer {
             if (executor != null) {
                 executor.shutdownNow();
             }
-            try (GitStorage owned = storage; provider) {
-                // Close repositories before their storage.
+            try {
+                if (provider != null) provider.close();
             } catch (RuntimeException cleanupFailure) {
                 if (failure == null) failure = cleanupFailure;
                 else failure.addSuppressed(cleanupFailure);
@@ -274,6 +274,7 @@ final class OrionGitServer implements GitServer {
         root = requestedRoot;
         storageRoot = root.resolve(".orion-native-storage");
         storage = GitStorage.file(storageRoot, new pro.deta.orion.event.OrionEventManager());
+        provider = GitProjectConfiguration.forTests(storage);
         if (transport != GIT) {
             try {
                 startAllowAllTransport();

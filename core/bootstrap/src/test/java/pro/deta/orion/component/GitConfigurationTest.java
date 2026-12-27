@@ -48,8 +48,8 @@ class GitConfigurationTest {
             S3Transport transport = new S3Transport();
             runtime.own(transport);
             GitRepositories repositories = new GitRepositories();
-            runtime.own(repositories);
             GitRepositoryFactory factory = new GitRepositoryFactory(repositories, sourceStorage, Map.of());
+            runtime.own(factory);
             BootstrapSourceConfig source = new BootstrapSourceConfig();
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
@@ -71,9 +71,9 @@ class GitConfigurationTest {
             ConfigurationSecrets secrets = OrionRuntimeModule.configurationSecrets(editor, keys);
             DecisionRegistry decisions = new DecisionRegistry(10, Runnable::run, (actor, scope) -> true);
             runtime.own(decisions);
-            GitProxyConfiguration proxies = OrionRuntimeModule.gitProxyConfiguration(repositories, sourceStorage);
-            GitConfiguration git = OrionRuntimeModule.gitConfiguration(sourceStorage, transport, runtime.events(),
-                    repositories, proxies,
+            GitProxyConfiguration proxies = OrionRuntimeModule.gitProxyConfiguration(factory);
+            GitConfiguration git = OrionRuntimeModule.gitConfiguration(
+                    OrionRuntimeModule.gitProjects(factory, transport, runtime.events(), secrets), proxies,
                     secrets, editor,
                     runtime.executor(), OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, record -> { }));

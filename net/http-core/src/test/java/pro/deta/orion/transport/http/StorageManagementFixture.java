@@ -6,7 +6,7 @@ package pro.deta.orion.transport.http;
 
 import pro.deta.orion.config.*;
 import pro.deta.orion.auth.StorageManagement;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
@@ -23,16 +23,23 @@ import java.util.Optional;
 final class StorageManagementFixture {
     static StorageManagement create(
             pro.deta.orion.test.util.OrionTestRuntime events,
-            GitRepositories repositories,
+            GitProjectConfiguration repositories,
             List<OrionDocument.Organization> orgs) {
         return open(events, repositories, orgs, new OrionKeyMaterial()).management();
     }
 
     static State open(
             pro.deta.orion.test.util.OrionTestRuntime events,
-            GitRepositories repositories,
+            GitProjectConfiguration repositories,
             List<OrionDocument.Organization> orgs,
             OrionKeyMaterial material) {
+        TestConfiguration configuration = configuration(events, orgs, material);
+        return new State(new ConfiguredStorageManagement(configuration.acl(), configuration.editor(), material,
+                repositories), configuration);
+    }
+
+    static TestConfiguration configuration(pro.deta.orion.test.util.OrionTestRuntime events,
+            List<OrionDocument.Organization> orgs, OrionKeyMaterial material) {
         User root = new User("root", "", "", "", List.of(), List.of(),
                 DefaultAccessControl.create("unused").grants());
         User admin = new User("admin", "", "", "", List.of(), List.of(), root.grants());
@@ -40,8 +47,7 @@ final class StorageManagementFixture {
                 new AccessControl(List.of(root, admin), List.of(), List.of())), orgs);
         TestConfiguration configuration = new TestConfiguration(events, new BootstrapConfiguration(), material);
         configuration.publish(document, Optional.of("v1"));
-        return new State(new ConfiguredStorageManagement(configuration.acl(), configuration.editor(), material,
-                repositories), configuration);
+        return configuration;
     }
 
     record State(StorageManagement management, TestConfiguration desired) {

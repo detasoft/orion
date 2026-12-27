@@ -12,6 +12,7 @@ import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -43,7 +44,8 @@ class OrionAdminProxiesRouteTest {
     private final TestConfiguration desired = new TestConfiguration(runtime);
     private final GitStorage storage = GitStorage.inMemory(runtime.events());
     private final GitRepositories backend = new GitRepositories();
-    private final GitProxyConfiguration provider = new GitProxyConfiguration(backend, storage);
+    private final GitRepositoryFactory factory = new GitRepositoryFactory(backend, storage, java.util.Map.of());
+    private final GitProxyConfiguration provider = new GitProxyConfiguration(factory);
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);
     private final OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(
@@ -92,8 +94,7 @@ class OrionAdminProxiesRouteTest {
 
     @Test
     void readsTheCurrentConfigurationAndKeepsAliasesSeparateFromOrdinaryRepositories() throws Exception {
-        backend.replaceStorageBindings(java.util.Map.of("team/repository", storage));
-        backend.create("team/repository").valueOrFailure("repository");
+        backend.register("team/repository", factory.create("team/repository", storage).valueOrFailure("repository"));
         desired.publish(document(List.of()), Optional.empty());
         assertThat(mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString())
                 .get("aliases").isEmpty()).isTrue();

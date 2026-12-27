@@ -12,7 +12,7 @@ import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.config.*;
 import pro.deta.orion.auth.*;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.wire.GitWireBootstrap;
@@ -54,7 +54,7 @@ class ConfiguredStorageManagementTest {
     private final MemoryStorage storage = new MemoryStorage();
     private final OrganizationId organization = new OrganizationId("acme");
     private final GitStorage projectStorage = GitStorage.inMemory(testRuntime.events());
-    private final GitRepositories repositories = new GitRepositories();
+    private final GitProjectConfiguration repositories = GitProjectConfiguration.forTests(projectStorage);
     private OrionKeyMaterial material;
     private ConfiguredStorageManagement management;
     private OrionConfigurationEditor editor;
@@ -140,7 +140,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void localCreationRetainsDuplicateBehavior() {
-        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/local", projectStorage));
         assertThat(management.createRepository(actor, "acme/team/local", Optional.empty()))
                 .isEqualTo(new StorageManagement.Success<>(new StorageManagement.Created(true)));
         testRuntime.awaitEvents();
@@ -153,7 +153,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void localCreationRegistersScopeWithoutGrantingSiblingAccess() throws Exception {
-        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/local", projectStorage));
         setGrants(List.of(grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.CREATE),
                 grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.READ_WRITE)), true);
         pro.deta.orion.auth.check.resource.RepositoryResource resource =
@@ -183,7 +183,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void firstPushRegistersBeforePublishingAndAllowsSubsequentRead() throws Exception {
-        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/local", projectStorage));
         setGrants(List.of(grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.CREATE),
                 grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.READ_WRITE)), true);
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(repositories);
@@ -213,7 +213,7 @@ class ConfiguredStorageManagementTest {
     void localStorageFailureRetainsRegistrationForAnIdenticalRetry() {
         java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean(true);
         try (GitStorage local = GitStorage.inMemory(testRuntime.events());
-             GitRepositories observed = new GitRepositories() {
+             GitProjectConfiguration observed = new GitProjectConfiguration(projectStorage) {
             @Override
             public Result<NativeGitRepository> create(String name) {
                 assertThat(activeDocument().organizations().getFirst().teams().getFirst().repositories())
@@ -222,7 +222,7 @@ class ConfiguredStorageManagementTest {
                 return super.create(name);
             }
         }) {
-            observed.replaceStorageBindings(java.util.Map.of("acme/team/local", local));
+            observed.bindForTests(java.util.Map.of("acme/team/local", local));
             ConfiguredStorageManagement operation = new ConfiguredStorageManagement(acl, editor, material, observed);
             assertFailure(operation.createRepository(actor, "acme/team/local", Optional.empty()),
                     StorageManagement.FailureCode.STORAGE_RETRY);
@@ -347,7 +347,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void s3CreationWaitsForBindingActivationBeforeOpeningStorage() throws Exception {
-        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         MemoryStorage gateSource = new MemoryStorage();
@@ -388,11 +388,11 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void metadataFailureRetainsBindingAndIdenticalRetryCompletesWithoutLocalFallback() {
-        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
-        GitRepositories observed = new GitRepositories() {
+        GitProjectConfiguration observed = new GitProjectConfiguration(projectStorage) {
             @Override
             public boolean isRegistered(String name) {
                 return repositories.isRegistered(name);
@@ -465,7 +465,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void sshDispatcherUsesSharedCreationAndRejectsCredentialParameters() {
-        repositories.replaceStorageBindings(Map.of("acme/team/ssh", projectStorage, "acme/team/s3", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/ssh", projectStorage, "acme/team/s3", projectStorage));
         pro.deta.orion.command.CommandNode tree = pro.deta.orion.command.CommandNode.builder()
                 .child("repository", pro.deta.orion.command.CommandNode.builder()
                         .action(new pro.deta.orion.transport.git.command.RepositoryCreationCommand(management).definition())
@@ -554,7 +554,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void repositoryReaderNeedsNoConnectionUseAndExistingLocalRepositoryCannotBeRebound() throws Exception {
-        repositories.replaceStorageBindings(Map.of(
+        repositories.bindForTests(Map.of(
                 "acme/team/local", projectStorage, "acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
@@ -607,7 +607,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void preparingConfiguredS3RepositoryPreservesItsBindingWithoutConnectionUse() throws Exception {
-        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
+        repositories.bindForTests(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         management.createRepository(actor, "acme/team/archive", Optional.of(s3Binding()));

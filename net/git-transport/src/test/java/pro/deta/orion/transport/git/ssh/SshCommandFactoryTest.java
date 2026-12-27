@@ -1,6 +1,5 @@
 package pro.deta.orion.transport.git.ssh;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.test.util.OrionTestRuntime;
 
@@ -12,6 +11,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.transport.git.DefaultGitNativeRepositoryService;
 import pro.deta.orion.schema.acl.Grant;
@@ -97,7 +97,8 @@ class SshCommandFactoryTest {
 
     @Test
     void firstPushPreparesRegistrationBeforeCreatingStorage() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         AtomicInteger preparations = new AtomicInteger();
         StorageManagement management = (StorageManagement) Proxy.newProxyInstance(
                 StorageManagement.class.getClassLoader(), new Class<?>[]{StorageManagement.class},
@@ -150,7 +151,8 @@ class SshCommandFactoryTest {
 
     @Test
     void nextGitOperationOnTheSameSessionCannotUseRevokedRepositoryGrants() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         provider.create("demo").valueOrFailure("repository");
         Grant grant = new Grant("read", List.of(new GrantExpression(GrantKey.REPOSITORY, "demo")));
         AtomicReference<UserIdentity> current = new AtomicReference<>(
@@ -214,7 +216,7 @@ class SshCommandFactoryTest {
     @Test
     void readOnlyDomainExecRendersPlainOutputWithoutPromptOrAnsi() throws Exception {
         DefaultOperatorDomainSource source = new DefaultOperatorDomainSource(
-                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
+                new GitRepositories(),
                 new AggregateStateMachine(StateMachineDefinition.define().name("runtime").build()),
                 () -> new OperatorDomainViews.SystemResourceView(1, 0, 0, 0));
         DefaultCommandDispatcher dispatcher = new DefaultCommandDispatcher(
@@ -627,7 +629,7 @@ class SshCommandFactoryTest {
             ByteArrayOutputStream error = new ByteArrayOutputStream();
             ExitOutcome exit =
                     run(
-                            gitFactory(FileTestSupport.projects(
+                            gitFactory(GitProjectConfiguration.forTests(
                                     GitStorage.inMemory(testRuntime.events()), "demo")),
                             channel(true),
                             service + " '/demo.git'",
@@ -660,7 +662,8 @@ class SshCommandFactoryTest {
         events.start();
         logger.addAppender(events);
         try {
-            GitRepositories provider = new GitRepositories() {
+            GitProjectConfiguration provider = new GitProjectConfiguration(
+                    GitStorage.inMemory(testRuntime.events())) {
                 @Override
                 public boolean isPublicRepositoryName(String repositoryName) {
                     throw failure;
@@ -690,7 +693,7 @@ class SshCommandFactoryTest {
 
     @Test
     void gitAuthenticationAndExecutorRejectionUseStderr() throws Exception {
-        SshCommandFactory factory = gitFactory(FileTestSupport.projects(
+        SshCommandFactory factory = gitFactory(GitProjectConfiguration.forTests(
                 GitStorage.inMemory(testRuntime.events()), "demo"));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream error = new ByteArrayOutputStream();
@@ -710,7 +713,8 @@ class SshCommandFactoryTest {
 
     @Test
     void gitFailureAfterAdvertisementPreservesProtocolOutput() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         provider.create("demo").valueOrFailure("repository");
         TestChannelSession channel = channel(true);
         Grant grant = new Grant("repository", List.of(
@@ -749,7 +753,8 @@ class SshCommandFactoryTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ExitOutcome exit =
                 run(
-                        gitFactory(FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo")),
+                        gitFactory(GitProjectConfiguration.forTests(
+                                GitStorage.inMemory(testRuntime.events()), "demo")),
                         channel(true),
                         "git-receive-pack '/demo.git'",
                         output,
@@ -758,7 +763,7 @@ class SshCommandFactoryTest {
         assertEquals("", output.toString(StandardCharsets.UTF_8));
     }
 
-    private SshCommandFactory gitFactory(GitRepositories provider) {
+    private SshCommandFactory gitFactory(GitProjectConfiguration provider) {
         OrionExecutor executor = testRuntime.executor();
         return new SshCommandFactory(executor,
                 null,

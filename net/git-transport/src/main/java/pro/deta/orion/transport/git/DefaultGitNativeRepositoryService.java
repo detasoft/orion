@@ -3,7 +3,7 @@ package pro.deta.orion.transport.git;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
@@ -18,11 +18,11 @@ import java.util.function.Supplier;
 
 @Singleton
 public final class DefaultGitNativeRepositoryService {
-    private final GitRepositories repositoryProvider;
+    private final GitProjectConfiguration projects;
 
     @Inject
-    public DefaultGitNativeRepositoryService(GitRepositories repositoryProvider) {
-        this.repositoryProvider = Objects.requireNonNull(repositoryProvider, "repositoryProvider");
+    public DefaultGitNativeRepositoryService(GitProjectConfiguration projects) {
+        this.projects = Objects.requireNonNull(projects, "projects");
     }
 
     public GitRepositoryContext open(InitialRequestData request, GitNativeRepositoryAccessHook accessHook)
@@ -40,16 +40,16 @@ public final class DefaultGitNativeRepositoryService {
         Objects.requireNonNull(accessHook, "accessHook");
         Objects.requireNonNull(preparation, "preparation");
         String name = request.repositoryPath();
-        if (!repositoryProvider.isPublicRepositoryName(name)) {
+        if (!projects.isPublicRepositoryName(name)) {
             throw new GitNativeRepositoryAccessHook.AccessDeniedException(
                     "Repository is not publicly accessible", null);
         }
         Result<NativeGitRepository> result;
         if (request.service() == InitialRequestService.RECEIVE_PACK) {
             accessHook.beforeReceive(name);
-            if (repositoryProvider.exists(name)) {
+            if (projects.exists(name)) {
                 accessHook.beforeWrite(name);
-                result = repositoryProvider.find(name);
+                result = projects.find(name);
             } else {
                 accessHook.beforeCreate(name);
                 if (Objects.requireNonNull(preparation.get(), "preparation result")
@@ -59,11 +59,11 @@ public final class DefaultGitNativeRepositoryService {
                     }
                     throw new IOException(failure.message());
                 }
-                result = repositoryProvider.create(name);
+                result = projects.create(name);
             }
         } else {
             accessHook.beforeRead(name);
-            result = repositoryProvider.find(name);
+            result = projects.find(name);
         }
         NativeGitRepository repository = switch (result) {
             case Result.Success(NativeGitRepository value) -> value;
@@ -71,6 +71,6 @@ public final class DefaultGitNativeRepositoryService {
                     failure.message() == null ? "Cannot resolve repository " + name : failure.message(),
                     failure.throwable());
         };
-        return new NativeGitRepositoryContext(name, repository, repositoryProvider, accessHook, packUriBase);
+        return new NativeGitRepositoryContext(name, repository, accessHook, packUriBase);
     }
 }

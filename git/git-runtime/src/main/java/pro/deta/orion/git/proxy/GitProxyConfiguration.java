@@ -7,7 +7,6 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionRequiredException;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecret;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -29,28 +28,26 @@ import java.util.function.Supplier;
 /** Applies accepted proxy definitions and revokes replaced public handles. */
 public final class GitProxyConfiguration {
     private final GitRepositories repositories;
-    private final GitStorage defaultStorage;
     private final GitRepositoryFactory factory;
     private volatile Map<String, ProxyNativeGitRepository> activeBindings = Map.of();
     private volatile OrionDocumentRevision applied;
     private ConnectionFailureHandler connectionFailures;
     private BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    public GitProxyConfiguration(GitRepositories repositories, GitStorage defaultStorage) {
-        this.repositories = repositories;
-        this.defaultStorage = defaultStorage;
-        factory = new GitRepositoryFactory(repositories, defaultStorage, Map.of());
+    public GitProxyConfiguration(GitRepositoryFactory factory) {
+        this.repositories = factory.repositories();
+        this.factory = factory;
     }
 
     private ProxyNativeGitRepository configurationProxy() {
-        NativeGitRepository registered = repositories.bootstrapRepository(
+        NativeGitRepository registered = repositories.registered(
                 RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
         return registered instanceof ProxyNativeGitRepository proxy ? proxy : null;
     }
 
     public boolean referencesBootstrapRepository(String repositoryName) {
         for (String alias : List.of(RepositoryName.BOOTSTRAP_CONFIG, RepositoryName.BOOTSTRAP_MATERIAL_SET)) {
-            NativeGitRepository repository = repositories.bootstrapRepository(alias).orElse(null);
+            NativeGitRepository repository = repositories.registered(alias).orElse(null);
             if (repository != null && repository.repositoryId().name().equals(repositoryName)) return true;
         }
         return false;
@@ -104,7 +101,7 @@ public final class GitProxyConfiguration {
     }
 
     public synchronized void activate(Supplier<OrionDocumentRevision> current, ConfigurationSecrets secrets) {
-        repositories.finishBootstrap();
+        factory.finishBootstrap();
         OrionDocumentRevision snapshot = current.get();
         if (applied(snapshot.revision())) return;
         OrionDocument.SystemConfiguration previous = applied == null ? null : document(applied).system();
@@ -139,7 +136,7 @@ public final class GitProxyConfiguration {
         Map<String, ProxyNativeGitRepository> routes = new LinkedHashMap<>();
         for (GitProxyBinding binding : system.proxies()) {
             String name = binding.publicRepositoryName();
-            if (!activeBindings.containsKey(name) && repositories.backingExists(name, defaultStorage)) {
+            if (!activeBindings.containsKey(name) && factory.backingExists(name, factory.defaultStorage())) {
                 throw new IllegalArgumentException("Proxy endpoint repository already exists");
             }
             ProxyNativeGitRepository repository;

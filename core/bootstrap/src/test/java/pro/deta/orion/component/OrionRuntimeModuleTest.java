@@ -280,8 +280,7 @@ class OrionRuntimeModuleTest {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitRepositories(repositories)
-                .defaultStorage(backend)
+                .gitRepositoryFactory(factory)
                 .s3Transport(new S3Transport())
                 .eventManager(events)
                 .build();
@@ -381,9 +380,9 @@ class OrionRuntimeModuleTest {
     private OrionVersionedConfigurationStorage resolvedStorage(
             BootstrapConfiguration configuration,
             GitRepositories repositories) {
-        testRuntime.own(repositories);
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
         GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, Map.of());
+        testRuntime.own(factory);
         BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(
                 configuration, Map.of(), factory, testRuntime.events());
         testRuntime.own(storage);

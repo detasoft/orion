@@ -1,6 +1,5 @@
 package pro.deta.orion;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeDescription;
 
@@ -45,7 +44,8 @@ class KeyMaterialBootstrapTest {
     private final OrionEventManager events = new OrionEventManager();
 
     private final GitStorage storage = GitStorage.inMemory(events);
-    private final GitRepositories repositories = FileTestSupport.projects(storage, "material");
+    private final GitRepositoryFactory factory =
+            new GitRepositoryFactory(new GitRepositories(), storage, Map.of());
 
     @org.junit.jupiter.api.BeforeEach
     void startEvents() {
@@ -54,7 +54,7 @@ class KeyMaterialBootstrapTest {
 
     @AfterEach
     void closeRepositories() {
-        repositories.close();
+        factory.close();
         events.onStop();
     }
 
@@ -139,7 +139,6 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getKeyMaterial().setLocation("local:material");
         configuration.getBootstrap().getKeyMaterial().setPath("security/material.p12");
-        repositories.create("material").valueOrFailure("create material repository");
 
         try (OrionKeyMaterial material = openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), true)) {
@@ -244,7 +243,7 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             boolean createIfMissing) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                new GitRepositoryFactory(repositories, storage, environment), createIfMissing, events);
+                factory, createIfMissing, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

@@ -1,4 +1,5 @@
 dependencies {
+    testImplementation project(':git:git-s3-storage')
     testImplementation project(':tests:test-support')
     api project(':git:git-parser')
     api project(':core:common')

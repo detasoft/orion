@@ -78,8 +78,9 @@ class BootstrapProxyTransportIT {
             try (GitStorage probeStorage = GitStorage.file(
                             new ConfigurationContext(upstreamConfiguration).getFileGitStoragePath(),
                             new pro.deta.orion.event.OrionEventManager());
-                 GitRepositories probe = new GitRepositories()) {
-                GitRepositoryFactory factory = new GitRepositoryFactory(probe, probeStorage, environment);
+                 GitRepositoryFactory factory = new GitRepositoryFactory(
+                         new GitRepositories(), probeStorage, environment)) {
+                GitRepositories probe = factory.repositories();
                 factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
                         configuration.getBootstrap().getConfiguration()).orElseThrow();
                 String upstreamCache = probe.find("bootstrap-config")
@@ -89,7 +90,7 @@ class BootstrapProxyTransportIT {
                 ConfigurationSecrets secrets = new ConfigurationSecrets(
                         () -> editor.current().result().valueOrFailure("Cannot read upstream configuration"),
                         upstream.identity().material());
-                new GitProxyConfiguration(probe, probeStorage).activate(editor::current, secrets);
+                new GitProxyConfiguration(factory).activate(editor::current, secrets);
                 assertCacheIsNotRoutable(configuration, environment, upstreamCache);
 
                 byte[] payload = bytes("bootstrap identity survives restart");
@@ -190,7 +191,7 @@ class BootstrapProxyTransportIT {
                         }
 
                         String upstreamRevision = repository.refs().get(REF);
-                        assertThat(provider.publishPack("bootstrap-config", stale.pack(), stale.refUpdates(), true,
+                        assertThat(retained.publishPack(stale.pack(), stale.refUpdates(), true,
                                 GitNativeRepositoryAccessHook.ALLOW_ALL))
                                 .extracting(RefUpdateResult::status)
                                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
@@ -256,8 +257,7 @@ class BootstrapProxyTransportIT {
         source.setAuth(configuration.getBootstrap().getConfiguration().getAuth());
         source.setPath("orion.xml");
         try (GitStorage storage = GitStorage.inMemory(new pro.deta.orion.event.OrionEventManager());
-             GitRepositories repositories = new GitRepositories()) {
-            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, environment);
+             GitRepositoryFactory factory = new GitRepositoryFactory(new GitRepositories(), storage, environment)) {
             assertThatThrownBy(() -> factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Remote Git bootstrap failed during upstream discovery");

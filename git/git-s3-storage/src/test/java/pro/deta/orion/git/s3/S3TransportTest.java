@@ -1,7 +1,6 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -43,11 +42,11 @@ class S3TransportTest {
         try (Server first = new Server(entered, release); Server second = new Server(entered, release);
              S3Transport transport = new S3Transport();
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            GitRepositories one = provider(transport, first, "one", "eu-west-1", "repo");
+            S3RepositorySource one = provider(transport, first, "one", "eu-west-1");
             Server selected = sameEndpoint ? first : second;
-            GitRepositories two = provider(transport, selected, "two", "ap-south-1", "repo", "another");
-            Future<Boolean> a = executor.submit(() -> one.exists("repo"));
-            Future<Boolean> b = executor.submit(() -> two.exists("repo"));
+            S3RepositorySource two = provider(transport, selected, "two", "ap-south-1");
+            Future<Boolean> a = executor.submit(() -> one.exists(RepositoryName.parse("repo")));
+            Future<Boolean> b = executor.submit(() -> two.exists(RepositoryName.parse("repo")));
             try {
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             } finally {
@@ -60,7 +59,7 @@ class S3TransportTest {
             assertRequest(selected.requests.stream().filter(request -> request.token().equals("two-token"))
                     .findFirst().orElseThrow(), "two", "ap-south-1");
             one.close();
-            assertThat(two.exists("another")).isFalse();
+            assertThat(two.exists(RepositoryName.parse("another"))).isFalse();
             assertThat(selected.requests).hasSize(sameEndpoint ? 3 : 2);
         }
     }
@@ -69,7 +68,10 @@ class S3TransportTest {
     void listingRegisteredProjectsDoesNotIssueStorageRequests() throws Exception {
         try (Server server = new Server(new CountDownLatch(0), new CountDownLatch(0));
              S3Transport transport = new S3Transport()) {
-            GitRepositories provider = provider(transport, server, "pager", "eu-central-1", "new");
+            GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                    provider(transport, server, "pager", "eu-central-1"), "new");
+            testRuntime.own(provider);
+            server.requests.clear();
             provider.create("new").valueOrFailure("create metadata");
             assertThat(provider.registeredNames()).containsExactly("new");
             assertThat(server.requests).hasSize(3);
@@ -86,8 +88,8 @@ class S3TransportTest {
         CountDownLatch release = new CountDownLatch(1);
         try (Server server = new Server(entered, release); S3Transport transport = new S3Transport();
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            GitRepositories provider = provider(transport, server, "owner", "us-east-1", "repo");
-            Future<Boolean> request = executor.submit(() -> provider.exists("repo"));
+            S3RepositorySource provider = provider(transport, server, "owner", "us-east-1");
+            Future<Boolean> request = executor.submit(() -> provider.exists(RepositoryName.parse("repo")));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             CountDownLatch closing = new CountDownLatch(1);
             Future<?> close = executor.submit(() -> {
@@ -103,7 +105,8 @@ class S3TransportTest {
             assertThat(request.get()).isFalse();
             close.get();
             transport.close();
-            assertThatThrownBy(() -> provider.exists("repo")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> provider.exists(RepositoryName.parse("repo")))
+                    .isInstanceOf(IllegalStateException.class);
         }
     }
 
@@ -119,15 +122,13 @@ class S3TransportTest {
         }
     }
 
-    private GitRepositories provider(S3Transport transport, Server server,
-            String id, String region, String... names) {
+    private S3RepositorySource provider(S3Transport transport, Server server, String id, String region) {
         var overrides = transport.overrides(server.endpoint(), region, false, Optional.of(
                 StaticCredentialsProvider.create(AwsSessionCredentials.create(id, "secret", id + "-token"))));
         S3RepositorySource source = S3RepositorySource.shared(
                 "s3://bucket/prefix", transport, overrides, testRuntime.events());
-        GitRepositories repositories = FileTestSupport.projects(source, names);
-        testRuntime.own(repositories);
-        return repositories;
+        testRuntime.own(source);
+        return source;
     }
 
     private static void assertRequest(Request request, String id, String region) {

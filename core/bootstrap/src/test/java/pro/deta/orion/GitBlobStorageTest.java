@@ -1,6 +1,6 @@
 package pro.deta.orion;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
@@ -328,8 +328,8 @@ class GitBlobStorageTest {
                 }
             };
             events.onStart();
-            try (GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(events), REPOSITORY)) {
-                NativeGitRepository repository = provider.create(REPOSITORY).valueOrFailure("create repository");
+            try (NativeGitRepository repository = GitStorage.inMemory(events)
+                    .create(RepositoryName.parse(REPOSITORY)).valueOrFailure("create repository")) {
                 seedEmptyCommit(repository);
                 try (GitBlobStorage store = new GitBlobStorage(
                         repository.ref(REF).file(MATERIAL_PATH))) {
@@ -489,8 +489,8 @@ class GitBlobStorageTest {
         source.setLocation("git+" + bare.toUri());
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
-        testRuntime.own(repositories);
         GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of());
+        testRuntime.own(factory);
         GitFile file = factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source)
                 .orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
@@ -795,10 +795,10 @@ class GitBlobStorageTest {
     }
 
     private Fixture fixture(Map<String, byte[]> initialFiles) throws Exception {
-        GitRepositories repositories = FileTestSupport.projects(
-                GitStorage.inMemory(testRuntime.events()), REPOSITORY);
-        NativeGitRepository repository = repositories.create(REPOSITORY)
-                .valueOrFailure("create repository");
+        GitRepositories repositories = new GitRepositories();
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse(REPOSITORY)).valueOrFailure("create repository");
+        repositories.register(REPOSITORY, repository);
         {
             NativeGitRepository targetRepository = repository;
             seedEmptyCommit(targetRepository);

@@ -12,7 +12,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -63,7 +64,8 @@ class OrionGitRouteStreamingFailureTest {
     private void verifyFailure(boolean commit, Exception failure, int expectedStatus) throws Exception {
         AtomicReference<HttpServletResponse> activeResponse = new AtomicReference<>();
         CompletableFuture<Throwable> escaped = new CompletableFuture<>();
-        GitRepositories provider = new GitRepositories() {
+        GitProjectConfiguration provider = new GitProjectConfiguration(
+                GitStorage.inMemory(testRuntime.events())) {
             @Override
             public boolean isPublicRepositoryName(String repositoryName) {
                 return true;

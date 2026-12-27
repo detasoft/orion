@@ -30,8 +30,7 @@ public final class BootstrapContext implements AutoCloseable {
     private static final String FAILURE_MESSAGE = "Bootstrap inputs are unavailable or invalid";
 
     private final S3Transport transport;
-    private final GitStorage storage;
-    private final GitRepositories repositories;
+    private final GitRepositoryFactory factory;
     private final OrionKeyMaterial keyMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
@@ -57,18 +56,19 @@ public final class BootstrapContext implements AutoCloseable {
 
     BootstrapContext(BootstrapConfiguration configuration, Map<String, String> environment,
             boolean createIfMissing, OrionEventManager events, GitStorage storage, S3Transport transport) {
-        this.storage = storage;
         this.transport = transport;
-        repositories = new GitRepositories();
+        GitRepositoryFactory openedFactory = null;
         BlobOrionConfigurationStorage xml = null;
         try {
-            GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, environment);
+            openedFactory = new GitRepositoryFactory(new GitRepositories(), storage, environment);
+            factory = openedFactory;
             xml = ConfigurationBootstrap.open(configuration, environment, factory, events);
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory,
                     createIfMissing, events);
             configurationStorage = xml;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            try (transport; storage; repositories; BlobOrionConfigurationStorage opened = xml) {
+            try (transport; storage; GitRepositoryFactory git = openedFactory;
+                    BlobOrionConfigurationStorage opened = xml) {
                 throw new IllegalStateException(FAILURE_MESSAGE, failure);
             }
         }
@@ -85,16 +85,17 @@ public final class BootstrapContext implements AutoCloseable {
         return GitStorage.file(context.getFileGitStoragePath(), events);
     }
 
-    public GitStorage defaultStorage() {
-        return storage;
+    public GitRepositoryFactory gitRepositoryFactory() {
+        return factory;
     }
 
     public S3Transport s3Transport() {
         return transport;
     }
 
+    @pro.deta.orion.lifecycle.state.TestOnly
     public GitRepositories repositoryProvider() {
-        return repositories;
+        return factory.repositories();
     }
 
     public OrionVersionedConfigurationStorage configurationStorage() {
@@ -133,7 +134,7 @@ public final class BootstrapContext implements AutoCloseable {
 
     @Override
     public void close() {
-        try (transport; storage; repositories; keyMaterial; configurationStorage) {
+        try (transport; GitStorage storage = factory.defaultStorage(); factory; keyMaterial; configurationStorage) {
             // Close subscriptions before repositories and their shared transport.
         }
     }

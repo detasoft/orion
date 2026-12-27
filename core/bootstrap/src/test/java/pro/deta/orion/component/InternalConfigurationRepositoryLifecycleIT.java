@@ -1007,8 +1007,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
-                .gitRepositories(repositories)
-                .defaultStorage(backend)
+                .gitRepositoryFactory(factory)
                 .s3Transport(new S3Transport())
                 .build();
     }

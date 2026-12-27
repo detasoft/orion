@@ -52,7 +52,7 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionConfigurationEditor.ConfigurationStatus;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -434,12 +434,17 @@ class GitSshTransportEndToEndIT {
         Path orionRoot = tempDir.resolve("orion-root");
         Path sourceDirectory = tempDir.resolve("self-service-source");
         Path cloneDirectory = tempDir.resolve("self-service-clone");
-        String repositoryName = USERNAME;
+        String repositoryName = "acme/team/" + USERNAME;
         KeyPair clientKey = KeyUtils.generateRSAKeyPair().valueOrFailure("Client SSH key should be generated");
 
         startedOrion = startFreshOrion(orionRoot);
         KeyPair serverIdentityKey = startedOrion.serverIdentityKey();
         String rootToken = issueTokenOverSsh(startedOrion, serverIdentityKey, 3_600);
+        OrionConfigurationEditor editor = startedOrion.editor();
+        pro.deta.orion.config.OrionConfigurationModification edit =
+                editor.edit(editor.current().revision(), pro.deta.orion.internal.ChangeMetadata.EMPTY);
+        edit.update(document -> TestRuntimeBootstrap.withProject(document, repositoryName, BRANCH)).apply();
+        TestRuntimeBootstrap.awaitConfiguration(editor, edit.revision());
         createManagedUser(startedOrion, rootToken, clientKey, repositoryName);
 
         String remoteUrl = startedOrion.sshUrl(repositoryName + ".git");
@@ -493,13 +498,13 @@ class GitSshTransportEndToEndIT {
     void rootCanListRepositoriesOverSsh() throws Exception {
         Path orionRoot = tempDir.resolve("orion-root");
         startedOrion = startFreshOrion(orionRoot);
-        startedOrion.gitRepositoryProvider().create("zeta").valueOrFailure("create zeta");
-        startedOrion.gitRepositoryProvider().create("team/repository").valueOrFailure("create team repository");
+        startedOrion.createRepository("zeta");
+        startedOrion.createRepository("team/repository");
         KeyPair serverIdentityKey = startedOrion.serverIdentityKey();
 
         String repositories = executeRootCommandOverSsh(startedOrion, serverIdentityKey, "repositories");
 
-        assertThat(repositories.lines()).containsExactly("orion", "team/repository", "zeta");
+        assertThat(repositories.lines()).containsExactly("team/repository", "zeta");
     }
 
     @Test
@@ -667,8 +672,8 @@ class GitSshTransportEndToEndIT {
         startedOrion = startFreshOrion(orionRoot);
         String rootToken = issueTokenOverSsh(startedOrion, startedOrion.serverIdentityKey(), 3_600);
         createManagedUser(startedOrion, rootToken, TRUSTED_USER_KEY, "project");
-        startedOrion.gitRepositoryProvider().create("project").valueOrFailure("create project");
-        startedOrion.gitRepositoryProvider().create("hidden").valueOrFailure("create hidden");
+        startedOrion.createRepository("project");
+        startedOrion.createRepository("hidden");
 
         SshCommandResult whoami = executeCommandOverSsh(
                 startedOrion, USERNAME, TRUSTED_USER_KEY, "whoami");
@@ -1102,7 +1107,7 @@ class GitSshTransportEndToEndIT {
             return new StartedOrion(
                     configuration,
                     lifecycle,
-                    component.nativeGitRepositoryProvider(),
+                    component.gitProjects().factory(),
                     component.orionAccessControlService(),
                     component.configurationEditor(),
                     identity,
@@ -1748,7 +1753,7 @@ class GitSshTransportEndToEndIT {
     }
 
     private record StartedOrion(BootstrapConfiguration configuration, OrionApplicationLifecycle lifecycle,
-                                GitRepositories gitRepositoryProvider,
+                                GitRepositoryFactory factory,
                                 OrionAccessControlServiceImpl accessControlService,
                                 OrionConfigurationEditor editor,
                                 TestServerIdentityMaterial identity, int httpPort, int sshPort) {
@@ -1764,8 +1769,13 @@ class GitSshTransportEndToEndIT {
                     repository);
         }
 
+        private void createRepository(String name) {
+            factory.repositories().register(name,
+                    factory.create(name, factory.defaultStorage()).valueOrFailure(name));
+        }
+
         private boolean repositoryExists(String repository) {
-            return gitRepositoryProvider.exists(repository);
+            return factory.backingExists(repository, factory.defaultStorage());
         }
 
         private URL httpUrl(String path) throws IOException {

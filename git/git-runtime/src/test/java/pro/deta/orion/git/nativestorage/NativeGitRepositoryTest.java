@@ -1,6 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.event.type.OrionEvent;
@@ -499,9 +499,9 @@ class NativeGitRepositoryTest {
 
     @Test
     void conditionalFileSaveRejectsStaleVersionAcrossProviders(@TempDir Path rootDirectory) throws Exception {
-        GitRepositories firstProvider =
-                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
-        NativeGitRepository first = firstProvider.create("demo").valueOrFailure("repository");
+        NativeGitRepository first = GitStorage.file(rootDirectory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository");
+        testRuntime.own(first);
         FileTestSupport.initialize(first, "main");
         try (GitFileAccess fileAccess = first.ref("main").open()) {
             fileAccess.entry("orion.xml").write("version one".getBytes(StandardCharsets.UTF_8));
@@ -510,9 +510,9 @@ class NativeGitRepositoryTest {
             first.ref("main").update(fileAccess.baseRevision(), commit);
         }
 
-        GitRepositories secondProvider =
-                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
-        NativeGitRepository second = secondProvider.find("demo").valueOrFailure("repository");
+        NativeGitRepository second = GitStorage.file(rootDirectory, testRuntime.events())
+                .open(RepositoryName.parse("demo")).valueOrFailure("repository");
+        testRuntime.own(second);
         String versionOne = second.refs().get("refs/heads/main");
         FileTestSupport.Prepared update = FileTestSupport.prepared(second, "main", versionOne, "stale",
                 VcChangeAuthor.EMPTY, fileAccess -> {

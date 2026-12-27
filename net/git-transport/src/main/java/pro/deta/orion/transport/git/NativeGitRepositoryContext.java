@@ -1,7 +1,6 @@
 package pro.deta.orion.transport.git;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.nativestorage.receive.NativeGitReceivePack;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
@@ -39,17 +38,15 @@ final class NativeGitRepositoryContext extends GitRepositoryContext {
     private final String name;
     private final Optional<String> packUriBase;
     private final NativeGitRepository repository;
-    private final GitRepositories provider;
     private final GitNativeRepositoryAccessHook accessHook;
 
     NativeGitRepositoryContext(String name, NativeGitRepository repository,
-            GitRepositories provider, GitNativeRepositoryAccessHook accessHook,
+            GitNativeRepositoryAccessHook accessHook,
             Optional<String> packUriBase) throws IOException {
         super(repository.openReader());
         this.name = name;
         this.packUriBase = packUriBase;
         this.repository = repository;
-        this.provider = provider;
         this.accessHook = accessHook;
     }
 
@@ -160,6 +157,6 @@ final class NativeGitRepositoryContext extends GitRepositoryContext {
     public List<RefUpdateResult> publish(Optional<PackChecksum> received, List<RefUpdate> updates, boolean atomic)
             throws IOException {
         return NativeGitReceivePack.complete(name, repository, updates, atomic, accessHook,
-                accepted -> provider.publish(repository, received, accepted, atomic));
+                accepted -> repository.publishReceivedPack(received, accepted, atomic));
     }
 }

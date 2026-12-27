@@ -5,6 +5,7 @@ import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
 import pro.deta.orion.config.ConfigurationSecrets;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -38,14 +39,13 @@ final class S3ConfigurationFixture implements AutoCloseable {
     final Path localRoot;
     final GitStorage storage;
     final GitProjectConfiguration projects;
-    final GitRepositories provider;
     final OrionKeyMaterial material;
     final ConfigurationSecrets secrets;
 
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
         storage = GitStorage.file(localRoot, EVENTS.events());
-        provider = new GitRepositories();
+        GitRepositoryFactory factory = new GitRepositoryFactory(new GitRepositories(), storage, java.util.Map.of());
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),
@@ -54,7 +54,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
         }
         secrets = new ConfigurationSecrets(current::get,
                 material);
-        projects = new GitProjectConfiguration(storage, transport, EVENTS.events(), provider, secrets);
+        projects = new GitProjectConfiguration(factory, transport, EVENTS.events(), secrets);
         apply(current.get());
     }
 
@@ -126,7 +126,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
 
     @Override
     public void close() {
-        try (EVENTS; material; transport; storage; provider) {
+        try (EVENTS; material; transport; projects) {
             // Close repositories before their storage and transport.
         }
     }

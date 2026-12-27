@@ -1,6 +1,7 @@
 package pro.deta.orion.test;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -53,10 +54,10 @@ class PlaywrightTransportTest {
             assertThat(state.body()).contains("git-native: RUNNING", "git-ssh: RUNNING", "http: RUNNING");
 
             {
-                NativeGitRepository modifiedRepository =
-                        orion.repositoryProvider()
-                                .create("transport-check")
-                                .valueOrFailure("test Git repository");
+                GitRepositoryFactory factory = orion.component().gitProjects().factory();
+                NativeGitRepository modifiedRepository = factory.create("transport-check", factory.defaultStorage())
+                        .valueOrFailure("test Git repository");
+                factory.repositories().register("transport-check", modifiedRepository);
                 FileTestSupport.initialize(modifiedRepository, "refs/heads/main");
                 try (GitFileAccess fileAccess =
                         modifiedRepository.ref("refs/heads/main").open()) {

@@ -30,7 +30,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -48,20 +48,16 @@ class FileNativeGitRepositoryProviderTest {
 
     private static final String NULL_ID = "0".repeat(40);
 
-    private GitRepositories projects(Path root, String... names) {
-        GitStorage storage = GitStorage.file(root, testRuntime.events());
-        testRuntime.own(storage);
-        GitRepositories repositories = new GitRepositories();
-        testRuntime.own(repositories);
-        Map<String, GitStorage> projects = new java.util.HashMap<>();
-        for (String name : names) projects.put(name, storage);
-        repositories.replaceStorageBindings(projects);
-        return repositories;
+    private GitProjectConfiguration projects(Path root, String... names) {
+        GitProjectConfiguration projects = GitProjectConfiguration.forTests(
+                GitStorage.file(root, testRuntime.events()), names);
+        testRuntime.own(projects);
+        return projects;
     }
 
     @Test
     void closesCachedRepositoriesAndRejectsNewLookups(@TempDir Path root) throws Exception {
-        GitRepositories provider = projects(root, "first", "second");
+        GitProjectConfiguration provider = projects(root, "first", "second");
         NativeGitRepository first = provider.create("first").valueOrFailure("create first");
         NativeGitRepository second = provider.create("second").valueOrFailure("create second");
         provider.close();
@@ -69,14 +65,14 @@ class FileNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> first.index().createAccess()).hasMessageContaining("closed");
         assertThatThrownBy(() -> second.index().createAccess()).hasMessageContaining("closed");
         assertThatThrownBy(() -> provider.find("first")).hasMessageContaining("closed");
-        try (GitRepositories reopened = projects(root, "first")) {
+        try (GitProjectConfiguration reopened = projects(root, "first")) {
             assertThat(reopened.exists("first")).isTrue();
         }
     }
 
     @Test
     void reopensPersistedRefsAndObjects(@TempDir Path rootDirectory) throws Exception {
-        GitRepositories first = projects(rootDirectory, "team/project");
+        GitProjectConfiguration first = projects(rootDirectory, "team/project");
         NativeGitRepository repository = first.create(
                 "team/project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -84,7 +80,7 @@ class FileNativeGitRepositoryProviderTest {
                 "persistent".getBytes(StandardCharsets.UTF_8));
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, blob.toHex()));
 
-        GitRepositories second = projects(rootDirectory, "team/project");
+        GitProjectConfiguration second = projects(rootDirectory, "team/project");
         NativeGitRepository reopened = second.find("team/project")
                 .valueOrFailure("repository");
 
@@ -105,7 +101,7 @@ class FileNativeGitRepositoryProviderTest {
     @Test
     void repositoryNamesDoNotMapDirectlyToFileSystemPaths(
             @TempDir Path rootDirectory) {
-        GitRepositories provider = projects(rootDirectory, "team/project");
+        GitProjectConfiguration provider = projects(rootDirectory, "team/project");
 
         provider.create("team/project")
                 .valueOrFailure("repository");
@@ -115,11 +111,11 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void listsOnlyRegisteredProjectsWithoutScanningStorage(@TempDir Path rootDirectory) {
-        GitRepositories first = projects(rootDirectory, "team/zeta", "alpha");
+        GitProjectConfiguration first = projects(rootDirectory, "team/zeta", "alpha");
         first.create("team/zeta").valueOrFailure("repository");
         first.create("alpha").valueOrFailure("repository");
 
-        GitRepositories reopened = projects(rootDirectory);
+        GitProjectConfiguration reopened = projects(rootDirectory);
 
         assertThat(first.registeredNames()).containsExactly("alpha", "team/zeta");
         assertThat(reopened.registeredNames()).isEmpty();
@@ -127,7 +123,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void createFailsWhenRepositoryAlreadyExists(@TempDir Path rootDirectory) {
-        GitRepositories provider = projects(rootDirectory, "project");
+        GitProjectConfiguration provider = projects(rootDirectory, "project");
         provider.create("project").valueOrFailure("repository");
 
         Result<NativeGitRepository> result = provider.create("project");
@@ -139,7 +135,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void findDoesNotCreateRepository(@TempDir Path rootDirectory) {
-        GitRepositories provider = projects(rootDirectory, "missing");
+        GitProjectConfiguration provider = projects(rootDirectory, "missing");
 
         Result<NativeGitRepository> result = provider.find("missing");
 
@@ -151,7 +147,7 @@ class FileNativeGitRepositoryProviderTest {
     @Test
     void canonicalizesNamesBeforeLookupAndPersistsTheCanonicalIdentity(
             @TempDir Path rootDirectory) {
-        GitRepositories first = projects(rootDirectory, "team/repo");
+        GitProjectConfiguration first = projects(rootDirectory, "team/repo");
 
         NativeGitRepository created = first.create("team%2Frepo")
                 .valueOrFailure("repository");
@@ -161,7 +157,7 @@ class FileNativeGitRepositoryProviderTest {
                 .isSameAs(created);
         assertThat(first.create("team/repo")).isInstanceOf(Result.Failure.class);
 
-        GitRepositories reopened = projects(rootDirectory, "team/repo");
+        GitProjectConfiguration reopened = projects(rootDirectory, "team/repo");
         assertThat(reopened.find("team/repo").valueOrFailure("repository").name())
                 .isEqualTo("team/repo");
         assertThat(reopened.registeredNames()).containsExactly("team/repo");
@@ -169,7 +165,7 @@ class FileNativeGitRepositoryProviderTest {
 
     @Test
     void rejectsInvalidPersistedRepositoryNames(@TempDir Path rootDirectory) throws IOException {
-        GitRepositories provider = projects(rootDirectory, "team/repo");
+        GitProjectConfiguration provider = projects(rootDirectory, "team/repo");
         provider.create("team/repo").valueOrFailure("repository");
         Path metadata = singlePathWithSuffix(
                 rootDirectory,
@@ -180,7 +176,7 @@ class FileNativeGitRepositoryProviderTest {
                 content.replace("name=team/repo", "name=Team/repo"),
                 StandardCharsets.UTF_8);
 
-        GitRepositories reopened = projects(rootDirectory, "team/repo");
+        GitProjectConfiguration reopened = projects(rootDirectory, "team/repo");
 
         assertThat(reopened.registeredNames()).containsExactly("team/repo");
         assertThat(reopened.find("team/repo")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
@@ -193,8 +189,8 @@ class FileNativeGitRepositoryProviderTest {
     void rejectsRepositoryRestoredUnderAnotherNamesDirectory(@TempDir Path rootDirectory) throws IOException {
         Path sourceRoot = rootDirectory.resolve("source");
         Path destinationRoot = rootDirectory.resolve("destination");
-        try (GitRepositories source = projects(sourceRoot, "team/source");
-             GitRepositories destination = projects(destinationRoot, "team/destination")) {
+        try (GitProjectConfiguration source = projects(sourceRoot, "team/source");
+             GitProjectConfiguration destination = projects(destinationRoot, "team/destination")) {
             source.create("team/source").valueOrFailure("source repository");
             destination.create("team/destination").valueOrFailure("destination repository");
         }
@@ -204,7 +200,7 @@ class FileNativeGitRepositoryProviderTest {
         Files.move(destinationDirectory, rootDirectory.resolve("backup"));
         Files.move(sourceDirectory, destinationDirectory);
 
-        try (GitRepositories reopened = projects(destinationRoot, "team/destination")) {
+        try (GitProjectConfiguration reopened = projects(destinationRoot, "team/destination")) {
             assertThat(reopened.registeredNames()).containsExactly("team/destination");
             assertThat(reopened.find("team/destination")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
                 assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);

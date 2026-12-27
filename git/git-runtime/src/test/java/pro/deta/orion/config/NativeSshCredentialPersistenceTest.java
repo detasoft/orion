@@ -1,5 +1,6 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -14,7 +15,6 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.internal.UserEmail;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.acl.AccessControlAccess;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -51,9 +51,9 @@ class NativeSshCredentialPersistenceTest {
 
     @Test
     void activatesAndReloadsANewKeyWithoutChangingOtherFiles() throws Exception {
-        GitRepositories provider =
-                FileTestSupport.projects(GitStorage.file(root, testRuntime.events()), "acl");
-        NativeGitRepository repository = provider.create("acl").valueOrFailure("create repository");
+        NativeGitRepository repository = GitStorage.file(root, testRuntime.events())
+                .create(RepositoryName.parse("acl")).valueOrFailure("create repository");
+        testRuntime.own(repository);
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
                 repository.ref("main").file("users.xml")), testRuntime.unstartedEvents());
         User alice = new User("alice", null, null, "alice@example.test",
@@ -105,11 +105,12 @@ class NativeSshCredentialPersistenceTest {
             service.onStop();
             editor.onStop();
         }
-        GitRepositories reopenedProvider = FileTestSupport.projects(
-                GitStorage.file(root, testRuntime.events()), "acl");
+        NativeGitRepository persisted = GitStorage.file(root, testRuntime.events())
+                .open(RepositoryName.parse("acl")).valueOrFailure("acl");
+        testRuntime.own(persisted);
         OrionConfigurationEditor reopenedEditor = new OrionConfigurationEditor(
                         new BlobOrionConfigurationStorage(new GitBlobStorage(
-                                reopenedProvider.find("acl").valueOrFailure("acl")
+                                persisted
                                         .ref("main").file("users.xml")), testRuntime.unstartedEvents()),
                         new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                         testRuntime.events());

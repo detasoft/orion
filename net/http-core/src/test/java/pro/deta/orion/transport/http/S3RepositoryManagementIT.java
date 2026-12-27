@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Timeout;
 import pro.deta.orion.auth.*;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.test.integration.TestConfiguration;
+import pro.deta.orion.transport.git.ConfiguredStorageManagement;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.GitStorage;
@@ -18,6 +21,7 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,40 +43,39 @@ class S3RepositoryManagementIT {
                      testRuntime.unstartedEvents()));
              S3Transport transport = new S3Transport();
              GitStorage storage = GitStorage.file(directory, testRuntime.events());
-             GitRepositories configured = new GitRepositories()) {
+             GitRepositoryFactory factory = new GitRepositoryFactory(new GitRepositories(), storage, Map.of())) {
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
-            StorageManagementFixture.State fixture =
-                    StorageManagementFixture.open(
-                            testRuntime, configured, List.of(organization), material);
-            ConfigurationSecrets secrets =
-                    new ConfigurationSecrets(
-                            () -> fixture.desired().editor().current().result()
-                                    .valueOrFailure("Cannot read configuration document"), material);
+            TestConfiguration desired =
+                    StorageManagementFixture.configuration(testRuntime, List.of(organization), material);
+            ConfigurationSecrets secrets = new ConfigurationSecrets(
+                    () -> desired.editor().current().result().valueOrFailure("Cannot read configuration document"),
+                    material);
             GitProjectConfiguration projects = new GitProjectConfiguration(
-                    storage, transport, testRuntime.events(), configured, secrets);
-            Runnable apply = () -> projects.apply(fixture.desired().editor().current().result()
+                    factory, transport, testRuntime.events(), secrets);
+            Runnable apply = () -> projects.apply(desired.editor().current().result()
                     .valueOrFailure("Cannot read configuration document"), name -> false);
-            testRuntime.own(fixture.desired().editor().onRevision(apply));
+            testRuntime.own(desired.editor().onRevision(apply));
             apply.run();
             SecurityContext actor = SecurityContext.createContext().withUserIdentity(new InternalUserImpl("root",
                     pro.deta.orion.auth.DefaultAccessControl.create("unused").grants()));
-            StorageManagement management = fixture.management();
+            StorageManagement management = new ConfiguredStorageManagement(
+                    desired.acl(), desired.editor(), material, projects);
             assertThat(management.saveConnection(actor, Optional.empty(), "v1", true,
                     new StorageManagement.S3Input("minio", server.endpoint(), "us-east-1", true,
                             server.accessKeyId(), server.secretAccessKey().toCharArray(), null, false)))
                     .isInstanceOf(StorageManagement.Success.class);
             S3StorageBinding binding = new S3StorageBinding(new ConnectionReference(ConnectionReference.Scope.SYSTEM, "minio"),
                     URI.create("s3://" + server.bucketName() + "/management"));
-            OrionAdminCreateRepositoryRoute http = new OrionAdminCreateRepositoryRoute(configured,
+            OrionAdminCreateRepositoryRoute http = new OrionAdminCreateRepositoryRoute(projects,
                     management, new com.fasterxml.jackson.databind.ObjectMapper());
             String json = "{\"name\":\"acme/team/archive\",\"connectionScope\":\"system\","
                     + "\"connection\":\"minio\",\"location\":\"" + binding.location() + "\"}";
             assertThat(http.doPost(StorageManagementFixture.request(json, actor, null)).status()).isEqualTo(201);
             assertThat(storage.exists(RepositoryName.parse("acme/team/archive"))).isFalse();
             assertThat(
-                            fixture.desired()
+                            desired
                                     .editor().current()
                                     .result().valueOrFailure("Cannot read configuration document")
                                     .organizations()
@@ -84,11 +87,11 @@ class S3RepositoryManagementIT {
                                     .storage())
                     .contains(binding);
             try (GitStorage fresh = GitStorage.file(directory, testRuntime.events());
-                 GitRepositories reopened = new GitRepositories()) {
-                new GitProjectConfiguration(fresh, transport, testRuntime.events(), reopened, secrets)
-                        .apply(fixture.desired().editor().current().result()
+                 GitRepositoryFactory reopened = new GitRepositoryFactory(new GitRepositories(), fresh, Map.of())) {
+                new GitProjectConfiguration(reopened, transport, testRuntime.events(), secrets)
+                        .apply(desired.editor().current().result()
                                 .valueOrFailure("Cannot read configuration document"), name -> false);
-                NativeGitRepository repository = reopened.find("acme/team/archive").valueOrFailure("reopen");
+                NativeGitRepository repository = reopened.repositories().find("acme/team/archive").valueOrFailure("reopen");
                 assertThat(repository.name()).isEqualTo("acme/team/archive");
                 assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
                 assertThat(repository.refs()).isEmpty();

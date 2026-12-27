@@ -216,7 +216,7 @@ class RuntimeHttpAdminApiIT {
                     "application/json",
                     OBJECT_MAPPER.writeValueAsBytes(Map.of("name", "denied-admin-project")));
             assertThat(withoutToken.status()).isEqualTo(HttpURLConnection.HTTP_FORBIDDEN);
-            assertThat(orion.repositoryProvider().exists("denied-admin-project")).isFalse();
+            assertThat(orion.component().gitProjects().exists("denied-admin-project")).isFalse();
 
             RuntimeHttpTestSupport.HttpResponse missingName = RuntimeHttpTestSupport.request(
                     "POST",
@@ -241,16 +241,20 @@ class RuntimeHttpAdminApiIT {
                     "application/json",
                     "{\"name\":\"malformed-project\"".getBytes(StandardCharsets.UTF_8));
             assertThat(invalidJson.status()).isEqualTo(HttpURLConnection.HTTP_BAD_REQUEST);
-            assertThat(orion.repositoryProvider().exists("malformed-project")).isFalse();
+            assertThat(orion.component().gitProjects().exists("malformed-project")).isFalse();
+            TestRuntimeBootstrap.updateConfiguration(orion.component(),
+                    orion.component().configurationEditor().current().revision(),
+                    pro.deta.orion.internal.ChangeMetadata.EMPTY,
+                    document -> TestRuntimeBootstrap.withProject(document, "acme/team/existing", "main"));
 
             RuntimeHttpTestSupport.HttpResponse validCreate = RuntimeHttpTestSupport.request(
                     "POST",
                     orion.httpUrl("/api/admin/repositories"),
                     TestBearerTokens.bearer(token),
                     "application/json",
-                    OBJECT_MAPPER.writeValueAsBytes(Map.of("name", "created-project")));
+                    OBJECT_MAPPER.writeValueAsBytes(Map.of("name", "acme/team/created-project")));
             assertThat(validCreate.status()).isEqualTo(HttpURLConnection.HTTP_CREATED);
-            assertThat(orion.repositoryProvider().exists("created-project")).isTrue();
+            assertThat(orion.component().gitProjects().exists("acme/team/created-project")).isTrue();
         }
     }
 

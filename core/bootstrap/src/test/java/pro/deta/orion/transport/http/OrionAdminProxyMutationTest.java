@@ -744,6 +744,7 @@ class OrionAdminProxyMutationTest {
         final MemoryStorage storage = new MemoryStorage();
         final pro.deta.orion.git.nativestorage.GitRepositories repositories =
                 new pro.deta.orion.git.nativestorage.GitRepositories();
+        final GitRepositoryFactory factory;
         final GitProxyConfiguration provider;
         final ConfigurationSecrets secrets;
         final OrionConfigurationEditor editor;
@@ -797,11 +798,11 @@ class OrionAdminProxyMutationTest {
                             () -> editor.current().result()
                                     .valueOrFailure("Cannot read configuration document"), material);
             GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
+            factory = new GitRepositoryFactory(repositories, gitStorage, java.util.Map.of());
             if (bootstrapSource != null) {
-                GitRepositoryFactory factory = new GitRepositoryFactory(repositories, gitStorage, java.util.Map.of());
                 factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, bootstrapSource);
             }
-            provider = new GitProxyConfiguration(repositories, gitStorage);
+            provider = new GitProxyConfiguration(factory);
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),
                     OrionRuntimeModule.proxyHostKeyDecisions(editor, audit::add));
             revisions = editor.onRevision(() -> provider.activate(editor::current, secrets));
@@ -920,7 +921,7 @@ class OrionAdminProxyMutationTest {
             decisions.close();
             ssh.stop(true);
             server.stop(0);
-            repositories.close();
+            factory.close();
             material.close();
         }
     }

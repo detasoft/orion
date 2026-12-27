@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.NonNull;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.auth.StorageManagement;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.data.GitProtocolVersion;
@@ -63,7 +63,7 @@ public class OrionGitRoute implements OrionHttpRoute {
 
     private final DefaultGitNativeRepositoryService repositoryService;
     private final GitTransportConfig gitTransportConfig;
-    private final GitRepositories repositoryProvider;
+    private final GitProjectConfiguration repositoryProvider;
     private final OrionGitPackfileHandler packfiles;
     private final StorageManagement storageManagement;
 
@@ -71,7 +71,7 @@ public class OrionGitRoute implements OrionHttpRoute {
     public OrionGitRoute(
             DefaultGitNativeRepositoryService repositoryService,
             GitTransportConfig gitTransportConfig,
-            GitRepositories repositoryProvider,
+            GitProjectConfiguration repositoryProvider,
             StorageManagement storageManagement) {
         this.repositoryService = Objects.requireNonNull(
                 repositoryService,

@@ -1,6 +1,6 @@
 dependencies {
     api 'jakarta.inject:jakarta.inject-api'
-    api project(':git:git-native-storage')
+    api project(':git:git-runtime')
     api('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
     }

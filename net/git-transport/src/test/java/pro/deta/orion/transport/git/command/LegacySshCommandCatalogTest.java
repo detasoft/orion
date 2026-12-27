@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.git.command;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.test.integration.TestConfiguration;
 
 import pro.deta.orion.test.util.OrionTestRuntime;
@@ -44,8 +46,7 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.decision.DecisionRegistry;
-import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachineDefinition;
 import pro.deta.orion.schema.acl.Grant;
@@ -463,30 +464,14 @@ class LegacySshCommandCatalogTest {
 
     }
 
-    private static final class RepositoryProvider extends GitRepositories {
-        @Override
-        public void close() {
-
+    private static final class RepositoryProvider extends GitProjectConfiguration {
+        RepositoryProvider() {
+            super(GitStorage.inMemory(new pro.deta.orion.event.OrionEventManager()));
         }
 
         @Override
         public List<String> registeredNames() {
             return List.of("zeta", "alpha");
-        }
-
-        @Override
-        public boolean exists(String repositoryName) {
-            return false;
-        }
-
-        @Override
-        public Result<NativeGitRepository> find(String repositoryName) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Result<NativeGitRepository> create(String repositoryName) {
-            throw new UnsupportedOperationException();
         }
     }
 

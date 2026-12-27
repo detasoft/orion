@@ -2,6 +2,7 @@ package pro.deta.orion.git.nativestorage;
 
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.util.Result;
 
 import java.util.concurrent.CompletableFuture;
@@ -22,12 +23,9 @@ class InMemoryNativeGitRepositoryProviderTest {
 
     @Test
     void canonicalizesNamesBeforeLookupAndCollisionChecks() {
-        GitRepositories provider = new GitRepositories();
-
-        GitStorage storage = GitStorage.inMemory(testRuntime.events());
-        testRuntime.own(storage);
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "team/repo");
         testRuntime.own(provider);
-        provider.replaceStorageBindings(java.util.Map.of("team/repo", storage));
         NativeGitRepository created = provider.create("team%2Frepo")
                 .valueOrFailure("repository");
 
@@ -55,7 +53,7 @@ class InMemoryNativeGitRepositoryProviderTest {
         };
         provider.register("repo", view);
         try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
-            Future<?> first = executor.submit(provider::close);
+            Future<?> first = executor.submit(() -> provider.close());
             Future<?> second;
             try {
                 assertThat(closing.await(5, TimeUnit.SECONDS)).isTrue();
@@ -82,11 +80,11 @@ class InMemoryNativeGitRepositoryProviderTest {
     void rejectsInvalidNamesBeforeAccessingStorage() {
         GitRepositories provider = new GitRepositories();
 
-        assertThatThrownBy(() -> provider.exists("Repo"))
+        assertThatThrownBy(() -> provider.isRegistered("Repo"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> provider.find("../repo"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> provider.create("repo.git"))
+        assertThatThrownBy(() -> provider.registered("repo.git"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

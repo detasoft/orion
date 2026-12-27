@@ -1,11 +1,10 @@
 package pro.deta.orion.transport.git;
 
-import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.wire.GitWireConfiguration;
 import pro.deta.orion.git.parser.wire.advertisement.GitAdvertisedRef;
@@ -25,12 +24,12 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesRefsFromFileBackedRepositoryProvider(@TempDir Path rootDirectory) throws Exception {
-        GitRepositories firstProvider =
-                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
+        GitProjectConfiguration firstProvider =
+                GitProjectConfiguration.forTests(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(firstProvider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
-        GitRepositories secondProvider =
-                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
+        GitProjectConfiguration secondProvider =
+                GitProjectConfiguration.forTests(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(secondProvider);
 
         GitV1Advertisement advertisement = legacyUploadPackAdvertisement(service, request("demo"));
@@ -41,7 +40,8 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesHeadFirstAndSortsRepositoryRefs() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/tags/v1", NULL_ID, TAG_ID));
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
@@ -74,7 +74,8 @@ class GitWireAdvertisementTest {
 
     @Test
     void keepsUnbornHeadTargetWhenAnotherBranchExists() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/master", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -89,7 +90,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void omitsEachDisabledUploadPackCapabilityWithoutReorderingOthers() throws Exception {
-        GitRepositories provider = providerWithMainRef(testRuntime);
+        GitProjectConfiguration provider = providerWithMainRef(testRuntime);
         List<UploadCapabilityCase> cases = List.of(
                 new UploadCapabilityCase(
                         uploadConfiguration(false, true, true, true, true, true),
@@ -204,7 +205,8 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesReceivePackRefsAndCapabilities() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -229,7 +231,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void omitsEachDisabledReceivePackCapabilityWithoutReorderingOthers() throws Exception {
-        GitRepositories provider = providerWithMainRef(testRuntime);
+        GitProjectConfiguration provider = providerWithMainRef(testRuntime);
         List<ReceiveCapabilityCase> cases = List.of(
                 new ReceiveCapabilityCase(
                         receiveConfiguration(false, true, true, true, true),
@@ -297,7 +299,8 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesEmptyReceivePackRepositoryWithPseudoRef() throws Exception {
-        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
+        GitProjectConfiguration provider = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), "demo");
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
 
         GitV1Advertisement advertisement = legacyReceivePackAdvertisement(service, receiveRequest("demo"));
