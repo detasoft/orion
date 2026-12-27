@@ -1154,6 +1154,6 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     }
 
     private static ConfigurationSecrets secrets(OrionDocument document) {
-        return new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
+        return new ConfigurationSecrets(() -> document, new OrionKeyMaterial());
     }
 }

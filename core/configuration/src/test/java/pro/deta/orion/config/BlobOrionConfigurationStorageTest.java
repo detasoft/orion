@@ -47,7 +47,7 @@ class BlobOrionConfigurationStorageTest {
             assertThat(snapshot.result()).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.INVALID_CONTENT));
             OrionConfigurationEditor editor =
-                    new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                    new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
             assertThat(editor.status().validation()).isEqualTo("invalid");
             assertThat(editor.status().storedRevision()).contains("1");
             assertThat(editor.status().activeRevision()).isEmpty();
@@ -104,7 +104,7 @@ class BlobOrionConfigurationStorageTest {
             InMemoryBlobStorage source = new InMemoryBlobStorage(validXml(), false, runtime.events());
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
                 OrionConfigurationEditor editor =
-                        new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                        new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
                 runtime.own(editor::onStop);
                 editor.onStart();
                 OrionDocumentRevision initial = editor.current();
@@ -131,7 +131,7 @@ class BlobOrionConfigurationStorageTest {
             InMemoryBlobStorage source = new InMemoryBlobStorage(validXml(), false, runtime.events());
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
                 OrionConfigurationEditor editor =
-                        new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                        new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
                 runtime.own(editor::onStop);
                 editor.onStart();
                 VcRevision initial = editor.current().revision();
@@ -160,7 +160,7 @@ class BlobOrionConfigurationStorageTest {
             assertThat(storage.load().result()).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
             OrionConfigurationEditor editor =
-                    new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                    new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
             assertThat(editor.status().validation()).isEqualTo("unavailable");
             assertThat(editor.status().storedRevision()).isEmpty();
         }
@@ -174,7 +174,7 @@ class BlobOrionConfigurationStorageTest {
             assertThat(storage.load().result()).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL));
             OrionConfigurationEditor editor =
-                    new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), runtime.events());
+                    new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
             assertThat(editor.status().validation()).isEqualTo("unavailable");
             assertThat(editor.status().storedRevision()).contains("unreadable");
         }

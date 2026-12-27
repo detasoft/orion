@@ -114,7 +114,7 @@ class GitBlobStorageTest {
                 testRuntime.events());
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
             OrionConfigurationEditor editor = new OrionConfigurationEditor(
-                    storage, OrionKeyMaterial.unavailable(), testRuntime.events());
+                    storage, new OrionKeyMaterial(), testRuntime.events());
             testRuntime.own(editor::onStop);
             editor.onStart();
             OrionDocumentRevision initial = editor.current();

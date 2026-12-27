@@ -275,7 +275,7 @@ class OrionRuntimeModuleTest {
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), factory, repositories, events))
                 .rootPasswordReset(new RootPasswordReset(false))
-                .keyMaterial(OrionKeyMaterial.unavailable().selectSigningKeys(
+                .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .sshHostKeyProvider(session -> {
                     throw new IllegalStateException("SSH host key material is not available");

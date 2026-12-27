@@ -25,7 +25,7 @@ final class StorageManagementFixture {
             pro.deta.orion.test.util.OrionTestRuntime events,
             GitRepositories repositories,
             List<OrionDocument.Organization> orgs) {
-        return open(events, repositories, orgs, OrionKeyMaterial.unavailable()).management();
+        return open(events, repositories, orgs, new OrionKeyMaterial()).management();
     }
 
     static State open(

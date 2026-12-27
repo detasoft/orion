@@ -275,7 +275,7 @@ class NativeGitOrionConfigurationStorageTest {
     private OrionConfigurationEditor editor(OrionVersionedConfigurationStorage storage) {
         return new OrionConfigurationEditor(
                 storage,
-                pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable(),
+                new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                 testRuntime.events());
     }
 

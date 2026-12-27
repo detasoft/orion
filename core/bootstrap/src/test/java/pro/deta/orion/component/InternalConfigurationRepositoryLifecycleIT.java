@@ -972,13 +972,13 @@ class InternalConfigurationRepositoryLifecycleIT {
     }
 
     private static OrionComponent component(BootstrapConfiguration configuration) {
-        return component(configuration, OrionKeyMaterial.unavailable());
+        return component(configuration, new OrionKeyMaterial());
     }
 
     private static OrionComponent component(
             BootstrapConfiguration configuration,
             RootPasswordReset rootPasswordReset) {
-        return component(configuration, rootPasswordReset, OrionKeyMaterial.unavailable());
+        return component(configuration, rootPasswordReset, new OrionKeyMaterial());
     }
 
     private static OrionComponent component(

@@ -102,7 +102,7 @@ class OrionAdminTransportsRouteTest {
                 List.of(), List.of()),
                 List.of()), Optional.of("test-revision"));
         JettyHTTPServer server = new JettyHTTPServer(
-                configuration, desiredState.editor(), OrionKeyMaterial.unavailable(), servlet, null, null);
+                configuration, desiredState.editor(), new OrionKeyMaterial(), servlet, null, null);
         server.onStart();
 
         try {
@@ -146,7 +146,7 @@ class OrionAdminTransportsRouteTest {
                         List.of(), List.of()),
                 List.of()), Optional.of("test-revision"));
         JettyHTTPServer server = new JettyHTTPServer(
-                configuration, desiredState.editor(), OrionKeyMaterial.unavailable(), null, null, null) {
+                configuration, desiredState.editor(), new OrionKeyMaterial(), null, null, null) {
             @Override
             public int boundHttpsPort() {
                 return 9443;

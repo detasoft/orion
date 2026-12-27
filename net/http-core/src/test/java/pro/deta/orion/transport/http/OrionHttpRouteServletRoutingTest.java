@@ -272,7 +272,7 @@ class OrionHttpRouteServletRoutingTest {
         return new OrionAdminAcmeCertificateRoute(
                 new AcmeCertificateService(
                         desired.editor(),
-                        OrionKeyMaterial.unavailable(),
+                        new OrionKeyMaterial(),
                         new AcmeCertificateIssuer(null),
                         null, events.executor()),
                 OBJECT_MAPPER);

@@ -65,7 +65,7 @@ class GitConfigurationTest {
                     List.of(), List.of()), List.of());
             VcRevision.Stored first = storage.save(new VcRevision.Absent(), published, ChangeMetadata.EMPTY);
             runtime.awaitEvents();
-            OrionKeyMaterial keys = OrionKeyMaterial.unavailable();
+            OrionKeyMaterial keys = new OrionKeyMaterial();
             OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, keys, runtime.events());
             editor.onStart();
             runtime.own(editor::onStop);

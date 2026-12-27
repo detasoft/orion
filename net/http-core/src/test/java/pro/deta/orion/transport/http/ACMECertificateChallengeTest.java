@@ -115,7 +115,7 @@ public class ACMECertificateChallengeTest {
         JettyHTTPServer server = new JettyHTTPServer(
                 orionConfiguration,
                 desiredStateWithoutHttps().editor(),
-                OrionKeyMaterial.unavailable(),
+                new OrionKeyMaterial(),
                 rootServlet,
                 null, null);
         server.onStart();

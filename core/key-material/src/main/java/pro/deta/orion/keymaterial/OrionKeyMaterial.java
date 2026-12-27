@@ -87,10 +87,6 @@ public class OrionKeyMaterial implements AutoCloseable {
         return keys;
     }
 
-    public static OrionKeyMaterial unavailable() {
-        return new OrionKeyMaterial();
-    }
-
     public boolean hasDurableSnapshot() {
         requireAvailable();
         return owner.hasDurableSnapshot();

@@ -166,7 +166,7 @@ class OrionConfigurationEditorTest {
         private final OrionEventManager events = runtime.events();
         private final MemoryStorage storage = new MemoryStorage(events);
         private final OrionConfigurationEditor editor =
-                new OrionConfigurationEditor(storage, OrionKeyMaterial.unavailable(), events);
+                new OrionConfigurationEditor(storage, new OrionKeyMaterial(), events);
 
         private Fixture() {
             runtime.own(editor::onStop);

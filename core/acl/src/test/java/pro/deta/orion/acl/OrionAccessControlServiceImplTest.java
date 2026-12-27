@@ -898,7 +898,7 @@ class OrionAccessControlServiceImplTest {
     void missingHttpsMaterialRetainsTheLastPublishedDocumentAndAcl() throws Exception {
         OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
         try (ServiceFixture fixture = fixture(initial, testServerIdentity(), new OrionPasswordHashingService(),
-                OrionKeyMaterial.unavailable())) {
+                new OrionKeyMaterial())) {
             OrionDocumentRevision lastValid = fixture.editor.current();
             OrionHttpsConfiguration https = new OrionHttpsConfiguration(true, "localhost", 8443,
                     URI.create("https://localhost:8443"),

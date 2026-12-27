@@ -235,7 +235,7 @@ class OrionAdminKeyMaterialRouteTest {
 
     @Test
     void reportsUnavailableMaterialAsAServiceFailure() {
-        assertThat(post(OrionKeyMaterial.unavailable(), """
+        assertThat(post(new OrionKeyMaterial(), """
                 {"alias":"account","purpose":"ACME_ACCOUNT"}
                 """).status()).isEqualTo(503);
     }

@@ -79,7 +79,7 @@ class NativeSshCredentialPersistenceTest {
         generator.initialize(2048);
         KeyPair key = generator.generateKeyPair();
         OrionConfigurationEditor editor = new OrionConfigurationEditor(storage,
-                pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable(),
+                new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                 testRuntime.events());
         OrionAccessControlServiceImpl service = service(editor);
         try {
@@ -115,7 +115,7 @@ class NativeSshCredentialPersistenceTest {
                                     reopenedProvider,
                                     reopenedProvider.openForRead("acl").valueOrFailure("acl").ref("main"),
                                     "users.xml")), testRuntime.unstartedEvents()),
-                        pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable(),
+                        new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                         testRuntime.events());
         OrionAccessControlServiceImpl reopened = service(reopenedEditor);
         try {
@@ -139,7 +139,7 @@ class NativeSshCredentialPersistenceTest {
         return new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(),
                 new RootPasswordReset(false),
-                OrionKeyMaterial.unavailable().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
+                new OrionKeyMaterial().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
                 new BootstrapConfiguration(),
                 editor);
     }

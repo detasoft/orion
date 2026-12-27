@@ -57,7 +57,7 @@ class ConfiguredS3StorageTest {
         GitRepositories repositories = new GitRepositories();
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl()),
                 List.of());
-        ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, OrionKeyMaterial.unavailable());
+        ConfigurationSecrets secrets = new ConfigurationSecrets(() -> document, new OrionKeyMaterial());
         CompletableFuture<Void> entered = new CompletableFuture<>();
         CompletableFuture<Void> activate = new CompletableFuture<>();
         FutureTask<Void> operation = new FutureTask<>(() -> transport.operation(() -> {
@@ -280,7 +280,7 @@ class ConfiguredS3StorageTest {
             fixture.bind("local", true, null, null);
             fixture.local.create("acme/dev/local").valueOrFailure("local data");
             ConfigurationSecrets unavailable = new ConfigurationSecrets(fixture.current::get,
-                    OrionKeyMaterial.unavailable());
+                    new OrionKeyMaterial());
             new GitProjectConfiguration(fixture.storage, fixture.transport, testRuntime.events(),
                     fixture.provider, unavailable).apply(fixture.current.get(), ignored -> false);
             assertThat(fixture.provider.exists("acme/dev/local")).isTrue();

@@ -420,7 +420,7 @@ class JettyHTTPServerIT {
             BootstrapConfiguration bootstrap = httpConfiguration(false);
             bootstrap.getTransport().setHttp(new HttpTransportConfig("127.0.0.1", occupied.getLocalPort()));
             JettyHTTPServer server = server(
-                    bootstrap, desiredStateWithoutHttps(testRuntime), OrionKeyMaterial.unavailable(), new OkRoute());
+                    bootstrap, desiredStateWithoutHttps(testRuntime), new OrionKeyMaterial(), new OkRoute());
 
             assertThatThrownBy(server::onStart)
                     .isInstanceOf(IllegalStateException.class)
@@ -434,7 +434,7 @@ class JettyHTTPServerIT {
         BootstrapConfiguration bootstrap = httpConfiguration(true);
         bootstrap.getTransport().getHttp().setBacklog(37);
         JettyHTTPServer server = server(
-                bootstrap, desiredStateWithoutHttps(testRuntime), OrionKeyMaterial.unavailable(), new OkRoute());
+                bootstrap, desiredStateWithoutHttps(testRuntime), new OrionKeyMaterial(), new OkRoute());
         server.onStart();
 
         try {
@@ -452,7 +452,7 @@ class JettyHTTPServerIT {
         BootstrapConfiguration bootstrap = httpConfiguration(true);
         BlockingRoute route = new BlockingRoute();
         JettyHTTPServer server = server(
-                bootstrap, desiredStateWithoutHttps(testRuntime), OrionKeyMaterial.unavailable(), route);
+                bootstrap, desiredStateWithoutHttps(testRuntime), new OrionKeyMaterial(), route);
         ExecutorService clientExecutor = Executors.newSingleThreadExecutor();
         server.onStart();
 
@@ -476,7 +476,7 @@ class JettyHTTPServerIT {
         JettyHTTPServer server = server(
                 httpConfiguration(true),
                 desiredStateWithoutHttps(testRuntime),
-                OrionKeyMaterial.unavailable(),
+                new OrionKeyMaterial(),
                 new JavascriptRoute());
         server.onStart();
 

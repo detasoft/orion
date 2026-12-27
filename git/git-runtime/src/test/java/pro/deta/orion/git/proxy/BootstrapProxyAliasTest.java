@@ -35,7 +35,7 @@ class BootstrapProxyAliasTest {
     private final AtomicInteger fetches = new AtomicInteger();
     private final AtomicReference<OrionDocumentRevision> current = new AtomicReference<>();
     private final ConfigurationSecrets secrets = new ConfigurationSecrets(
-            () -> current.get().result().valueOrFailure("document"), OrionKeyMaterial.unavailable());
+            () -> current.get().result().valueOrFailure("document"), new OrionKeyMaterial());
 
     @Test
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {

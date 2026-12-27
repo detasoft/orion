@@ -52,7 +52,7 @@ class AcmeAdministrationTest {
         ObjectMapper mapper = new ObjectMapper();
         OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(new OrionHttpRouteRegistry(Set.of(
                 new OrionAdminAcmeConfigurationRoute(null, mapper, null),
-                new OrionAdminKeyMaterialRoute(OrionKeyMaterial.unavailable(), mapper),
+                new OrionAdminKeyMaterialRoute(new OrionKeyMaterial(), mapper),
                 new OrionAdminAcmeCertificateRoute(null, mapper))), new OrionHttpResponseWriter(mapper));
         for (SecurityContext context : List.of(SecurityContext.createContext(),
                 SecurityContext.createContext().withUserIdentity(new InternalUserImpl("reader", List.of())))) {
@@ -80,7 +80,7 @@ class AcmeAdministrationTest {
         TestConfiguration desired = new TestConfiguration(events);
         desired.publish(OrionDocument.withAccessControl(new AccessControl()), Optional.of("revision"));
         AcmeCertificateService configuration = new AcmeCertificateService(desired.editor(),
-                OrionKeyMaterial.unavailable(), null, null, events.executor());
+                new OrionKeyMaterial(), null, null, events.executor());
         ObjectMapper mapper = new ObjectMapper();
         OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(new OrionHttpRouteRegistry(Set.of(
                 new OrionAdminAcmeConfigurationRoute(configuration, mapper, null))), new OrionHttpResponseWriter(mapper));

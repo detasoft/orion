@@ -274,7 +274,7 @@ class OrionStartupIT {
             OrionComponent orionComponent = TestRuntimeBootstrap
                     .componentBuilder(
                             configuration,
-                            OrionKeyMaterial.unavailable(),
+                            new OrionKeyMaterial(),
                             session -> {
                         throw new IllegalStateException("SSH host key material is not available");
                     })

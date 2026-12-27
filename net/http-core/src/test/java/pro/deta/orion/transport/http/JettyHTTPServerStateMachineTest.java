@@ -38,7 +38,7 @@ class JettyHTTPServerStateMachineTest {
                 new JettyHTTPServer(
                         new BootstrapConfiguration(),
                         desiredState.editor(),
-                        OrionKeyMaterial.unavailable(),
+                        new OrionKeyMaterial(),
                         null,
                         null,
                         null);
@@ -56,7 +56,7 @@ class JettyHTTPServerStateMachineTest {
                         GitRepositories.inMemory(events.events())) {
             AtomicInteger attempts = new AtomicInteger();
             JettyHTTPServer server = new JettyHTTPServer(
-                    new BootstrapConfiguration(), null, OrionKeyMaterial.unavailable(), null, null, null) {
+                    new BootstrapConfiguration(), null, new OrionKeyMaterial(), null, null, null) {
                 private boolean running;
 
                 @Override public void onStart() { running = true; }

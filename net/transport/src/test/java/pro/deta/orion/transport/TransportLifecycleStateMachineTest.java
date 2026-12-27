@@ -164,7 +164,7 @@ class TransportLifecycleStateMachineTest {
                 List.of(), List.of()),
                 List.of()), Optional.of("test-revision"));
         return new JettyHTTPServerStateMachine(() -> new JettyHTTPServer(
-                disabled, desiredState.editor(), OrionKeyMaterial.unavailable(), null, null, null),
+                disabled, desiredState.editor(), new OrionKeyMaterial(), null, null, null),
                 () -> { throw new AssertionError("Disabled HTTP must not start Git cleanup"); },
                 testRuntime.unstartedEvents(), testRuntime.executor());
     }

@@ -76,7 +76,7 @@ class OrionGitRouteNativeTest {
         OrionDocument.Organization org = new OrionDocument.Organization(organization, "", List.of(alice),
                 List.of(), List.of(), List.of(team), List.of(), List.of(), List.of(), List.of());
         StorageManagementFixture.State fixture = StorageManagementFixture.open(testRuntime, provider, List.of(org),
-                pro.deta.orion.keymaterial.OrionKeyMaterial.unavailable());
+                new pro.deta.orion.keymaterial.OrionKeyMaterial());
         SecurityContext actor = SecurityContext.createContext().withUserIdentity(new InternalUserImpl("alice",
                 organization, () -> fixture.desired().editor().current().result().valueOrFailure("configuration")));
         if (apiCreation) {
