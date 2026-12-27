@@ -11,7 +11,6 @@ import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.OrionAccessControlService;
 import pro.deta.orion.auth.AuthenticationResult;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Credential;
@@ -111,9 +110,8 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
                         assertThat(userIds(initialAcl.body().getBytes(StandardCharsets.UTF_8)))
                                 .contains("root", expectedUser);
                         assertUserAuthenticates(component.orionAccessControlService(), expectedUser);
-                        String cache = bootstrap.gitRepositoryFactory()
-                                .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
-                                        .orElseThrow();
+                        String cache = bootstrap.repositoryProvider()
+                                .retained("bootstrap-config").repositoryId().name();
                         assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cache);
 
                         if (launch == 0) {

@@ -19,7 +19,6 @@ import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -135,10 +134,10 @@ class S3BootstrapProxyColdStartIT {
                     assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                     assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
-                    cacheName = bootstrap.gitRepositoryFactory()
-                            .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
-                    assertThat(bootstrap.gitRepositoryFactory()
-                            .bootstrapRepositoryName(GitRepositoryFactory.MATERIAL_SOURCE)).contains(cacheName);
+                    cacheName = bootstrap.repositoryProvider()
+                            .retained("bootstrap-config").repositoryId().name();
+                    assertThat(bootstrap.repositoryProvider()
+                            .retained("bootstrap-material-set").repositoryId().name()).isEqualTo(cacheName);
                     OrionComponent component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                     try {

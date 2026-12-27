@@ -39,7 +39,6 @@ import pro.deta.orion.auth.AccessControlCredentialUpdate;
 import pro.deta.orion.auth.AccessControlRepositoryGrantUpdate;
 import pro.deta.orion.auth.AccessControlUserUpdate;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.Credential;
 import pro.deta.orion.schema.acl.CredentialType;
@@ -245,9 +244,8 @@ class BootstrapProxyEndpointIT {
                                 }
                             }
                         }
-                        String cache = bootstrap.gitRepositoryFactory()
-                                .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
-                                        .orElseThrow();
+                        String cache = bootstrap.repositoryProvider()
+                                .retained("bootstrap-config").repositoryId().name();
                         assertThat(bootstrap.repositoryProvider().retained(ENDPOINT).eventSource())
                                 .isSameAs(bootstrap.repositoryProvider().retained("bootstrap-config").eventSource());
                         if (launch == 0 && "http".equals(transport)) {
