@@ -25,6 +25,7 @@ import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.util.OrionUtils;
+import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.util.VcChangeDescription;
 
@@ -205,8 +206,14 @@ class ConfiguredS3StorageTest {
             fixture.connection(true, "archive", endpoint, "us-east-1", "id", "old-key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
             NativeGitRepository original = fixture.projects.create("acme/dev/repo").valueOrFailure("create");
+            fixture.bind("pending", true, "archive", "s3://bucket/prefix");
+            wire.authorizations.clear();
             fixture.apply(fixture.current.get().replaceAccessControl(new AccessControl()));
             assertThat(fixture.projects.find("acme/dev/repo").valueOrFailure("unchanged")).isSameAs(original);
+            assertThat(wire.authorizations.size()).isZero();
+            assertThat(fixture.projects.find("acme/dev/pending")).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
+            assertThat(wire.authorizations).isNotEmpty();
             fixture.connection(true, "archive", endpoint, "us-east-1", "id", "new-key", null);
             assertThat(fixture.projects.find("acme/dev/repo").valueOrFailure("rotate")).isNotSameAs(original);
         }

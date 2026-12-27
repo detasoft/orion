@@ -182,15 +182,19 @@ public class GitProjectConfiguration implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid repository name: " + key);
             }
         }
-        bindings.forEach((name, storage) -> {
+        Map<String, GitStorage> previous = bindings;
+        previous.forEach((name, storage) -> {
             if (storage != projects.get(name)) repositories.unregister(name);
         });
         bindings = Map.copyOf(projects);
-        projects.forEach((name, storage) -> open(name, storage).onFailure(failure -> {
-            if (failure.code() != Result.FailureCode.NOT_FOUND) {
-                log.warn("Cannot open Git repository {} during configuration, will retry on access", name);
-            }
-        }));
+        projects.forEach((name, storage) -> {
+            if (previous.get(name) == storage) return;
+            open(name, storage).onFailure(failure -> {
+                if (failure.code() != Result.FailureCode.NOT_FOUND) {
+                    log.warn("Cannot open Git repository {} during configuration, will retry on access", name);
+                }
+            });
+        });
     }
 
     private static Optional<ConfigurationSecret> secret(List<ConfigurationSecret> entries, Optional<String> id) {
