@@ -141,9 +141,9 @@ class GitFileBindingTest {
         GitRepositories provider = new GitRepositories(
                 pro.deta.orion.git.nativestorage.GitStorage.inMemory(runtime.events())) {
             @Override
-            public pro.deta.orion.util.Result<NativeGitRepository> openForRead(String name) {
+            public pro.deta.orion.util.Result<NativeGitRepository> find(String name) {
                 opens.incrementAndGet();
-                return super.openForRead(name);
+                return super.find(name);
             }
         };
         runtime.own(provider);

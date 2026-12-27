@@ -151,7 +151,7 @@ class GitFileAccessLifecycleTest {
         GitRepositories provider = new GitRepositories(
                 GitStorage.inMemory(testRuntime.events())) {
             @Override
-            public Result<NativeGitRepository> openForWrite(String name) {
+            public Result<NativeGitRepository> find(String name) {
                 NativeGitRepository source = retained(name);
                 GitStorageApi storage = proxy(GitStorageApi.class, (ignored, method, args) -> {
                     Object delegate = invoke(source.storage(), method, args);
@@ -192,7 +192,7 @@ class GitFileAccessLifecycleTest {
             assertThat(files.entry("docs/api").list().getFirst().mode()).isEqualTo(FileMode.EXECUTABLE_FILE);
         }
         reads.clear();
-        NativeGitRepository observed = provider.openForWrite("demo").valueOrFailure("repository");
+        NativeGitRepository observed = provider.find("demo").valueOrFailure("repository");
         try (GitFileAccess files = observed.openFiles(commit)) {
             assertThat(files.entry("docs/api").list()).hasSize(2);
             assertThat(files.entry(path).readBytes()).containsExactly(1);

@@ -81,7 +81,7 @@ class GitConfigurationTest {
             git.start();
             assertThat(router.applied(first)).isTrue();
             String alias = binding.publicRepositoryName();
-            NativeGitRepository handle = repositories.openForWrite(alias).valueOrFailure("public alias");
+            NativeGitRepository handle = repositories.find(alias).valueOrFailure("public alias");
             GitFile publicFile = new GitFile(repositories, handle.ref("main"), "orion.xml");
             CommitId firstId = new CommitId(first.value());
             byte[] original = publicFile.read(firstId);
@@ -93,13 +93,13 @@ class GitConfigurationTest {
                 assertThatThrownBy(() -> publicFile.read(firstId)).isInstanceOf(IllegalStateException.class);
                 assertThat(file.read(firstId)).isEqualTo(original);
             }
-            assertThat(repositories.openForRead(alias).isFailure()).isTrue();
+            assertThat(repositories.find(alias).isFailure()).isTrue();
             assertThatThrownBy(handle::refs).isInstanceOf(IllegalStateException.class);
             VcRevision.Stored third = storage.save(second, published, ChangeMetadata.EMPTY);
             assertThat(OrionUtils.waitForCondition(() -> router.applied(third))).isTrue();
             assertThat(editor.current().revision()).isEqualTo(third);
             assertThat(publicFile.read(firstId)).isEqualTo(original);
-            assertThat(repositories.openForRead(alias).isFailure()).isFalse();
+            assertThat(repositories.find(alias).isFailure()).isFalse();
         }
     }
 

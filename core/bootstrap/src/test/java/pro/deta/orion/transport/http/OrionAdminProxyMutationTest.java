@@ -86,7 +86,7 @@ class OrionAdminProxyMutationTest {
                             .getFirst()
                             .publicRepositoryName();
 
-            assertThatThrownBy(() -> f.repositories.openForRead(repository))
+            assertThatThrownBy(() -> f.repositories.find(repository))
                     .isInstanceOf(IllegalStateException.class);
 
             assertThat(f.decisions.list(OPERATOR)).hasSize(1);

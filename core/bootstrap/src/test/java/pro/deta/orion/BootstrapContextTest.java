@@ -1322,7 +1322,7 @@ class BootstrapContextTest {
              BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
             String cache = context.gitRepositoryFactory()
                     .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
-            NativeGitRepository source = context.repositoryProvider().openForWrite("bootstrap-config")
+            NativeGitRepository source = context.repositoryProvider().find("bootstrap-config")
                     .valueOrFailure("remote configuration source");
             OrionComponent component = runtimeComponent(configuration, context);
             var lifecycle = component.orionApplicationLifecycle();

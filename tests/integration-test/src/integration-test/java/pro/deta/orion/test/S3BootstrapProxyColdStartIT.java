@@ -152,7 +152,7 @@ class S3BootstrapProxyColdStartIT {
                                 bootstrap.keyMaterial());
                         assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
                         assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cacheName);
-                        NativeGitRepository cache = bootstrap.repositoryProvider().openForRead("bootstrap-config")
+                        NativeGitRepository cache = bootstrap.repositoryProvider().find("bootstrap-config")
                                 .valueOrFailure("hydrated S3 proxy cache");
                         assertThat(
                                         cache.ref(REF).<byte[], Exception>read(
@@ -171,7 +171,7 @@ class S3BootstrapProxyColdStartIT {
 
                         refreshedRevision = repository.refs().get(REF);
                         assertThat(refreshedRevision).isNotEqualTo(initialRevision);
-                        bootstrap.repositoryProvider().openForRead("bootstrap-config").valueOrFailure("refresh S3 proxy cache");
+                        bootstrap.repositoryProvider().find("bootstrap-config").valueOrFailure("refresh S3 proxy cache");
                         assertThat(
                                         cache.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("marker.txt").readBytes()))

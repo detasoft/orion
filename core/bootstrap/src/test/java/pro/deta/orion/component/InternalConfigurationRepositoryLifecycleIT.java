@@ -561,7 +561,7 @@ class InternalConfigurationRepositoryLifecycleIT {
         byte[] secondaryAcl = defaultAclBytes("old-root-password");
         OrionComponent reset = component(configuration, new RootPasswordReset(true));
         NativeGitRepository repository = reset.nativeGitRepositoryProvider()
-                .openForWrite("bootstrap-config")
+                .find("bootstrap-config")
                 .valueOrFailure("configuration repository");
         FileTestSupport.initialize(repository, CONFIGURATION_REF);
         try (GitFileAccess fileAccess =

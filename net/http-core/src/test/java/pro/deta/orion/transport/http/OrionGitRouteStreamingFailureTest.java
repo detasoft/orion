@@ -71,7 +71,7 @@ class OrionGitRouteStreamingFailureTest {
             }
 
             @Override
-            public Result<pro.deta.orion.git.nativestorage.NativeGitRepository> openForRead(String repositoryName) {
+            public Result<pro.deta.orion.git.nativestorage.NativeGitRepository> find(String repositoryName) {
                 if (commit) {
                     try {
                         activeResponse.get().flushBuffer();

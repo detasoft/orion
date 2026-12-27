@@ -186,7 +186,7 @@ class ConfiguredStorageManagementTest {
         try (GitRepositoryContext context = service.open(
                 GitWireBootstrap.sshCommandData("git-receive-pack 'acme/team/local'", null), hook,
                 Optional.empty(), () -> management.prepareRepository(actor, "acme/team/local"))) {
-            NativeGitRepository repository = repositories.openForWrite("acme/team/local")
+            NativeGitRepository repository = repositories.find("acme/team/local")
                     .valueOrFailure("repository");
             ObjectId object = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
             assertThat(context.publish(Optional.empty(), List.of(RefUpdate.fromWire("refs/heads/main",

@@ -31,8 +31,7 @@ import java.util.function.Supplier;
  */
 public final class GitFile {
     private final Supplier<NativeGitRepository> retained;
-    private final Supplier<NativeGitRepository> reader;
-    private final Supplier<NativeGitRepository> writer;
+    private final Supplier<NativeGitRepository> currentRepository;
     private final String repositoryName;
     private final String ref;
     private final Path path;
@@ -43,8 +42,7 @@ public final class GitFile {
         this.ref = ref.id().value();
         this.path = GitFileApiSupport.gitPath(path);
         retained = () -> provider.retained(repositoryName);
-        reader = () -> provider.openForRead(repositoryName).valueOrFailure("Cannot open Git file repository");
-        writer = () -> provider.openForWrite(repositoryName).valueOrFailure("Cannot open Git file repository");
+        currentRepository = () -> provider.find(repositoryName).valueOrFailure("Cannot open Git file repository");
     }
 
     public GitFile(NativeGitRepository repository, VcRevision.Ref ref, String path) {
@@ -52,15 +50,14 @@ public final class GitFile {
         this.ref = ref.value();
         this.path = GitFileApiSupport.gitPath(path);
         retained = () -> repository;
-        reader = () -> {
+        currentRepository = () -> {
             repository.refresh();
             return repository;
         };
-        writer = reader;
     }
 
     public Optional<CommitId> revision() {
-        NativeGitRepository repository = reader.get();
+        NativeGitRepository repository = currentRepository.get();
         try {
             return repository.ref(ref).head().map(revision -> new CommitId(revision.value()));
         } catch (IOException failure) {
@@ -89,7 +86,7 @@ public final class GitFile {
     public CommitId write(CommitId expectedRevision, byte[] bytes, VcChangeDescription metadata)
             throws IOException {
         Objects.requireNonNull(bytes, "bytes");
-        NativeGitRepository repository = writer.get();
+        NativeGitRepository repository = currentRepository.get();
         GitRef branch = repository.ref(ref);
         try (GitFileAccess files = branch.openOrEmpty()) {
             CommitId current = files.baseRevision() instanceof VcRevision.Stored stored

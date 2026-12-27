@@ -276,7 +276,7 @@ class RemoteBootstrapConfigurationIT {
                             var materialRefs = materialRepository.refs();
                             {
                                 NativeGitRepository modifiedRepository =
-                                        provider.openForWrite("bootstrap-config")
+                                        provider.find("bootstrap-config")
                                                 .valueOrFailure("configuration proxy");
                                 FileTestSupport.initialize(modifiedRepository, acl.getRef());
                                 try (GitFileAccess fileAccess =
@@ -299,7 +299,7 @@ class RemoteBootstrapConfigurationIT {
                             var configurationRefs = configurationRepository.refs();
                             {
                                 NativeGitRepository modifiedRepository =
-                                        provider.openForWrite("bootstrap-material-set")
+                                        provider.find("bootstrap-material-set")
                                                 .valueOrFailure("material proxy");
                                 FileTestSupport.initialize(modifiedRepository, material.getRef());
                                 try (GitFileAccess fileAccess =

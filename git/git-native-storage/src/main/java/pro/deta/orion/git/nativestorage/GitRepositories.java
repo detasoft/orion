@@ -187,18 +187,10 @@ public class GitRepositories implements AutoCloseable {
         });
     }
 
-    public Result<NativeGitRepository> openForRead(String repositoryName) {
-        return find(repositoryName);
-    }
-
-    public Result<NativeGitRepository> openForWrite(String repositoryName) {
-        return find(repositoryName);
-    }
-
     public List<RefUpdateResult> publishPack(String repositoryName, byte[] pack,
             List<RefUpdate> updates, boolean atomic, GitNativeRepositoryAccessHook accessHook)
             throws GitOperationException {
-        return openForWrite(repositoryName)
+        return find(repositoryName)
                 .valueOrFailure("Cannot open native repository " + repositoryName)
                 .publishPack(pack, updates, atomic, accessHook);
     }

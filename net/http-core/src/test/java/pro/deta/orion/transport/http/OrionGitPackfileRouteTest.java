@@ -402,17 +402,12 @@ class OrionGitPackfileRouteTest {
         }
 
         @Override
-        public Result<NativeGitRepository> find(String repositoryName) {
-            return backend.find(repositoryName);
-        }
-
-        @Override
         public Result<NativeGitRepository> create(String repositoryName) {
             return backend.create(repositoryName);
         }
 
         @Override
-        public Result<NativeGitRepository> openForRead(String repositoryName) {
+        public Result<NativeGitRepository> find(String repositoryName) {
             readCalls++;
             lastReadName = repositoryName;
             return backend.find(repositoryName);

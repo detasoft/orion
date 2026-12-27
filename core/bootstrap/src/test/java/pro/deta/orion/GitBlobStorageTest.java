@@ -80,7 +80,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import pro.deta.orion.storage.BlobStorageConflictException;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
-import pro.deta.orion.util.Result;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -446,48 +445,20 @@ class GitBlobStorageTest {
 
     @Test
     void rejectsAnUpdateCommittedBetweenPreparationAndPublication() throws Exception {
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.events());
-        NativeGitRepository repository = backend.create(REPOSITORY).valueOrFailure("create repository");
-        {
-            NativeGitRepository targetRepository = repository;
-            seedEmptyCommit(targetRepository);
-            GitRef branch = targetRepository.ref(REF);
-            try (GitFileAccess fileAccess = branch.open()) {
-                fileAccess.entry(MATERIAL_PATH).write(bytes("initial"));
-                VcRevision.Stored commit = fileAccess.commit(
-                        new VcChangeDescription(VcChangeAuthor.EMPTY, "seed repository"));
-                branch.update(fileAccess.baseRevision(), commit);
-            }
-        }
-        InterleavingProvider provider =
-                new InterleavingProvider(
-                        backend,
-                        () -> {
-                            try {
-                                NativeGitRepository targetRepository =
-                                        backend.openForWrite(REPOSITORY)
-                                                .valueOrFailure("repository");
-                                GitRef branch = targetRepository.ref(REF);
-                                try (GitFileAccess fileAccess =
-                                        branch.open()) {
-                                    fileAccess.entry("orion.xml").write(bytes("concurrent configuration"));
-                                    fileAccess.entry(MATERIAL_PATH).write(bytes("concurrent material"));
-                                    VcRevision.Stored commit = fileAccess.commit(
-                                            new VcChangeDescription(
-                                                    VcChangeAuthor.EMPTY,
-                                                    "concurrent update"));
-                                    branch.update(fileAccess.baseRevision(), commit);
-                                }
-                            } catch (Exception failure) {
-                                throw new IllegalStateException(failure);
-                            }
-                        });
-        GitBlobStorage store = new GitBlobStorage(
-                new GitFile(provider, repository.ref(REF), MATERIAL_PATH));
-        VcRevision observedVersion = open(store).revision();
+        Fixture fixture = fixture(Map.of(MATERIAL_PATH, bytes("initial")));
+        NativeGitRepository repository = fixture.repository();
+        BlobStorageOperations operation = open(fixture.store());
+        operation.write(bytes("stale material"));
 
-        assertThatThrownBy(() -> save(store, observedVersion,
-                bytes("stale material")))
+        GitRef branch = repository.ref(REF);
+        try (GitFileAccess files = branch.open()) {
+            files.entry("orion.xml").write(bytes("concurrent configuration"));
+            files.entry(MATERIAL_PATH).write(bytes("concurrent material"));
+            VcRevision.Stored commit = files.commit(VcChangeDescription.EMPTY);
+            branch.update(files.baseRevision(), commit);
+        }
+
+        assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY))
                 .isInstanceOf(VcModificationException.class);
 
         assertThat(readGit(repository, MATERIAL_PATH)).isEqualTo(bytes("concurrent material"));
@@ -951,52 +922,6 @@ class GitBlobStorageTest {
                 };
             }
             return view;
-        }
-    }
-
-    private final class InterleavingProvider extends GitRepositories {
-        @Override
-        public void close() {
-            delegate.close();
-        }
-
-        private final GitRepositories delegate;
-        private final Runnable beforePublish;
-        private boolean interleaved;
-
-        private InterleavingProvider(GitRepositories delegate, Runnable beforePublish) {
-            super(pro.deta.orion.git.nativestorage.GitStorage.inMemory(testRuntime.events()));
-            this.delegate = delegate;
-            this.beforePublish = beforePublish;
-        }
-
-        @Override
-        public NativeGitRepository retained(String repositoryName) {
-            return delegate.retained(repositoryName);
-        }
-
-        @Override
-        public boolean exists(String repositoryName) {
-            return delegate.exists(repositoryName);
-        }
-
-        @Override
-        public Result<NativeGitRepository> find(String repositoryName) {
-            return delegate.find(repositoryName);
-        }
-
-        @Override
-        public Result<NativeGitRepository> create(String repositoryName) {
-            return delegate.create(repositoryName);
-        }
-
-        @Override
-        public Result<NativeGitRepository> openForWrite(String repositoryName) {
-            if (!interleaved) {
-                interleaved = true;
-                beforePublish.run();
-            }
-            return delegate.openForWrite(repositoryName);
         }
     }
 }

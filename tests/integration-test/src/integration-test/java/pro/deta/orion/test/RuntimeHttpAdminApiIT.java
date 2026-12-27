@@ -57,7 +57,7 @@ class RuntimeHttpAdminApiIT {
             assertThat(saved.body()).doesNotContain("private-proxy-value");
 
             pro.deta.orion.git.nativestorage.NativeGitRepository repository = orion.repositoryProvider()
-                    .openForRead("orion").valueOrFailure("repository");
+                    .find("bootstrap-config").valueOrFailure("repository");
             byte[] persisted = repository.ref(orion.configuration().getBootstrap().getConfiguration().selectedRef()).read(
                     file -> file.entry("orion.xml").readBytes());
             String xml = new String(persisted, StandardCharsets.UTF_8);

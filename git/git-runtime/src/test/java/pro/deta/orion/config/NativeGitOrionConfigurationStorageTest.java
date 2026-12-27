@@ -38,7 +38,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -586,11 +585,8 @@ class NativeGitOrionConfigurationStorageTest {
     }
 
     @Test
-    void loadsThroughProviderReadOperation(@TempDir Path rootDirectory) throws Exception {
-        RecordingProvider provider =
-                new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.GitStorage.file(
-                                rootDirectory, testRuntime.events()));
+    void loadsTheConfiguredDocument(@TempDir Path rootDirectory) throws Exception {
+        GitRepositories provider = GitRepositories.file(rootDirectory, testRuntime.events());
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         {
             NativeGitRepository modifiedRepository = provider.find("internal/configuration").valueOrFailure("repository");
@@ -606,17 +602,13 @@ class NativeGitOrionConfigurationStorageTest {
 
         OrionDocumentRevision snapshot = storage.load();
 
-        assertThat(provider.reads).hasValue(2);
         assertThat(snapshot.result()
                 .valueOrFailure("Cannot read configuration document")).isEqualTo(document("provider acl"));
     }
 
     @Test
-    void savesConfiguredRefThroughProviderOperation(@TempDir Path rootDirectory) {
-        RecordingProvider provider =
-                new RecordingProvider(
-                        pro.deta.orion.git.nativestorage.GitStorage.file(
-                                rootDirectory, testRuntime.events()));
+    void savesTheConfiguredRef(@TempDir Path rootDirectory) {
+        GitRepositories provider = GitRepositories.file(rootDirectory, testRuntime.events());
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
 
         storage.save(
@@ -624,7 +616,6 @@ class NativeGitOrionConfigurationStorageTest {
                 document("provider acl"),
                 new ChangeMetadata(UserEmail.EMPTY, "provider ACL"));
 
-        assertThat(provider.saves).hasValue(1);
         assertThat(provider.find("internal/configuration").valueOrFailure("repository").refs())
                 .containsKey("refs/heads/configuration");
     }
@@ -655,7 +646,7 @@ class NativeGitOrionConfigurationStorageTest {
         BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
                 new GitFile(
                     provider,
-                    provider.openForRead("internal/configuration").valueOrFailure("configuration")
+                    provider.find("internal/configuration").valueOrFailure("configuration")
                             .ref("configuration"),
                     path)), testRuntime.unstartedEvents());
         testRuntime.own(storage);
@@ -675,27 +666,6 @@ class NativeGitOrionConfigurationStorageTest {
             return output.toByteArray();
         } catch (java.io.IOException failure) {
             throw new AssertionError(failure);
-        }
-    }
-
-    private static final class RecordingProvider extends GitRepositories {
-        private final AtomicInteger reads = new AtomicInteger();
-        private final AtomicInteger saves = new AtomicInteger();
-
-        private RecordingProvider(pro.deta.orion.git.nativestorage.GitStorage backend) {
-            super(backend);
-        }
-
-        @Override
-        public Result<NativeGitRepository> openForRead(String repositoryName) {
-            reads.incrementAndGet();
-            return super.openForRead(repositoryName);
-        }
-
-        @Override
-        public Result<NativeGitRepository> openForWrite(String repositoryName) {
-            saves.incrementAndGet();
-            return super.openForWrite(repositoryName);
         }
     }
 }

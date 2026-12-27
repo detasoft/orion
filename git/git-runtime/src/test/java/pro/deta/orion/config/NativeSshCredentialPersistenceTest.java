@@ -113,7 +113,7 @@ class NativeSshCredentialPersistenceTest {
                         new BlobOrionConfigurationStorage(new GitBlobStorage(
                                 new GitFile(
                                     reopenedProvider,
-                                    reopenedProvider.openForRead("acl").valueOrFailure("acl").ref("main"),
+                                    reopenedProvider.find("acl").valueOrFailure("acl").ref("main"),
                                     "users.xml")), testRuntime.unstartedEvents()),
                         new pro.deta.orion.keymaterial.OrionKeyMaterial(),
                         testRuntime.events());

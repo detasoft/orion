@@ -49,7 +49,7 @@ public final class DefaultGitNativeRepositoryService {
             accessHook.beforeReceive(name);
             if (repositoryProvider.exists(name)) {
                 accessHook.beforeWrite(name);
-                result = repositoryProvider.openForWrite(name);
+                result = repositoryProvider.find(name);
             } else {
                 accessHook.beforeCreate(name);
                 if (Objects.requireNonNull(preparation.get(), "preparation result")
@@ -63,7 +63,7 @@ public final class DefaultGitNativeRepositoryService {
             }
         } else {
             accessHook.beforeRead(name);
-            result = repositoryProvider.openForRead(name);
+            result = repositoryProvider.find(name);
         }
         NativeGitRepository repository = switch (result) {
             case Result.Success(NativeGitRepository value) -> value;

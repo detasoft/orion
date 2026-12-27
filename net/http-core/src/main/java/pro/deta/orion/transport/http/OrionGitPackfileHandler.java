@@ -93,7 +93,7 @@ final class OrionGitPackfileHandler {
         if (!repositoryProvider.isPublicRepositoryName(repositoryName)) {
             return Optional.empty();
         }
-        return switch (repositoryProvider.openForRead(repositoryName)) {
+        return switch (repositoryProvider.find(repositoryName)) {
             case Result.Success(NativeGitRepository repository) ->
                     Optional.of(repository);
             case Result.Failure<NativeGitRepository> ignored ->

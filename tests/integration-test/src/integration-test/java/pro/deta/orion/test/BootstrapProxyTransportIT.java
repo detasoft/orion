@@ -101,7 +101,7 @@ class BootstrapProxyTransportIT {
                     assertThat(provider.registeredProjects()).doesNotContain(cache);
                     signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
 
-                    NativeGitRepository retained = provider.openForRead("bootstrap-config").valueOrFailure("bootstrap handle");
+                    NativeGitRepository retained = provider.find("bootstrap-config").valueOrFailure("bootstrap handle");
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     var lifecycle = component.orionApplicationLifecycle();
                     try {
@@ -128,7 +128,7 @@ class BootstrapProxyTransportIT {
                             repository.ref(REF).update(fileAccess.baseRevision(), commit);
                         }
 
-                        provider.openForRead("bootstrap-config").valueOrFailure("refreshed proxy");
+                        provider.find("bootstrap-config").valueOrFailure("refreshed proxy");
                         assertThat(
                                         retained.ref(REF).<byte[], Exception>read(
                                                         file -> file.entry("orion.xml").readBytes()))
@@ -139,7 +139,7 @@ class BootstrapProxyTransportIT {
                         String external = Files.readString(credentialFile);
                         Files.writeString(credentialFile, "invalid-external-credential");
                         try {
-                            assertThatThrownBy(() -> provider.openForRead("bootstrap-config"))
+                            assertThatThrownBy(() -> provider.find("bootstrap-config"))
                                     .isInstanceOf(IllegalStateException.class);
                             assertThatThrownBy(
                                             () ->
@@ -155,7 +155,7 @@ class BootstrapProxyTransportIT {
                         }
 
                         configureSources(tempDir, configuration, upstream, transport);
-                        provider.openForRead("bootstrap-config").valueOrFailure("rotated credential");
+                        provider.find("bootstrap-config").valueOrFailure("rotated credential");
 
                         FileTestSupport.initialize(retained, REF);
                         try (GitFileAccess fileAccess = retained.ref(REF).open()) {
@@ -218,10 +218,10 @@ class BootstrapProxyTransportIT {
                         assertThat(lifecycle.runApplication())
                                 .isEqualTo(RUNNING);
                         assertThat(storage.load().revision()).isEqualTo(before);
-                        assertThat(provider.openForRead("bootstrap-config")).isNotNull();
+                        assertThat(provider.find("bootstrap-config")).isNotNull();
                         stopped = true;
                         upstream.close();
-                        assertThatThrownBy(() -> restarted.repositoryProvider().openForRead("bootstrap-config"))
+                        assertThatThrownBy(() -> restarted.repositoryProvider().find("bootstrap-config"))
                                 .isInstanceOf(IllegalStateException.class);
                         assertThatThrownBy(
                                         () ->
