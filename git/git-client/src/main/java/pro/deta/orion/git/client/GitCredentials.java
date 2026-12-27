@@ -2,18 +2,20 @@ package pro.deta.orion.git.client;
 
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
+import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Objects;
 
 /**
  * Credentials shared by Git transports. The owner closes this object after the operation or connection;
- * transports receive temporary character copies and clear them after use. URI schemes select transports,
- * while the credential kind only determines how the selected transport interprets the secret.
+ * transports clear temporary character copies and borrow key pairs from their owner.
+ * URI schemes select transports. The credential kind determines how the transport interprets the secret.
  */
 public final class GitCredentials implements AutoCloseable {
     private final GitCredentialKind kind;
     private final String username;
     private final char[] characters;
+    private KeyPair keyPair;
     private boolean closed;
 
     public GitCredentials(GitCredentialKind kind, String username, char[] characters) {
@@ -26,6 +28,22 @@ public final class GitCredentials implements AutoCloseable {
             throw new IllegalArgumentException("Credential kind requires a matching secret");
         }
         this.characters = characters.clone();
+    }
+
+    private GitCredentials(KeyPair keyPair) {
+        kind = GitCredentialKind.PRIVATE_KEY;
+        username = "";
+        characters = new char[0];
+        this.keyPair = Objects.requireNonNull(keyPair, "keyPair");
+    }
+
+    public static GitCredentials sshKey(KeyPair keyPair) {
+        return new GitCredentials(keyPair);
+    }
+
+    synchronized KeyPair keyPair() {
+        requireOpen();
+        return keyPair;
     }
 
     public static GitCredentials none() {
@@ -65,6 +83,7 @@ public final class GitCredentials implements AutoCloseable {
     @Override
     public synchronized void close() {
         Arrays.fill(characters, '\0');
+        keyPair = null;
         closed = true;
     }
 }

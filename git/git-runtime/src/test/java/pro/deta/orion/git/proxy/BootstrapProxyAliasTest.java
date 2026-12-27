@@ -17,6 +17,13 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialCodec;
+import pro.deta.orion.keymaterial.KeyMaterialId;
+import pro.deta.orion.keymaterial.KeyMaterialOperation;
+import pro.deta.orion.keymaterial.KeyMaterialOptions;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeyMaterialRepository;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -25,9 +32,11 @@ import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
+import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -119,6 +128,40 @@ class BootstrapProxyAliasTest {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             assertThatThrownBy(() -> factory.create("proxy://git+https://example.org/demo.git", authorizer))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void namedSshKeyChecksTheSelectedVersionAndPurposeAtEachConnection() throws Exception {
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("password".toCharArray());
+             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     runtime.pkcs12Store("password".toCharArray()), new KeyMaterialCodec(options),
+                     runtime.unstartedEvents()))) {
+            GitAuthorizer latest = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
+            KeyMaterialId first;
+            KeyMaterialId host;
+            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
+                first = edit.generateKey("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
+                        KeyMaterialAlgorithm.ED25519, 0);
+                host = edit.generateKey("host", Set.of(KeyMaterialPurpose.SSH_HOST),
+                        KeyMaterialAlgorithm.ED25519, 0);
+                edit.commit(VcChangeDescription.EMPTY);
+            }
+            try (GitCredentials credentials = latest.authorize()) {
+                assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
+            }
+            GitAuthorizer missing = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
+            assertThatThrownBy(missing::authorize).isInstanceOf(GeneralSecurityException.class);
+            GitAuthorizer wrongPurpose = GitAuthorizer.sshKey(material, host, KNOWN_HOSTS);
+            assertThatThrownBy(wrongPurpose::authorize).isInstanceOf(GeneralSecurityException.class)
+                    .hasMessageContaining("SSH_CLIENT");
+
+            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
+                edit.delete(first);
+                edit.commit(VcChangeDescription.EMPTY);
+            }
+            assertThatThrownBy(latest::authorize).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("deploy");
         }
     }
 

@@ -3,10 +3,26 @@ package pro.deta.orion.git.client;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitCredentialsTest {
+    @Test
+    void borrowsSshKeyPairUntilClose() throws Exception {
+        KeyPair key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        GitCredentials credentials = GitCredentials.sshKey(key);
+        try (credentials) {
+            assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
+            assertThat(credentials.keyPair()).isSameAs(key);
+            assertThat(credentials.copyCharacters()).isEmpty();
+        }
+        assertThatThrownBy(credentials::keyPair).isInstanceOf(IllegalStateException.class);
+        assertThat(key.getPrivate().isDestroyed()).isFalse();
+    }
+
     @Test
     void ownsItsSecretAndReturnsIndependentCopies() {
         char[] source = "password".toCharArray();

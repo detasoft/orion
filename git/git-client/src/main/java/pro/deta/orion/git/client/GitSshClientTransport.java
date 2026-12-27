@@ -157,7 +157,10 @@ public final class GitSshClientTransport implements GitClientTransport {
             switch (credentials.kind()) {
                 case NONE -> { }
                 case PASSWORD -> session.addPasswordIdentity(new String(secret));
-                case PRIVATE_KEY -> session.addPublicKeyIdentity(parseKeyPair(secret));
+                case PRIVATE_KEY -> {
+                    KeyPair key = credentials.keyPair();
+                    session.addPublicKeyIdentity(key != null ? key : parseKeyPair(secret));
+                }
                 default -> throw new IllegalStateException("Unsupported SSH credential kind");
             }
         } finally {

@@ -17,6 +17,12 @@ import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import pro.deta.orion.git.proxy.GitAuthorizer;
+import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialConstants;
+import pro.deta.orion.keymaterial.KeyMaterialId;
+import pro.deta.orion.keymaterial.KeyMaterialOperation;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeAuthor;
@@ -36,7 +42,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,6 +63,40 @@ class BootstrapProxyTransportIT {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void sshProxyFetchesWithANamedClientKey() throws Exception {
+        BootstrapConfiguration server = RuntimeHttpTestSupport.httpOnlyConfiguration(
+                tempDir.resolve("upstream"), config -> config.getTransport().getSsh().setEnabled(true));
+        BootstrapConfiguration client = RuntimeHttpTestSupport.httpOnlyConfiguration(tempDir.resolve("client"));
+        try (RuntimeHttpTestSupport.StartedOrion upstream = RuntimeHttpTestSupport.start(server);
+             TestServerIdentityMaterial identity = TestServerIdentityMaterial.open(client);
+             GitRepositoryFactory factory = new GitRepositoryFactory(
+                     tempDir.resolve("cache"), new OrionEventManager(), Map.of())) {
+            OrionKeyMaterial material = identity.material();
+            KeyMaterialId key;
+            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
+                key = edit.generateKey("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
+                        KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                edit.commit(VcChangeDescription.EMPTY);
+            }
+            TestBearerTokens.enrollRootKey(upstream.accessControlService(),
+                    upstream.component().configurationEditor(), material.read(key).keyPair());
+            NativeGitRepository origin = RemoteBootstrapTestSupport.registerInputs(upstream);
+            FileTestSupport.initialize(origin, REF);
+            Set<String> hosts = new HashSet<>();
+            for (KeyPair host : upstream.identity().sshHostKeys().loadKeys(null)) {
+                hosts.add(PublicKeyEntry.toString(host.getPublic()));
+            }
+
+            GitAuthorizer authorizer = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 0), hosts);
+            String url = "proxy://git+ssh://root@localhost:" + upstream.sshPort() + "/bootstrap-inputs.git";
+            try (NativeGitRepository proxy = factory.create(url, authorizer).valueOrFailure("create proxy")) {
+                proxy.refresh();
+                assertThat(proxy.refs()).containsEntry(REF, origin.refs().get(REF));
+            }
+        }
+    }
 
     @Test
     void sshProxyFetchesOnlyFromATrustedHost() throws Exception {
