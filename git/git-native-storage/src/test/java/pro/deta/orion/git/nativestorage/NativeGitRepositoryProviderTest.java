@@ -47,11 +47,11 @@ class NativeGitRepositoryProviderTest {
     }
 
     @Test
-    void physicalDataIsAccessibleOnlyWhileRegistered(@TempDir Path directory) {
+    void physicalDataIsAccessibleOnlyWhileRegistered(@TempDir Path directory) throws Exception {
         GitStorage storage = GitStorage.file(directory, testRuntime.events());
         GitRepositories repositories = new GitRepositories();
-        try (storage; GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of())) {
-            NativeGitRepository local = factory.create("team/repo", storage).valueOrFailure("create");
+        try (storage; GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of())) {
+            NativeGitRepository local = factory.createBacking("team/repo", storage).valueOrFailure("create");
             assertThat(repositories.registered("team/repo")).isEmpty();
             repositories.register(RepositoryName.BOOTSTRAP_CONFIG, local);
             assertThat(repositories.registeredNames()).isEmpty();
@@ -66,6 +66,9 @@ class NativeGitRepositoryProviderTest {
             assertThat(repositories.find(RepositoryName.BOOTSTRAP_CONFIG).valueOrFailure("bootstrap"))
                     .isSameAs(local);
             assertThat(storage.exists(RepositoryName.parse("team/repo"))).isTrue();
+            repositories.close();
+            assertThat(local.refs()).isEmpty();
+            assertThat(factory.open("team/repo", storage).valueOrFailure("reopen")).isSameAs(local);
         }
     }
 
@@ -173,7 +176,7 @@ class NativeGitRepositoryProviderTest {
 
             @Override
             public Result<NativeGitRepository> open(RepositoryName name) {
-                return new Result.Success<>(failingHandle("backing", closed, handleFailure));
+                return new Result.Success<>(failingHandle(name.value(), closed, handleFailure));
             }
 
             @Override
@@ -187,10 +190,9 @@ class NativeGitRepositoryProviderTest {
                 throw sourceFailure;
             }
         };
-        GitRepositories provider = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(provider, source, Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(source, Map.of());
         factory.open("repo", source).valueOrFailure("open");
-        provider.register("repo", failingHandle("view", closed, handleFailure));
+        factory.open("other", source).valueOrFailure("open other");
 
         assertThatThrownBy(() -> {
             try (source; factory) {
@@ -198,7 +200,8 @@ class NativeGitRepositoryProviderTest {
             }
         }).isSameAs(handleFailure);
         factory.close();
-        assertThat(closed).containsExactly("view", "backing", "source");
+        assertThat(closed.subList(0, 2)).containsExactlyInAnyOrder("repo", "other");
+        assertThat(closed).hasSize(3).endsWith("source");
         assertThat(handleFailure.getSuppressed()).containsExactly(sourceFailure);
     }
 
@@ -251,11 +254,11 @@ class NativeGitRepositoryProviderTest {
             }
         };
         try (backing; GitRepositoryFactory provider =
-                new GitRepositoryFactory(new GitRepositories(), backing, Map.of())) {
+                new GitRepositoryFactory(backing, Map.of())) {
             assertThat(provider.open("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
             assertThat(creates).hasValue(0);
-            assertThat(provider.create("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
+            assertThat(provider.createBacking("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
             assertThat(creates).hasValue(1);
             assertThat(opens).hasValue(1);

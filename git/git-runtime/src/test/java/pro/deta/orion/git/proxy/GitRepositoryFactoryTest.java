@@ -21,10 +21,11 @@ class GitRepositoryFactoryTest {
     void resolvesRelativePathsAgainstTheConfiguredRoot(@TempDir Path root) {
         String absolute = "local:" + root.resolve("team/app");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of("TEAM", "team"))) {
-            NativeGitRepository created = factory.create("local:${env:TEAM}/app").valueOrFailure("create");
+            NativeGitRepository created = factory.create("local:${env:TEAM}/app", GitAuthorizer.none())
+                    .valueOrFailure("create");
             assertThat(factory.open(absolute).valueOrFailure("open")).isSameAs(created);
             assertThat(factory.open("local:team/./app").valueOrFailure("open")).isSameAs(created);
-            assertThat(factory.create(absolute)).isInstanceOfSatisfying(Result.Failure.class,
+            assertThat(factory.create(absolute, GitAuthorizer.none())).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
         }
     }
@@ -35,7 +36,8 @@ class GitRepositoryFactoryTest {
         Map<String, String> environment = Map.of("ORION_REPO_ROOT", directory.toString());
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
                 root.resolve("first"), events, environment)) {
-            factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create");
+            factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none())
+                    .valueOrFailure("create");
         }
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
                 root.resolve("second"), events, Map.of())) {
@@ -49,7 +51,7 @@ class GitRepositoryFactoryTest {
     @Test
     void rejectsAnUnknownEnvironmentVariable(@TempDir Path root) {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of())) {
-            assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}"))
+            assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none()))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Environment variable ORION_REPO_ROOT is not set");
         }

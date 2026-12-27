@@ -53,6 +53,7 @@ import pro.deta.orion.config.OrionConfigurationEditor.ConfigurationStatus;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -1108,6 +1109,7 @@ class GitSshTransportEndToEndIT {
                     configuration,
                     lifecycle,
                     component.gitProjects().factory(),
+                    component.nativeGitRepositoryProvider(),
                     component.orionAccessControlService(),
                     component.configurationEditor(),
                     identity,
@@ -1754,6 +1756,7 @@ class GitSshTransportEndToEndIT {
 
     private record StartedOrion(BootstrapConfiguration configuration, OrionApplicationLifecycle lifecycle,
                                 GitRepositoryFactory factory,
+                                GitRepositories repositories,
                                 OrionAccessControlServiceImpl accessControlService,
                                 OrionConfigurationEditor editor,
                                 TestServerIdentityMaterial identity, int httpPort, int sshPort) {
@@ -1770,8 +1773,8 @@ class GitSshTransportEndToEndIT {
         }
 
         private void createRepository(String name) {
-            factory.repositories().register(name,
-                    factory.create(name, factory.defaultStorage()).valueOrFailure(name));
+            repositories.register(name,
+                    factory.createBacking(name, factory.defaultStorage()).valueOrFailure(name));
         }
 
         private boolean repositoryExists(String repository) {

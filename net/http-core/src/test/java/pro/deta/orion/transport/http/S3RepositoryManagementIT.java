@@ -43,7 +43,8 @@ class S3RepositoryManagementIT {
                      testRuntime.unstartedEvents()));
              S3Transport transport = new S3Transport();
              GitStorage storage = GitStorage.file(directory, testRuntime.events());
-             GitRepositoryFactory factory = new GitRepositoryFactory(new GitRepositories(), storage, Map.of())) {
+             GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of());
+             GitRepositories repositories = new GitRepositories()) {
             OrionDocument.Organization organization = new OrionDocument.Organization(new OrganizationId("acme"), "",
                     List.of(), List.of(), List.of(), List.of(new OrionDocument.Team(new TeamId("team"), "",
                     List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of());
@@ -53,7 +54,7 @@ class S3RepositoryManagementIT {
                     () -> desired.editor().current().result().valueOrFailure("Cannot read configuration document"),
                     material);
             GitProjectConfiguration projects = new GitProjectConfiguration(
-                    factory, transport, testRuntime.events(), secrets);
+                    factory, repositories, transport, testRuntime.events(), secrets);
             Runnable apply = () -> projects.apply(desired.editor().current().result()
                     .valueOrFailure("Cannot read configuration document"), name -> false);
             testRuntime.own(desired.editor().onRevision(apply));
@@ -87,11 +88,12 @@ class S3RepositoryManagementIT {
                                     .storage())
                     .contains(binding);
             try (GitStorage fresh = GitStorage.file(directory, testRuntime.events());
-                 GitRepositoryFactory reopened = new GitRepositoryFactory(new GitRepositories(), fresh, Map.of())) {
-                new GitProjectConfiguration(reopened, transport, testRuntime.events(), secrets)
+                 GitRepositoryFactory reopened = new GitRepositoryFactory(fresh, Map.of());
+                 GitRepositories restored = new GitRepositories()) {
+                new GitProjectConfiguration(reopened, restored, transport, testRuntime.events(), secrets)
                         .apply(desired.editor().current().result()
                                 .valueOrFailure("Cannot read configuration document"), name -> false);
-                NativeGitRepository repository = reopened.repositories().find("acme/team/archive").valueOrFailure("reopen");
+                NativeGitRepository repository = restored.find("acme/team/archive").valueOrFailure("reopen");
                 assertThat(repository.name()).isEqualTo("acme/team/archive");
                 assertThat(repository.index().getHEAD()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
                 assertThat(repository.refs()).isEmpty();

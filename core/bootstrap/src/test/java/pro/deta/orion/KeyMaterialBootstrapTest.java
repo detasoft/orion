@@ -44,8 +44,8 @@ class KeyMaterialBootstrapTest {
     private final OrionEventManager events = new OrionEventManager();
 
     private final GitStorage storage = GitStorage.inMemory(events);
-    private final GitRepositoryFactory factory =
-            new GitRepositoryFactory(new GitRepositories(), storage, Map.of());
+    private final GitRepositories repositories = new GitRepositories();
+    private final GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of());
 
     @org.junit.jupiter.api.BeforeEach
     void startEvents() {
@@ -54,8 +54,11 @@ class KeyMaterialBootstrapTest {
 
     @AfterEach
     void closeRepositories() {
-        factory.close();
-        events.onStop();
+        try (factory; repositories) {
+            // Release registered proxies before the factory closes their caches.
+        } finally {
+            events.onStop();
+        }
     }
 
     @TempDir
@@ -243,7 +246,7 @@ class KeyMaterialBootstrapTest {
             Map<String, String> environment,
             boolean createIfMissing) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                factory, createIfMissing, events);
+                factory, repositories, createIfMissing, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

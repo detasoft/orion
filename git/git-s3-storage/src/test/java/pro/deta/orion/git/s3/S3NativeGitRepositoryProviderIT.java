@@ -171,7 +171,8 @@ class S3NativeGitRepositoryProviderIT {
                 try (S3Transport reopened = new S3Transport()) {
                     GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
                     try (GitProjectConfiguration reader = GitProjectConfiguration.forTests(storage)) {
-                        new GitProjectConfiguration(reader.factory(), reopened, testRuntime.events(),
+                        new GitProjectConfiguration(reader.factory(), reader.repositories(),
+                                reopened, testRuntime.events(),
                                 fixture.secrets).apply(fixture.current.get(), ignored -> false);
                         reader.find("acme/dev/first").valueOrFailure("reopen persisted metadata");
                     }

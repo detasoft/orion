@@ -29,7 +29,6 @@ import java.util.function.Supplier;
 public final class GitRepositoryFactory implements AutoCloseable {
     public static final String CONFIGURATION_SOURCE = "configuration";
     public static final String MATERIAL_SOURCE = "material";
-    private final GitRepositories repositories;
     private final ConcurrentMap<Object, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
@@ -42,25 +41,20 @@ public final class GitRepositoryFactory implements AutoCloseable {
     private final NativeBootstrapGitPusher pusher = new NativeBootstrapGitPusher();
 
     public GitRepositoryFactory(Path baseDir, OrionEventManager events, Map<String, String> environment) {
-        this(new GitRepositories(), GitStorage.file(baseDir, events), environment, baseDir);
+        this(GitStorage.file(baseDir, events), environment, baseDir);
     }
 
-    public GitRepositoryFactory(GitRepositories repositories, GitStorage defaultStorage,
+    public GitRepositoryFactory(GitStorage defaultStorage,
             Map<String, String> environment) {
-        this(repositories, defaultStorage, environment, Path.of(""));
+        this(defaultStorage, environment, Path.of(""));
     }
 
-    public GitRepositoryFactory(GitRepositories repositories, GitStorage defaultStorage,
+    public GitRepositoryFactory(GitStorage defaultStorage,
             Map<String, String> environment, Path baseDir) {
-        this.repositories = Objects.requireNonNull(repositories);
         this.defaultStorage = Objects.requireNonNull(defaultStorage);
         this.baseDir = baseDir.toAbsolutePath().normalize();
         this.environment = Map.copyOf(environment);
         secrets = new BootstrapSecretResolver(this.environment);
-    }
-
-    public GitRepositories repositories() {
-        return repositories;
     }
 
     public GitStorage defaultStorage() {
@@ -71,8 +65,14 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return operation(() -> local(url, false));
     }
 
-    public Result<NativeGitRepository> create(String url) {
-        return operation(() -> local(url, true));
+    public Result<NativeGitRepository> create(String url, GitAuthorizer authorizer) {
+        Objects.requireNonNull(authorizer, "authorizer");
+        return operation(() -> {
+            if (url.startsWith("local:")) return local(url, true);
+            BootstrapGitLocation location = BootstrapGitLocation.proxy(url);
+            BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(authorizer, null, null, null);
+            return new Result.Success<>(proxy(location.proxyName(), location, transport));
+        });
     }
 
     private Result<NativeGitRepository> local(String url, boolean create) {
@@ -109,7 +109,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return operation(() -> resolve(RepositoryName.parse(name), storage, false));
     }
 
-    public Result<NativeGitRepository> create(String name, GitStorage storage) {
+    public Result<NativeGitRepository> createBacking(String name, GitStorage storage) {
         return operation(() -> resolve(RepositoryName.parse(name), storage, true));
     }
 
@@ -120,19 +120,22 @@ public final class GitRepositoryFactory implements AutoCloseable {
         });
     }
 
-    public synchronized Optional<GitFile> openBootstrap(String id, BootstrapSourceConfig source) {
-        return operation(() -> bootstrapFile(id, source, false));
+    public synchronized Optional<GitFile> openBootstrap(
+            String id, BootstrapSourceConfig source, GitRepositories repositories) {
+        return operation(() -> bootstrapFile(id, source, repositories, false));
     }
 
-    public synchronized Optional<GitFile> initializeBootstrap(String id, BootstrapSourceConfig source) {
-        return operation(() -> bootstrapFile(id, source, true));
+    public synchronized Optional<GitFile> initializeBootstrap(
+            String id, BootstrapSourceConfig source, GitRepositories repositories) {
+        return operation(() -> bootstrapFile(id, source, repositories, true));
     }
 
     synchronized void finishBootstrap() {
         bootstrapFixed = true;
     }
 
-    private Optional<GitFile> bootstrapFile(String id, BootstrapSourceConfig source, boolean allowMissing) {
+    private Optional<GitFile> bootstrapFile(String id, BootstrapSourceConfig source,
+            GitRepositories repositories, boolean allowMissing) {
         if (bootstrapFixed) throw new IllegalStateException("Bootstrap sources are fixed after activation");
         String alias = switch (id) {
             case CONFIGURATION_SOURCE -> RepositoryName.BOOTSTRAP_CONFIG;
@@ -163,10 +166,10 @@ public final class GitRepositoryFactory implements AutoCloseable {
                     : open(local.value(), defaultStorage)
                             .valueOrFailure("Cannot open Git repository");
         } else {
-            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote);
+            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote, repositories);
             if (proxy == null) {
                 String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : remote.proxyName();
-                proxy = createProxy(cache, remote, bootstrapTransport(secrets, repositories, id));
+                proxy = proxy(cache, remote, bootstrapTransport(secrets, repositories, id));
             }
             repository = previous == null ? proxy.named(alias) : proxy;
         }
@@ -184,8 +187,9 @@ public final class GitRepositoryFactory implements AutoCloseable {
         }
     }
 
-    private ProxyNativeGitRepository existingProxy(
-            String id, NativeGitRepository previous, BootstrapGitLocation remote) {
+    private static ProxyNativeGitRepository existingProxy(
+            String id, NativeGitRepository previous, BootstrapGitLocation remote,
+            GitRepositories repositories) {
         ProxyNativeGitRepository proxy = null;
         if (previous != null) {
             if (!(previous instanceof ProxyNativeGitRepository existing)
@@ -235,7 +239,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         }
     }
 
-    ProxyNativeGitRepository createProxy(String name, BootstrapGitLocation location,
+    ProxyNativeGitRepository proxy(String name, BootstrapGitLocation location,
             BootstrapGitTransportFactory transportFactory) {
         NativeGitRepository cache = initialize(name);
         return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
@@ -245,7 +249,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         Result<NativeGitRepository> result = open(name, defaultStorage);
         if (result instanceof Result.Failure<NativeGitRepository> missing
                 && missing.code() == Result.FailureCode.NOT_FOUND) {
-            result = create(name, defaultStorage);
+            result = createBacking(name, defaultStorage);
             if (result instanceof Result.Failure<NativeGitRepository> raced
                     && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
                 result = open(name, defaultStorage);
@@ -305,10 +309,23 @@ public final class GitRepositoryFactory implements AutoCloseable {
             lifecycle.writeLock().unlock();
         }
         try {
-            repositories.close(opened.values());
+            closeOpened();
         } finally {
             opened.clear();
         }
+    }
+
+    private void closeOpened() {
+        RuntimeException failure = null;
+        for (NativeGitRepository repository : opened.values()) {
+            try {
+                repository.close();
+            } catch (RuntimeException error) {
+                if (failure == null) failure = error;
+                else if (failure != error) failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
     }
 
     private static String repositoryPath(String value) {

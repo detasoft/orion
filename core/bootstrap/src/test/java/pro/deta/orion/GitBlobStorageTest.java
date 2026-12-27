@@ -489,9 +489,10 @@ class GitBlobStorageTest {
         source.setLocation("git+" + bare.toUri());
         source.setRef(REF);
         source.setPath(MATERIAL_PATH);
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of());
         testRuntime.own(factory);
-        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source)
+        testRuntime.own(repositories);
+        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source, repositories)
                 .orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 
@@ -798,6 +799,7 @@ class GitBlobStorageTest {
         GitRepositories repositories = new GitRepositories();
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(REPOSITORY)).valueOrFailure("create repository");
+        testRuntime.own(repository);
         repositories.register(REPOSITORY, repository);
         {
             NativeGitRepository targetRepository = repository;

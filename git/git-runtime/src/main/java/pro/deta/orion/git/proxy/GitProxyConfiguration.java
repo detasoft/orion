@@ -34,8 +34,8 @@ public final class GitProxyConfiguration {
     private ConnectionFailureHandler connectionFailures;
     private BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    public GitProxyConfiguration(GitRepositoryFactory factory) {
-        this.repositories = factory.repositories();
+    public GitProxyConfiguration(GitRepositoryFactory factory, GitRepositories repositories) {
+        this.repositories = repositories;
         this.factory = factory;
     }
 
@@ -156,7 +156,7 @@ public final class GitProxyConfiguration {
                             ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
                     BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
                             authorizer, ssh, connectionFailures, hostKeyDecisions);
-                    repository = factory.createProxy(cache, location, transport);
+                    repository = factory.proxy(cache, location, transport);
                     refresh(repository);
                 }
                 routes.put(cache, repository);

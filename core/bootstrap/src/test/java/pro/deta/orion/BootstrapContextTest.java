@@ -147,6 +147,7 @@ class BootstrapContextTest {
             public Result<NativeGitRepository> create(pro.deta.orion.schema.orion.v2.RepositoryName name) {
                 Result<NativeGitRepository> result = memory.create(name);
                 if (result instanceof Result.Success<NativeGitRepository> created) {
+                    testRuntime.own(created.value());
                     owner.register(name.value(), created.value());
                 }
                 return borrowed(result);
@@ -201,12 +202,13 @@ class BootstrapContextTest {
     }
 
     @Test
-    void componentExposesTheSameS3TransportUsedByConfiguredRepositories() throws Exception {
+    void componentSharesTheBootstrapRegistryAndS3Transport() throws Exception {
         BootstrapConfiguration configuration = configuration();
         GitRepositories backend = repositoryWith(configuration, Map.of(
                 "orion.xml", xml(), "material.p12", materialBytes(configuration)));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
             OrionComponent component = runtimeComponent(configuration, context);
+            assertThat(component.nativeGitRepositoryProvider()).isSameAs(context.repositoryProvider());
             assertThat(component.s3Transport()).isSameAs(context.s3Transport());
         }
     }
@@ -1484,6 +1486,7 @@ class BootstrapContextTest {
                 .eventManager(testRuntime.unstartedEvents())
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
                 .gitRepositoryFactory(context.gitRepositoryFactory())
+                .gitRepositories(context.repositoryProvider())
                 .s3Transport(context.s3Transport())
                 .build();
     }
@@ -1505,6 +1508,7 @@ class BootstrapContextTest {
         GitRepositories backend = new GitRepositories();
         NativeGitRepository repository = memory.create(RepositoryName.parse("orion"))
                 .valueOrFailure("create repository");
+        testRuntime.own(repository);
         backend.register("orion", repository);
         String branch = configuration.getBootstrap().getConfiguration().selectedRef();
         FileTestSupport.initialize(repository, branch);

@@ -32,6 +32,7 @@ class DefaultOperatorDomainSourceTest {
         for (String name : List.of("internal/configuration", "demo")) {
             NativeGitRepository repository = NativeGitRepository.createInMemory(
                     RepositoryName.parse(name), testRuntime.events());
+            testRuntime.own(repository);
             provider.register(name, repository);
         }
         DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
@@ -57,6 +58,7 @@ class DefaultOperatorDomainSourceTest {
         try (GitRepositories provider = new GitRepositories()) {
             NativeGitRepository repository = NativeGitRepository.createInMemory(
                     RepositoryName.parse("demo"), testRuntime.events());
+            testRuntime.own(repository);
             provider.register("demo", repository);
             DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
             Head symbolic = new Head.Symbolic(new RefId("refs/heads/trunk"));

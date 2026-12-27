@@ -88,16 +88,26 @@ record BootstrapGitLocation(
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot initialize external configuration repository", failure);
         }
-        BootstrapSourceConfig external = new BootstrapSourceConfig();
-        external.setLocation("git+" + directory.toUri());
-        external.setRef(source.selectedRef());
-        external.setAuth(source.getAuth());
-        return parse(external);
+        return parse("git+" + directory.toUri(), source);
+    }
+
+    static BootstrapGitLocation proxy(String url) {
+        String prefix = "proxy://";
+        if (!url.startsWith(prefix)) throw new IllegalArgumentException("Expected a proxy:// URL");
+        URI source = remoteSource(url.substring(prefix.length()));
+        URI remote = transportUri(source, source.getScheme().substring(PREFIX.length()));
+        String ref = selectedRef(source, "refs/heads/main");
+        return new BootstrapGitLocation(remote, ref, GitCredentialKind.NONE, null, null, null, Set.of(),
+                cacheName(remote, ref, ""));
     }
 
     static BootstrapGitLocation parse(BootstrapSourceConfig config) {
-        Objects.requireNonNull(config, "config");
-        URI source = parseUri(Objects.requireNonNull(config.getLocation(), "location"));
+        return parse(config.getLocation(), config);
+    }
+
+    private static URI remoteSource(String location) {
+        URI source = parseUri(Objects.requireNonNull(location, "location"));
+        if (source.getScheme() == null) throw new IllegalArgumentException("Remote Git scheme is required");
         String scheme = source.getScheme().toLowerCase(Locale.ROOT);
         if (!REMOTE_SCHEMES.contains(scheme)) {
             throw new IllegalArgumentException("Unsupported remote Git bootstrap scheme");
@@ -113,10 +123,21 @@ record BootstrapGitLocation(
         if (userInfo != null && !sshUsername) {
             throw new IllegalArgumentException("Remote Git bootstrap URI must not contain credentials");
         }
+        return source;
+    }
+
+    private static String selectedRef(URI source, String defaultRef) {
         Map<String, String> parameters = query(source);
         if (!ALLOWED_PARAMETERS.containsAll(parameters.keySet())) {
             throw new IllegalArgumentException("Remote Git bootstrap URI contains unsupported parameters");
         }
+        return refName(firstNonBlank(parameters.get("ref"), parameters.get("branch"), defaultRef));
+    }
+
+    private static BootstrapGitLocation parse(String location, BootstrapSourceConfig config) {
+        URI source = remoteSource(location);
+        String scheme = source.getScheme().toLowerCase(Locale.ROOT);
+        String refName = selectedRef(source, config.selectedRef());
         Map<String, String> auth = Objects.requireNonNull(config.getAuth(), "auth");
         boolean fileTransport = "git+file".equals(scheme);
         String type = auth.get("type");
@@ -141,11 +162,6 @@ record BootstrapGitLocation(
                     : externalReference(auth.get("credential"), "Remote Git credential");
             credentialUsername = credentialUsername(auth, credentialKind, scheme);
         }
-        String selectedRef = firstNonBlank(
-                parameters.get("ref"),
-                parameters.get("branch"),
-                config.selectedRef());
-        String refName = refName(selectedRef);
         URI remote = transportUri(source, scheme.substring(PREFIX.length()));
         String configuredKeys = auth.get("knownHosts");
         Set<String> knownHosts = configuredKeys == null || configuredKeys.isBlank() ? Set.of()

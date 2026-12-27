@@ -65,20 +65,16 @@ public class OrionRuntimeModule {
 
     @Provides
     @Singleton
-    static GitProxyConfiguration gitProxyConfiguration(GitRepositoryFactory factory) {
-        return new GitProxyConfiguration(factory);
-    }
-
-    @Provides
-    static GitRepositories repositories(GitRepositoryFactory factory) {
-        return factory.repositories();
+    static GitProxyConfiguration gitProxyConfiguration(
+            GitRepositoryFactory factory, GitRepositories repositories) {
+        return new GitProxyConfiguration(factory, repositories);
     }
 
     @Provides
     @Singleton
-    static GitProjectConfiguration gitProjects(GitRepositoryFactory factory, S3Transport transport,
-            OrionEventManager events, ConfigurationSecrets secrets) {
-        return new GitProjectConfiguration(factory, transport, events, secrets);
+    static GitProjectConfiguration gitProjects(GitRepositoryFactory factory, GitRepositories repositories,
+            S3Transport transport, OrionEventManager events, ConfigurationSecrets secrets) {
+        return new GitProjectConfiguration(factory, repositories, transport, events, secrets);
     }
 
     @Provides

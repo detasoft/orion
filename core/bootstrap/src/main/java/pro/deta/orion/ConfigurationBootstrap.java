@@ -5,6 +5,7 @@ import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 import pro.deta.orion.config.BlobOrionConfigurationStorage;
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.storage.LocalBlobStorage;
@@ -22,6 +23,7 @@ public final class ConfigurationBootstrap {
 
     public static BlobOrionConfigurationStorage open(BootstrapConfiguration configuration,
             Map<String, String> environment, GitRepositoryFactory factory,
+            GitRepositories repositories,
             OrionEventManager events) {
         BootstrapConfigurationSourceConfig source = repositoryConfiguration(configuration, environment);
         if (source.getLocation().startsWith("localfile:")) {
@@ -34,8 +36,8 @@ public final class ConfigurationBootstrap {
             return new BlobOrionConfigurationStorage(new LocalBlobStorage(file, events), events);
         }
         GitFile file = (source.isCreateDefaultIfMissing()
-                ? factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source)
-                : factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source))
+                ? factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories)
+                : factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories))
                 .orElseThrow(() -> new IllegalArgumentException("Configuration requires a Git repository"));
         return storage(file);
     }

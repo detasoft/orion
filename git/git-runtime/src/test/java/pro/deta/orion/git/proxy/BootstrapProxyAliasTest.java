@@ -12,6 +12,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.RefId;
@@ -56,35 +57,33 @@ class BootstrapProxyAliasTest {
     void opensAndClosesLocalGitHubAndProxyRepositories(@TempDir Path root) throws Exception {
         Map<String, String> environment = Map.of("ORION_REPO_ROOT", root.resolve("local").toString());
         NativeGitRepository local;
-        ProxyNativeGitRepository github;
-        ProxyNativeGitRepository proxy;
-        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment)) {
-            local = factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create local");
+        NativeGitRepository github;
+        NativeGitRepository proxy;
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment);
+             GitRepositories repositories = new GitRepositories()) {
+            local = factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none())
+                    .valueOrFailure("create local");
             assertThat(factory.open("local:local").valueOrFailure("open local")).isSameAs(local);
-            factory.repositories().register("local", local);
-            assertThat(factory.repositories().find("local").valueOrFailure("find local")).isSameAs(local);
+            repositories.register("local", local);
+            assertThat(repositories.find("local").valueOrFailure("find local")).isSameAs(local);
 
-            BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
-                    new BootstrapSecretResolver(environment), ignored -> List.of());
-            BootstrapSourceConfig source = new BootstrapSourceConfig();
-            source.setLocation("git+https://github.com/octocat/Hello-World.git");
-            source.setAuth(Map.of("credentialKind", "token", "credential", "env:GITHUB_TOKEN"));
-            github = factory.createProxy("github", BootstrapGitLocation.parse(source), transport);
-            factory.repositories().register("github", github);
+            GitAuthorizer authorizer = GitAuthorizer.token(environment, "env:GITHUB_TOKEN");
+            github = factory.create("proxy://git+https://github.com/octocat/Hello-World.git", authorizer)
+                    .valueOrFailure("create github");
+            repositories.register("github", github);
 
-            BootstrapSourceConfig mirror = new BootstrapSourceConfig();
-            mirror.setLocation("git+file:///mirror.git");
-            proxy = factory.createProxy("mirror", BootstrapGitLocation.parse(mirror), transport);
-            factory.repositories().register("mirror", proxy);
+            proxy = factory.create("proxy://git+file:///mirror.git", GitAuthorizer.none()).valueOrFailure("create mirror");
+            repositories.register("mirror", proxy);
 
+            assertThat(repositories.registered("github")).containsSame(github);
+            assertThat(repositories.registered("mirror")).containsSame(proxy);
             assertThat(proxy.repositoryId()).isNotEqualTo(github.repositoryId());
             for (NativeGitRepository repository : List.of(local, github, proxy)) {
                 assertThat(repository.refs()).isEmpty();
                 assertThat(repository.head()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             }
-            for (ProxyNativeGitRepository remote : List.of(github, proxy)) {
-                assertThat(factory.repositories().registered(remote.name())).containsSame(remote);
-                assertThat(remote.syncObservation().status())
+            for (NativeGitRepository remote : List.of(github, proxy)) {
+                assertThat(((ProxyNativeGitRepository) remote).syncObservation().status())
                         .isEqualTo(GitProxyConfiguration.SyncStatus.NOT_CHECKED);
             }
         }
@@ -97,13 +96,28 @@ class BootstrapProxyAliasTest {
     }
 
     @Test
-    void closingFactoryRevokesAllFilesSharingOneRemote() {
+    void resolvesProxyTokenOnlyOnRefresh(@TempDir Path root) {
+        GitAuthorizer authorizer = GitAuthorizer.token(Map.of(), "env:GITHUB_TOKEN");
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of());
+             NativeGitRepository proxy = factory.create("proxy://git+https://example.org/demo.git", authorizer)
+                     .valueOrFailure("create proxy")) {
+            assertThatThrownBy(proxy::refresh)
+                    .hasRootCauseMessage("Remote Git credential environment variable is not set");
+            assertThatThrownBy(() -> factory.create("git+https://example.org/demo.git", authorizer))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void closingRegistryRevokesAllFilesSharingOneRemote() throws Exception {
         ProxyFixture fixture = factory(() -> {});
         BootstrapSourceConfig keys = configurationSource();
         keys.setPath("material.p12");
-        GitFile config = fixture.bootstrap.initializeBootstrap("configuration", configurationSource()).orElseThrow();
-        GitFile material = fixture.bootstrap.initializeBootstrap("material", keys).orElseThrow();
-        GitFile reopened = fixture.bootstrap.initializeBootstrap("material", keys).orElseThrow();
+        GitRepositories repositories = fixture.repositories;
+        GitFile config = fixture.bootstrap.initializeBootstrap(
+                "configuration", configurationSource(), repositories).orElseThrow();
+        GitFile material = fixture.bootstrap.initializeBootstrap("material", keys, repositories).orElseThrow();
+        GitFile reopened = fixture.bootstrap.initializeBootstrap("material", keys, repositories).orElseThrow();
         NativeGitRepository first = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
         NativeGitRepository second = fixture.repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)
                 .orElseThrow();
@@ -111,19 +125,23 @@ class BootstrapProxyAliasTest {
         assertThat(first.repositoryId()).isEqualTo(second.repositoryId());
         int beforeClose = fetches.get();
 
-        fixture.bootstrap.close();
-
-        for (GitFile file : List.of(config, material, reopened)) {
-            assertThatThrownBy(file::revision).isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Proxy binding is unavailable");
+        try (GitRepositoryFactory factory = fixture.bootstrap) {
+            repositories.close();
+            for (GitFile file : List.of(config, material, reopened)) {
+                assertThatThrownBy(file::revision).isInstanceOf(IllegalStateException.class)
+                        .hasMessage("Proxy binding is unavailable");
+            }
+            assertThat(first.eventSource().head()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
+            assertThat(fetches).hasValue(beforeClose);
         }
-        assertThat(fetches).hasValue(beforeClose);
+        assertThatThrownBy(first.eventSource()::head).hasMessageContaining("closed");
     }
 
     @Test
     void aliasReportsFirstBootstrapFetchWithoutRefreshing() {
         ProxyFixture factory = factory(() -> {});
-        factory.bootstrap.initializeBootstrap("configuration", configurationSource()).orElseThrow();
+        factory.bootstrap.initializeBootstrap("configuration", configurationSource(), factory.repositories)
+                .orElseThrow();
         GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
                 new GitProxyBinding.Bootstrap(), null);
         current.set(revision("r1", List.of(alias)));
@@ -139,8 +157,9 @@ class BootstrapProxyAliasTest {
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
         ProxyFixture factory = factory(() -> {});
         BootstrapSourceConfig source = configurationSource();
-        GitFile file = factory.bootstrap.initializeBootstrap("configuration", source).orElseThrow();
-        factory.bootstrap.initializeBootstrap("material", source);
+        GitFile file = factory.bootstrap.initializeBootstrap("configuration", source, factory.repositories)
+                .orElseThrow();
+        factory.bootstrap.initializeBootstrap("material", source, factory.repositories);
         assertThat(fetches).hasValue(2);
         assertThat(factory.find("bootstrap-material-set").repositoryId().name())
                 .isEqualTo("bootstrap");

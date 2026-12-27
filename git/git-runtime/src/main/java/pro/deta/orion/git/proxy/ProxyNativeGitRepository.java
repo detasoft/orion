@@ -55,7 +55,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         return repository == target.repository && transportFactory == target.transportFactory;
     }
 
-    void revoke() {
+    @Override
+    protected void revoke() {
         synchronized (repository) {
             available = false;
         }

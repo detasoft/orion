@@ -44,9 +44,9 @@ final class RemoteBootstrapTestSupport {
 
     static NativeGitRepository registerInputs(RuntimeHttpTestSupport.StartedOrion upstream) {
         GitRepositoryFactory factory = upstream.component().gitProjects().factory();
-        NativeGitRepository repository = factory.create("bootstrap-inputs", factory.defaultStorage())
+        NativeGitRepository repository = factory.createBacking("bootstrap-inputs", factory.defaultStorage())
                 .valueOrFailure("create bootstrap inputs");
-        factory.repositories().register(repository.name(), repository);
+        upstream.repositoryProvider().register(repository.name(), repository);
         return repository;
     }
 
@@ -66,6 +66,7 @@ final class RemoteBootstrapTestSupport {
                 .eventManager(events)
                 .sshHostKeyProvider(context.sshHostKeys(List.of()))
                 .gitRepositoryFactory(context.gitRepositoryFactory())
+                .gitRepositories(context.repositoryProvider())
                 .s3Transport(context.s3Transport())
                 .build();
     }

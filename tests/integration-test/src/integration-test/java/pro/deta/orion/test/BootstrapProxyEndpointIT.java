@@ -183,7 +183,7 @@ class BootstrapProxyEndpointIT {
                                 ? component.httpTransport().boundHttpPort() : component.sshTransport().boundPort();
                         GitRepositoryFactory factory = bootstrap.gitRepositoryFactory();
                         NativeGitRepository modifiedRepository = (launch == 0
-                                ? factory.create("ordinary", factory.defaultStorage())
+                                ? factory.createBacking("ordinary", factory.defaultStorage())
                                 : factory.open("ordinary", factory.defaultStorage()))
                                 .valueOrFailure("ordinary repository");
                         bootstrap.repositoryProvider().register("ordinary", modifiedRepository);

@@ -45,7 +45,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
         storage = GitStorage.file(localRoot, EVENTS.events());
-        GitRepositoryFactory factory = new GitRepositoryFactory(new GitRepositories(), storage, java.util.Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(storage, java.util.Map.of());
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
             material = OrionKeyMaterial.open(new KeyMaterialRepository(
                     EVENTS.pkcs12Store("test-material".toCharArray()),
@@ -54,7 +54,8 @@ final class S3ConfigurationFixture implements AutoCloseable {
         }
         secrets = new ConfigurationSecrets(current::get,
                 material);
-        projects = new GitProjectConfiguration(factory, transport, EVENTS.events(), secrets);
+        projects = new GitProjectConfiguration(factory, new GitRepositories(), transport,
+                EVENTS.events(), secrets);
         apply(current.get());
     }
 

@@ -18,6 +18,7 @@ import pro.deta.orion.bootstrap.config.KeyMaterialConfig;
 import pro.deta.orion.bootstrap.config.ServerSigningConfig;
 import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
@@ -49,6 +50,7 @@ public final class KeyMaterialBootstrap {
             BootstrapConfiguration configuration,
             Map<String, String> environment,
             GitRepositoryFactory factory,
+            GitRepositories repositories,
             boolean createIfMissing,
             OrionEventManager events) throws IOException, GeneralSecurityException {
         if (configuration == null) {
@@ -61,8 +63,8 @@ public final class KeyMaterialBootstrap {
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
             Optional<GitFile> gitSource = createIfMissing
-                    ? factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material)
-                    : factory.openBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material);
+                    ? factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material, repositories)
+                    : factory.openBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material, repositories);
             BlobStorage store = gitSource.isPresent()
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(

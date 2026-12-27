@@ -94,9 +94,10 @@ class NativeGitOrionConfigurationStorageTest {
             throws Exception {
         GitStorage backing = GitStorage.file(root, testRuntime.events());
         GitRepositories repositories = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backing, java.util.Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backing, java.util.Map.of());
         testRuntime.own(factory);
-        NativeGitRepository selected = factory.create("team/repo", backing)
+        testRuntime.own(repositories);
+        NativeGitRepository selected = factory.createBacking("team/repo", backing)
                 .valueOrFailure("selected repository");
         repositories.register("team/repo", selected);
         String ref = "refs/heads/configuration";
@@ -112,7 +113,7 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setRef("configuration");
         configuration.setCreateDefaultIfMissing(false);
         GitFile configurationFile = factory.openBootstrap(
-                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration).orElseThrow();
+                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, repositories).orElseThrow();
         assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())
                 .isEqualTo("team/repo");
         BlobOrionConfigurationStorage storage =
@@ -583,7 +584,7 @@ class NativeGitOrionConfigurationStorageTest {
     void failsWhenTheStorageRevisionCannotBeDetermined() {
         GitRepositories provider = configurationRepositories(GitStorage.inMemory(testRuntime.events()));
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
-        provider.close();
+        provider.registered("internal/configuration").orElseThrow().close();
 
         assertThatThrownBy(storage::load)
                 .isInstanceOf(IllegalStateException.class)
@@ -642,6 +643,7 @@ class NativeGitOrionConfigurationStorageTest {
         GitRepositories repositories = new GitRepositories();
         NativeGitRepository repository = (storage.exists(name) ? storage.open(name) : storage.create(name))
                 .valueOrFailure("configuration repository");
+        testRuntime.own(repository);
         repositories.register(name.value(), repository);
         return repositories;
     }

@@ -96,9 +96,9 @@ final class TestRuntimeBootstrap {
         GitStorage backend = GitStorage.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, System.getenv());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv());
         GitFile file = factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
-                configuration.getBootstrap().getConfiguration()).orElseThrow();
+                configuration.getBootstrap().getConfiguration(), repositories).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
@@ -108,6 +108,7 @@ final class TestRuntimeBootstrap {
                 .eventManager(events)
                 .sshHostKeyProvider(sshHostKeys)
                 .gitRepositoryFactory(factory)
+                .gitRepositories(repositories)
                 .s3Transport(new S3Transport());
     }
 }

@@ -45,7 +45,7 @@ class InMemoryNativeGitRepositoryProviderTest {
         NativeGitRepository view = new NativeGitRepository("repo",
                 NativeGitRepository.createInMemory(RepositoryName.parse("repo"), testRuntime.events())) {
             @Override
-            public void close() {
+            protected void revoke() {
                 closing.countDown();
                 release.join();
                 super.close();

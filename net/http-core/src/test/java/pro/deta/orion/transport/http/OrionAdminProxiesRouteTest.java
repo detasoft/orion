@@ -44,8 +44,8 @@ class OrionAdminProxiesRouteTest {
     private final TestConfiguration desired = new TestConfiguration(runtime);
     private final GitStorage storage = GitStorage.inMemory(runtime.events());
     private final GitRepositories backend = new GitRepositories();
-    private final GitRepositoryFactory factory = new GitRepositoryFactory(backend, storage, java.util.Map.of());
-    private final GitProxyConfiguration provider = new GitProxyConfiguration(factory);
+    private final GitRepositoryFactory factory = new GitRepositoryFactory(storage, java.util.Map.of());
+    private final GitProxyConfiguration provider = new GitProxyConfiguration(factory, backend);
     private final OrionAdminProxiesRoute route =
             new OrionAdminProxiesRoute(provider, desired.editor(), null, null, mapper);
     private final OrionHttpRouteServlet servlet = new OrionHttpRouteServlet(
@@ -94,7 +94,7 @@ class OrionAdminProxiesRouteTest {
 
     @Test
     void readsTheCurrentConfigurationAndKeepsAliasesSeparateFromOrdinaryRepositories() throws Exception {
-        backend.register("team/repository", factory.create("team/repository", storage).valueOrFailure("repository"));
+        backend.register("team/repository", factory.createBacking("team/repository", storage).valueOrFailure("repository"));
         desired.publish(document(List.of()), Optional.empty());
         assertThat(mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString())
                 .get("aliases").isEmpty()).isTrue();

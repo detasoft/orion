@@ -61,6 +61,7 @@ public interface OrionComponent {
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder sshHostKeyProvider(KeyPairProvider provider);
+        @BindsInstance Builder gitRepositories(GitRepositories repositories);
         @BindsInstance Builder gitRepositoryFactory(GitRepositoryFactory factory);
         @BindsInstance Builder eventManager(OrionEventManager events);
         @BindsInstance Builder s3Transport(S3Transport transport);

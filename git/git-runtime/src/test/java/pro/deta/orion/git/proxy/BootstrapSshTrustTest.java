@@ -58,7 +58,7 @@ class BootstrapSshTrustTest {
     void acceptsUnconfiguredKeyAndPrintsYamlForItsSource(String sourceId, String section) throws Exception {
         try (Fixture fixture = new Fixture()) {
             BootstrapSourceConfig source = fixture.source("");
-            fixture.provider.bootstrap.initializeBootstrap(sourceId, source);
+            fixture.provider.bootstrap.initializeBootstrap(sourceId, source, fixture.provider.repositories);
             assertThat(fixture.authentications.get()).isPositive();
             assertThat(fixture.messages()).contains("not verified", "bootstrap:\n  " + section + ":",
                     "    auth:\n      knownHosts: |\n        " + fixture.key(), "SHA256:");
@@ -73,7 +73,7 @@ class BootstrapSshTrustTest {
             String previous = PublicKeyEntry.toString(KeyPairGenerator.getInstance("EC")
                     .generateKeyPair().getPublic());
             assertThatThrownBy(() -> fixture.provider.bootstrap.initializeBootstrap(
-                    "configuration", fixture.source(previous)))
+                    "configuration", fixture.source(previous), fixture.provider.repositories))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(0);
             assertThat(fixture.messages()).contains("rejected", "configuration:", previous, fixture.key(),
@@ -84,7 +84,8 @@ class BootstrapSshTrustTest {
     @Test
     void acceptsConfiguredKeyWithoutTrustWarning() throws Exception {
         try (Fixture fixture = new Fixture()) {
-            fixture.provider.bootstrap.initializeBootstrap("configuration", fixture.source(fixture.key()));
+            fixture.provider.bootstrap.initializeBootstrap(
+                    "configuration", fixture.source(fixture.key()), fixture.provider.repositories);
             assertThat(fixture.authentications.get()).isPositive();
             assertThat(fixture.messages()).isEmpty();
         }
@@ -94,7 +95,8 @@ class BootstrapSshTrustTest {
     @CsvSource({"configuration", "material"})
     void keepsAcceptedKeyInMemoryAfterActivation(String sourceId) throws Exception {
         try (Fixture fixture = new Fixture(); OrionKeyMaterial material = material()) {
-            fixture.provider.bootstrap.initializeBootstrap(sourceId, fixture.source(""));
+            fixture.provider.bootstrap.initializeBootstrap(
+                    sourceId, fixture.source(""), fixture.provider.repositories);
             String repository = sourceId.equals("configuration") ? "bootstrap-config" : "bootstrap-material-set";
             AtomicReference<OrionDocument> current = new AtomicReference<>(
                     OrionDocument.withAccessControl(new AccessControl()));

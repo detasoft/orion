@@ -67,8 +67,10 @@ class ConfiguredS3StorageTest {
         FutureTask<Void> operation = new FutureTask<>(() -> transport.operation(() -> {
             entered.complete(null);
             activate.join();
-            new GitProjectConfiguration(new GitRepositoryFactory(repositories, storage, java.util.Map.of()),
-                    transport, testRuntime.events(), secrets).apply(document, ignored -> false);
+            try (GitRepositoryFactory factory = new GitRepositoryFactory(storage, java.util.Map.of())) {
+                new GitProjectConfiguration(factory, repositories, transport, testRuntime.events(), secrets)
+                        .apply(document, ignored -> false);
+            }
             return null;
         }));
         FutureTask<Void> close = new FutureTask<>(transport::close, null);
@@ -91,7 +93,7 @@ class ConfiguredS3StorageTest {
     void retainsLocalBootstrapWithoutReadingItsOwnConfiguration() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
              S3ConfigurationFixture fixture = new S3ConfigurationFixture(directory)) {
-            NativeGitRepository local = fixture.projects.factory().create("orion", fixture.storage)
+            NativeGitRepository local = fixture.projects.factory().createBacking("orion", fixture.storage)
                     .valueOrFailure("create local bootstrap");
             GitFile file = local.ref("main").file("orion.xml");
             byte[] content = {1, 2};
@@ -121,14 +123,14 @@ class ConfiguredS3StorageTest {
             OrionDocument persisted = OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray()));
             GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
             try (S3Transport transport = new S3Transport(); storage;
-                 GitRepositoryFactory factory = new GitRepositoryFactory(
-                         new GitRepositories(), storage, java.util.Map.of())) {
+                 GitRepositoryFactory factory = new GitRepositoryFactory(storage, java.util.Map.of());
+                 GitRepositories repositories = new GitRepositories()) {
                 wire.authorizations.clear();
-                new GitProjectConfiguration(factory, transport, testRuntime.events(),
+                new GitProjectConfiguration(factory, repositories, transport, testRuntime.events(),
                         new ConfigurationSecrets(() -> persisted, fixture.material)).apply(persisted, ignored -> false);
                 assertThat(wire.authorizations).isNotEmpty();
                 int requests = wire.authorizations.size();
-                NativeGitRepository repository = factory.repositories().find("acme/dev/repo").valueOrFailure("reopen");
+                NativeGitRepository repository = repositories.find("acme/dev/repo").valueOrFailure("reopen");
                 assertThat(wire.authorizations).hasSize(requests);
                 assertThat(repository).isNotSameAs(created);
                 assertThat(repository.name()).isEqualTo("acme/dev/repo");
@@ -304,7 +306,7 @@ class ConfiguredS3StorageTest {
             ConfigurationSecrets unavailable = new ConfigurationSecrets(fixture.current::get,
                     new OrionKeyMaterial());
             GitProjectConfiguration projects = new GitProjectConfiguration(fixture.projects.factory(),
-                    fixture.transport, testRuntime.events(), unavailable);
+                    fixture.projects.repositories(), fixture.transport, testRuntime.events(), unavailable);
             projects.apply(fixture.current.get(), ignored -> false);
             assertThat(projects.exists("acme/dev/local")).isTrue();
             projects.find("acme/dev/local").valueOrFailure("local read");

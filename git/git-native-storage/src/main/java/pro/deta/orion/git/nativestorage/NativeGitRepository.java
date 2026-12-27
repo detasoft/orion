@@ -329,6 +329,9 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
         }
     }
 
+    protected void revoke() {
+    }
+
     @Override
     public void close() {
         try (storage; index) {

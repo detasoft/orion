@@ -12,21 +12,31 @@ final class GitAuthorizerFactory {
 
     static GitAuthorizer bootstrap(BootstrapGitLocation location, BootstrapSecretResolver resolver) {
         if (location.githubApp() != null) return location.githubApp().authorizer(resolver);
-        return create(location, () -> {
-            try (BootstrapSecret secret = resolver.resolve(
-                    "Remote Git credential", location.credentialReference())) {
+        return create(location, secret(resolver, location.credentialReference()));
+    }
+
+    static GitAuthorizer token(BootstrapSecretResolver resolver, String reference) {
+        return create(GitCredentialKind.TOKEN, "", secret(resolver, reference));
+    }
+
+    private static Supplier<char[]> secret(BootstrapSecretResolver resolver, String reference) {
+        return () -> {
+            try (BootstrapSecret secret = resolver.resolve("Remote Git credential", reference)) {
                 return secret.copy();
             }
-        });
+        };
     }
 
     static GitAuthorizer create(BootstrapGitLocation location, Supplier<char[]> secret) {
-        if (location.credentialKind() == GitCredentialKind.NONE) return GitCredentials::none;
+        return create(location.credentialKind(), Objects.requireNonNullElse(location.credentialUsername(), ""), secret);
+    }
+
+    private static GitAuthorizer create(GitCredentialKind kind, String username, Supplier<char[]> secret) {
+        if (kind == GitCredentialKind.NONE) return GitAuthorizer.none();
         return () -> {
             char[] value = secret.get();
             try {
-                return new GitCredentials(location.credentialKind(),
-                        Objects.requireNonNullElse(location.credentialUsername(), ""), value);
+                return new GitCredentials(kind, username, value);
             } finally {
                 Arrays.fill(value, '\0');
             }

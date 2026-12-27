@@ -43,13 +43,13 @@ public class GitProjectConfiguration implements AutoCloseable {
     private final ConfigurationSecrets secrets;
     private final Map<Binding, GitStorage> sources = new HashMap<>();
 
-    public GitProjectConfiguration(GitRepositoryFactory factory, S3Transport client, OrionEventManager events,
-            ConfigurationSecrets secrets) {
+    public GitProjectConfiguration(GitRepositoryFactory factory, GitRepositories repositories,
+            S3Transport client, OrionEventManager events, ConfigurationSecrets secrets) {
         this.factory = factory;
         this.defaultStorage = factory.defaultStorage();
         this.client = client;
         this.events = events;
-        this.repositories = factory.repositories();
+        this.repositories = repositories;
         this.secrets = secrets;
     }
 
@@ -59,7 +59,7 @@ public class GitProjectConfiguration implements AutoCloseable {
     }
 
     protected GitProjectConfiguration(GitStorage storage, String... names) {
-        this(new GitRepositoryFactory(new GitRepositories(), storage, Map.of()), null, null, null);
+        this(new GitRepositoryFactory(storage, Map.of()), new GitRepositories(), null, null, null);
         Map<String, GitStorage> projects = new HashMap<>();
         for (String name : names) projects.put(name, storage);
         bind(projects);
@@ -118,7 +118,7 @@ public class GitProjectConfiguration implements AutoCloseable {
         if (storage == null) {
             return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Unknown repository: " + canonical);
         }
-        Result<NativeGitRepository> result = factory.create(canonical, storage);
+        Result<NativeGitRepository> result = factory.createBacking(canonical, storage);
         if (result instanceof Result.Failure<?> failure
                 && failure.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
             open(canonical, storage);
@@ -133,7 +133,7 @@ public class GitProjectConfiguration implements AutoCloseable {
     @Override
     @TestOnly
     public void close() {
-        try (defaultStorage; factory) {
+        try (defaultStorage; factory; repositories) {
             // Test fixtures own both resources.
         }
     }

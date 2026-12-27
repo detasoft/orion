@@ -64,31 +64,17 @@ public class GitRepositories implements AutoCloseable {
     }
 
     @Override
-    public void close() {
-        close(List.of());
-    }
-
-    public synchronized void close(Iterable<NativeGitRepository> additional) {
-        Set<NativeGitRepository> owned;
+    public synchronized void close() {
+        Set<NativeGitRepository> registered;
         lifecycle.writeLock().lock();
         try {
             closed = true;
-            owned = new LinkedHashSet<>(repositoriesByName.values());
+            registered = new LinkedHashSet<>(repositoriesByName.values());
             repositoriesByName.clear();
         } finally {
             lifecycle.writeLock().unlock();
         }
-        additional.forEach(owned::add);
-        RuntimeException failure = null;
-        for (NativeGitRepository repository : owned) {
-            try {
-                repository.close();
-            } catch (RuntimeException error) {
-                if (failure == null) failure = error;
-                else if (failure != error) failure.addSuppressed(error);
-            }
-        }
-        if (failure != null) throw failure;
+        for (NativeGitRepository repository : registered) repository.revoke();
     }
 
     private void requireOpen() {

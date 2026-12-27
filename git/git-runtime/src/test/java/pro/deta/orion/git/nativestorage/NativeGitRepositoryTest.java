@@ -57,8 +57,8 @@ class NativeGitRepositoryTest {
         String name = "demo";
         GitRepositories repositories = new GitRepositories();
         try (GitStorage storage = GitStorage.inMemory(testRuntime.events());
-             GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of())) {
-            NativeGitRepository repository = factory.create(name, storage).valueOrFailure("create");
+             GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of()); repositories) {
+            NativeGitRepository repository = factory.createBacking(name, storage).valueOrFailure("create");
             assertThat(repositories.isRegistered(name)).isFalse();
 
             repositories.register(name, repository);

@@ -270,10 +270,13 @@ class OrionRuntimeModuleTest {
         OrionEventManager events = testRuntime.unstartedEvents();
         GitStorage backend = GitStorage.inMemory(events);
         GitRepositories repositories = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, System.getenv());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv());
+        testRuntime.own(factory);
+        testRuntime.own(repositories);
         OrionComponent component = DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, Map.of(), factory, events))
+                .configurationStorage(ConfigurationBootstrap.open(
+                        configuration, Map.of(), factory, repositories, events))
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
@@ -281,6 +284,7 @@ class OrionRuntimeModuleTest {
                     throw new IllegalStateException("SSH host key material is not available");
                 })
                 .gitRepositoryFactory(factory)
+                .gitRepositories(repositories)
                 .s3Transport(new S3Transport())
                 .eventManager(events)
                 .build();
@@ -381,10 +385,11 @@ class OrionRuntimeModuleTest {
             BootstrapConfiguration configuration,
             GitRepositories repositories) {
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
-        GitRepositoryFactory factory = new GitRepositoryFactory(repositories, backend, Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, Map.of());
         testRuntime.own(factory);
+        testRuntime.own(repositories);
         BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(
-                configuration, Map.of(), factory, testRuntime.events());
+                configuration, Map.of(), factory, repositories, testRuntime.events());
         testRuntime.own(storage);
         return storage;
     }

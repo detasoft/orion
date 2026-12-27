@@ -1389,7 +1389,7 @@ class OrionOidcOnboardingTest {
         Fixture() throws Exception {
             repositories.create("project").valueOrFailure("create invitation test repository");
             repositories.repositories().register("bootstrap-config",
-                    repositories.factory().create("bootstrap", gitStorage).valueOrFailure("create bootstrap"));
+                    repositories.factory().createBacking("bootstrap", gitStorage).valueOrFailure("create bootstrap"));
             KeyPair tlsKey = TestCertificateChain.keyPair();
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
             keyStore.load(null, null);

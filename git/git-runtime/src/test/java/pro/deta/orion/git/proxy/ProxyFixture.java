@@ -27,8 +27,8 @@ final class ProxyFixture {
                      NativeBootstrapGitFetcher.class, fetching(fetcher));
              MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
                      NativeBootstrapGitPusher.class, pushing(pusher))) {
-            bootstrap = new GitRepositoryFactory(repositories, storage, environment);
-            proxies = new GitProxyConfiguration(bootstrap);
+            bootstrap = new GitRepositoryFactory(storage, environment);
+            proxies = new GitProxyConfiguration(bootstrap, repositories);
         }
     }
 
