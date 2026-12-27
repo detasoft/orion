@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -356,14 +357,11 @@ class GitBlockingWireSessionTest {
             @Override
             public List<RefUpdateResult> publish(NativeGitRepository selected, Optional<PackChecksum> received,
                     List<RefUpdate> updates, boolean atomic) {
-                try {
+                try (GitReader reader = selected.openReader()) {
                     ByteArrayOutputStream exported = new ByteArrayOutputStream();
-                    selected.index().withAccess(access1 -> {
-                        selected.writePack(access1.packs(received.orElseThrow()).getFirst(),
-                                new OutputStreamBufferedByteOutput(exported));
-                        assertThat(exported.toByteArray()).isEqualTo(original);
-                        return null;
-                    });
+                    reader.writePack(reader.packs(received.orElseThrow()).getFirst(),
+                            new OutputStreamBufferedByteOutput(exported));
+                    assertThat(exported.toByteArray()).isEqualTo(original);
                 } catch (IOException failure) {
                     throw new UncheckedIOException(failure);
                 }

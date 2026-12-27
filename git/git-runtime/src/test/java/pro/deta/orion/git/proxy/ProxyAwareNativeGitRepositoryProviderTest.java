@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRef;
@@ -11,7 +12,6 @@ import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
-import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -308,17 +308,12 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> { },
                 (location, transport, repository, received, updates, atomic) -> {
                     ByteArrayOutputStream exported = new ByteArrayOutputStream();
-                    {
-                        GitIndexAccess access1 = repository.index().createAccess();
-                        try {
-                            repository.writePack(access1.packs(received.orElseThrow()).getFirst(),
-                                    new OutputStreamBufferedByteOutput(exported));
-                            forwarded.add(exported.toByteArray());
-                            return Collections.nCopies(updates.size(), true);
-                        } finally {
-                            access1.discard();
-                        }
+                    try (GitReader reader = repository.openReader()) {
+                        reader.writePack(reader.packs(received.orElseThrow()).getFirst(),
+                                new OutputStreamBufferedByteOutput(exported));
                     }
+                    forwarded.add(exported.toByteArray());
+                    return Collections.nCopies(updates.size(), true);
                 });
         String name = prepare(provider, "configuration", remoteSource("orion.xml"));
         NativeGitRepository repository = provider.repositories.find(name).valueOrFailure("repository");

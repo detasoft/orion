@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -23,7 +24,6 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
-import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -96,12 +96,11 @@ class NativeBootstrapGitPackReplayTest {
             byte[] original = bytes.toByteArray();
             Optional<PackChecksum> received = ingest(repository, original);
             ByteArrayOutputStream exported = new ByteArrayOutputStream();
-            repository.index().withAccess(access1 -> {
-                PackMetadata metadata = access1.packs(received.orElseThrow()).getFirst();
-                repository.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
+            try (GitReader reader = repository.openReader()) {
+                PackMetadata metadata = reader.packs(received.orElseThrow()).getFirst();
+                reader.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
                 byte[] completed = exported.toByteArray();
-                assertThat(access1.objects(metadata.packId()))
-                        .extracting(IndexedObject::objectId)
+                assertThat(reader.objectIds(metadata))
                         .contains(new pro.deta.orion.git.parser.v2.id.ObjectId(baseId.toHex()));
 
                 try (Git upstream = Git.init().setDirectory(bare.toFile()).setBare(true).call()) {
@@ -127,8 +126,7 @@ class NativeBootstrapGitPackReplayTest {
                     assertThat(upstream.getRepository().open(ObjectId.fromString(targetId.toHex())).getBytes())
                             .isEqualTo(target);
                 }
-                return null;
-            });
+            }
         }
     }
 

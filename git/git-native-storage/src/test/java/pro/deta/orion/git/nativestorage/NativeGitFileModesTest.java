@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.fileapi.GitFileTestSupport;
 
@@ -411,11 +412,12 @@ class NativeGitFileModesTest {
     }
 
     private static void copyPacks(NativeGitRepository source, InMemoryRepository destination) throws Exception {
-        try (ObjectInserter inserter = destination.newObjectInserter()) {
+        try (ObjectInserter inserter = destination.newObjectInserter();
+             GitReader reader = source.openReader()) {
             source.index().withAccess(access1 -> {
                 for (PackMetadata metadata : access1.packs()) {
                     ByteArrayOutputStream exported = new ByteArrayOutputStream();
-                    source.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
+                    reader.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
                     byte[] pack = exported.toByteArray();
                     inserter.newPackParser(new ByteArrayInputStream(pack)).parse(NullProgressMonitor.INSTANCE);
                 }

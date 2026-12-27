@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
@@ -222,18 +223,16 @@ class FileNativeGitRepositoryProviderTest {
         try (NativeGitRepository reopened = GitRepositories.file(root, testRuntime.events())
                 .find("packed").valueOrFailure("repository")) {
             ByteArrayOutputStream exported = new ByteArrayOutputStream();
-            reopened.index().withAccess(access1 -> {
-                reopened.writePack(access1.packs(id).getFirst(),
-                        new OutputStreamBufferedByteOutput(exported));
+            try (GitReader reader = reopened.openReader()) {
+                PackMetadata pack = reader.packs(id).getFirst();
+                reader.writePack(pack, new OutputStreamBufferedByteOutput(exported));
                 assertThat(exported.toByteArray()).isEqualTo(bytes);
-                assertThat(access1.objects(access1.packs(id).getFirst().packId()))
-                        .extracting(IndexedObject::objectId)
+                assertThat(reader.objectIds(pack))
                         .contains(new ObjectId(blobId(first)), new ObjectId(blobId(second)));
-                assertPublishedObject(reopened, blobId(first), first);
-                assertPublishedObject(reopened, blobId(second), second);
-                assertThat(reopened.readObject(new ObjectId("f".repeat(40)))).isEmpty();
-                return null;
-            });
+            }
+            assertPublishedObject(reopened, blobId(first), first);
+            assertPublishedObject(reopened, blobId(second), second);
+            assertThat(reopened.readObject(new ObjectId("f".repeat(40)))).isEmpty();
         }
     }
 

@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -312,7 +313,9 @@ class NativeGitFileUpdateTest {
                 assertThat(access.packs()).hasSize(3);
                 PackMetadata metadata = access.packs().getFirst();
                 ByteArrayOutputStream exported = new ByteArrayOutputStream();
-                repository.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
+                try (GitReader reader = repository.openReader()) {
+                    reader.writePack(metadata, new OutputStreamBufferedByteOutput(exported));
+                }
                 assertThat(Arrays.copyOf(exported.toByteArray(), 4))
                         .isEqualTo("PACK".getBytes(StandardCharsets.US_ASCII));
                 return null;
