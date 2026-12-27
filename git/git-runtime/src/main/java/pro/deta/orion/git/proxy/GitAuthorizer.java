@@ -1,13 +1,27 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.git.client.GitCredentials;
+import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.util.Map;
+import java.util.Set;
 
 @FunctionalInterface
 public interface GitAuthorizer {
     static GitAuthorizer token(Map<String, String> environment, String reference) {
         return GitAuthorizerFactory.token(new BootstrapSecretResolver(environment), reference);
+    }
+
+    static GitAuthorizer sshKey(Map<String, String> environment, String reference, Set<String> knownHosts) {
+        return GitAuthorizerFactory.ssh(GitCredentialKind.PRIVATE_KEY, environment, reference, knownHosts);
+    }
+
+    static GitAuthorizer sshPassword(Map<String, String> environment, String reference, Set<String> knownHosts) {
+        return GitAuthorizerFactory.ssh(GitCredentialKind.PASSWORD, environment, reference, knownHosts);
+    }
+
+    default Set<String> knownHosts() {
+        return Set.of();
     }
 
     static GitAuthorizer none() {

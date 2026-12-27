@@ -91,13 +91,19 @@ record BootstrapGitLocation(
         return parse("git+" + directory.toUri(), source);
     }
 
-    static BootstrapGitLocation proxy(String url) {
+    static BootstrapGitLocation proxy(String url, Set<String> knownHosts) {
         String prefix = "proxy://";
         if (!url.startsWith(prefix)) throw new IllegalArgumentException("Expected a proxy:// URL");
         URI source = remoteSource(url.substring(prefix.length()));
         URI remote = transportUri(source, source.getScheme().substring(PREFIX.length()));
         String ref = selectedRef(source, "refs/heads/main");
-        return new BootstrapGitLocation(remote, ref, GitCredentialKind.NONE, null, null, null, Set.of(),
+        if ("ssh".equals(remote.getScheme()) && knownHosts.isEmpty()) {
+            throw new IllegalArgumentException("SSH requires a trusted host key");
+        }
+        if (!"ssh".equals(remote.getScheme()) && !knownHosts.isEmpty()) {
+            throw new IllegalArgumentException("Remote Git trusted host keys require SSH");
+        }
+        return new BootstrapGitLocation(remote, ref, GitCredentialKind.NONE, null, null, null, knownHosts,
                 cacheName(remote, ref, ""));
     }
 

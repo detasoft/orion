@@ -10,6 +10,7 @@ import java.net.URI;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
+import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -30,6 +31,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -37,6 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BootstrapProxyAliasTest {
+    private static final Set<String> KNOWN_HOSTS = Set.of(
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB");
+
     @RegisterExtension
     final OrionTestRuntime runtime = new OrionTestRuntime();
     private final AtomicInteger fetches = new AtomicInteger();
@@ -58,6 +63,7 @@ class BootstrapProxyAliasTest {
         Map<String, String> environment = Map.of("ORION_REPO_ROOT", root.resolve("local").toString());
         NativeGitRepository local;
         NativeGitRepository github;
+        NativeGitRepository ssh;
         NativeGitRepository proxy;
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment);
              GitRepositories repositories = new GitRepositories()) {
@@ -72,27 +78,57 @@ class BootstrapProxyAliasTest {
                     .valueOrFailure("create github");
             repositories.register("github", github);
 
-            proxy = factory.create("proxy://git+file:///mirror.git", GitAuthorizer.none()).valueOrFailure("create mirror");
+            GitAuthorizer sshKey = GitAuthorizer.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
+            ssh = factory.create("proxy://git+ssh://git@example.org/team/repo.git", sshKey)
+                    .valueOrFailure("create ssh");
+            repositories.register("ssh", ssh);
+
+            proxy = factory.create("proxy://git+file:///mirror.git", GitAuthorizer.none())
+                    .valueOrFailure("create mirror");
             repositories.register("mirror", proxy);
 
             assertThat(repositories.registered("github")).containsSame(github);
+            assertThat(repositories.registered("ssh")).containsSame(ssh);
             assertThat(repositories.registered("mirror")).containsSame(proxy);
             assertThat(proxy.repositoryId()).isNotEqualTo(github.repositoryId());
-            for (NativeGitRepository repository : List.of(local, github, proxy)) {
+            for (NativeGitRepository repository : List.of(local, github, ssh, proxy)) {
                 assertThat(repository.refs()).isEmpty();
                 assertThat(repository.head()).isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             }
-            for (NativeGitRepository remote : List.of(github, proxy)) {
+            for (NativeGitRepository remote : List.of(github, ssh, proxy)) {
                 assertThat(((ProxyNativeGitRepository) remote).syncObservation().status())
                         .isEqualTo(GitProxyConfiguration.SyncStatus.NOT_CHECKED);
             }
         }
         assertThatThrownBy(local::head).hasMessageContaining("closed");
-        for (NativeGitRepository remote : List.of(github, proxy)) {
+        for (NativeGitRepository remote : List.of(github, ssh, proxy)) {
             assertThatThrownBy(remote::refresh).isInstanceOf(IllegalStateException.class)
                     .hasMessage("Proxy binding is unavailable");
             assertThatThrownBy(remote.eventSource()::head).hasMessageContaining("closed");
         }
+    }
+
+    @Test
+    void sshPasswordUsesTheReferencedSecretAndRejectsHttps(@TempDir Path root) throws Exception {
+        GitAuthorizer authorizer = GitAuthorizer.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
+                "env:SSH_PASSWORD", KNOWN_HOSTS);
+        try (GitCredentials credentials = authorizer.authorize()) {
+            assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PASSWORD);
+            assertThat(credentials.copyCharacters()).containsExactly("test-password".toCharArray());
+        }
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
+            assertThatThrownBy(() -> factory.create("proxy://git+https://example.org/demo.git", authorizer))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void sshRequiresTrustedHostKeys() {
+        Map<String, String> environment = Map.of("SECRET", "test-secret");
+        assertThatThrownBy(() -> GitAuthorizer.sshKey(environment, "env:SECRET", Set.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GitAuthorizer.sshPassword(environment, "env:SECRET", Set.of()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

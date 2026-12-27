@@ -69,7 +69,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         Objects.requireNonNull(authorizer, "authorizer");
         return operation(() -> {
             if (url.startsWith("local:")) return local(url, true);
-            BootstrapGitLocation location = BootstrapGitLocation.proxy(url);
+            BootstrapGitLocation location = BootstrapGitLocation.proxy(url, authorizer.knownHosts());
             BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(authorizer, null, null, null);
             return new Result.Success<>(proxy(location.proxyName(), location, transport));
         });

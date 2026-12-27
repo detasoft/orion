@@ -5,6 +5,8 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -12,6 +14,9 @@ import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
+import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
+import pro.deta.orion.git.proxy.GitAuthorizer;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeAuthor;
@@ -31,7 +36,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
 import java.util.Map;
+import java.util.Set;
 
 import static pro.deta.orion.test.RemoteBootstrapTestSupport.cacheName;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +55,38 @@ class BootstrapProxyTransportIT {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void sshProxyFetchesOnlyFromATrustedHost() throws Exception {
+        BootstrapConfiguration server = RuntimeHttpTestSupport.httpOnlyConfiguration(
+                tempDir.resolve("upstream"), config -> config.getTransport().getSsh().setEnabled(true));
+        try (RuntimeHttpTestSupport.StartedOrion upstream = RuntimeHttpTestSupport.start(server);
+             GitRepositoryFactory factory = new GitRepositoryFactory(
+                     tempDir.resolve("cache"), new OrionEventManager(), Map.of());
+             GitRepositories repositories = new GitRepositories()) {
+            BootstrapConfiguration config = new BootstrapConfiguration();
+            Map<String, String> environment = configureSources(tempDir, config, upstream, "ssh");
+            BootstrapSourceConfig source = config.getBootstrap().getConfiguration();
+            String url = "proxy://" + source.getLocation();
+            String key = source.getAuth().get("credential");
+            Set<String> hosts = Set.copyOf(source.getAuth().get("knownHosts").lines().toList());
+            NativeGitRepository origin = RemoteBootstrapTestSupport.registerInputs(upstream);
+            FileTestSupport.initialize(origin, REF);
+
+            NativeGitRepository trusted = factory.create(url, GitAuthorizer.sshKey(environment, key, hosts))
+                    .valueOrFailure("create trusted proxy");
+            repositories.register("trusted", trusted);
+            trusted.refresh();
+            assertThat(trusted.refs()).containsEntry(REF, origin.refs().get(REF));
+
+            String other = PublicKeyEntry.toString(
+                    KeyPairGenerator.getInstance("RSA").generateKeyPair().getPublic());
+            GitAuthorizer wrongHost = GitAuthorizer.sshKey(environment, key, Set.of(other));
+            NativeGitRepository untrusted = factory.create(url, wrongHost).valueOrFailure("create untrusted proxy");
+            repositories.register("untrusted", untrusted);
+            assertThatThrownBy(untrusted::refresh).cause().hasCauseInstanceOf(HostKeyRejectedException.class);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"http", "ssh"})
