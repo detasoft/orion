@@ -91,16 +91,24 @@ class NativeGitRepositoryProviderTest {
     void emptyProjectListHidesPreviouslyOpenedRepository() {
         try (GitStorage storage = GitStorage.inMemory(testRuntime.events());
              GitRepositories repositories = new GitRepositories()) {
-            repositories.registerProjects(Map.of("team/repo", storage));
-            repositories.create("team/repo").valueOrFailure("create");
-            assertThat(repositories.exists("team/repo")).isTrue();
+            String name = "team/repo";
+            repositories.registerProjects(Map.of(name, storage));
+            assertThat(repositories.find(name)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
+            NativeGitRepository created = repositories.create(name).valueOrFailure("create");
+            assertThat(repositories.exists(name)).isTrue();
 
             repositories.registerProjects(Map.of());
 
             assertThat(repositories.registeredProjects()).isEmpty();
-            assertThat(repositories.exists("team/repo")).isFalse();
-            assertThat(repositories.find("team/repo").isFailure()).isTrue();
-            assertThat(repositories.create("another").isFailure()).isTrue();
+            assertThat(repositories.exists(name)).isFalse();
+            assertThat(repositories.find(name)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
+            assertThat(repositories.create(name)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
+
+            repositories.registerProjects(Map.of(name, storage));
+            assertThat(repositories.find(name).valueOrFailure("reopen")).isSameAs(created);
         }
     }
 
