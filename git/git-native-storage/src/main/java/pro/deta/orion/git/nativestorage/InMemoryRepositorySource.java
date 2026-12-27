@@ -15,6 +15,11 @@ final class InMemoryRepositorySource implements GitStorage {
     }
 
     @Override
+    public OrionEventManager events() {
+        return events;
+    }
+
+    @Override
     public boolean exists(RepositoryName name) {
         return false;
     }

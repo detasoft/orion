@@ -124,6 +124,11 @@ class BootstrapContextTest {
             GitRepositories owner, boolean closeOwner) {
         return new GitStorage() {
             @Override
+            public OrionEventManager events() {
+                return memory.events();
+            }
+
+            @Override
             public void close() {
                 if (closeOwner) owner.close();
             }

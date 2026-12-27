@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import java.net.URI;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
@@ -34,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockConstruction;
 
 class BootstrapProxyAliasTest {
     @RegisterExtension
@@ -55,38 +57,38 @@ class BootstrapProxyAliasTest {
     @Test
     void opensAndClosesLocalGitHubAndProxyRepositories(@TempDir Path root) throws Exception {
         List<URI> fetched = new ArrayList<>();
-        GitStorage storage = GitStorage.file(root, runtime.events());
-        ProxyFixture fixture = new ProxyFixture(storage, Map.of("GITHUB_TOKEN", "test-token"),
-                (location, transport, repository) -> {
-                    fetched.add(location.remoteUri());
-                    FileTestSupport.initialize(repository, "main");
-                }, (location, transport, repository, received, updates, atomic) -> List.of());
+        Map<String, String> environment = Map.of("GITHUB_TOKEN", "test-token",
+                "ORION_REPO_ROOT", root.resolve("local").toString());
+        BootstrapGitFetcher fetch = (location, transport, repository) -> {
+            fetched.add(location.remoteUri());
+            FileTestSupport.initialize(repository, "main");
+        };
         NativeGitRepository local;
         NativeGitRepository github;
         NativeGitRepository proxy;
-        try (storage; GitRepositoryFactory factory = fixture.bootstrap) {
-            RepositoryName name = RepositoryName.parse("local");
-            try (NativeGitRepository created = storage.create(name).valueOrFailure("create")) {
-                FileTestSupport.initialize(created, "main");
-            }
-            local = factory.open(name.value(), storage).valueOrFailure("open local");
-            fixture.repositories.register(name.value(), local);
-            assertThat(fixture.find(name.value())).isSameAs(local);
+        try (MockedConstruction<NativeBootstrapGitFetcher> ignored =
+                     mockConstruction(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(fetch));
+             GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment)) {
+            local = factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create local");
+            FileTestSupport.initialize(local, "main");
+            assertThat(factory.open("local:local").valueOrFailure("open local")).isSameAs(local);
+            factory.repositories().register("local", local);
+            assertThat(factory.repositories().find("local").valueOrFailure("find local")).isSameAs(local);
 
             URI upstream = URI.create("https://github.com/octocat/Hello-World.git");
             BootstrapSourceConfig source = configurationSource();
             source.setLocation("git+" + upstream);
             source.setAuth(Map.of("credentialKind", "token", "credential", "env:GITHUB_TOKEN"));
             factory.initializeBootstrap("configuration", source).orElseThrow();
-            github = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
+            github = factory.repositories().registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
 
             URI mirror = URI.create("file:///mirror.git");
             GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("mirror"),
                     new GitProxyBinding.Direct(mirror, GitCredentialKind.NONE, Optional.empty(), Optional.empty()),
                     "main");
             current.set(revision("r1", List.of(binding)));
-            fixture.proxies.activate(current::get, secrets);
-            proxy = fixture.repositories.registered(binding.publicRepositoryName()).orElseThrow();
+            new GitProxyConfiguration(factory).activate(current::get, secrets);
+            proxy = factory.repositories().registered(binding.publicRepositoryName()).orElseThrow();
 
             assertThat(fetched).containsExactly(upstream, mirror);
             assertThat(proxy.repositoryId()).isNotEqualTo(github.repositoryId());

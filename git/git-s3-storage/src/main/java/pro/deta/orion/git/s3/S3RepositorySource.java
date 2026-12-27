@@ -105,6 +105,11 @@ public final class S3RepositorySource implements GitStorage {
     }
 
     @Override
+    public OrionEventManager events() {
+        return events;
+    }
+
+    @Override
     public boolean exists(RepositoryName repositoryName) {
         return operation(() -> existsUnchecked(repositoryName));
     }

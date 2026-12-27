@@ -16,6 +16,21 @@ public interface GitStorage extends AutoCloseable {
         return new InMemoryRepositorySource(events);
     }
 
+    static Result<NativeGitRepository> openLocal(Path directory, OrionEventManager events) {
+        return FileRepositorySource.open(directory.toAbsolutePath().normalize(), null, events);
+    }
+
+    static Result<NativeGitRepository> createLocal(Path directory, OrionEventManager events) {
+        return FileRepositorySource.create(directory.toAbsolutePath().normalize(), events);
+    }
+
+    OrionEventManager events();
+
+    default Object repositoryKey(RepositoryName name) {
+        record Key(GitStorage storage, RepositoryName name) {}
+        return new Key(this, name);
+    }
+
     boolean exists(RepositoryName name);
 
     Result<NativeGitRepository> open(RepositoryName name);

@@ -1,12 +1,15 @@
 package pro.deta.orion.git.nativestorage;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.event.OrionEventManager;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
 import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +23,28 @@ class NativeGitRepositoryProviderTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
+
+    @Test
+    void directOpenCannotBypassTheStoredNameCheck(@TempDir Path root) throws IOException {
+        FileRepositorySource storage = new FileRepositorySource(root, testRuntime.events());
+        RepositoryName expected = RepositoryName.parse("expected");
+        Path directory = storage.repositoryKey(expected);
+        Path original = root.resolve("other");
+        GitStorage.createLocal(original, testRuntime.events()).valueOrFailure("create").close();
+        Files.move(original, directory);
+
+        try (storage; GitRepositoryFactory factory = new GitRepositoryFactory(
+                root, testRuntime.events(), Map.of())) {
+            NativeGitRepository direct = factory.open("local:" + directory).valueOrFailure("open directory");
+            assertThat(direct.name()).isEqualTo("other");
+            assertThat(factory.open(expected.value(), storage)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> {
+                        assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);
+                        assertThat(failure.throwable()).isInstanceOf(IllegalArgumentException.class);
+                    });
+            assertThat(factory.open("local:" + directory).valueOrFailure("reopen")).isSameAs(direct);
+        }
+    }
 
     @Test
     void physicalDataIsAccessibleOnlyWhileRegistered(@TempDir Path directory) {
@@ -137,6 +162,11 @@ class NativeGitRepositoryProviderTest {
         RuntimeException sourceFailure = new IllegalStateException("source");
         GitStorage source = new GitStorage() {
             @Override
+            public OrionEventManager events() {
+                return testRuntime.events();
+            }
+
+            @Override
             public boolean exists(RepositoryName name) {
                 return true;
             }
@@ -193,6 +223,11 @@ class NativeGitRepositoryProviderTest {
                 NativeGitRepository.createInMemory(
                         RepositoryName.parse("bootstrap"), testRuntime.events());
         GitStorage backing = new GitStorage() {
+            @Override
+            public OrionEventManager events() {
+                return testRuntime.events();
+            }
+
             @Override
             public boolean exists(RepositoryName name) {
                 return true;

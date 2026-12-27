@@ -60,7 +60,8 @@ public final class BootstrapContext implements AutoCloseable {
         GitRepositoryFactory openedFactory = null;
         BlobOrionConfigurationStorage xml = null;
         try {
-            openedFactory = new GitRepositoryFactory(new GitRepositories(), storage, environment);
+            openedFactory = new GitRepositoryFactory(new GitRepositories(), storage, environment,
+                    ConfigurationContext.baseDirectory(configuration, environment));
             factory = openedFactory;
             xml = ConfigurationBootstrap.open(configuration, environment, factory, events);
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory,

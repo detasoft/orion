@@ -1,0 +1,52 @@
+package pro.deta.orion.git.proxy;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.util.Result;
+
+import java.nio.file.Path;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class GitRepositoryFactoryTest {
+    private final OrionEventManager events = new OrionEventManager();
+
+    @Test
+    void resolvesRelativePathsAgainstTheConfiguredRoot(@TempDir Path root) {
+        String absolute = "local:" + root.resolve("team/app");
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of("TEAM", "team"))) {
+            NativeGitRepository created = factory.create("local:${env:TEAM}/app").valueOrFailure("create");
+            assertThat(factory.open(absolute).valueOrFailure("open")).isSameAs(created);
+            assertThat(factory.open("local:team/./app").valueOrFailure("open")).isSameAs(created);
+            assertThat(factory.create(absolute)).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+        }
+    }
+
+    @Test
+    void reopensAnAbsolutePathWithADifferentRoot(@TempDir Path root) {
+        Path directory = root.resolve("project");
+        Map<String, String> environment = Map.of("ORION_REPO_ROOT", directory.toString());
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(
+                root.resolve("first"), events, environment)) {
+            factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create");
+        }
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(
+                root.resolve("second"), events, Map.of())) {
+            assertThat(factory.open("local:" + directory).valueOrFailure("reopen").name()).isEqualTo("project");
+        }
+    }
+
+    @Test
+    void rejectsAnUnknownEnvironmentVariable(@TempDir Path root) {
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of())) {
+            assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Environment variable ORION_REPO_ROOT is not set");
+        }
+    }
+}

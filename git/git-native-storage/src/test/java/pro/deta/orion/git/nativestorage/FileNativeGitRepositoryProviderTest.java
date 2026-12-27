@@ -56,6 +56,26 @@ class FileNativeGitRepositoryProviderTest {
     }
 
     @Test
+    void directDirectoryRetainsItsIdentityAfterMoving(@TempDir Path root) throws IOException {
+        Path directory = root.resolve("demo");
+        assertThat(GitStorage.openLocal(directory, testRuntime.events())).isInstanceOfSatisfying(
+                Result.Failure.class, failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
+        assertThat(directory).doesNotExist();
+        try (NativeGitRepository created = GitStorage.createLocal(directory, testRuntime.events())
+                .valueOrFailure("create")) {
+            assertThat(created.name()).isEqualTo("demo");
+            assertThat(directory.resolve("orion-native-repository.properties")).isRegularFile();
+        }
+        Path moved = Files.move(directory, root.resolve("moved"));
+        try (NativeGitRepository opened = GitStorage.openLocal(moved, testRuntime.events()).valueOrFailure("open")) {
+            assertThat(opened.name()).isEqualTo("demo");
+            assertThat(GitStorage.createLocal(moved, testRuntime.events())).isInstanceOfSatisfying(
+                    Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+        }
+    }
+
+    @Test
     void closesCachedRepositoriesAndRejectsNewLookups(@TempDir Path root) throws Exception {
         GitProjectConfiguration provider = projects(root, "first", "second");
         NativeGitRepository first = provider.create("first").valueOrFailure("create first");
