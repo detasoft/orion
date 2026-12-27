@@ -25,14 +25,14 @@ class NativeGitRepositoryProviderTest {
         try (storage; GitRepositories repositories = new GitRepositories()) {
             NativeGitRepository local = repositories.openBacking("team/repo", storage);
             repositories.register(RepositoryName.BOOTSTRAP_CONFIG, local);
-            assertThat(repositories.registeredProjects()).isEmpty();
+            assertThat(repositories.registeredNames()).isEmpty();
             assertThat(repositories.find("team/repo").isFailure()).isTrue();
             assertThat(repositories.create("other").isFailure()).isTrue();
             assertThat(storage.exists(RepositoryName.parse("other"))).isFalse();
-            repositories.registerProjects(Map.of("team/repo", storage));
-            assertThat(repositories.registeredProjects()).containsExactly("team/repo");
+            repositories.replaceStorageBindings(Map.of("team/repo", storage));
+            assertThat(repositories.registeredNames()).containsExactly("team/repo");
             assertThat(repositories.find("team%2Frepo").valueOrFailure("project")).isSameAs(local);
-            repositories.registerProjects(Map.of());
+            repositories.replaceStorageBindings(Map.of());
             assertThat(repositories.exists("team/repo")).isFalse();
             assertThat(repositories.find("team/repo")).isInstanceOf(Result.Failure.class);
             assertThat(repositories.find(RepositoryName.BOOTSTRAP_CONFIG).valueOrFailure("bootstrap"))
@@ -42,30 +42,30 @@ class NativeGitRepositoryProviderTest {
     }
 
     @Test
-    void updatingProjectsPreservesAliasesAndReusesTheOriginalStorage() {
+    void replacingStorageBindingsPreservesAliasesAndReusesTheOriginalStorage() {
         try (GitStorage first = GitStorage.inMemory(testRuntime.events());
              GitStorage second = GitStorage.inMemory(testRuntime.events());
              GitRepositories repositories = new GitRepositories()) {
             String name = "team/repo";
             String alias = "proxy/system/demo";
-            repositories.registerProjects(Map.of(name, first));
+            repositories.replaceStorageBindings(Map.of(name, first));
             assertThat(repositories.isRegistered(name)).isTrue();
             assertThat(repositories.exists(name)).isFalse();
-            assertThat(repositories.registeredProjects()).containsExactly(name);
+            assertThat(repositories.registeredNames()).containsExactly(name);
             NativeGitRepository original = repositories.create(name).valueOrFailure("first");
             repositories.register(alias, original);
 
-            repositories.registerProjects(Map.of(name, second));
+            repositories.replaceStorageBindings(Map.of(name, second));
             assertThat(repositories.find(name).isFailure()).isTrue();
             assertThat(repositories.create(name).valueOrFailure("second")).isNotSameAs(original);
             assertThat(repositories.find("proxy%2Fsystem%2Fdemo").valueOrFailure("alias")).isSameAs(original);
-            assertThat(repositories.registeredProjects()).containsExactly(name);
+            assertThat(repositories.registeredNames()).containsExactly(name);
 
             repositories.unregister(alias);
-            repositories.registerProjects(Map.of(name, first));
+            repositories.replaceStorageBindings(Map.of(name, first));
             assertThat(repositories.find(alias).isFailure()).isTrue();
             assertThat(repositories.find(name).valueOrFailure("original")).isSameAs(original);
-            assertThat(repositories.registeredProjects()).containsExactly(name);
+            assertThat(repositories.registeredNames()).containsExactly(name);
         }
     }
 
@@ -73,41 +73,41 @@ class NativeGitRepositoryProviderTest {
     void retainsOneFileHandleAndFindsItAfterCreation(@TempDir Path directory) {
         try (GitStorage storage = GitStorage.file(directory, testRuntime.events());
              GitRepositories provider = new GitRepositories()) {
-            provider.registerProjects(Map.of("team/repo", storage));
+            provider.replaceStorageBindings(Map.of("team/repo", storage));
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.registeredProjects()).containsExactly("team/repo");
+            assertThat(provider.registeredNames()).containsExactly("team/repo");
             assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
         }
         try (GitStorage storage = GitStorage.file(directory, testRuntime.events());
              GitRepositories reopened = new GitRepositories()) {
-            reopened.registerProjects(Map.of("team/repo", storage));
+            reopened.replaceStorageBindings(Map.of("team/repo", storage));
             assertThat(reopened.exists("team/repo")).isTrue();
             assertThat(reopened.find("team/repo").valueOrFailure("reopen").name()).isEqualTo("team/repo");
         }
     }
 
     @Test
-    void emptyProjectListHidesPreviouslyOpenedRepository() {
+    void removingStorageBindingHidesPreviouslyOpenedRepository() {
         try (GitStorage storage = GitStorage.inMemory(testRuntime.events());
              GitRepositories repositories = new GitRepositories()) {
             String name = "team/repo";
-            repositories.registerProjects(Map.of(name, storage));
+            repositories.replaceStorageBindings(Map.of(name, storage));
             assertThat(repositories.find(name)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
             NativeGitRepository created = repositories.create(name).valueOrFailure("create");
             assertThat(repositories.exists(name)).isTrue();
 
-            repositories.registerProjects(Map.of());
+            repositories.replaceStorageBindings(Map.of());
 
-            assertThat(repositories.registeredProjects()).isEmpty();
+            assertThat(repositories.registeredNames()).isEmpty();
             assertThat(repositories.exists(name)).isFalse();
             assertThat(repositories.find(name)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
             assertThat(repositories.create(name)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_SUPPORTED));
 
-            repositories.registerProjects(Map.of(name, storage));
+            repositories.replaceStorageBindings(Map.of(name, storage));
             assertThat(repositories.find(name).valueOrFailure("reopen")).isSameAs(created);
         }
     }
@@ -116,12 +116,12 @@ class NativeGitRepositoryProviderTest {
     void inMemorySourceDoesNotKeepASecondRepositoryRegistry() {
         GitStorage source = new InMemoryRepositorySource(testRuntime.events());
         try (source; GitRepositories provider = new GitRepositories()) {
-            provider.registerProjects(Map.of("team/repo", source));
+            provider.replaceStorageBindings(Map.of("team/repo", source));
             assertThat(provider.find("team/repo")).isInstanceOf(Result.Failure.class);
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(source.exists(RepositoryName.parse("team/repo"))).isFalse();
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.registeredProjects()).containsExactly("team/repo");
+            assertThat(provider.registeredNames()).containsExactly("team/repo");
         }
     }
 

@@ -193,7 +193,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             String name = "acme/dev/new";
             try (GitRepositoryContext ignored = transport.open(receiveRequest(name), this, Optional.empty(), () -> {
                 assertThat(calls).containsExactly("receive " + name, "create " + name);
-                repositories.registerProjects(Map.of(name, storage));
+                repositories.replaceStorageBindings(Map.of(name, storage));
                 return new pro.deta.orion.auth.StorageManagement.Success<>(null);
             })) {
                 assertThat(repositories.exists(name)).isTrue();

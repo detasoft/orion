@@ -101,7 +101,7 @@ class BootstrapProxyTransportIT {
                     var provider = bootstrap.repositoryProvider();
                     String cache = cacheName(bootstrap, "bootstrap-config");
                     assertThat(cacheName(bootstrap, "bootstrap-material-set")).isEqualTo(cache);
-                    assertThat(provider.registeredProjects()).doesNotContain(cache);
+                    assertThat(provider.registeredNames()).doesNotContain(cache);
                     signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
 
                     NativeGitRepository retained = provider.find("bootstrap-config").valueOrFailure("bootstrap handle");
@@ -115,7 +115,7 @@ class BootstrapProxyTransportIT {
                         assertThat(cache).isEqualTo("bootstrap");
                         assertThat(current.system().proxies()).isEmpty();
                         assertThat(current.system().secrets()).isEmpty();
-                        assertThat(provider.registeredProjects()).doesNotContain(cache);
+                        assertThat(provider.registeredNames()).doesNotContain(cache);
                         assertThat(provider.isPublicRepositoryName(cache)).isFalse();
 
                         ByteArrayOutputStream xml = new ByteArrayOutputStream();

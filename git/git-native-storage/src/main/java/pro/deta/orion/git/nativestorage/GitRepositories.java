@@ -7,6 +7,7 @@ import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,25 +19,26 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 
-/** Owns registered repositories and opens configured projects on demand. */
+/** Owns registered repositories and opens storage-backed repositories on demand. */
 public class GitRepositories implements AutoCloseable {
     private final ConcurrentMap<RepositoryName, NativeGitRepository> repositoriesByName =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<RepositoryKey, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
-    private volatile Map<String, GitStorage> projects = Map.of();
+    private volatile Map<RepositoryName, GitStorage> storageByName = Map.of();
     private boolean bootstrapFixed;
     private boolean closed;
 
-    public void registerProjects(Map<String, GitStorage> storageByProject) {
-        Map<String, GitStorage> next = Map.copyOf(storageByProject);
-        for (String name : next.keySet()) {
-            RepositoryName parsed = RepositoryName.parse(name);
-            if (!parsed.value().equals(name) || parsed.isReserved()) {
-                throw new IllegalArgumentException("Invalid project name: " + name);
+    public void replaceStorageBindings(Map<String, GitStorage> bindings) {
+        Map<RepositoryName, GitStorage> next = new HashMap<>();
+        for (Map.Entry<String, GitStorage> binding : bindings.entrySet()) {
+            RepositoryName name = RepositoryName.parse(binding.getKey());
+            if (!name.value().equals(binding.getKey()) || name.isReserved()) {
+                throw new IllegalArgumentException("Invalid repository name: " + binding.getKey());
             }
+            next.put(name, binding.getValue());
         }
-        operation(() -> projects = next);
+        operation(() -> storageByName = Map.copyOf(next));
     }
 
     public void register(String name, NativeGitRepository repository) {
@@ -47,9 +49,10 @@ public class GitRepositories implements AutoCloseable {
         operation(() -> repositoriesByName.remove(RepositoryName.parse(name)));
     }
 
-    public List<String> registeredProjects() {
+    public List<String> registeredNames() {
         return operation(() -> {
-            TreeSet<String> names = new TreeSet<>(projects.keySet());
+            TreeSet<String> names = new TreeSet<>();
+            for (RepositoryName name : storageByName.keySet()) names.add(name.value());
             for (RepositoryName name : repositoriesByName.keySet()) {
                 if (!name.isReserved()) names.add(name.value());
             }
@@ -83,14 +86,14 @@ public class GitRepositories implements AutoCloseable {
 
     public boolean isRegistered(String repositoryName) {
         RepositoryName name = RepositoryName.parse(repositoryName);
-        return repositoriesByName.containsKey(name) || projects.containsKey(name.value());
+        return repositoriesByName.containsKey(name) || storageByName.containsKey(name);
     }
 
     public boolean exists(String repositoryName) {
         return operation(() -> {
             RepositoryName name = RepositoryName.parse(repositoryName);
             if (repositoriesByName.containsKey(name)) return true;
-            GitStorage selected = projects.get(name.value());
+            GitStorage selected = storageByName.get(name);
             return selected != null && backingExists(name, selected);
         });
     }
@@ -110,7 +113,7 @@ public class GitRepositories implements AutoCloseable {
             registered.refresh();
             return new Result.Success<>(registered);
         }
-        GitStorage selected = projects.get(name.value());
+        GitStorage selected = storageByName.get(name);
         if (selected == null) {
             return new Result.Failure<>(create ? Result.FailureCode.NOT_SUPPORTED : Result.FailureCode.NOT_FOUND,
                     "Repository is not registered: " + name.value());
@@ -176,7 +179,7 @@ public class GitRepositories implements AutoCloseable {
         owned.addAll(opened.values());
         repositoriesByName.clear();
         opened.clear();
-        projects = Map.of();
+        storageByName = Map.of();
         RuntimeException failure = null;
         for (NativeGitRepository repository : owned) failure = closeResource(repository::close, failure);
         if (failure != null) throw failure;

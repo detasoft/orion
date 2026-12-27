@@ -264,7 +264,7 @@ class RemoteBootstrapConfigurationIT {
                             String credential = Files.readString(Path.of(URI.create(source.getAuth().get("credential"))));
                             assertThat(new String(xml, StandardCharsets.UTF_8)).doesNotContain(credential);
                         }
-                        assertThat(provider.registeredProjects()).doesNotContain(configurationCache, materialCache);
+                        assertThat(provider.registeredNames()).doesNotContain(configurationCache, materialCache);
                         assertThat(provider.isPublicRepositoryName(configurationCache)).isFalse();
                         assertThat(provider.isPublicRepositoryName(materialCache)).isFalse();
                         if (launch == 0) {

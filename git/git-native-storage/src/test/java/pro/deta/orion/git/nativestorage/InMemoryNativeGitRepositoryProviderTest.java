@@ -27,7 +27,7 @@ class InMemoryNativeGitRepositoryProviderTest {
         GitStorage storage = GitStorage.inMemory(testRuntime.events());
         testRuntime.own(storage);
         testRuntime.own(provider);
-        provider.registerProjects(java.util.Map.of("team/repo", storage));
+        provider.replaceStorageBindings(java.util.Map.of("team/repo", storage));
         NativeGitRepository created = provider.create("team%2Frepo")
                 .valueOrFailure("repository");
 
@@ -36,7 +36,7 @@ class InMemoryNativeGitRepositoryProviderTest {
         assertThat(provider.find("team\\repo").valueOrFailure("repository"))
                 .isSameAs(created);
         assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
-        assertThat(provider.registeredProjects()).containsExactly("team/repo");
+        assertThat(provider.registeredNames()).containsExactly("team/repo");
     }
 
     @Test

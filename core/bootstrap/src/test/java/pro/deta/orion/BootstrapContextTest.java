@@ -215,7 +215,7 @@ class BootstrapContextTest {
             assertThat(context.configurationStorage().load().result().isFailure()).isFalse();
             assertThat(context.keyMaterial().contains(context.keyMaterial().signingKey())).isTrue();
             GitRepositories repositories = context.repositoryProvider();
-            assertThat(repositories.registeredProjects()).isEmpty();
+            assertThat(repositories.registeredNames()).isEmpty();
             assertThat(repositories.find("orion").isFailure()).isTrue();
             assertThat(repositories.exists(RepositoryName.BOOTSTRAP_CONFIG)).isFalse();
             assertThat(repositories.exists(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
@@ -241,7 +241,7 @@ class BootstrapContextTest {
 
             assertThat(configurationRepository).isEqualTo("orion");
             assertThat(materialRepository).isEqualTo(configurationRepository);
-            assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
+            assertThat(context.repositoryProvider().registeredNames()).isEmpty();
             assertThat(context.repositoryProvider().find("bootstrap-config")
                     .valueOrFailure("configuration repository").refs().get("refs/heads/main"))
                     .isEqualTo(initialRevision);
@@ -551,7 +551,7 @@ class BootstrapContextTest {
                 assertThat(context.repositoryProvider().backingExists(configurationRepository, backend)).isTrue();
                 assertThat(configRepo.eventSource())
                         .isSameAs(keysRepo.eventSource());
-                assertThat(context.repositoryProvider().registeredProjects()).doesNotContain(configurationRepository);
+                assertThat(context.repositoryProvider().registeredNames()).doesNotContain(configurationRepository);
             }
         } finally {
             upstream.git().close();
@@ -586,7 +586,7 @@ class BootstrapContextTest {
                 assertThat(context.repositoryProvider().backingExists(materialRepository, backend)).isTrue();
                 assertThat(configRepo.eventSource())
                         .isNotSameAs(keysRepo.eventSource());
-                assertThat(context.repositoryProvider().registeredProjects()).isEmpty();
+                assertThat(context.repositoryProvider().registeredNames()).isEmpty();
             }
         } finally {
             configurationUpstream.git().close();

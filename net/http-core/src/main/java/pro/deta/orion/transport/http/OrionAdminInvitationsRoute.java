@@ -114,6 +114,6 @@ public final class OrionAdminInvitationsRoute extends BaseAdminRoute {
     }
 
     private List<String> availableRepositories() {
-        return repositories.registeredProjects();
+        return repositories.registeredNames();
     }
 }

@@ -138,7 +138,7 @@ final class OrionGitServer implements GitServer {
     private String registerProject(String repositoryName) {
         String name = RepositoryName.fromGitPath(repositoryName).value();
         projects.put(name, storage);
-        provider.registerProjects(projects);
+        provider.replaceStorageBindings(projects);
         return name;
     }
 

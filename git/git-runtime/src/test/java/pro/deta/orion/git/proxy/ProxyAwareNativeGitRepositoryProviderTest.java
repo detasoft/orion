@@ -236,7 +236,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 .valueOrFailure("retry").status()).isEqualTo(SUCCESS);
         assertThat(visited).containsExactly("/other.git", "/other.git");
         assertThat(provider.proxies.syncObservation(initial.system().proxies().getFirst()).status()).isEqualTo(SUCCESS);
-        assertThat(provider.repositories.registeredProjects()).isEmpty();
+        assertThat(provider.repositories.registeredNames()).isEmpty();
     }
 
     @Test
@@ -753,7 +753,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> refreshes.incrementAndGet(), (location, transport,
                 repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
-        provider.repositories.registerProjects(Map.of("local", provider.storage));
+        provider.repositories.replaceStorageBindings(Map.of("local", provider.storage));
         provider.repositories.create("local").valueOrFailure("local");
 
         {
@@ -814,7 +814,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         provider.proxies.activate(() -> revision(incomplete), secrets(incomplete));
         assertThat(provider.repositories.find(first)).isInstanceOf(Result.Success.class);
         assertThat(provider.repositories.find(second)).isInstanceOf(Result.Success.class);
-        assertThat(provider.repositories.registeredProjects()).isEmpty();
+        assertThat(provider.repositories.registeredNames()).isEmpty();
     }
 
     @Test
@@ -831,7 +831,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.repositories.find(source)).isInstanceOf(Result.Success.class);
         provider.proxies.activate(() -> revision(document), secrets(document));
         assertThat(provider.repositories.find(source)).isInstanceOf(Result.Success.class);
-        assertThat(provider.repositories.registeredProjects()).doesNotContain(source);
+        assertThat(provider.repositories.registeredNames()).doesNotContain(source);
         assertThat(provider.repositories.isPublicRepositoryName(source)).isTrue();
     }
 
@@ -889,7 +889,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertUnavailableCache(restarted, name);
         assertThat(prepare(restarted, "configuration", remoteSource("orion.xml"))).isEqualTo(name);
         assertThat(restarted.repositories.find(name)).isInstanceOf(Result.Success.class);
-        assertThat(restarted.repositories.registeredProjects()).doesNotContain(name);
+        assertThat(restarted.repositories.registeredNames()).doesNotContain(name);
     }
 
     @Test
@@ -1072,7 +1072,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             assertThatThrownBy(() -> provider.resolveBootstrap("configuration", localSource(spelling), true))
                     .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class);
         }
-        assertThat(provider.repositories.registeredProjects()).doesNotContain(name);
+        assertThat(provider.repositories.registeredNames()).doesNotContain(name);
     }
 
     private static ProxyFixture provider(GitStorage backend) {

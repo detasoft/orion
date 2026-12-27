@@ -58,7 +58,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void listsExistingRepositoriesInStableOrder() {
-        provider.registerProjects(Map.of("zeta", storage, "internal/configuration", storage));
+        provider.replaceStorageBindings(Map.of("zeta", storage, "internal/configuration", storage));
         provider.create("zeta").valueOrFailure("repository");
         provider.create("internal/configuration").valueOrFailure("repository");
 
@@ -74,7 +74,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void returnsCreatedOnlyForANewRepository() throws Exception {
-        provider.registerProjects(Map.of("platform/console", storage));
+        provider.replaceStorageBindings(Map.of("platform/console", storage));
         OrionHttpResponse response = route.doPost(request("platform/console"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
@@ -83,7 +83,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void returnsOkWhenTheRepositoryAlreadyExists() throws Exception {
-        provider.registerProjects(Map.of("platform/console", storage));
+        provider.replaceStorageBindings(Map.of("platform/console", storage));
         route.doPost(request("platform/console"));
 
         OrionHttpResponse response = route.doPost(request("platform/console"));
@@ -94,11 +94,11 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void createsAndListsTheCanonicalRepositoryName() throws Exception {
-        provider.registerProjects(Map.of("team/repo", storage));
+        provider.replaceStorageBindings(Map.of("team/repo", storage));
         OrionHttpResponse response = route.doPost(request("team%2Frepo"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
-        assertThat(provider.registeredProjects()).containsExactly("team/repo");
+        assertThat(provider.registeredNames()).containsExactly("team/repo");
         assertThat(route.doGet(request("")).body()).isEqualTo(Map.of(
                 "repositories",
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("team/repo"))));
@@ -113,12 +113,12 @@ class OrionAdminCreateRepositoryRouteTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
-        assertThat(provider.registeredProjects()).isEmpty();
+        assertThat(provider.registeredNames()).isEmpty();
     }
 
     @Test
     void filtersOrganizationRepositoriesAndRejectsCrossOrganizationCreation() throws Exception {
-        provider.registerProjects(Map.of(
+        provider.replaceStorageBindings(Map.of(
                 "acme/team/visible", storage, "other/team/hidden", storage, "orion", storage));
         provider.create("acme/team/visible").valueOrFailure("repository");
         provider.create("other/team/hidden").valueOrFailure("repository");
@@ -128,15 +128,15 @@ class OrionAdminCreateRepositoryRouteTest {
         assertThat(route.doGet(request("", identity)).body()).isEqualTo(Map.of("repositories",
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("acme/team/visible"))));
         assertThat(route.doPost(request("other/team/new", identity)).status()).isEqualTo(403);
-        provider.registerProjects(Map.of("acme/team/visible", storage, "other/team/hidden", storage,
+        provider.replaceStorageBindings(Map.of("acme/team/visible", storage, "other/team/hidden", storage,
                 "orion", storage, "acme/team/new", storage));
         assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(201);
-        assertThat(provider.registeredProjects()).doesNotContain("other/team/new");
+        assertThat(provider.registeredNames()).doesNotContain("other/team/new");
     }
 
     @Test
     void listsOnlyRepositoriesReadableByTheSystemUser() throws Exception {
-        provider.registerProjects(Map.of("visible", storage, "hidden", storage));
+        provider.replaceStorageBindings(Map.of("visible", storage, "hidden", storage));
         provider.create("visible").valueOrFailure("repository");
         provider.create("hidden").valueOrFailure("repository");
         UserIdentity reader = new InternalUserImpl("reader", List.of(new Grant("read-visible", List.of(
@@ -149,12 +149,12 @@ class OrionAdminCreateRepositoryRouteTest {
         assertThat(response.body()).isEqualTo(Map.of("repositories", List.of(
                 new OrionAdminCreateRepositoryRoute.RepositoryResponse("visible"))));
         assertThat(route.doPost(request("new", reader)).status()).isEqualTo(403);
-        assertThat(provider.registeredProjects()).containsExactly("hidden", "visible");
+        assertThat(provider.registeredNames()).containsExactly("hidden", "visible");
     }
 
     @Test
     void emptySystemUserListingPreservesAnonymousAndCreationRestrictions() throws Exception {
-        provider.registerProjects(Map.of("hidden", storage));
+        provider.replaceStorageBindings(Map.of("hidden", storage));
         provider.create("hidden").valueOrFailure("repository");
         UserIdentity reader = new InternalUserImpl("reader", List.of());
         OrionHttpResponse response = route.doGet(request("", reader));
@@ -164,7 +164,7 @@ class OrionAdminCreateRepositoryRouteTest {
         for (UserIdentity identity : List.of(SecurityContext.ANONYMOUS, reader)) {
             assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(403);
         }
-        assertThat(provider.registeredProjects()).containsExactly("hidden");
+        assertThat(provider.registeredNames()).containsExactly("hidden");
     }
 
     private static HttpServletRequest request(String name) {

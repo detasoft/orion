@@ -53,7 +53,7 @@ class S3NativeGitRepositoryProviderTest {
                     assertThat(fresh.find("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL));
                     assertThatThrownBy(() -> fresh.exists("repo")).isInstanceOf(java.io.UncheckedIOException.class);
-                    assertThat(fresh.registeredProjects()).containsExactly("repo");
+                    assertThat(fresh.registeredNames()).containsExactly("repo");
                     assertThat(fresh.create("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
                 }
@@ -127,7 +127,7 @@ class S3NativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> provider.create("valid")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> provider.find("valid")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> provider.exists("valid")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(provider::registeredProjects).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(provider::registeredNames).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

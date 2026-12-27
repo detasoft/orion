@@ -46,7 +46,7 @@ public class OrionAdminCreateRepositoryRoute extends AbstractOrionHttpRoute {
         SecurityContext context = context(req);
         boolean admin = isAdmin(context);
         List<RepositoryResponse> repositories = new ArrayList<>();
-        for (String name : gitRepositoryProvider.registeredProjects()) {
+        for (String name : gitRepositoryProvider.registeredNames()) {
             if (admin || RepositoryAccessRules.read().evaluate(context, RepositoryResource.of(name)).allowed()) {
                 repositories.add(new RepositoryResponse(name));
             }

@@ -94,7 +94,7 @@ class ConfiguredS3StorageTest {
             CommitId revision = file.write(null, content, new VcChangeDescription(VcChangeAuthor.EMPTY, "init"));
             fixture.connection(true, "archive", null, "us-east-1", "id", "key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
-            assertThat(fixture.provider.registeredProjects()).containsExactly("acme/dev/repo");
+            assertThat(fixture.provider.registeredNames()).containsExactly("acme/dev/repo");
             assertThat(fixture.provider.find("orion").isFailure()).isTrue();
             assertThat(file.events()).isSameAs(local.events());
             assertThat(file.revision()).contains(revision);
@@ -214,7 +214,7 @@ class ConfiguredS3StorageTest {
                 NativeGitRepository repository = fixture.provider.create("acme/dev/repo").valueOrFailure("create");
                 OrionDocument bound = fixture.current.get();
                 fixture.apply(new OrionDocument(bound.system(), List.of()));
-                if (listing) assertThat(fixture.provider.registeredProjects()).isEmpty();
+                if (listing) assertThat(fixture.provider.registeredNames()).isEmpty();
                 else assertThat(fixture.provider.exists("acme/dev/repo")).isFalse();
                 assertThat(fixture.provider.find("acme/dev/repo").isFailure()).isTrue();
                 fixture.apply(bound);
@@ -271,7 +271,7 @@ class ConfiguredS3StorageTest {
             assertThat(fixture.provider.exists("acme/dev/organization")).isFalse();
             assertThat(server.requests.get(0).authorization()).contains("Credential=system-id/");
             assertThat(server.requests.get(1).authorization()).contains("Credential=organization-id/", "/eu-west-1/s3/");
-            assertThat(fixture.provider.registeredProjects()).containsExactly(
+            assertThat(fixture.provider.registeredNames()).containsExactly(
                     "acme/dev/local", "acme/dev/organization", "acme/dev/system");
             assertThat(fixture.provider.find("acme/dev/system").isFailure()).isTrue();
         }

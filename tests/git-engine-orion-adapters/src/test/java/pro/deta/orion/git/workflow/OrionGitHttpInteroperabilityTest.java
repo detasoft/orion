@@ -80,7 +80,7 @@ class OrionGitHttpInteroperabilityTest {
     void discoversAndFetchesInitialAndUpdatedHistory(String engine, int divergence) throws Exception {
         GitStorage storage = GitStorage.file(directory.resolve("server"), testRuntime.events());
         GitRepositories provider = new GitRepositories();
-        provider.registerProjects(Map.of("project", storage));
+        provider.replaceStorageBindings(Map.of("project", storage));
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         List<String> versions = new CopyOnWriteArrayList<>();
         AtomicInteger uploadRequests = new AtomicInteger();

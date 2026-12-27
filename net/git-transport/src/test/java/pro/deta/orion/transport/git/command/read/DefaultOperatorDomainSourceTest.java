@@ -79,7 +79,7 @@ class DefaultOperatorDomainSourceTest {
             }
 
             @Override
-            public List<String> registeredProjects() {
+            public List<String> registeredNames() {
                 return List.of("available", "broken");
             }
 

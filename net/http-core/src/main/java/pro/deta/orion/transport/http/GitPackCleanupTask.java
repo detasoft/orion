@@ -68,7 +68,7 @@ public final class GitPackCleanupTask implements Runnable {
             int observed = 0;
             int skipped = 0;
             int failed = 0;
-            for (String name : repositories.registeredProjects()) {
+            for (String name : repositories.registeredNames()) {
                 if (Thread.currentThread().isInterrupted()) break;
                 try {
                     NativeGitRepository repository = repositories.find(name)

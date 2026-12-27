@@ -163,7 +163,7 @@ class OrionStartupIT {
 
             assertThat(hasUser(loadedDocument.system().accessControl(), "remote-user")).isTrue();
             assertThat(loadedDocument.system().proxies()).isEmpty();
-            assertThat(orion.repositoryProvider().registeredProjects()).isEmpty();
+            assertThat(orion.repositoryProvider().registeredNames()).isEmpty();
 
             OrionDocument updatedDocument = loadedDocument.replaceAccessControl(
                     accessControlWithUsers("root", "saved-remote-user"));
@@ -188,7 +188,7 @@ class OrionStartupIT {
             assertThat(orion.accessControlService().userExists("remote-user")).isFalse();
             assertThat(orion.accessControlService().userExists("saved-remote-user")).isTrue();
             assertThat(restartedDocument.system().proxies()).isEqualTo(loadedDocument.system().proxies());
-            assertThat(orion.repositoryProvider().registeredProjects()).isEmpty();
+            assertThat(orion.repositoryProvider().registeredNames()).isEmpty();
         }
     }
 

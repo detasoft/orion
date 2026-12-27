@@ -112,7 +112,7 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
                                 .contains("root", expectedUser);
                         assertUserAuthenticates(component.orionAccessControlService(), expectedUser);
                         String cache = cacheName(bootstrap, "bootstrap-config");
-                        assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cache);
+                        assertThat(bootstrap.repositoryProvider().registeredNames()).doesNotContain(cache);
 
                         if (launch == 0) {
                             var current = OrionDocumentCodec.read(new ByteArrayInputStream(

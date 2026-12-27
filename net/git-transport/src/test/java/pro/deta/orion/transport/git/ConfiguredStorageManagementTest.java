@@ -140,7 +140,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void localCreationRetainsDuplicateBehavior() {
-        repositories.registerProjects(Map.of("acme/team/local", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
         assertThat(management.createRepository(actor, "acme/team/local", Optional.empty()))
                 .isEqualTo(new StorageManagement.Success<>(new StorageManagement.Created(true)));
         testRuntime.awaitEvents();
@@ -153,7 +153,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void localCreationRegistersScopeWithoutGrantingSiblingAccess() throws Exception {
-        repositories.registerProjects(Map.of("acme/team/local", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
         setGrants(List.of(grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.CREATE),
                 grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.READ_WRITE)), true);
         pro.deta.orion.auth.check.resource.RepositoryResource resource =
@@ -183,7 +183,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void firstPushRegistersBeforePublishingAndAllowsSubsequentRead() throws Exception {
-        repositories.registerProjects(Map.of("acme/team/local", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/local", projectStorage));
         setGrants(List.of(grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.CREATE),
                 grant(GrantKey.REPOSITORY, "acme/team/local", GrantKey.READ_WRITE)), true);
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(repositories);
@@ -222,7 +222,7 @@ class ConfiguredStorageManagementTest {
                 return super.create(name);
             }
         }) {
-            observed.registerProjects(java.util.Map.of("acme/team/local", local));
+            observed.replaceStorageBindings(java.util.Map.of("acme/team/local", local));
             ConfiguredStorageManagement operation = new ConfiguredStorageManagement(acl, editor, material, observed);
             assertFailure(operation.createRepository(actor, "acme/team/local", Optional.empty()),
                     StorageManagement.FailureCode.STORAGE_RETRY);
@@ -347,7 +347,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void s3CreationWaitsForBindingActivationBeforeOpeningStorage() throws Exception {
-        repositories.registerProjects(Map.of("acme/team/archive", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         MemoryStorage gateSource = new MemoryStorage();
@@ -388,7 +388,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void metadataFailureRetainsBindingAndIdenticalRetryCompletesWithoutLocalFallback() {
-        repositories.registerProjects(Map.of("acme/team/archive", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
@@ -460,12 +460,12 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.INVALID);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.registeredProjects()).isEmpty();
+        assertThat(repositories.registeredNames()).isEmpty();
     }
 
     @Test
     void sshDispatcherUsesSharedCreationAndRejectsCredentialParameters() {
-        repositories.registerProjects(Map.of("acme/team/ssh", projectStorage, "acme/team/s3", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/ssh", projectStorage, "acme/team/s3", projectStorage));
         pro.deta.orion.command.CommandNode tree = pro.deta.orion.command.CommandNode.builder()
                 .child("repository", pro.deta.orion.command.CommandNode.builder()
                         .action(new pro.deta.orion.transport.git.command.RepositoryCreationCommand(management).definition())
@@ -515,7 +515,7 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.DENIED);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.registeredProjects()).isEmpty();
+        assertThat(repositories.registeredNames()).isEmpty();
         StorageManagement.Connections view = ((StorageManagement.Success<StorageManagement.Connections>)
                 management.connections(actor, Optional.of(organization))).value();
         assertThat(view.connections().getFirst().canUse()).isFalse();
@@ -554,7 +554,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void repositoryReaderNeedsNoConnectionUseAndExistingLocalRepositoryCannotBeRebound() throws Exception {
-        repositories.registerProjects(Map.of(
+        repositories.replaceStorageBindings(Map.of(
                 "acme/team/local", projectStorage, "acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
@@ -607,7 +607,7 @@ class ConfiguredStorageManagementTest {
 
     @Test
     void preparingConfiguredS3RepositoryPreservesItsBindingWithoutConnectionUse() throws Exception {
-        repositories.registerProjects(Map.of("acme/team/archive", projectStorage));
+        repositories.replaceStorageBindings(Map.of("acme/team/archive", projectStorage));
         management.saveConnection(actor, Optional.of(organization), revision(), true, input("secret".toCharArray()));
         testRuntime.awaitEvents();
         management.createRepository(actor, "acme/team/archive", Optional.of(s3Binding()));

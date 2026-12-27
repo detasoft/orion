@@ -36,7 +36,7 @@ public final class DefaultOperatorDomainSource implements OperatorDomainSource {
     public OperatorQueryResult<List<OperatorDomainViews.RepositoryView>> repositories() {
         try {
             List<OperatorDomainViews.RepositoryView> repositories = new ArrayList<>();
-            for (String repositoryName : repositoryProvider.registeredProjects()) {
+            for (String repositoryName : repositoryProvider.registeredNames()) {
                 Result<NativeGitRepository> result = repositoryProvider.find(repositoryName);
                 if (result instanceof Result.Failure<NativeGitRepository> failure) {
                     return new OperatorQueryResult.Failed<>("repository", cause(failure));

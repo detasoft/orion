@@ -77,7 +77,7 @@ public final class GitProjectConfiguration {
                 }
             }
         }
-        repositories.registerProjects(projects);
+        repositories.replaceStorageBindings(projects);
     }
 
     private static Optional<ConfigurationSecret> secret(List<ConfigurationSecret> entries, Optional<String> id) {

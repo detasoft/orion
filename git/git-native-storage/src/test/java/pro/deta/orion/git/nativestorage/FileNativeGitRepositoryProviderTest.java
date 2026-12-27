@@ -55,7 +55,7 @@ class FileNativeGitRepositoryProviderTest {
         testRuntime.own(repositories);
         Map<String, GitStorage> projects = new java.util.HashMap<>();
         for (String name : names) projects.put(name, storage);
-        repositories.registerProjects(projects);
+        repositories.replaceStorageBindings(projects);
         return repositories;
     }
 
@@ -121,8 +121,8 @@ class FileNativeGitRepositoryProviderTest {
 
         GitRepositories reopened = projects(rootDirectory);
 
-        assertThat(first.registeredProjects()).containsExactly("alpha", "team/zeta");
-        assertThat(reopened.registeredProjects()).isEmpty();
+        assertThat(first.registeredNames()).containsExactly("alpha", "team/zeta");
+        assertThat(reopened.registeredNames()).isEmpty();
     }
 
     @Test
@@ -163,7 +163,7 @@ class FileNativeGitRepositoryProviderTest {
         GitRepositories reopened = projects(rootDirectory, "team/repo");
         assertThat(reopened.find("team/repo").valueOrFailure("repository").name())
                 .isEqualTo("team/repo");
-        assertThat(reopened.registeredProjects()).containsExactly("team/repo");
+        assertThat(reopened.registeredNames()).containsExactly("team/repo");
     }
 
     @Test
@@ -181,7 +181,7 @@ class FileNativeGitRepositoryProviderTest {
 
         GitRepositories reopened = projects(rootDirectory, "team/repo");
 
-        assertThat(reopened.registeredProjects()).containsExactly("team/repo");
+        assertThat(reopened.registeredNames()).containsExactly("team/repo");
         assertThatThrownBy(() -> reopened.find("team/repo"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -202,7 +202,7 @@ class FileNativeGitRepositoryProviderTest {
         Files.move(sourceDirectory, destinationDirectory);
 
         try (GitRepositories reopened = projects(destinationRoot, "team/destination")) {
-            assertThat(reopened.registeredProjects()).containsExactly("team/destination");
+            assertThat(reopened.registeredNames()).containsExactly("team/destination");
             assertThatThrownBy(() -> reopened.find("team/destination"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("does not match its directory");

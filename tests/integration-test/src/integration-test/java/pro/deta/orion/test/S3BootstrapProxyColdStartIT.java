@@ -149,7 +149,7 @@ class S3BootstrapProxyColdStartIT {
                         ConfigurationSecrets secrets = new ConfigurationSecrets(() -> loaded,
                                 bootstrap.keyMaterial());
                         assertThat(secrets.resolveSystem(SECRET_ID)).isEqualTo(SECRET_VALUE.toCharArray());
-                        assertThat(bootstrap.repositoryProvider().registeredProjects()).doesNotContain(cacheName);
+                        assertThat(bootstrap.repositoryProvider().registeredNames()).doesNotContain(cacheName);
                         NativeGitRepository cache = bootstrap.repositoryProvider().find("bootstrap-config")
                                 .valueOrFailure("hydrated S3 proxy cache");
                         assertThat(

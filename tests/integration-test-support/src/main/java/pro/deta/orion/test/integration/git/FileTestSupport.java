@@ -49,7 +49,7 @@ public final class FileTestSupport {
         Map<String, GitStorage> projects = new HashMap<>();
         for (String name : names) projects.put(name, storage);
         try {
-            repositories.registerProjects(projects);
+            repositories.replaceStorageBindings(projects);
             return repositories;
         } catch (RuntimeException failure) {
             try (repositories) {

@@ -186,7 +186,7 @@ class InternalConfigurationRepositoryLifecycleIT {
                 assertThat(first.orionAccessControlService().authenticateUserAndIssueToken(
                         "root", new String(rootPassword).getBytes(StandardCharsets.UTF_8), 600))
                         .isInstanceOf(TokenIssueResult.Failure.class);
-                assertThat(first.nativeGitRepositoryProvider().registeredProjects()).isEmpty();
+                assertThat(first.nativeGitRepositoryProvider().registeredNames()).isEmpty();
                 assertThat(repository(first).repositoryId().name()).isEqualTo(REPOSITORY_NAME);
                 byte[] content =
                         repository(first).ref(CONFIGURATION_REF).read(
