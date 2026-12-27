@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
+import pro.deta.orion.internal.ChangeMetadata;
+import pro.deta.orion.util.OrionUtils;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +30,7 @@ import java.util.zip.ZipInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GitCompatibilityExportIT {
-    private static final String REPOSITORY = "git-compat-fixture";
+    private static final String REPOSITORY = "acme/team/git-compat-fixture";
 
     @TempDir
     Path directory;
@@ -49,6 +51,11 @@ class GitCompatibilityExportIT {
              RuntimeHttpTestSupport.StartedOrion orion = RuntimeHttpTestSupport.start(configuration)) {
             ObjectId head = git.getRepository().resolve("HEAD");
             assertThat(head.name()).isEqualTo(expectedHead);
+            TestRuntimeBootstrap.updateConfiguration(orion.component(),
+                    orion.component().configurationEditor().current().revision(), ChangeMetadata.EMPTY,
+                    document -> TestRuntimeBootstrap.withProject(document, REPOSITORY, "main"));
+            assertThat(OrionUtils.waitForCondition(() -> orion.repositoryProvider().isRegistered(REPOSITORY)))
+                    .isTrue();
             String rootToken = TestBearerTokens.issueRootToken(orion.accessControlService(),
                     orion.component().configurationEditor(), 600);
             TransportConfigCallback authorization = transport -> {
