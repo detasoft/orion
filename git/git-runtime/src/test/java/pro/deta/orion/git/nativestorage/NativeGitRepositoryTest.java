@@ -2,6 +2,7 @@ package pro.deta.orion.git.nativestorage;
 
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.event.type.OrionEvent;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -50,6 +51,21 @@ class NativeGitRepositoryTest {
             new pro.deta.orion.test.util.OrionTestRuntime();
 
     private static final String NULL_ID = "0".repeat(40);
+
+    @Test
+    void manuallyRegistersCreatedRepository() {
+        String name = "demo";
+        GitRepositories repositories = new GitRepositories();
+        try (GitStorage storage = GitStorage.inMemory(testRuntime.events());
+             GitRepositoryFactory factory = new GitRepositoryFactory(repositories, storage, Map.of())) {
+            NativeGitRepository repository = factory.create(name, storage).valueOrFailure("create");
+            assertThat(repositories.isRegistered(name)).isFalse();
+
+            repositories.register(name, repository);
+
+            assertThat(repositories.find(name).valueOrFailure("find")).isSameAs(repository);
+        }
+    }
 
     @Test
     void normalizesNestedUnicodePathsForReadingAndSaving() throws Exception {
