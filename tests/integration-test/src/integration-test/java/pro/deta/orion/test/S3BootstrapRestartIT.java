@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -11,7 +12,6 @@ import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -96,10 +96,11 @@ class S3BootstrapRestartIT {
             }
             byte[] material = materialStore.readBytes(new VcRevision.Latest());
             Map<String, String> refs;
-            try (GitRepositories provider = S3RepositorySource.repositories(
+            try (S3RepositorySource storage = S3RepositorySource.standalone(
                     configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
-                    configuration.getStorage().getAuth(), environment, testRuntime.events())) {
-                NativeGitRepository repository = provider.create("orion").valueOrFailure("seed S3 bootstrap");
+                    configuration.getStorage().getAuth(), environment, testRuntime.events());
+                 NativeGitRepository repository = storage.create(RepositoryName.parse("orion"))
+                         .valueOrFailure("seed S3 bootstrap")) {
                 FileTestSupport.initialize(repository, CONFIGURATION_REF);
                 try (GitFileAccess access =
                         repository.ref(CONFIGURATION_REF).open()) {

@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.http;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
@@ -107,9 +108,10 @@ class S3GitTransportIT {
     }
 
     private GitRepositories provider(MinioS3TestServer server) {
-        return S3RepositorySource.repositories("s3://" + server.bucketName() + "/repos", server.endpoint(),
+        return FileTestSupport.projects(S3RepositorySource.standalone(
+                "s3://" + server.bucketName() + "/repos", server.endpoint(),
                 Map.of("accessKeyId", server.accessKeyId(), "secretAccessKey", "env:SECRET"),
-                Map.of("SECRET", server.secretAccessKey()), testRuntime.events());
+                Map.of("SECRET", server.secretAccessKey()), testRuntime.events()), "repo");
     }
 
     private static final class Http implements AutoCloseable {

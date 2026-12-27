@@ -1,6 +1,7 @@
 package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
@@ -52,7 +53,7 @@ class S3NativeGitRepositoryProviderTest {
                     assertThat(fresh.find("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL));
                     assertThatThrownBy(() -> fresh.exists("repo")).isInstanceOf(java.io.UncheckedIOException.class);
-                    assertThat(fresh.registeredProjects()).isEmpty();
+                    assertThat(fresh.registeredProjects()).containsExactly("repo");
                     assertThat(fresh.create("repo")).isInstanceOfSatisfying(Result.Failure.class,
                             failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
                 }
@@ -61,10 +62,10 @@ class S3NativeGitRepositoryProviderTest {
     }
 
     private GitRepositories provider(S3GitIndexTest.Wire wire) {
-        return S3RepositorySource.repositories("s3://bucket/repos",
+        return FileTestSupport.projects(S3RepositorySource.standalone("s3://bucket/repos",
                 "http://127.0.0.1:" + wire.server.getAddress().getPort(),
                 Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
-                Map.of("SECRET", "test"), testRuntime.events());
+                Map.of("SECRET", "test"), testRuntime.events()), "repo");
     }
 
     @Test
@@ -91,8 +92,7 @@ class S3NativeGitRepositoryProviderTest {
         });
         server.start();
         try (S3Transport transport = new S3Transport();
-             GitRepositories provider =
-                S3RepositorySource.repositories(
+             S3RepositorySource provider = S3RepositorySource.shared(
                         "s3://bucket/prefix",
                         transport,
                         transport.overrides("http://127.0.0.1:" + server.getAddress().getPort(),
@@ -100,7 +100,7 @@ class S3NativeGitRepositoryProviderTest {
                                         AwsBasicCredentials.create("test", "test"))))
                                 .toBuilder().apiCallTimeout(Duration.ofSeconds(2)).build(),
                         testRuntime.events())) {
-            Result<?> result = provider.find("repository");
+            Result<?> result = provider.open(pro.deta.orion.schema.orion.v2.RepositoryName.parse("repository"));
             assertThat(result).isInstanceOf(Result.Failure.class);
             assertThat(((Result.Failure<?>) result).code()).isEqualTo(Result.FailureCode.GENERAL);
             assertThat(((Result.Failure<?>) result).throwable()).isInstanceOf(ApiCallTimeoutException.class);
@@ -113,9 +113,9 @@ class S3NativeGitRepositoryProviderTest {
 
     @Test
     void validatesNamesBeforeAnyRequestAndClosesIdempotently() {
-        GitRepositories provider = S3RepositorySource.repositories(
+        GitRepositories provider = FileTestSupport.projects(S3RepositorySource.standalone(
                 "s3://bucket/", null, Map.of("accessKeyId", "test", "secretAccessKey", "env:SECRET"),
-                Map.of("SECRET", "test"), testRuntime.events());
+                Map.of("SECRET", "test"), testRuntime.events()), "repo");
         try (provider) {
             for (String name : List.of("../escape", "a//b", "repo.git", "/absolute", "bad%XX")) {
                 assertThatThrownBy(() -> provider.create(name)).isInstanceOf(IllegalArgumentException.class);
@@ -134,14 +134,14 @@ class S3NativeGitRepositoryProviderTest {
     void resolvesCredentialFilesAndRejectsMissingOrInlineSecretsWithoutEchoingThem() throws Exception {
         Path secret = directory.resolve("credential");
         Files.writeString(secret, "test-secret\n");
-        try (GitRepositories ignored = S3RepositorySource.repositories(
+        try (S3RepositorySource ignored = S3RepositorySource.standalone(
                 "s3://bucket/prefix", null, Map.of("accessKeyId", "test",
                         "secretAccessKey", secret.toUri().toString(),
                         "sessionToken", "env:TOKEN"), Map.of("TOKEN", "test-token"), testRuntime.events())) {
             // Client construction must accept the same env/file secret conventions as S3 configuration.
         }
         for (String reference : List.of("inline-secret", "env:MISSING", "file:/does-not-exist")) {
-            assertThatThrownBy(() -> S3RepositorySource.repositories("s3://bucket/prefix", null,
+            assertThatThrownBy(() -> S3RepositorySource.standalone("s3://bucket/prefix", null,
                     Map.of("accessKeyId", "test", "secretAccessKey", reference), Map.of(), testRuntime.events()))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining(reference);
         }
@@ -153,7 +153,7 @@ class S3NativeGitRepositoryProviderTest {
     void rejectsInvalidLocations(String location) {
         assertThatThrownBy(
                         () ->
-                                S3RepositorySource.repositories(
+                                S3RepositorySource.standalone(
                                         location, null, Map.of(), Map.of(), testRuntime.events()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -162,7 +162,7 @@ class S3NativeGitRepositoryProviderTest {
     @ValueSource(strings = {"", " ", "http://user:password@localhost:9000", "file:/tmp/s3",
             "http://localhost:9000?key=secret", "http://localhost:9000#fragment"})
     void rejectsInvalidEndpoints(String endpoint) {
-        assertThatThrownBy(() -> S3RepositorySource.repositories(
+        assertThatThrownBy(() -> S3RepositorySource.standalone(
                 "s3://bucket/prefix", endpoint, Map.of(), Map.of(), testRuntime.events()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("S3 endpoint");
     }
@@ -175,7 +175,7 @@ class S3NativeGitRepositoryProviderTest {
                 Map.of("pathStyleAccess", "maybe"))) {
             assertThatThrownBy(
                             () ->
-                                    S3RepositorySource.repositories(
+                                    S3RepositorySource.standalone(
                                             "s3://bucket/prefix",
                                             null,
                                             auth,

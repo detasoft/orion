@@ -28,7 +28,7 @@ class OrionStorageConnectionsRouteTest {
                 new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                 events.unstartedEvents()))) {
             StorageManagementFixture.State fixture = StorageManagementFixture.open(events,
-                    GitRepositories.inMemory(events.events()), List.of(), material);
+                    new GitRepositories(), List.of(), material);
             OrionStorageConnectionsRoute route = new OrionStorageConnectionsRoute(fixture.management(), mapper);
             String body = """
                     {"revision":"v1","create":true,"connection":{"name":"archive","region":"us-east-1",
@@ -48,7 +48,7 @@ class OrionStorageConnectionsRouteTest {
     void anonymousAndOrganizationIdentitiesCannotManageSystemConnections() throws Exception {
         StorageManagement management =
                 StorageManagementFixture.create(
-                        events, GitRepositories.inMemory(events.events()), List.of());
+                        events, new GitRepositories(), List.of());
         OrionStorageConnectionsRoute route = new OrionStorageConnectionsRoute(management, mapper);
         for (SecurityContext context : List.of(SecurityContext.createContext(), SecurityContext.createContext()
                 .withUserIdentity(new InternalUserImpl("alice", new OrganizationId("acme"),

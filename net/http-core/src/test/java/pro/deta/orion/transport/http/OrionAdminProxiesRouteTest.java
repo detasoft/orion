@@ -43,7 +43,7 @@ class OrionAdminProxiesRouteTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private final TestConfiguration desired = new TestConfiguration(runtime);
     private final GitStorage storage = GitStorage.inMemory(runtime.events());
-    private final GitRepositories backend = GitRepositories.standalone(storage);
+    private final GitRepositories backend = new GitRepositories();
     private final GitProxyConfiguration provider = new GitProxyConfiguration(
             new GitBootstrapSources(backend, storage, java.util.Map.of()), backend);
     private final OrionAdminProxiesRoute route =
@@ -94,6 +94,7 @@ class OrionAdminProxiesRouteTest {
 
     @Test
     void readsTheCurrentConfigurationAndKeepsAliasesSeparateFromOrdinaryRepositories() throws Exception {
+        backend.registerProjects(java.util.Map.of("team/repository", storage));
         backend.create("team/repository").valueOrFailure("repository");
         desired.publish(document(List.of()), Optional.empty());
         assertThat(mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString())

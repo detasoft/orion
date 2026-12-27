@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -112,7 +113,9 @@ class GitBlockingWireSessionTest {
                 assertThat(offset).isNotNegative();
                 pack = Arrays.copyOfRange(response, offset, response.length);
             }
-            NativeGitRepository downloaded = provider.create("downloaded").valueOrFailure("download repository");
+            NativeGitRepository downloaded = GitStorage.inMemory(testRuntime.events())
+                    .openOrCreate("downloaded");
+            testRuntime.own(downloaded);
             downloaded.publishPack(pack, List.of(), false, GitNativeRepositoryAccessHook.ALLOW_ALL);
             assertThat(downloaded.readObject(new ObjectId(MAIN_ID))).isPresent();
             assertThat(downloaded.readObject(new ObjectId(annotated)).isPresent()).isEqualTo(unrestricted);
@@ -156,7 +159,8 @@ class GitBlockingWireSessionTest {
 
     @Test
     void organizationBranchDenyFiltersBothProtocolVersionsAndReceiveDiscovery() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "acme/team/project");
         NativeGitRepository repository = provider.create("acme/team/project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "shared".getBytes(StandardCharsets.UTF_8));
         for (String ref : List.of("refs/heads/main", "refs/heads/secret", "refs/tags/lightweight")) {
@@ -208,7 +212,8 @@ class GitBlockingWireSessionTest {
 
     @Test
     void unbornHeadUsesItsBranchPermissionAndPrefixesCannotRevealHiddenRefs() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "project");
         provider.create("project").valueOrFailure("repository");
         assertThat(refAdvertisement(provider, visibilityHook("main"), uploadV2Request(), false))
                 .contains("unborn HEAD symref-target:refs/heads/main");
@@ -228,7 +233,8 @@ class GitBlockingWireSessionTest {
 
     @Test
     void detachedHeadRequiresReachabilityFromAReadableBranch() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId tree = repository.writeObject(GitObjectType.TREE, new byte[0]);
         ObjectId ancestor = visibilityCommit(repository, tree, Optional.empty(), "ancestor");
@@ -319,7 +325,8 @@ class GitBlockingWireSessionTest {
 
     @Test
     void receivePreservesOriginalPackThroughTheWireAndProvider() throws Exception {
-        GitRepositories backend = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories backend = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository = backend.create("project").valueOrFailure("repository");
         FileTestSupport.Prepared prepared = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
@@ -491,7 +498,7 @@ class GitBlockingWireSessionTest {
     @Test
     void smartHttpPostWritesFetchPackfileResponse() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -518,7 +525,7 @@ class GitBlockingWireSessionTest {
     void sshCommandServesLsRefsThenFetchOnSameProtocolV2Connection()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
@@ -560,7 +567,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesSidebandFetchPackfileResponseForWantedRefs()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -591,7 +598,7 @@ class GitBlockingWireSessionTest {
     @Test
     void smartHttpPostAcceptsAdvertisedFetchServerOption() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -661,7 +668,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesLegacyUploadPackResponseOneByteAtATime()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -688,7 +695,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesLegacyMultiAckDetailedCommonAndFinalAckOnDone()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId want = repository.writeObject(
@@ -719,7 +726,7 @@ class GitBlockingWireSessionTest {
     @Test
     void smartHttpPostEndsReadyNegotiationRoundWithNak() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
@@ -759,7 +766,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostDoesNotSignalReadyUntilEveryWantReachesACommonHave()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
@@ -803,7 +810,7 @@ class GitBlockingWireSessionTest {
     void commandPreservesLegacyNegotiationAcrossFlushDelimitedRounds()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
@@ -848,7 +855,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesLegacyMultiAckDetailedNakWhenNoHaveIsCommon()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId want = repository.writeObject(
@@ -875,7 +882,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesLegacyMultiAckContinueForCommonHave()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId want = repository.writeObject(
@@ -947,7 +954,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostWritesLegacyShallowBoundaryBeforeNegotiation()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
@@ -1182,7 +1189,7 @@ class GitBlockingWireSessionTest {
     void smartHttpPostReportsMalformedReceivePackThroughStatusV2()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         provider.create("project").valueOrFailure("repository");
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
@@ -1212,7 +1219,7 @@ class GitBlockingWireSessionTest {
     @Test
     void smartHttpPostAcceptsEmptyReceiveCommandSection() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         provider.create("project").valueOrFailure("repository");
         try (QueueByteSource input = new QueueByteSource(
                 Duration.ofSeconds(1))) {
@@ -1333,7 +1340,7 @@ class GitBlockingWireSessionTest {
 
     private GitRepositories providerWithMainRef() {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII));
         assertThat(id.toHex()).isEqualTo(MAIN_ID);

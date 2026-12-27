@@ -1,5 +1,6 @@
 package pro.deta.orion;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
@@ -327,7 +328,7 @@ class GitBlobStorageTest {
                 }
             };
             events.onStart();
-            try (GitRepositories provider = GitRepositories.inMemory(events)) {
+            try (GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(events), REPOSITORY)) {
                 NativeGitRepository repository = provider.create(REPOSITORY).valueOrFailure("create repository");
                 seedEmptyCommit(repository);
                 try (GitBlobStorage store = new GitBlobStorage(
@@ -793,7 +794,8 @@ class GitBlobStorageTest {
     }
 
     private Fixture fixture(Map<String, byte[]> initialFiles) throws Exception {
-        GitRepositories repositories = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories repositories = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), REPOSITORY);
         NativeGitRepository repository = repositories.create(REPOSITORY)
                 .valueOrFailure("create repository");
         {

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import org.junit.jupiter.params.ParameterizedTest;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
@@ -75,9 +74,7 @@ class GitFileAccessLifecycleTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void commitsOnlyOnceAndRejectsDataAccessAfterClose(boolean edit) throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         GitFileTestSupport.initialize(repository, "main");
         GitFileAccess files = repository.ref("main").open();
         VcRevision original = files.baseRevision();
@@ -102,9 +99,7 @@ class GitFileAccessLifecycleTest {
     @ParameterizedTest
     @ValueSource(longs = {Integer.MAX_VALUE, Integer.MAX_VALUE + 1L})
     void reportsTreeIdAndDeclaredSizeWhenObjectReadFails(long size) throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         ObjectId tree = repository.writeObject(GitObjectType.TREE, new byte[0]);
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
                 ("tree " + tree + "\n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
@@ -146,9 +141,7 @@ class GitFileAccessLifecycleTest {
     @Test
     void readsEachOriginalDirectoryOncePerOperation() throws Exception {
         List<Range> reads = new ArrayList<>();
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         GitStorageApi storage = proxy(GitStorageApi.class, (ignored, method, args) -> {
             Object delegate = invoke(repository.storage(), method, args);
             if (!method.getName().equals("createAccess")) return delegate;

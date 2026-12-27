@@ -34,6 +34,11 @@ public final class RepositoryName {
         return value;
     }
 
+    public boolean isReserved() {
+        return isBootstrap(value) || value.equals("bootstrap")
+                || value.startsWith("bootstrap/proxy-") || value.startsWith("proxy/system/");
+    }
+
     @Override
     public boolean equals(Object other) {
         return this == other || other instanceof RepositoryName that && value.equals(that.value);

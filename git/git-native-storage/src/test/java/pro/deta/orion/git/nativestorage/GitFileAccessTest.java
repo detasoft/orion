@@ -1,6 +1,7 @@
 package pro.deta.orion.git.nativestorage;
 
-
+import pro.deta.orion.git.fileapi.GitFileTestSupport;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
@@ -54,9 +55,7 @@ class GitFileAccessTest {
 
     @Test
     void deletingMissingChildrenPreservesAStoredEmptyTree() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         ObjectId empty = repository.writeObject(GitObjectType.TREE, new byte[0]);
         ObjectId root = repository.writeObject(GitObjectType.TREE, tree("40000 empty", empty));
         ObjectId initial = repository.writeObject(GitObjectType.COMMIT,
@@ -79,9 +78,7 @@ class GitFileAccessTest {
 
     @Test
     void malformedNamesCannotOverwriteALiteralQuestionMark() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         String pair = Character.toString(0x1F680);
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
@@ -103,9 +100,7 @@ class GitFileAccessTest {
 
     @Test
     void rootAndLiveAddressesFollowOnlyTheirOperation() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         GitEntry listed;
         ObjectId empty;
         ObjectId preview;
@@ -170,9 +165,7 @@ class GitFileAccessTest {
 
     @Test
     void editsAreLocalToEachAddressOfASharedSubtree() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry("left/file").write(new byte[]{1});
@@ -205,9 +198,7 @@ class GitFileAccessTest {
     @ParameterizedTest
     @ValueSource(strings = {"duplicate", "nested", "slash", ".", ".."})
     void rejectsAmbiguousRawNamesWithoutMovingTheBranch(String scenario) throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
         ObjectId child = repository.writeObject(GitObjectType.TREE, tree("100644 b", blob));
         String name = switch (scenario) {
@@ -244,9 +235,7 @@ class GitFileAccessTest {
 
     @Test
     void permitsDotPrefixedNames() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry(".gitignore").write(new byte[]{1});
@@ -259,9 +248,7 @@ class GitFileAccessTest {
 
     @Test
     void readsNestedTreeFromRefDelta() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         ObjectId blob = repository.writeObject(GitObjectType.BLOB, new byte[]{1});
         ObjectId base = repository.writeObject(GitObjectType.TREE, new byte[0]);
         byte[] target = tree("100644 b", blob);
@@ -299,9 +286,7 @@ class GitFileAccessTest {
 
     @Test
     void existsTracksFilesAndDirectoriesAcrossPendingChanges() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         VcRevision.Stored commit;
         try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             assertThat(files.root().exists()).isTrue();
@@ -328,9 +313,7 @@ class GitFileAccessTest {
 
     @Test
     void existsPropagatesMissingTreeObject() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         byte[] entry = "40000 docs\0".getBytes(StandardCharsets.US_ASCII);
         ObjectId root = repository.writeObject(GitObjectType.TREE, Arrays.copyOf(entry, entry.length + 20));
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT,
@@ -343,9 +326,7 @@ class GitFileAccessTest {
 
     @Test
     void listingDoesNotStoreIntermediateTrees() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         ObjectId intermediate;
         try (GitFileAccess files = repository.openFiles(new VcRevision.Absent())) {
             files.entry("docs/file").write(new byte[] {1});
@@ -358,9 +339,7 @@ class GitFileAccessTest {
 
     @Test
     void listsImmediateChildrenBeforeAndAfterCommit() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         VcRevision.Stored commit;
         List<GitEntry> root;
         ObjectId docsId;
@@ -402,9 +381,7 @@ class GitFileAccessTest {
 
     @Test
     void pinsTheSelectedBranchUntilTheOperationCloses() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         GitRef topic = repository.ref("topic");
         VcRevision.Stored first;
         try (GitFileAccess files = topic.openOrEmpty()) {
@@ -435,9 +412,7 @@ class GitFileAccessTest {
 
     @Test
     void rejectsRefUpdatesForDetachedCommits() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "demo");
         initialize(repository, "main");
         String head = repository.refs().get("refs/heads/main");
         for (VcRevision.ReadTarget target : List.of(
@@ -462,9 +437,7 @@ class GitFileAccessTest {
 
     @Test
     void writesDifferentMessagesWithTheSameAuthor() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("metadata").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "metadata");
         VcChangeAuthor author = new VcChangeAuthor("Ирина", "irina@example.test");
         for (String message : List.of("first commit", "обновление\nвторая строка")) {
             initialize(repository, "main");
@@ -486,9 +459,7 @@ class GitFileAccessTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " \t"})
     void preservesDefaultCommitIdentityAndMessage(String message) throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
-        testRuntime.own(provider);
-        NativeGitRepository repository = provider.create("metadata").valueOrFailure("repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(testRuntime, "metadata");
         initialize(repository, "main");
         String revision;
         try (GitFileAccess access = repository.ref("main").open()) {
@@ -506,8 +477,8 @@ class GitFileAccessTest {
 
     @Test
     void publishesOnlyTheSelectedBranchAndPreservesSymbolicOrDetachedHead() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             repository.index().withAccess(index -> {
                 index.updateHead(new Head.Symbolic(new RefId("refs/heads/trunk")));
                 index.apply();
@@ -546,8 +517,8 @@ class GitFileAccessTest {
 
     @Test
     void streamsOneFileAndReusesUntouchedTrees() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("nested/keep").write(new byte[] {7});
@@ -577,8 +548,8 @@ class GitFileAccessTest {
 
     @Test
     void discardsWhenCallbackFailsAndLeavesBorrowedInputOpen() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             InputStream input = new ByteArrayInputStream(new byte[]{1}) {
                 @Override
                 public void close() {
@@ -603,8 +574,8 @@ class GitFileAccessTest {
 
     @Test
     void rejectsConcurrentUpdateAtRefPublication() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("orion.xml").write(FileMode.REGULAR_FILE, 1, input(1));
@@ -636,8 +607,8 @@ class GitFileAccessTest {
 
     @Test
     void rejectsTruncatedInputWithoutPublishing() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             String base = repository.refs().get("refs/heads/main");
             try (GitFileAccess access = repository.ref("main").open();
@@ -660,9 +631,8 @@ class GitFileAccessTest {
             }
         }
         try (NativeGitRepository repository =
-                GitRepositories.file(
-                                directory.resolve("repositories"), testRuntime.events())
-                        .create("demo")
+                GitStorage.file(directory.resolve("repositories"), testRuntime.events())
+                .create(RepositoryName.parse("demo"))
                         .valueOrFailure("repository")) {
             initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
@@ -688,8 +658,8 @@ class GitFileAccessTest {
 
     @Test
     void rejectsExplicitCreationWhenTheBranchAlreadyExists() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("orion.xml").write(FileMode.REGULAR_FILE, 1, input(1));
@@ -712,8 +682,8 @@ class GitFileAccessTest {
     @ParameterizedTest
     @ValueSource(strings = {"main", "configuration"})
     void createsAnExplicitlyAbsentBranch(String branch) throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "base");
             VcRevision.Stored created;
             try (GitFileAccess access = repository.ref("base").open()) {
@@ -730,8 +700,8 @@ class GitFileAccessTest {
 
     @Test
     void streamsTheRequestedRevisionAfterTheBranchMoves() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("orion.xml").write(FileMode.REGULAR_FILE, 3, input(1, 2, 3));
@@ -776,8 +746,8 @@ class GitFileAccessTest {
 
     @Test
     void returnsCallbackResultWithoutApplyingImplicitly() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             initialize(repository, "main");
             String base = repository.refs().get("refs/heads/main");
             String result = repository.ref("main").read(access -> {

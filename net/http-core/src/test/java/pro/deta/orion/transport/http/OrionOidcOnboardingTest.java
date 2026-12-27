@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.http;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.util.VcChangeDescription;
@@ -1354,7 +1355,7 @@ class OrionOidcOnboardingTest {
 
     private final class Fixture implements AutoCloseable {
         final GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
-        final GitRepositories repositories = GitRepositories.standalone(gitStorage);
+        final GitRepositories repositories = FileTestSupport.projects(gitStorage, "project");
         final ObjectMapper mapper = new ObjectMapper();
         final MemoryStorage storage = new MemoryStorage();
         final OrionKeyMaterial material;

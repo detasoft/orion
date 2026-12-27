@@ -1,5 +1,6 @@
 package pro.deta.orion.git.s3;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
@@ -124,7 +125,7 @@ class ConfiguredS3StorageTest {
                 assertThat(repository.index().getHEAD()).isEqualTo(created.index().getHEAD());
                 assertThat(repository.refs()).isEmpty();
             }
-            assertThat(fixture.local.registeredProjects()).isEmpty();
+            assertThat(fixture.storage.exists(RepositoryName.parse("acme/dev/repo"))).isFalse();
         }
     }
     @Test
@@ -263,7 +264,7 @@ class ConfiguredS3StorageTest {
             OrionDocumentCodec.write(fixture.current.get(), xml);
             assertThat(xml.toString(java.nio.charset.StandardCharsets.UTF_8)).doesNotContain("system-key", "changed-key");
             fixture.apply(OrionDocumentCodec.read(new ByteArrayInputStream(xml.toByteArray())));
-            fixture.local.create("acme/dev/system").valueOrFailure("local data");
+            fixture.createLocal("acme/dev/system");
             fixture.bind("local", true, null, null);
             fixture.provider.create("acme/dev/local").valueOrFailure("local data");
             assertThat(fixture.provider.exists("acme%2Fdev%2Fsystem")).isFalse();
@@ -282,7 +283,7 @@ class ConfiguredS3StorageTest {
             fixture.connection(true, "unavailable", "http://127.0.0.1:1", "us-east-1", "id", "key", null);
             fixture.bind("remote", true, "unavailable", "s3://bucket/prefix");
             fixture.bind("local", true, null, null);
-            fixture.local.create("acme/dev/local").valueOrFailure("local data");
+            fixture.createLocal("acme/dev/local");
             ConfigurationSecrets unavailable = new ConfigurationSecrets(fixture.current::get,
                     new OrionKeyMaterial());
             new GitProjectConfiguration(fixture.storage, fixture.transport, testRuntime.events(),

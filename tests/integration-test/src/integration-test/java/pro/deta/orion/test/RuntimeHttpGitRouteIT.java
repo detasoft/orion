@@ -1,5 +1,8 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.util.OrionUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.TransportConfigCallback;
 import org.eclipse.jgit.api.errors.TransportException;
@@ -14,7 +17,6 @@ import pro.deta.orion.auth.TokenAuthenticationResult;
 import pro.deta.orion.auth.TokenIssueResult;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -202,7 +204,7 @@ class RuntimeHttpGitRouteIT {
     @Test
     void jgitClientCanPushCloneAndFetchThroughHttpGitRoute() throws Exception {
         Path orionRoot = tempDir.resolve("orion-http-git");
-        String repositoryName = "http-project";
+        String repositoryName = "acme/team/http-project";
         Path repositoryRoot = orionRoot.resolve("repos");
         BootstrapConfiguration configuration = RuntimeHttpTestSupport.httpOnlyConfiguration(orionRoot);
 
@@ -222,10 +224,8 @@ class RuntimeHttpGitRouteIT {
 
                 String rootToken = TestBearerTokens.issueRootToken(orion.accessControlService(),
                         orion.component().configurationEditor(), 600);
-                RuntimeHttpTestSupport.updateConfiguration(orion,
-                        serialize(accessControlForHttpGitUser(repositoryName)),
-                        RuntimeHttpTestSupport.aclEtag(orion, rootToken));
-
+                configureProject(orion, rootToken, repositoryName,
+                        OrionDocument.withAccessControl(accessControlForHttpGitUser(repositoryName)));
                 String userToken = TestBearerTokens.issueToken(
                         orion.httpUrl("/api/admin/token"),
                         USERNAME,
@@ -281,17 +281,16 @@ class RuntimeHttpGitRouteIT {
             }
         }
 
-        try (GitRepositories reopened = GitRepositories.file(
-                repositoryRoot, new pro.deta.orion.event.OrionEventManager())) {
-            assertThat(reopened.exists(repositoryName)).isTrue();
+        try (GitStorage reopened = storage(repositoryRoot)) {
+            assertThat(reopened.exists(RepositoryName.parse(repositoryName))).isTrue();
         }
     }
 
     @Test
     void readOnlyBearerUserCanCloneButCannotPushOrCreateThroughHttpGitRoute() throws Exception {
         Path orionRoot = tempDir.resolve("orion-http-git-read-only");
-        String repositoryName = "http-read-only-project";
-        String createdRepositoryName = "http-read-only-created";
+        String repositoryName = "acme/team/http-read-only-project";
+        String createdRepositoryName = "acme/team/http-read-only-created";
         Path repositoryRoot = orionRoot.resolve("repos");
         BootstrapConfiguration configuration = RuntimeHttpTestSupport.httpOnlyConfiguration(orionRoot);
 
@@ -304,6 +303,7 @@ class RuntimeHttpGitRouteIT {
                 ObjectId initialCommit = createCommit(source, "README.md", "seeded for read-only http\n", "seed http commit");
                 String rootToken = TestBearerTokens.issueRootToken(orion.accessControlService(),
                         orion.component().configurationEditor(), 600);
+                declareProject(orion, rootToken, repositoryName);
                 TransportConfigCallback rootAuthorization = bearerAuthorization(rootToken);
 
                 Iterable<PushResult> seedPushResults = source.push()
@@ -322,10 +322,9 @@ class RuntimeHttpGitRouteIT {
                         "README.md",
                         "seeded for read-only http\n");
 
-                RuntimeHttpTestSupport.updateConfiguration(orion,
-                        serialize(accessControlForHttpGitUser(repositoryName, true, false, false)),
-                        RuntimeHttpTestSupport.aclEtag(orion, rootToken));
-
+                configureProject(orion, rootToken, repositoryName,
+                        OrionDocument.withAccessControl(accessControlForHttpGitUser(
+                                repositoryName, true, false, false)));
                 String userToken = TestBearerTokens.issueToken(
                         orion.httpUrl("/api/admin/token"),
                         USERNAME,
@@ -371,7 +370,7 @@ class RuntimeHttpGitRouteIT {
     @Test
     void bearerUserIsLimitedToGrantedHttpGitBranchAndCannotForcePushWithoutForceGrant() throws Exception {
         Path orionRoot = tempDir.resolve("orion-http-git-branch");
-        String repositoryName = "http-branch-project";
+        String repositoryName = "acme/team/http-branch-project";
         String featureBranch = "feature";
         Path repositoryRoot = orionRoot.resolve("repos");
         BootstrapConfiguration configuration = RuntimeHttpTestSupport.httpOnlyConfiguration(orionRoot);
@@ -386,6 +385,7 @@ class RuntimeHttpGitRouteIT {
                 ObjectId masterCommit = createCommit(source, "README.md", "master over http\n", "seed master");
                 String rootToken = TestBearerTokens.issueRootToken(orion.accessControlService(),
                         orion.component().configurationEditor(), 600);
+                declareProject(orion, rootToken, repositoryName);
                 TransportConfigCallback rootAuthorization = bearerAuthorization(rootToken);
 
                 assertPushStatus(
@@ -413,10 +413,9 @@ class RuntimeHttpGitRouteIT {
                 assertRepositoryRef(repositoryRoot, repositoryName, BRANCH, masterCommit);
                 assertRepositoryRef(repositoryRoot, repositoryName, featureBranch, featureCommit);
 
-                RuntimeHttpTestSupport.updateConfiguration(orion,
-                        serialize(accessControlForHttpGitUser(repositoryName, true, true, true, BRANCH, false)),
-                        RuntimeHttpTestSupport.aclEtag(orion, rootToken));
-
+                configureProject(orion, rootToken, repositoryName,
+                        OrionDocument.withAccessControl(accessControlForHttpGitUser(
+                                repositoryName, true, true, true, BRANCH, false)));
                 String userToken = TestBearerTokens.issueToken(
                         orion.httpUrl("/api/admin/token"),
                         USERNAME,
@@ -508,7 +507,7 @@ class RuntimeHttpGitRouteIT {
             expressions.add(new GrantExpression(
                     GrantKey.FORCE, "true"));
         }
-        Grant grant = new Grant("REPOSITORY_" + repositoryName, expressions);
+        Grant grant = new Grant("REPOSITORY_" + repositoryName.replace('/', '_'), expressions);
         User user = new User(USERNAME, null, null, USERNAME + "@example.test",
                 List.of(new Credential(CredentialType.ARGON2, TEST_PASSWORD_HASH)),
                 List.of(), List.of(grant));
@@ -517,11 +516,19 @@ class RuntimeHttpGitRouteIT {
         return new AccessControl(users, base.roles(), base.grants());
     }
 
-    private static byte[] serialize(AccessControl accessControl) throws Exception {
-        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
-            return output.toByteArray();
-        }
+    private static void declareProject(RuntimeHttpTestSupport.StartedOrion orion, String rootToken,
+            String name) throws Exception {
+        OrionDocument current = orion.component().configurationEditor().current().result()
+                .valueOrFailure("configuration");
+        configureProject(orion, rootToken, name, current);
+    }
+
+    private static void configureProject(RuntimeHttpTestSupport.StartedOrion orion, String rootToken,
+            String name, OrionDocument document) throws Exception {
+        RuntimeHttpTestSupport.updateConfiguration(orion,
+                serializeDocument(TestRuntimeBootstrap.withProject(document, name, BRANCH)),
+                RuntimeHttpTestSupport.aclEtag(orion, rootToken));
+        assertThat(OrionUtils.waitForCondition(() -> orion.repositoryProvider().isRegistered(name))).isTrue();
     }
 
     private static TransportConfigCallback bearerAuthorization(String token) {
@@ -561,18 +568,15 @@ class RuntimeHttpGitRouteIT {
             ObjectId commitId,
             String fileName,
             String expectedContent) throws Exception {
-        NativeGitRepository repository = nativeRepository(repositoryRoot, repositoryName);
-        assertThat(repository.refs())
-                .containsEntry("refs/heads/" + BRANCH, commitId.name());
-        assertThat(repository.readObject(new pro.deta.orion.git.parser.v2.id.ObjectId(commitId.name())))
-                .isPresent();
-        var snapshot =
-                Map.of(
-                        fileName,
-                        repository.ref(BRANCH).read(
-                                        file -> file.entry(fileName).readBytes()));
-        assertThat(new String(snapshot.get(fileName), StandardCharsets.UTF_8))
-                .isEqualTo(expectedContent);
+        try (GitStorage storage = storage(repositoryRoot);
+             NativeGitRepository repository = storage.open(RepositoryName.parse(repositoryName))
+                     .valueOrFailure("repository")) {
+            assertThat(repository.refs()).containsEntry("refs/heads/" + BRANCH, commitId.name());
+            assertThat(repository.readObject(new pro.deta.orion.git.parser.v2.id.ObjectId(commitId.name())))
+                    .isPresent();
+            byte[] content = repository.ref(BRANCH).read(file -> file.entry(fileName).readBytes());
+            assertThat(new String(content, StandardCharsets.UTF_8)).isEqualTo(expectedContent);
+        }
     }
 
     private static void assertRepositoryRef(
@@ -580,24 +584,23 @@ class RuntimeHttpGitRouteIT {
             String repositoryName,
             String branch,
             ObjectId commitId) {
-        assertThat(nativeRepository(repositoryRoot, repositoryName).refs())
-                .containsEntry("refs/heads/" + branch, commitId.name());
+        try (GitStorage storage = storage(repositoryRoot);
+             NativeGitRepository repository = storage.open(RepositoryName.parse(repositoryName))
+                     .valueOrFailure("repository")) {
+            assertThat(repository.refs()).containsEntry("refs/heads/" + branch, commitId.name());
+        }
     }
 
     private static void assertRepositoryDoesNotExist(
             Path repositoryRoot,
             String repositoryName) {
-        assertThat(GitRepositories.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
-                .exists(repositoryName))
-                .isFalse();
+        try (GitStorage storage = storage(repositoryRoot)) {
+            assertThat(storage.exists(RepositoryName.parse(repositoryName))).isFalse();
+        }
     }
 
-    private static NativeGitRepository nativeRepository(
-            Path repositoryRoot,
-            String repositoryName) {
-        return GitRepositories.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager())
-                .find(repositoryName)
-                .valueOrFailure("repository");
+    private static GitStorage storage(Path repositoryRoot) {
+        return GitStorage.file(repositoryRoot, new pro.deta.orion.event.OrionEventManager());
     }
 
     private static void assertPushStatus(Iterable<PushResult> pushResults, RemoteRefUpdate.Status status) {

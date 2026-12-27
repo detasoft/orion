@@ -1482,7 +1482,7 @@ class BootstrapContextTest {
     private GitRepositories repositoryWith(
             BootstrapConfiguration configuration,
             Map<String, byte[]> files) throws Exception {
-        GitRepositories backend = GitRepositories.standalone(memory);
+        GitRepositories backend = FileTestSupport.projects(memory, "orion");
         NativeGitRepository repository = backend.create("orion").valueOrFailure("create repository");
         String branch = configuration.getBootstrap().getConfiguration().selectedRef();
         FileTestSupport.initialize(repository, branch);
@@ -1530,9 +1530,10 @@ class BootstrapContextTest {
     }
 
     private void seedMaterial(BootstrapConfiguration configuration) throws Exception {
-        try (GitRepositories provider = GitRepositories.file(
-                new ConfigurationContext(configuration).getFileGitStoragePath(), testRuntime.unstartedEvents())) {
-            NativeGitRepository repository = provider.create("orion").valueOrFailure("material repository");
+        try (GitStorage storage = GitStorage.file(
+                new ConfigurationContext(configuration).getFileGitStoragePath(), testRuntime.unstartedEvents());
+             NativeGitRepository repository = storage.create(RepositoryName.parse("orion"))
+                     .valueOrFailure("material repository")) {
             String branch = configuration.getBootstrap().getKeyMaterial().selectedRef();
             FileTestSupport.initialize(repository, branch);
             try (GitFileAccess operation = repository.ref(branch).open()) {

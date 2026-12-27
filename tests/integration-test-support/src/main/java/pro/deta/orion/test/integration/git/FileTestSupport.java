@@ -2,6 +2,8 @@ package pro.deta.orion.test.integration.git;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.nativestorage.GitRef;
+import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -24,14 +26,37 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Creates wire-pack fixtures without publishing objects or refs in the repository under test. */
+/** Creates Git project and wire-pack fixtures. */
 public final class FileTestSupport {
     private FileTestSupport() {}
+
+    public static GitRepositories projects(GitStorage storage, String... names) {
+        GitRepositories repositories = new GitRepositories() {
+            @Override
+            public void close() {
+                try (storage) {
+                    super.close();
+                }
+            }
+        };
+        Map<String, GitStorage> projects = new HashMap<>();
+        for (String name : names) projects.put(name, storage);
+        try {
+            repositories.registerProjects(projects);
+            return repositories;
+        } catch (RuntimeException failure) {
+            try (repositories) {
+                throw failure;
+            }
+        }
+    }
 
     public static void initialize(NativeGitRepository repository, String branch) throws Exception {
         NativeGitRepository source = repository.eventSource();

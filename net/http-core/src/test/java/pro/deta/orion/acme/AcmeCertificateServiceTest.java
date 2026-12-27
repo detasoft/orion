@@ -618,7 +618,7 @@ class AcmeCertificateServiceTest {
             JettyHTTPServer server = new JettyHTTPServer(bootstrap, listener.editor(), owner,
                     new OrionHttpRouteServlet(new OrionHttpRouteRegistry(Set.of()),
                             new OrionHttpResponseWriter(mapper)), null, null);
-            GitRepositories repositories = GitRepositories.inMemory(events.events());
+            GitRepositories repositories = new GitRepositories();
             GitPackCleanupTask cleanup = new GitPackCleanupTask(repositories);
             JettyHTTPServerStateMachine machine = new JettyHTTPServerStateMachine(() -> server,
                 () -> cleanup, events.events(), events.executor());

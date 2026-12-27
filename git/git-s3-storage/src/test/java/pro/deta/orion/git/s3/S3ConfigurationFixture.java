@@ -36,7 +36,6 @@ final class S3ConfigurationFixture implements AutoCloseable {
                     new TeamId("dev"), "", List.of(), List.of(), List.of())), List.of(), List.of(), List.of(), List.of()))));
     final S3Transport transport = new S3Transport();
     final Path localRoot;
-    final GitRepositories local;
     final GitStorage storage;
     final GitProjectConfiguration projects;
     final GitRepositories provider;
@@ -45,7 +44,6 @@ final class S3ConfigurationFixture implements AutoCloseable {
 
     S3ConfigurationFixture(Path directory) throws Exception {
         localRoot = directory.resolve("local-repositories");
-        local = GitRepositories.file(localRoot, EVENTS.events());
         storage = GitStorage.file(localRoot, EVENTS.events());
         provider = new GitRepositories();
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-material".toCharArray())) {
@@ -58,6 +56,11 @@ final class S3ConfigurationFixture implements AutoCloseable {
                 material);
         projects = new GitProjectConfiguration(storage, transport, EVENTS.events(), provider, secrets);
         apply(current.get());
+    }
+
+    void createLocal(String name) {
+        EVENTS.own(storage.create(pro.deta.orion.schema.orion.v2.RepositoryName.parse(name))
+                .valueOrFailure("local repository"));
     }
 
     void apply(OrionDocument document) {
@@ -123,7 +126,7 @@ final class S3ConfigurationFixture implements AutoCloseable {
 
     @Override
     public void close() {
-        try (EVENTS; material; local; transport; storage; provider) {
+        try (EVENTS; material; transport; storage; provider) {
             // Close repositories before their storage and transport.
         }
     }

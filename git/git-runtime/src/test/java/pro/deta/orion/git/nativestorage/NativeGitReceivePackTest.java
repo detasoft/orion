@@ -1,5 +1,7 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -238,8 +240,8 @@ class NativeGitReceivePackTest {
     }
 
     private NativeGitRepository repository() {
-        return GitRepositories.inMemory(testRuntime.events())
-                .create("demo")
+        return GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo"))
                 .valueOrFailure("repository");
     }
 

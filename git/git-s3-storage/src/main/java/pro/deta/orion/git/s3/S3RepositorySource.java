@@ -3,7 +3,6 @@ package pro.deta.orion.git.s3;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
@@ -93,16 +92,6 @@ public final class S3RepositorySource implements GitStorage {
                 auth.getOrDefault("region", "us-east-1"), Boolean.parseBoolean(pathStyle), credentials);
         return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides,
                 ownsTransport, events);
-    }
-
-    public static GitRepositories repositories(String location, String endpoint,
-            Map<String, String> auth, Map<String, String> environment, OrionEventManager events) {
-        return GitRepositories.standalone(standalone(location, endpoint, auth, environment, events));
-    }
-
-    static GitRepositories repositories(String location, S3Transport transport,
-            AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
-        return GitRepositories.standalone(shared(location, transport, overrides, events));
     }
 
     static S3RepositorySource shared(String location, S3Transport transport,

@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.git.ssh;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.test.util.OrionTestRuntime;
 
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -95,7 +97,7 @@ class SshCommandFactoryTest {
 
     @Test
     void firstPushPreparesRegistrationBeforeCreatingStorage() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         AtomicInteger preparations = new AtomicInteger();
         StorageManagement management = (StorageManagement) Proxy.newProxyInstance(
                 StorageManagement.class.getClassLoader(), new Class<?>[]{StorageManagement.class},
@@ -148,7 +150,7 @@ class SshCommandFactoryTest {
 
     @Test
     void nextGitOperationOnTheSameSessionCannotUseRevokedRepositoryGrants() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         provider.create("demo").valueOrFailure("repository");
         Grant grant = new Grant("read", List.of(new GrantExpression(GrantKey.REPOSITORY, "demo")));
         AtomicReference<UserIdentity> current = new AtomicReference<>(
@@ -212,7 +214,7 @@ class SshCommandFactoryTest {
     @Test
     void readOnlyDomainExecRendersPlainOutputWithoutPromptOrAnsi() throws Exception {
         DefaultOperatorDomainSource source = new DefaultOperatorDomainSource(
-                GitRepositories.inMemory(testRuntime.events()),
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
                 new AggregateStateMachine(StateMachineDefinition.define().name("runtime").build()),
                 () -> new OperatorDomainViews.SystemResourceView(1, 0, 0, 0));
         DefaultCommandDispatcher dispatcher = new DefaultCommandDispatcher(
@@ -625,7 +627,8 @@ class SshCommandFactoryTest {
             ByteArrayOutputStream error = new ByteArrayOutputStream();
             ExitOutcome exit =
                     run(
-                            gitFactory(GitRepositories.inMemory(testRuntime.events())),
+                            gitFactory(FileTestSupport.projects(
+                                    GitStorage.inMemory(testRuntime.events()), "demo")),
                             channel(true),
                             service + " '/demo.git'",
                             output,
@@ -687,7 +690,8 @@ class SshCommandFactoryTest {
 
     @Test
     void gitAuthenticationAndExecutorRejectionUseStderr() throws Exception {
-        SshCommandFactory factory = gitFactory(GitRepositories.inMemory(testRuntime.events()));
+        SshCommandFactory factory = gitFactory(FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "demo"));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream error = new ByteArrayOutputStream();
         ExitOutcome unauthenticated = run(factory, channel(false), "git-receive-pack '/demo.git'",
@@ -706,7 +710,7 @@ class SshCommandFactoryTest {
 
     @Test
     void gitFailureAfterAdvertisementPreservesProtocolOutput() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         provider.create("demo").valueOrFailure("repository");
         TestChannelSession channel = channel(true);
         Grant grant = new Grant("repository", List.of(
@@ -745,7 +749,7 @@ class SshCommandFactoryTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ExitOutcome exit =
                 run(
-                        gitFactory(GitRepositories.inMemory(testRuntime.events())),
+                        gitFactory(FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo")),
                         channel(true),
                         "git-receive-pack '/demo.git'",
                         output,

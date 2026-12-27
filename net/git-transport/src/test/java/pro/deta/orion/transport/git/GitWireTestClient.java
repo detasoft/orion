@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -58,7 +60,7 @@ final class GitWireTestClient {
     }
 
     static GitRepositories providerWithMainRef(pro.deta.orion.test.util.OrionTestRuntime events) {
-        GitRepositories provider = GitRepositories.inMemory(events.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(events.events()), "demo");
         createRepository(provider, "demo").updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         return provider;
     }

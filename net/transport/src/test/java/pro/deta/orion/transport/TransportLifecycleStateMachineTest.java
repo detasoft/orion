@@ -188,7 +188,7 @@ class TransportLifecycleStateMachineTest {
             super(
                     configuration.getTransport().getGit(),
                     new DefaultGitNativeRepositoryService(
-                            GitRepositories.inMemory(testRuntime.events())));
+                            new GitRepositories()));
             enabled = configuration.getTransport().getGit().isEnabled();
         }
 

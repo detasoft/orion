@@ -5,7 +5,10 @@ import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.util.Result;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
@@ -63,13 +66,17 @@ final class FileGitCompatibilityExporter implements GitCompatibilityExporter {
             throw new IOException("Export parent directory does not exist: " + parent);
         }
         Path temporary = Files.createTempDirectory(parent, ".orion-git-export-");
-        try (GitRepositories provider = GitRepositories.file(
-                sourceStore, new pro.deta.orion.event.OrionEventManager())) {
-            if (!provider.exists(repositoryName)) {
+        try (GitStorage storage = GitStorage.file(sourceStore, new OrionEventManager())) {
+            RepositoryName name = RepositoryName.parse(repositoryName);
+            if (name.isReserved()) {
                 throw new IOException("Source repository does not exist: " + repositoryName);
             }
-            NativeGitRepository source = provider.find(repositoryName).valueOrFailure("source repository");
-            try (Repository target = FileRepositoryBuilder.create(temporary.toFile())) {
+            Result<NativeGitRepository> opened = storage.open(name);
+            if (opened instanceof Result.Failure<?> failure && failure.code() == Result.FailureCode.NOT_FOUND) {
+                throw new IOException("Source repository does not exist: " + repositoryName);
+            }
+            try (NativeGitRepository source = opened.valueOrFailure("source repository");
+                 Repository target = FileRepositoryBuilder.create(temporary.toFile())) {
                 if (source.hashAlgorithm() != GitHashAlgorithm.SHA1) {
                     throw new IOException("Only SHA-1 source repositories can be exported to Git SHA-1");
                 }

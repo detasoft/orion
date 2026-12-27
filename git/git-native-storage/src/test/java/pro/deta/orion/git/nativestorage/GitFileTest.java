@@ -1,5 +1,6 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.fileapi.GitFileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -25,8 +26,8 @@ class GitFileTest {
     @Test
     void writesConsumeBytesImmediatelyAndReadsHaveIndependentContent() throws Exception {
         byte[] content = new byte[]{1, 2};
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = NativeGitRepository.createInMemory(
+                RepositoryName.parse("demo"), testRuntime.events())) {
             GitFileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("run").write(FileMode.EXECUTABLE_FILE, content);
@@ -48,8 +49,8 @@ class GitFileTest {
 
     @Test
     void rejectsModesWhosePayloadIsNotFileContentWithoutPublishing() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = NativeGitRepository.createInMemory(
+                RepositoryName.parse("demo"), testRuntime.events())) {
             GitFileTestSupport.initialize(repository, "main");
             String base = repository.refs().get("refs/heads/main");
             for (FileMode mode : new FileMode[]{FileMode.TREE, FileMode.GITLINK}) {

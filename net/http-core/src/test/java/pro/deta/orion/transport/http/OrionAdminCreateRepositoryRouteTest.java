@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.http;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.auth.DefaultAccessControl;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
@@ -36,7 +37,8 @@ class OrionAdminCreateRepositoryRouteTest {
     final pro.deta.orion.test.util.OrionTestRuntime events =
             new pro.deta.orion.test.util.OrionTestRuntime();
 
-    private final GitRepositories provider = GitRepositories.inMemory(events.events());
+    private final GitStorage storage = GitStorage.inMemory(events.events());
+    private final GitRepositories provider = new GitRepositories();
     private final OrionAdminCreateRepositoryRoute route = new OrionAdminCreateRepositoryRoute(
             provider, StorageManagementFixture.create(events, provider, organizationDocument().organizations()),
             new ObjectMapper());
@@ -56,6 +58,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void listsExistingRepositoriesInStableOrder() {
+        provider.registerProjects(Map.of("zeta", storage, "internal/configuration", storage));
         provider.create("zeta").valueOrFailure("repository");
         provider.create("internal/configuration").valueOrFailure("repository");
 
@@ -71,6 +74,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void returnsCreatedOnlyForANewRepository() throws Exception {
+        provider.registerProjects(Map.of("platform/console", storage));
         OrionHttpResponse response = route.doPost(request("platform/console"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
@@ -79,6 +83,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void returnsOkWhenTheRepositoryAlreadyExists() throws Exception {
+        provider.registerProjects(Map.of("platform/console", storage));
         route.doPost(request("platform/console"));
 
         OrionHttpResponse response = route.doPost(request("platform/console"));
@@ -89,6 +94,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void createsAndListsTheCanonicalRepositoryName() throws Exception {
+        provider.registerProjects(Map.of("team/repo", storage));
         OrionHttpResponse response = route.doPost(request("team%2Frepo"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
@@ -112,6 +118,8 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void filtersOrganizationRepositoriesAndRejectsCrossOrganizationCreation() throws Exception {
+        provider.registerProjects(Map.of(
+                "acme/team/visible", storage, "other/team/hidden", storage, "orion", storage));
         provider.create("acme/team/visible").valueOrFailure("repository");
         provider.create("other/team/hidden").valueOrFailure("repository");
         provider.create("orion").valueOrFailure("repository");
@@ -120,12 +128,15 @@ class OrionAdminCreateRepositoryRouteTest {
         assertThat(route.doGet(request("", identity)).body()).isEqualTo(Map.of("repositories",
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("acme/team/visible"))));
         assertThat(route.doPost(request("other/team/new", identity)).status()).isEqualTo(403);
+        provider.registerProjects(Map.of("acme/team/visible", storage, "other/team/hidden", storage,
+                "orion", storage, "acme/team/new", storage));
         assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(201);
         assertThat(provider.registeredProjects()).doesNotContain("other/team/new");
     }
 
     @Test
     void listsOnlyRepositoriesReadableByTheSystemUser() throws Exception {
+        provider.registerProjects(Map.of("visible", storage, "hidden", storage));
         provider.create("visible").valueOrFailure("repository");
         provider.create("hidden").valueOrFailure("repository");
         UserIdentity reader = new InternalUserImpl("reader", List.of(new Grant("read-visible", List.of(
@@ -143,6 +154,7 @@ class OrionAdminCreateRepositoryRouteTest {
 
     @Test
     void emptySystemUserListingPreservesAnonymousAndCreationRestrictions() throws Exception {
+        provider.registerProjects(Map.of("hidden", storage));
         provider.create("hidden").valueOrFailure("repository");
         UserIdentity reader = new InternalUserImpl("reader", List.of());
         OrionHttpResponse response = route.doGet(request("", reader));

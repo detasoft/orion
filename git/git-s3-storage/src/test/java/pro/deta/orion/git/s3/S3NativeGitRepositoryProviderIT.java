@@ -1,6 +1,7 @@
 package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -39,10 +40,10 @@ class S3NativeGitRepositoryProviderIT {
     @Test
     void persistsMetadataAcrossProvidersAndOpensEmptyRepositories() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
-             GitRepositories first = provider(server, "repos");
-             GitRepositories second = provider(server, "repos");
-             GitRepositories isolated = provider(server, "repos/nested")) {
-            assertThat(first.registeredProjects()).isEmpty();
+             GitRepositories first = provider(server, "repos", "team/repo", "alpha");
+             GitRepositories second = provider(server, "repos", "team/repo", "alpha");
+             GitRepositories isolated = provider(server, "repos/nested", "team/repo")) {
+            assertThat(first.registeredProjects()).containsExactly("alpha", "team/repo");
             assertThat(first.exists("team/repo")).isFalse();
             assertFailure(first.find("team/repo"), Result.FailureCode.NOT_FOUND);
             NativeGitRepository created = first.create("team%2Frepo").valueOrFailure("create");
@@ -56,8 +57,8 @@ class S3NativeGitRepositoryProviderIT {
             assertThat(opened.index().getHEAD())
                     .isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             first.create("alpha").valueOrFailure("create alpha");
-            assertThat(second.registeredProjects()).containsExactly("team/repo");
-            assertThat(isolated.registeredProjects()).isEmpty();
+            assertThat(second.registeredProjects()).containsExactly("alpha", "team/repo");
+            assertThat(isolated.registeredProjects()).containsExactly("team/repo");
             assertThat(isolated.exists("team/repo")).isFalse();
             isolated.create("team/repo").valueOrFailure("isolated create");
             assertThat(isolated.registeredProjects()).containsExactly("team/repo");
@@ -75,8 +76,8 @@ class S3NativeGitRepositoryProviderIT {
     @Test
     void competingProvidersCreateExactlyOneRepository() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
-             GitRepositories first = provider(server, "repos");
-             GitRepositories second = provider(server, "repos");
+             GitRepositories first = provider(server, "repos", "same");
+             GitRepositories second = provider(server, "repos", "same");
              ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             CountDownLatch ready = new CountDownLatch(2);
             CountDownLatch start = new CountDownLatch(1);
@@ -110,17 +111,17 @@ class S3NativeGitRepositoryProviderIT {
     @Test
     void missingBucketAndDeniedAccessAreFailuresNotMissingRepositories() {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
-             GitRepositories missingBucket = S3RepositorySource.repositories(
+             GitRepositories missingBucket = FileTestSupport.projects(S3RepositorySource.standalone(
                      "s3://missing-" + UUID.randomUUID() + "/repos", server.endpoint(),
-                     auth(server), environment(server), testRuntime.events());
-             GitRepositories denied = S3RepositorySource.repositories(
+                     auth(server), environment(server), testRuntime.events()), "repo");
+             GitRepositories denied = FileTestSupport.projects(S3RepositorySource.standalone(
                      "s3://" + server.bucketName() + "/repos", server.endpoint(), auth(server),
-                     Map.of("SECRET", "wrong-secret"), testRuntime.events())) {
+                     Map.of("SECRET", "wrong-secret"), testRuntime.events()), "repo")) {
             for (GitRepositories provider : List.of(missingBucket, denied)) {
                 assertFailure(provider.find("repo"), Result.FailureCode.GENERAL);
                 assertFailure(provider.create("repo"), Result.FailureCode.GENERAL);
                 assertThatThrownBy(() -> provider.exists("repo")).isInstanceOf(UncheckedIOException.class);
-                assertThat(provider.registeredProjects()).isEmpty();
+                assertThat(provider.registeredProjects()).containsExactly("repo");
             }
         }
     }
@@ -128,7 +129,7 @@ class S3NativeGitRepositoryProviderIT {
     @Test
     void rejectsCorruptOrMisplacedMetadata() throws Exception {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
-             GitRepositories provider = provider(server, "repos")) {
+             GitRepositories provider = provider(server, "repos", "last-page")) {
             provider.create("last-page").valueOrFailure("create");
             assertThat(provider.registeredProjects()).containsExactly("last-page");
             String key = "repos/" + HexFormat.of().formatHex(GitHashAlgorithm.SHA256.newDigest()
@@ -137,11 +138,11 @@ class S3NativeGitRepositoryProviderIT {
             for (String invalid : List.of("name=other\ndefaultHead=refs/heads/main\n",
                     "name=last-page\n", "name=../bad\ndefaultHead=refs/heads/main\n", "x".repeat(8193))) {
                 server.putObject(key, invalid.getBytes(StandardCharsets.UTF_8));
-                try (GitRepositories fresh = provider(server, "repos")) {
+                try (GitRepositories fresh = provider(server, "repos", "last-page")) {
                     assertFailure(fresh.find("last-page"), Result.FailureCode.GENERAL);
                     assertThatThrownBy(() -> fresh.exists("last-page"))
                             .isInstanceOf(UncheckedIOException.class);
-                    assertThat(fresh.registeredProjects()).isEmpty();
+                    assertThat(fresh.registeredProjects()).containsExactly("last-page");
                     assertFailure(fresh.create("last-page"), Result.FailureCode.FILE_ALREADY_EXISTS);
                 }
             }
@@ -180,7 +181,7 @@ class S3NativeGitRepositoryProviderIT {
                 fixture.connection(true, "archive", server.endpoint(), "us-east-1", server.accessKeyId(),
                         "invalid-secret", null);
                 fixture.bind("denied", true, "archive", "s3://" + server.bucketName() + "/denied");
-                fixture.local.create("acme/dev/denied").valueOrFailure("same-name local data");
+                fixture.createLocal("acme/dev/denied");
                 assertThatThrownBy(() -> fixture.provider.exists("acme/dev/denied"))
                         .isInstanceOf(UncheckedIOException.class);
                 assertFailure(fixture.provider.find("acme/dev/denied"), Result.FailureCode.GENERAL);
@@ -204,9 +205,10 @@ class S3NativeGitRepositoryProviderIT {
         }
     }
 
-    private GitRepositories provider(MinioS3TestServer server, String prefix) {
-        return S3RepositorySource.repositories("s3://" + server.bucketName() + "/" + prefix,
-                server.endpoint(), auth(server), environment(server), testRuntime.events());
+    private GitRepositories provider(MinioS3TestServer server, String prefix, String... names) {
+        return FileTestSupport.projects(S3RepositorySource.standalone(
+                "s3://" + server.bucketName() + "/" + prefix,
+                server.endpoint(), auth(server), environment(server), testRuntime.events()), names);
     }
 
     private static Map<String, String> auth(MinioS3TestServer server) {

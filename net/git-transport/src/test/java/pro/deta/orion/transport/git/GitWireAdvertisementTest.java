@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -24,11 +26,11 @@ class GitWireAdvertisementTest {
     @Test
     void advertisesRefsFromFileBackedRepositoryProvider(@TempDir Path rootDirectory) throws Exception {
         GitRepositories firstProvider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(firstProvider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         GitRepositories secondProvider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(GitStorage.file(rootDirectory, testRuntime.events()), "demo");
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(secondProvider);
 
         GitV1Advertisement advertisement = legacyUploadPackAdvertisement(service, request("demo"));
@@ -39,7 +41,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesHeadFirstAndSortsRepositoryRefs() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/tags/v1", NULL_ID, TAG_ID));
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
@@ -72,7 +74,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void keepsUnbornHeadTargetWhenAnotherBranchExists() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/master", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -202,7 +204,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesReceivePackRefsAndCapabilities() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(provider, "demo");
         repository.updateRef(RefUpdate.fromWire("refs/heads/main", NULL_ID, MAIN_ID));
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
@@ -295,7 +297,7 @@ class GitWireAdvertisementTest {
 
     @Test
     void advertisesEmptyReceivePackRepositoryWithPseudoRef() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         DefaultGitNativeRepositoryService service = new DefaultGitNativeRepositoryService(provider);
 
         GitV1Advertisement advertisement = legacyReceivePackAdvertisement(service, receiveRequest("demo"));

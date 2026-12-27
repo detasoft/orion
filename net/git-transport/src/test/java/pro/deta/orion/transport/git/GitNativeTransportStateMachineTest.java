@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -60,7 +62,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(false),
                 new DefaultGitNativeRepositoryService(
-                        GitRepositories.inMemory(testRuntime.events())));
+                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         service.onStart();
 
@@ -73,7 +75,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        GitRepositories.inMemory(testRuntime.events())));
+                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try {
             service.onStart();
@@ -94,7 +96,7 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                GitRepositories.inMemory(testRuntime.events())));
+                                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try {
             try (ServerSocket occupied = new ServerSocket()) {
@@ -135,7 +137,7 @@ class GitNativeTransportStateMachineTest {
                 new GitNativeTransportService(
                         config,
                         new DefaultGitNativeRepositoryService(
-                                GitRepositories.inMemory(testRuntime.events())));
+                                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try (ServerSocket occupied = new ServerSocket()) {
             occupied.bind(new InetSocketAddress("127.0.0.1", 0));
@@ -220,7 +222,7 @@ class GitNativeTransportStateMachineTest {
         GitNativeTransportService service = new GitNativeTransportService(
                 config(true),
                 new DefaultGitNativeRepositoryService(
-                        GitRepositories.inMemory(testRuntime.events())));
+                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo")));
 
         try (ConnectionFailureLogCapture logs = new ConnectionFailureLogCapture()) {
             service.onStart();
@@ -488,7 +490,7 @@ class GitNativeTransportStateMachineTest {
         }
 
         private final GitRepositories delegate =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "repo");
         private final CountDownLatch handled;
         private final AtomicBoolean virtualThread;
 

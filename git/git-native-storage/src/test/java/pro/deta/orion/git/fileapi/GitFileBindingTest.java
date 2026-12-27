@@ -10,7 +10,6 @@ import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged.Type;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.test.util.OrionTestRuntime;
@@ -38,9 +37,7 @@ class GitFileBindingTest {
             "REGULAR_FILE, EXECUTABLE_FILE", "REGULAR_FILE, SYMLINK", "SYMLINK, REGULAR_FILE",
             "SYMLINK, SYMLINK"})
     void comparesKindsAndPreservesCurrentMode(FileMode before, FileMode after) throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(runtime.events());
-        runtime.own(provider);
-        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(runtime, "repository");
         GitFile file = repository.ref("main").file("material");
         seed(repository, REF);
         CommitId first;
@@ -77,9 +74,7 @@ class GitFileBindingTest {
 
     @Test
     void reportsBranchCreationUpdateAndDeletionWithExactCommits() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(runtime.events());
-        runtime.own(provider);
-        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(runtime, "repository");
         GitFile file = repository.ref(REF).file("material");
         List<RepositoryRefChanged> changes = new CopyOnWriteArrayList<>();
         runtime.own(runtime.events().subscribe(RepositoryRefChanged.class, changes::add));
@@ -110,15 +105,10 @@ class GitFileBindingTest {
     }
 
     @Test
-    void ignoresLateEventsAfterRebindingToAnotherRepositoryWithTheSameName() throws Exception {
-        GitRepositories left = GitRepositories.inMemory(runtime.events());
-        GitRepositories right = GitRepositories.inMemory(runtime.events());
-        runtime.own(left);
-        runtime.own(right);
-        NativeGitRepository original = left.create("same").valueOrFailure("create original");
-        NativeGitRepository replacement = right.create("same").valueOrFailure("create replacement");
-        left.register("same", replacement);
-        GitFile file = left.find("same").valueOrFailure("rebound").ref(REF).file("material");
+    void ignoresEventsFromAnotherRepositoryWithTheSameName() throws Exception {
+        NativeGitRepository original = GitFileTestSupport.inMemory(runtime, "same");
+        NativeGitRepository replacement = GitFileTestSupport.inMemory(runtime, "same");
+        GitFile file = replacement.ref(REF).file("material");
         CommitId first = seed(replacement, REF);
         CommitId second = replacement.ref(REF).file("material")
                 .write(first, bytes("second"), METADATA);
@@ -136,9 +126,7 @@ class GitFileBindingTest {
 
     @Test
     void readsPinnedRevisionsAndRejectsStalePublication() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(runtime.events());
-        runtime.own(provider);
-        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(runtime, "repository");
         GitFile file = repository.ref("main").file("config/material");
         assertThat(file.revision()).isEmpty();
         CommitId first = file.write(null, bytes("first"), METADATA);
@@ -159,9 +147,7 @@ class GitFileBindingTest {
 
     @Test
     void notifiesOnlyForThisFileIncludingDeletionAndDetachesOnClose() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(runtime.events());
-        runtime.own(provider);
-        NativeGitRepository repository = provider.create("repository").valueOrFailure("create repository");
+        NativeGitRepository repository = GitFileTestSupport.inMemory(runtime, "repository");
         GitFile file = repository.ref("main").file("material");
         CommitId first = file.write(seed(repository, REF), bytes("first"), METADATA);
         runtime.awaitEvents();
@@ -181,7 +167,7 @@ class GitFileBindingTest {
                 VcRevision.Stored commit = access.commit(METADATA);
                 repository.ref("refs/heads/other").update(access.baseRevision(), commit);
             }
-            NativeGitRepository other = provider.create("other").valueOrFailure("create other repository");
+            NativeGitRepository other = GitFileTestSupport.inMemory(runtime, "other");
             seed(other, REF);
             try (GitFileAccess access = other.ref(REF).open()) {
                 access.entry("material").write(bytes("other repository"));

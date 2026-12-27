@@ -2,7 +2,8 @@ package pro.deta.orion.git.compat;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 
 import java.io.ByteArrayOutputStream;
@@ -23,8 +24,9 @@ class GitCompatibilityToolTest {
     @Test
     void exportsANewBareRepositoryFromCommandLineArguments() throws Exception {
         Path store = root.resolve("store");
-        try (NativeGitRepository ignored = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository ignored = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             // An empty source still has a default HEAD and is a valid export.
         }
         Path output = root.resolve("demo.git");

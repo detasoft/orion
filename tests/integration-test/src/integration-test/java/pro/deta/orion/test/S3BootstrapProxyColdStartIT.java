@@ -11,7 +11,6 @@ import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -123,10 +122,10 @@ class S3BootstrapProxyColdStartIT {
                     repository.ref(REF).update(access.baseRevision(), commit);
                 }
 
-                try (GitRepositories empty = S3RepositorySource.repositories(
+                try (S3RepositorySource empty = S3RepositorySource.standalone(
                         configuration.getStorage().getLocation(), configuration.getStorage().getEndpoint(),
                         configuration.getStorage().getAuth(), environment, testRuntime.events())) {
-                    assertThat(empty.registeredProjects()).isEmpty();
+                    assertThat(empty.exists(RepositoryName.parse("bootstrap"))).isFalse();
                 }
                 assertThat(localRoot).isEmptyDirectory();
                 pro.deta.orion.event.OrionEventManager bootstrapEvents1 =

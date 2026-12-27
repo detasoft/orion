@@ -1,5 +1,8 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.OrionDocument;
+import pro.deta.orion.schema.orion.v2.RepositoryAddress;
+import java.util.List;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.ConfigurationBootstrap;
@@ -20,6 +23,17 @@ import pro.deta.orion.util.VcRevision;
 
 final class TestRuntimeBootstrap {
     private TestRuntimeBootstrap() {
+    }
+
+    static OrionDocument withProject(OrionDocument document, String name, String branch) {
+        RepositoryAddress address = RepositoryAddress.parse(name);
+        OrionDocument.Repository repository = new OrionDocument.Repository(address.repositoryId(), "",
+                "refs/heads/" + branch, List.of(), List.of(), List.of(), List.of(), java.util.Optional.empty());
+        OrionDocument.Team team = new OrionDocument.Team(
+                address.teamId(), "", List.of(), List.of(), List.of(repository));
+        OrionDocument.Organization organization = new OrionDocument.Organization(address.organizationId(), "",
+                List.of(), List.of(), List.of(), List.of(team), List.of(), List.of(), List.of(), List.of());
+        return new OrionDocument(document.system(), List.of(organization));
     }
 
     static byte[] configurationXml(pro.deta.orion.config.OrionConfigurationEditor editor) throws java.io.IOException {

@@ -1,5 +1,8 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -44,8 +47,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void nestedWriteCannotReplaceAnExistingFileWithADirectory() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("folder").write(bytes("original"));
@@ -73,8 +76,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void writingAFileCannotSilentlyReplaceAnExistingDirectory() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("folder/keep.txt").write(bytes("original"));
@@ -103,8 +106,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void nestedWritePreservesUntouchedSubtreeWithoutPackingItsObjects() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("left/config.txt").write(bytes("before"));
@@ -150,8 +153,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void explicitChangesCanReplaceAFileWithADirectoryAndBack() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess access = repository.ref("main").open()) {
                 access.entry("entry").write(bytes("file"));
@@ -194,8 +197,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void deletionAndReplacementPublishTogetherAndPreserveOtherFiles() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("nested/remove.txt").write(new byte[] {1});
@@ -252,8 +255,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void invalidOrConflictingDeletionDoesNotPublishAnything() throws Exception {
-        try (NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository")) {
+        try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository")) {
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
                 fileAccess.entry("config.txt").write(bytes("initial"));
@@ -299,7 +302,7 @@ class NativeGitFileUpdateTest {
     @Test
     void fileSavePublishesAReadablePack() throws Exception {
         try (GitRepositories provider =
-                GitRepositories.file(directory, testRuntime.events())) {
+                FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo")) {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             FileTestSupport.initialize(repository, "main");
             try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -322,7 +325,7 @@ class NativeGitFileUpdateTest {
             });
         }
         try (GitRepositories provider =
-                GitRepositories.file(directory, testRuntime.events())) {
+                FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo")) {
             NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
             assertThat(
                             reopened.ref("main").<byte[], Exception>read(
@@ -333,8 +336,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void staleFileSaveRetainsValidatedPackWithoutChangingTheBranch() throws Exception {
-        NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
             fileAccess.entry("config.txt").write(bytes("first"));
@@ -381,8 +384,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void preparedPackIsIndependentOfItsReadersAndUnderstoodByJGit() throws Exception {
-        NativeGitRepository repository = GitRepositories.inMemory(testRuntime.events())
-                .create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("config.txt").write(bytes("prepared"));
@@ -408,8 +411,8 @@ class NativeGitFileUpdateTest {
             }
         }
 
-        NativeGitRepository another = GitRepositories.inMemory(testRuntime.events())
-                .create("another").valueOrFailure("repository");
+        NativeGitRepository another = GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse("another")).valueOrFailure("repository");
         for (NativeGitRepository target : List.of(repository, another)) {
             assertThat(target.publishPack(update.pack(), update.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL))
                     .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
@@ -422,8 +425,8 @@ class NativeGitFileUpdateTest {
 
     @Test
     void corruptOrIncompletePackCannotPublishRefs() throws Exception {
-        NativeGitRepository repository = GitRepositories.file(directory, testRuntime.events())
-                .create("demo").valueOrFailure("repository");
+        NativeGitRepository repository = GitStorage.file(directory, testRuntime.events())
+                .create(RepositoryName.parse("demo")).valueOrFailure("repository");
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, "main", "prepared",
                 VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("config.txt").write(bytes("prepared"));

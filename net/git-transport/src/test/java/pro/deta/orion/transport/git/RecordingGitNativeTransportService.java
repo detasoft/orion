@@ -22,7 +22,7 @@ final class RecordingGitNativeTransportService extends GitNativeTransportService
         super(
                 config(enabled),
                 new DefaultGitNativeRepositoryService(
-                        GitRepositories.inMemory(new pro.deta.orion.event.OrionEventManager())));
+                        new GitRepositories()));
         this.enabled = enabled;
     }
 

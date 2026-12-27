@@ -70,7 +70,8 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         testRuntime.own(provider);
     }
 
-    private GitRepositories backend = GitRepositories.inMemory(testRuntime.events());
+    private GitRepositories backend = FileTestSupport.projects(
+            GitStorage.inMemory(testRuntime.events()), "demo");
     private GitRepositories replacement;
     private final List<String> calls = new ArrayList<>();
     private final RecordingProvider provider = new RecordingProvider();
@@ -247,7 +248,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
 
     @Test
     void keepsPersistedPackWhenAtomicRefTransactionIsStale(@TempDir Path directory) throws Exception {
-        backend = GitRepositories.file(directory, testRuntime.events());
+        backend = FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo");
         NativeGitRepository repository = createRepository(backend, "demo");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -273,7 +274,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             backend.close();
         }
         try (GitRepositories provider =
-                GitRepositories.file(directory, testRuntime.events())) {
+                FileTestSupport.projects(GitStorage.file(directory, testRuntime.events()), "demo")) {
             NativeGitRepository reopened = provider.find("demo").valueOrFailure("repository");
             assertThat(reopened.refs()).containsEntry("refs/heads/main", initial);
             reopened.index().withAccess(access2 -> {
@@ -311,7 +312,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
     @Test
     void retainsRepositoryOpenedBeforeRefAuthorization() throws Exception {
         NativeGitRepository original = createRepository(backend, "demo");
-        replacement = GitRepositories.inMemory(testRuntime.events());
+        replacement = FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo");
         NativeGitRepository other = createRepository(replacement, "demo");
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results = context.publish(Optional.empty(),

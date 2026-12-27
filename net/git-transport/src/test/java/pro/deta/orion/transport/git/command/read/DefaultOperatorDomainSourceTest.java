@@ -1,5 +1,8 @@
 package pro.deta.orion.transport.git.command.read;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -24,7 +27,8 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void snapshotsRepositoriesWithStablePathSafeIdsAndOriginalNames() {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "internal/configuration", "demo");
         provider.create("internal/configuration");
         provider.create("demo");
         DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
@@ -47,7 +51,8 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void readsCurrentSymbolicAndDetachedHeadFromTheIndex() throws Exception {
-        try (GitRepositories provider = GitRepositories.inMemory(testRuntime.events())) {
+        try (GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "demo")) {
             NativeGitRepository repository = provider.create("demo").valueOrFailure("repository");
             DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
             Head symbolic = new Head.Symbolic(new RefId("refs/heads/trunk"));
@@ -88,7 +93,8 @@ class DefaultOperatorDomainSourceTest {
                 if (repositoryName.equals("broken")) {
                     return new Result.Failure<>(Result.FailureCode.GENERAL, "sensitive detail");
                 }
-                return GitRepositories.inMemory(testRuntime.events()).create(repositoryName);
+                return GitStorage.inMemory(testRuntime.events())
+                .create(RepositoryName.parse(repositoryName));
             }
 
             @Override
@@ -115,7 +121,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
         DefaultOperatorDomainSource source =
                 source(
-                        GitRepositories.inMemory(testRuntime.events()),
+                        FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
                         runtime,
                         DefaultOperatorDomainSourceTest::resources);
 
@@ -142,7 +148,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                GitRepositories.inMemory(testRuntime.events()),
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id)
@@ -176,7 +182,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                GitRepositories.inMemory(testRuntime.events()),
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id, OperatorDomainViews.ServiceView::name)
@@ -191,7 +197,7 @@ class DefaultOperatorDomainSourceTest {
     @Test
     void leavesUnfinishedDomainSourcesExplicitlyUnavailable() {
         DefaultOperatorDomainSource source = source(
-                GitRepositories.inMemory(testRuntime.events()),
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "demo"),
                 emptyRuntime(),
                 DefaultOperatorDomainSourceTest::resources);
 

@@ -1,5 +1,6 @@
 package pro.deta.orion.config;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -51,7 +52,7 @@ class NativeSshCredentialPersistenceTest {
     @Test
     void activatesAndReloadsANewKeyWithoutChangingOtherFiles() throws Exception {
         GitRepositories provider =
-                GitRepositories.file(root, testRuntime.events());
+                FileTestSupport.projects(GitStorage.file(root, testRuntime.events()), "acl");
         NativeGitRepository repository = provider.create("acl").valueOrFailure("create repository");
         OrionVersionedConfigurationStorage storage = new BlobOrionConfigurationStorage(new GitBlobStorage(
                 repository.ref("main").file("users.xml")), testRuntime.unstartedEvents());
@@ -104,7 +105,8 @@ class NativeSshCredentialPersistenceTest {
             service.onStop();
             editor.onStop();
         }
-        GitRepositories reopenedProvider = GitRepositories.file(root, testRuntime.events());
+        GitRepositories reopenedProvider = FileTestSupport.projects(
+                GitStorage.file(root, testRuntime.events()), "acl");
         OrionConfigurationEditor reopenedEditor = new OrionConfigurationEditor(
                         new BlobOrionConfigurationStorage(new GitBlobStorage(
                                 reopenedProvider.find("acl").valueOrFailure("acl")

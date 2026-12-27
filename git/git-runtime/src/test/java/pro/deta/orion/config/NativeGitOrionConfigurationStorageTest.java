@@ -91,7 +91,7 @@ class NativeGitOrionConfigurationStorageTest {
     void usesOneCanonicalResolvedIdentityForEncodedReadsAndWrites(@TempDir Path root)
             throws Exception {
         GitStorage backing = GitStorage.file(root, testRuntime.events());
-        GitRepositories repositories = GitRepositories.standalone(backing);
+        GitRepositories repositories = FileTestSupport.projects(backing, "team/repo");
         testRuntime.own(repositories);
         GitBootstrapSources sources = new GitBootstrapSources(repositories, backing, java.util.Map.of());
         NativeGitRepository selected = repositories.create("team/repo")
@@ -133,7 +133,7 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void storageDoesNotCreateRepositoryDuringAclStartup() {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = new GitRepositories();
 
         assertThatThrownBy(() -> resolvedStorage(provider, ACL_PATH))
                 .isInstanceOf(IllegalStateException.class);
@@ -144,7 +144,8 @@ class NativeGitOrionConfigurationStorageTest {
     @ValueSource(booleans = {false, true})
     void createsConfiguredRepositoryAndCommitsInitialAcl(boolean useDefaults, @TempDir Path rootDirectory) {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
 
         assertThat(storage.load().revision()).isInstanceOf(VcRevision.Absent.class);
@@ -179,7 +180,8 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void reusesExistingRepositoryAndConfiguredRefAfterRestart(@TempDir Path rootDirectory) {
         try (GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events())) {
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration")) {
             OrionVersionedConfigurationStorage first = preparedStorage(provider);
             first.save(
                     new VcRevision.Absent(),
@@ -188,7 +190,8 @@ class NativeGitOrionConfigurationStorageTest {
             testRuntime.awaitEvents();
         }
         try (GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events())) {
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration")) {
             OrionVersionedConfigurationStorage restarted = preparedStorage(provider);
             assertThat(
                             restarted
@@ -202,7 +205,8 @@ class NativeGitOrionConfigurationStorageTest {
     void createsMissingDocumentThroughEditorAtTheExistingStorageRevision(
             @TempDir Path rootDirectory) throws Exception {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         NativeGitRepository repository = provider.create("internal/configuration")
                 .valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
@@ -241,7 +245,7 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void rejectsConcurrentCreationAfterEditorReadsAnEmptyVersionedStorage() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         NativeGitRepository repository =
                 provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
@@ -284,7 +288,7 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void retainsTheStorageRevisionWhenTheDocumentCannotBeDecoded() throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         NativeGitRepository repository =
                 provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
@@ -314,7 +318,8 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void loadsOnlyTheConfiguredFile(@TempDir Path rootDirectory) throws Exception {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         NativeGitRepository repository = provider.create("internal/configuration")
                 .valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
@@ -337,7 +342,8 @@ class NativeGitOrionConfigurationStorageTest {
     void reportsExactSnapshotsOfAcceptedUpdatesEvenAfterTheBranchMoves(@TempDir Path rootDirectory)
             throws Exception {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         CountDownLatch processingFirstUpdate = new CountDownLatch(1);
         CountDownLatch resumeProcessing = new CountDownLatch(1);
         AtomicBoolean gateFailed = new AtomicBoolean();
@@ -412,7 +418,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void activatesQueuedRevisionsInOrderAcrossTwoGitStores() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         OrionVersionedConfigurationStorage writer = gitStorage(provider, ACL_PATH);
         CountDownLatch entered = new CountDownLatch(1);
@@ -445,7 +452,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void rejectsAnEditAgainstTheActiveRevisionWhenTheStoredFileIsInvalid() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         VcRevision.Stored initial = storage.save(new VcRevision.Absent(), document("initial"), ChangeMetadata.EMPTY);
         OrionConfigurationEditor editor = editor(storage);
@@ -474,7 +482,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void editsActiveRevisionAfterAnUnrelatedCommitAndRejectsAConflictingSave() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         storage.save(new VcRevision.Absent(), document("initial"), ChangeMetadata.EMPTY);
         OrionConfigurationEditor editor = editor(storage);
@@ -505,7 +514,8 @@ class NativeGitOrionConfigurationStorageTest {
     @Test
     void staleVersionedSaveCannotOverwriteWinningAclOrUnrelatedFiles(@TempDir Path rootDirectory) throws Exception {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         storage.save(
                 new VcRevision.Absent(),
@@ -548,7 +558,8 @@ class NativeGitOrionConfigurationStorageTest {
     void createsMissingConfigurationAtExistingRevisionKeepingOtherFiles(@TempDir Path rootDirectory)
             throws Exception {
         GitRepositories provider =
-                GitRepositories.file(rootDirectory, testRuntime.events());
+                FileTestSupport.projects(
+                        GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         NativeGitRepository repository = provider.create("internal/configuration").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "refs/heads/configuration");
         try (GitFileAccess fileAccess =
@@ -578,7 +589,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void failsWhenTheStorageRevisionCannotBeDetermined() {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         provider.close();
 
@@ -589,7 +601,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void loadsTheConfiguredDocument(@TempDir Path rootDirectory) throws Exception {
-        GitRepositories provider = GitRepositories.file(rootDirectory, testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
         {
             NativeGitRepository modifiedRepository = provider.find("internal/configuration").valueOrFailure("repository");
@@ -611,7 +624,8 @@ class NativeGitOrionConfigurationStorageTest {
 
     @Test
     void savesTheConfiguredRef(@TempDir Path rootDirectory) {
-        GitRepositories provider = GitRepositories.file(rootDirectory, testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.file(rootDirectory, testRuntime.events()), "internal/configuration");
         OrionVersionedConfigurationStorage storage = preparedStorage(provider);
 
         storage.save(

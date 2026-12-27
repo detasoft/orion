@@ -1,6 +1,5 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -91,10 +90,9 @@ class S3RepositorySourceTest {
                 }
             }
             factory.close();
-            try (GitRepositories other =
-                    S3RepositorySource.repositories(
+            try (S3RepositorySource other = S3RepositorySource.shared(
                             "s3://bucket/prefix", transport, overrides, testRuntime.events())) {
-                assertThat(other.exists(name.value())).isTrue();
+                assertThat(other.exists(name)).isTrue();
             }
             assertThat(requests).contains("GET", "PUT");
         } finally {

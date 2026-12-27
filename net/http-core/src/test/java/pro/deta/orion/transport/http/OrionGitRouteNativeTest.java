@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.http;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -67,7 +69,8 @@ class OrionGitRouteNativeTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void organizationLocalCreationAllowsPushAndReadThroughBothEntryPoints(boolean apiCreation) throws Exception {
-        GitRepositories provider = provider();
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.file(tempDir, testRuntime.events()), "acme/team/new");
         Grant access = new Grant("access", List.of(new GrantExpression(GrantKey.REPOSITORY, "acme/team/new"),
                 new GrantExpression(GrantKey.CREATE, "true"), new GrantExpression(GrantKey.READ_WRITE, "true")));
         User alice = new User("alice", null, null, null, List.of(), List.of(), List.of(access));
@@ -258,7 +261,8 @@ class OrionGitRouteNativeTest {
                 }
             }
         }
-        NativeGitRepository downloaded = provider.create("downloaded").valueOrFailure("download repository");
+        NativeGitRepository downloaded = GitStorage.inMemory(testRuntime.events()).openOrCreate("downloaded");
+        testRuntime.own(downloaded);
         try (BufferedByteInputV2 input = new BufferedByteInputV2(
                 new ByteArrayInputStream(packBytes.toByteArray()))) {
             PackMetadata received = downloaded.ingestAndPublish(input);
@@ -605,8 +609,9 @@ class OrionGitRouteNativeTest {
 
     @Test
     void repositorySegmentsMayHaveOperationNames() throws Exception {
-        GitRepositories provider = provider();
         String name = "organization/team/info/refs/project";
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.file(tempDir, testRuntime.events()), name);
         provider.create(name).valueOrFailure("repository");
         OrionGitRoute route = new OrionGitRoute(
                 new DefaultGitNativeRepositoryService(provider), autoPackfileUriConfig(), provider, null);
@@ -722,7 +727,7 @@ class OrionGitRouteNativeTest {
     }
 
     private GitRepositories provider() {
-        return GitRepositories.file(tempDir, testRuntime.events());
+        return FileTestSupport.projects(GitStorage.file(tempDir, testRuntime.events()), REPOSITORY_NAME);
     }
 
     private static GitTransportConfig autoPackfileUriConfig() {

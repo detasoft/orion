@@ -137,7 +137,7 @@ class OrionShellTest {
     @Test
     void interactiveShellDispatchesTheReadOnlyWhoamiCommand() throws Exception {
         DefaultOperatorDomainSource source = new DefaultOperatorDomainSource(
-                GitRepositories.inMemory(testRuntime.events()),
+                new GitRepositories(),
                 new AggregateStateMachine(StateMachineDefinition.define().name("runtime").build()),
                 () -> new OperatorDomainViews.SystemResourceView(1, 0, 0, 0));
         CommandNode tree = new ReadOnlyDomainCommandCatalog(source).commandTree();

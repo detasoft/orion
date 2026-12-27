@@ -1,5 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -72,11 +73,12 @@ final class OrionGitServer implements GitServer {
     private SshServer ssh;
     private OrionExecutor executor;
 
-    private final Map<String, NativeGitRepository> repositories = new LinkedHashMap<>();
+    private final Map<String, GitStorage> projects = new LinkedHashMap<>();
     private final Map<String, Git> observers = new LinkedHashMap<>();
     private Path root;
     private Path storageRoot;
-    private GitRepositories provider;
+    private GitStorage storage;
+    private final GitRepositories provider = new GitRepositories();
     private GitNativeTransportService service;
     private int boundPort;
     private boolean closed;
@@ -113,10 +115,8 @@ final class OrionGitServer implements GitServer {
         if (root == null) {
             start(requestedRoot);
         }
-        NativeGitRepository repository = success(
-                provider.create(RepositoryName.fromGitPath(repositoryName).value()),
-                "provision " + repositoryName);
-        repositories.put(repositoryName, repository);
+        String name = registerProject(repositoryName);
+        success(provider.create(name), "provision " + repositoryName);
         return remoteRepository(repositoryName);
     }
 
@@ -131,7 +131,15 @@ final class OrionGitServer implements GitServer {
         if (root == null) {
             start(requestedRoot);
         }
+        registerProject(repositoryName);
         return remoteRepository(repositoryName);
+    }
+
+    private String registerProject(String repositoryName) {
+        String name = RepositoryName.fromGitPath(repositoryName).value();
+        projects.put(name, storage);
+        provider.registerProjects(projects);
+        return name;
     }
 
     @Override
@@ -217,13 +225,13 @@ final class OrionGitServer implements GitServer {
             if (executor != null) {
                 executor.shutdownNow();
             }
-            try {
-                if (provider != null) provider.close();
+            try (GitStorage owned = storage; provider) {
+                // Close repositories before their storage.
             } catch (RuntimeException cleanupFailure) {
                 if (failure == null) failure = cleanupFailure;
                 else failure.addSuppressed(cleanupFailure);
             }
-            repositories.clear();
+            projects.clear();
             try {
                 closeObservers();
             } catch (IOException cleanupFailure) {
@@ -265,7 +273,7 @@ final class OrionGitServer implements GitServer {
     private void start(Path requestedRoot) {
         root = requestedRoot;
         storageRoot = root.resolve(".orion-native-storage");
-        provider = GitRepositories.file(storageRoot, new pro.deta.orion.event.OrionEventManager());
+        storage = GitStorage.file(storageRoot, new pro.deta.orion.event.OrionEventManager());
         if (transport != GIT) {
             try {
                 startAllowAllTransport();
@@ -364,14 +372,7 @@ final class OrionGitServer implements GitServer {
     private NativeGitRepository repository(GitRemoteRepository remote) {
         String path = URI.create(remote.uri()).getPath();
         String name = path == null || !path.startsWith("/") ? "" : path.substring(transport == HTTP ? 3 : 1);
-        NativeGitRepository repository = repositories.get(name);
-        if (repository == null) {
-            repository = success(
-                    provider.find(RepositoryName.fromGitPath(name).value()),
-                    "find " + name);
-            repositories.put(name, repository);
-        }
-        return repository;
+        return success(provider.find(RepositoryName.fromGitPath(name).value()), "find " + name);
     }
 
     private GitRemoteRepository remoteRepository(String repositoryName) {

@@ -1,5 +1,7 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 
 import pro.deta.orion.test.integration.git.FileTestSupport;
@@ -175,7 +177,7 @@ class GitSshTransportEndToEndIT {
     void directConfigurationPushRetainsValidStateUntilAValidCommitArrives() throws Exception {
         Path orionRoot = tempDir.resolve("orion-configuration-push");
         FileUtils.wipeDirectory(orionRoot);
-        seedAclRepository(orionRoot, configurationPushAccessControl(false));
+        seedAclRepository(orionRoot, OrionDocument.withAccessControl(configurationPushAccessControl(false)));
         startedOrion = startOrion(e2eConfiguration(orionRoot));
         String activeA = startedOrion.editor().status().activeRevision().orElseThrow();
 
@@ -284,9 +286,11 @@ class GitSshTransportEndToEndIT {
     @Test
     void authenticatedReadOnlyUserCanCloneButCannotPushOverSsh() throws Exception {
         Path orionRoot = tempDir.resolve("orion-root");
-        String repositoryName = "read-only-project";
+        String repositoryName = "acme/team/read-only-project";
         FileUtils.wipeDirectory(orionRoot);
-        seedAclRepository(orionRoot, accessControlForReadOnlyRepository(TRUSTED_USER_KEY.getPublic(), repositoryName));
+        AccessControl acl = accessControlForReadOnlyRepository(TRUSTED_USER_KEY.getPublic(), repositoryName);
+        seedAclRepository(orionRoot, TestRuntimeBootstrap.withProject(
+                OrionDocument.withAccessControl(acl), repositoryName, BRANCH));
         seedProjectRepository(orionRoot, repositoryName, "read-only seed\n");
         startedOrion = startExistingOrion(orionRoot);
 
@@ -1520,7 +1524,7 @@ class GitSshTransportEndToEndIT {
     }
 
     private static void seedAclRepository(Path orionRoot, KeyPair userKey) throws Exception {
-        seedAclRepository(orionRoot, accessControlFor(userKey.getPublic()));
+        seedAclRepository(orionRoot, OrionDocument.withAccessControl(accessControlFor(userKey.getPublic())));
     }
 
     private static AccessControl configurationPushAccessControl(boolean recovered) {
@@ -1558,20 +1562,17 @@ class GitSshTransportEndToEndIT {
                 .containsExactly(RemoteRefUpdate.Status.OK);
     }
 
-    private static void seedAclRepository(Path orionRoot, AccessControl accessControl) throws Exception {
+    private static void seedAclRepository(Path orionRoot, OrionDocument document) throws Exception {
         /*
          * ACL storage reads ACL from a native Orion repository named "orion". Seed it through the native
-         * provider so the test writes the same on-disk format that production startup reads.
+         * storage so the test writes the same on-disk format that production startup reads.
          */
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        OrionDocumentCodec.write(OrionDocument.withAccessControl(accessControl), output);
-        {
-            NativeGitRepository modifiedRepository =
-                    GitRepositories.file(
-                                    orionRoot.resolve("repos"),
-                                    new pro.deta.orion.event.OrionEventManager())
-                            .create("orion")
-                            .valueOrFailure("ACL repository should be created");
+        OrionDocumentCodec.write(document, output);
+        try (GitStorage storage = GitStorage.file(
+                    orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
+             NativeGitRepository modifiedRepository = storage.create(RepositoryName.parse("orion"))
+                     .valueOrFailure("ACL repository should be created")) {
             FileTestSupport.initialize(modifiedRepository, "refs/heads/" + BRANCH);
             try (GitFileAccess fileAccess =
                     modifiedRepository.ref("refs/heads/" + BRANCH).open()) {
@@ -1617,7 +1618,7 @@ class GitSshTransportEndToEndIT {
                     GrantKey.CREATE, "true"));
         }
         info.add(new GrantExpression(GrantKey.BRANCH, "*"));
-        return new Grant("REPOSITORY_" + repositoryName, info);
+        return new Grant("REPOSITORY_" + repositoryName.replace('/', '_'), info);
     }
 
     private static KeyPair loadTestRsaKeyPair(String resourceName) {
@@ -1648,13 +1649,10 @@ class GitSshTransportEndToEndIT {
     }
 
     private static void seedProjectRepository(Path orionRoot, String repositoryName, String content) throws Exception {
-        {
-            NativeGitRepository modifiedRepository =
-                    GitRepositories.file(
-                                    orionRoot.resolve("repos"),
-                                    new pro.deta.orion.event.OrionEventManager())
-                            .create(repositoryName)
-                            .valueOrFailure("Project repository should be created");
+        try (GitStorage storage = GitStorage.file(
+                    orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
+             NativeGitRepository modifiedRepository = storage.create(RepositoryName.parse(repositoryName))
+                     .valueOrFailure("Project repository should be created")) {
             FileTestSupport.initialize(modifiedRepository, "refs/heads/" + BRANCH);
             try (GitFileAccess fileAccess =
                     modifiedRepository.ref("refs/heads/" + BRANCH).open()) {

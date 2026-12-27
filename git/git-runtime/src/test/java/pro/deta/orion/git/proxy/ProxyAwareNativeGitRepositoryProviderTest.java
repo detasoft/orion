@@ -420,7 +420,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.find("bootstrap-config").repositoryId().name())
                 .isEqualTo("team/repo");
         assertThat(provider.proxies.hasConfigurationProxy()).isFalse();
-        assertThat(provider.repositories.exists("team/repo")).isTrue();
+        assertThat(provider.repositories.exists("team/repo")).isFalse();
+        assertThat(provider.repositories.backingExists("team/repo", provider.storage)).isTrue();
     }
 
     @Test
@@ -742,7 +743,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> refreshes.incrementAndGet(), (location, transport,
                 repository, received, updates, atomic) ->
                         Collections.nCopies(updates.size(), true));
-        provider.repositories.openBacking("local", provider.storage);
+        provider.repositories.registerProjects(Map.of("local", provider.storage));
+        provider.repositories.create("local").valueOrFailure("local");
 
         {
             NativeGitRepository modifiedRepository = provider.repositories.find("local").valueOrFailure("repository");

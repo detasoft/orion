@@ -1,5 +1,6 @@
 package pro.deta.orion;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.util.VcChangeDescription;
 
@@ -44,7 +45,7 @@ class KeyMaterialBootstrapTest {
     private final OrionEventManager events = new OrionEventManager();
 
     private final GitStorage storage = GitStorage.inMemory(events);
-    private final GitRepositories repositories = GitRepositories.standalone(storage);
+    private final GitRepositories repositories = FileTestSupport.projects(storage, "material");
 
     @org.junit.jupiter.api.BeforeEach
     void startEvents() {

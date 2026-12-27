@@ -1,5 +1,7 @@
 package pro.deta.orion.git.workflow.orion;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import org.apache.sshd.client.SshClient;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,7 +19,6 @@ import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.client.GitUploadPackClient;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.git.client.GitUploadPackResult;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
@@ -87,9 +88,9 @@ class RawPackInteroperabilityTest {
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
             source.addRemote("origin", remote);
             source.push("origin", "main");
-            GitRepositories provider =
-                    GitRepositories.file(directory.resolve("copy"), testRuntime.events());
-            try (NativeGitRepository copy = provider.create("project").valueOrFailure("repository")) {
+            try (GitStorage storage = GitStorage.file(directory.resolve("copy"), testRuntime.events());
+                 NativeGitRepository copy = storage.create(RepositoryName.parse("project"))
+                         .valueOrFailure("repository")) {
                 fetch(client, remote, common, List.of(), copy);
                 source.writeFile("README.md", "updated\n");
                 source.add("README.md");

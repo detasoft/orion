@@ -1,8 +1,6 @@
 package pro.deta.orion.git.s3;
 
-import pro.deta.orion.event.OrionEventManager;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.http.SdkHttpClient;
@@ -50,13 +48,6 @@ public final class S3Transport implements AutoCloseable {
             defaults.close();
             throw failure;
         }
-    }
-
-    public GitRepositories repositories(String location, String endpoint, String region,
-            boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials, OrionEventManager events) {
-        S3RepositorySource source = operation(() -> S3RepositorySource.shared(location, this,
-                overrides(endpoint, region, pathStyleAccess, credentials), events));
-        return GitRepositories.standalone(source);
     }
 
     AwsRequestOverrideConfiguration overrides(String endpoint, String region, boolean pathStyleAccess,

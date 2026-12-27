@@ -1,6 +1,7 @@
 package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -159,8 +160,11 @@ class S3GitDataIT {
                 assertThat(access.packs()).isEmpty();
                 ObjectId id = writer.writeObject(GitObjectType.BLOB, new byte[]{7});
                 assertThat(access.locations(id)).hasSize(1);
-                assertThat(writer.writeObject(GitObjectType.BLOB, new byte[]{7})).isEqualTo(id);
-                assertThat(access.locations(id)).hasSize(2);
+                ObjectId second = writer.writeObject(GitObjectType.BLOB, new byte[]{8});
+                assertThat(access.locations(id)).hasSize(1);
+                assertThat(access.locations(second)).hasSize(1);
+                assertThat(access.locations(second).getFirst().packId())
+                        .isNotEqualTo(access.locations(id).getFirst().packId());
                 assertThat(access.packs()).hasSize(2);
                 return null;
             });
@@ -168,8 +172,9 @@ class S3GitDataIT {
     }
 
     private GitRepositories provider(MinioS3TestServer server) {
-        return S3RepositorySource.repositories("s3://" + server.bucketName() + "/repos", server.endpoint(),
+        return FileTestSupport.projects(S3RepositorySource.standalone(
+                "s3://" + server.bucketName() + "/repos", server.endpoint(),
                 Map.of("accessKeyId", server.accessKeyId(), "secretAccessKey", "env:SECRET"),
-                Map.of("SECRET", server.secretAccessKey()), testRuntime.events());
+                Map.of("SECRET", server.secretAccessKey()), testRuntime.events()), "repo");
     }
 }

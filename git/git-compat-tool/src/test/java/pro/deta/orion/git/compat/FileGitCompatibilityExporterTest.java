@@ -20,7 +20,8 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
@@ -50,6 +51,22 @@ class FileGitCompatibilityExporterTest {
     Path root;
 
     @ParameterizedTest
+    @ValueSource(strings = {"bootstrap", "bootstrap-config", "bootstrap-material-set", "proxy/system/demo",
+            "bootstrap/proxy-test", "bootstrap%2Fproxy-test", "bootstrap%5Cproxy-test"})
+    void rejectsExistingReservedRepository(String input) throws IOException {
+        Path store = root.resolve("store");
+        Path output = root.resolve("export.git");
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse(input)).valueOrFailure("seed")) {
+            assertThat(source.name()).isEqualTo(RepositoryName.parse(input).value());
+        }
+        assertThatThrownBy(() -> new FileGitCompatibilityExporter().export(store, input, output))
+                .isInstanceOf(IOException.class)
+                .hasMessage("Source repository does not exist: " + input);
+        assertThat(output).doesNotExist();
+    }
+
+    @ParameterizedTest
     @CsvSource({"040000, TREE", "0040000, TREE", "0100644, REGULAR_FILE", "000100644, REGULAR_FILE",
             "100600, REGULAR_FILE", "100655, REGULAR_FILE", "100664, REGULAR_FILE",
             "100744, EXECUTABLE_FILE", "100777, EXECUTABLE_FILE", "120777, SYMLINK", "167777, GITLINK"})
@@ -57,8 +74,9 @@ class FileGitCompatibilityExporterTest {
         Path store = root.resolve("store");
         ObjectId original;
         ObjectId canonical;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId child = expected == FileMode.TREE
                     ? source.writeObject(GitObjectType.TREE, entry("file", blob)) : blob;
@@ -107,8 +125,9 @@ class FileGitCompatibilityExporterTest {
     void rejectsMalformedTreeModesAcrossReaders(String mode) throws Exception {
         Path store = root.resolve("store");
         ObjectId tree;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             byte[] raw = entry("a", mode, blob);
             tree = source.writeObject(GitObjectType.TREE, raw);
@@ -129,8 +148,9 @@ class FileGitCompatibilityExporterTest {
     void rejectsInvalidNamesWhenOpeningOrExportingDirectories(String name) throws Exception {
         Path store = root.resolve("store");
         ObjectId tree;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId first = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId second = source.writeObject(GitObjectType.BLOB, new byte[]{2});
             byte[] raw = tree(entry(name, first), entry("z", second));
@@ -156,8 +176,9 @@ class FileGitCompatibilityExporterTest {
     void preservesRawNamesWhenOpeningAndExportingDirectories(String name) throws Exception {
         Path store = root.resolve("store");
         byte[] raw;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             raw = tree(("100644 " + name + "\0").getBytes(StandardCharsets.ISO_8859_1), blob.toBytes());
             assertThat(links(raw).targets()).containsExactly(blob);
@@ -184,8 +205,9 @@ class FileGitCompatibilityExporterTest {
         byte[] expectedParent;
         byte[] expected;
         ObjectId preview;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository");
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository");
              ObjectInserter.Formatter formatter = new ObjectInserter.Formatter()) {
             ObjectId low = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId high = source.writeObject(GitObjectType.BLOB, new byte[]{2});
@@ -238,8 +260,9 @@ class FileGitCompatibilityExporterTest {
     void exportsDetachedHeadWithoutAListedBranch() throws Exception {
         Path store = root.resolve("store");
         ObjectId commit;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId tree = source.writeObject(GitObjectType.TREE, new byte[0]);
             commit = source.writeObject(GitObjectType.COMMIT, commit(tree, null, "detached"));
             CommitId target = new CommitId(commit.toBytes());
@@ -266,8 +289,9 @@ class FileGitCompatibilityExporterTest {
         ObjectId originalParent;
         ObjectId originalTip;
         ObjectId blob;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             blob = source.writeObject(GitObjectType.BLOB, "content".getBytes(StandardCharsets.UTF_8));
             originalTree = source.writeObject(GitObjectType.TREE, tree(
                     entry("\uD800\uDC00", blob), entry("\uE000", blob)));
@@ -301,8 +325,9 @@ class FileGitCompatibilityExporterTest {
         Path store = root.resolve("store");
         ObjectId blob;
         ObjectId originalTag;
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             blob = source.writeObject(GitObjectType.BLOB, "content".getBytes(StandardCharsets.UTF_8));
             ObjectId child = source.writeObject(GitObjectType.TREE, tree(
                     entry("\uD800\uDC00", blob), entry("\uE000", blob)));
@@ -339,8 +364,9 @@ class FileGitCompatibilityExporterTest {
     @Test
     void rejectsSignedCommitThatWouldNeedARewrittenTreeWithoutPublishingOutput() throws Exception {
         Path store = root.resolve("store");
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId tree = source.writeObject(GitObjectType.TREE, tree(
                     entry("\uD800\uDC00", blob), entry("\uE000", blob)));
@@ -365,8 +391,9 @@ class FileGitCompatibilityExporterTest {
     @ValueSource(strings = {"PGP SIGNATURE", "SSH SIGNATURE", "SIGNED MESSAGE"})
     void rejectsSignedTagWhoseTargetCommitChanges(String signature) throws Exception {
         Path store = root.resolve("store");
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId tree = source.writeObject(GitObjectType.TREE, tree(
                     entry("\uD800\uDC00", blob), entry("\uE000", blob)));
@@ -388,8 +415,9 @@ class FileGitCompatibilityExporterTest {
     @Test
     void rejectsDuplicateNamesEvenWhenGitSortPlacesAnotherEntryBetweenThem() throws Exception {
         Path store = root.resolve("store");
-        try (NativeGitRepository source = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository source = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             ObjectId blob = source.writeObject(GitObjectType.BLOB, new byte[]{1});
             ObjectId directory = source.writeObject(GitObjectType.TREE, tree(entry("x", blob)));
             ObjectId rootTree = source.writeObject(GitObjectType.TREE, tree(
@@ -430,8 +458,9 @@ class FileGitCompatibilityExporterTest {
     @Test
     void preservesAnExistingOutputDirectory() throws Exception {
         Path store = root.resolve("store");
-        try (NativeGitRepository ignored = GitRepositories.file(store, testRuntime.events())
-                .create("demo").valueOrFailure("source repository")) {
+        try (GitStorage storage = GitStorage.file(store, testRuntime.events());
+             NativeGitRepository ignored = storage.create(RepositoryName.parse("demo"))
+                     .valueOrFailure("source repository")) {
             // The output check runs before object conversion.
         }
         Path output = Files.createDirectory(root.resolve("demo.git"));

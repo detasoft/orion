@@ -1,5 +1,7 @@
 package pro.deta.orion.git.nativestorage;
 
+import pro.deta.orion.git.fileapi.GitFileTestSupport;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.git.fileapi.GitEntry;
@@ -28,9 +30,7 @@ class GitRefTest {
     final OrionTestRuntime runtime = new OrionTestRuntime();
 
     private NativeGitRepository repository() {
-        GitRepositories provider = GitRepositories.inMemory(runtime.events());
-        runtime.own(provider);
-        return provider.create("demo").valueOrFailure("repository");
+        return GitFileTestSupport.inMemory(runtime, "demo");
     }
 
     @Test

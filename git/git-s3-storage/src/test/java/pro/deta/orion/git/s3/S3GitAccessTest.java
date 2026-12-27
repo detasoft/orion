@@ -1,6 +1,9 @@
 package pro.deta.orion.git.s3;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
@@ -23,22 +26,12 @@ class S3GitAccessTest {
         try (S3TransportTest.Server server =
                         new S3TransportTest.Server(new CountDownLatch(0), new CountDownLatch(0));
                 S3Transport transport = new S3Transport();
-                NativeGitRepository repository =
-                        transport
-                                .repositories(
-                                        "s3://bucket/repos",
-                                        server.endpoint(),
-                                        "us-east-1",
-                                        true,
-                                        Optional.of(
-                                                software.amazon.awssdk.auth.credentials
-                                                        .StaticCredentialsProvider.create(
-                                                        software.amazon.awssdk.auth.credentials
-                                                                .AwsBasicCredentials.create(
-                                                                "id", "key"))),
-                                        testRuntime.events())
-                                .create("repo")
-                                .valueOrFailure("create")) {
+                S3RepositorySource source = S3RepositorySource.shared("s3://bucket/repos", transport,
+                        transport.overrides(server.endpoint(), "us-east-1", true, Optional.of(
+                                StaticCredentialsProvider.create(AwsBasicCredentials.create("id", "key")))),
+                        testRuntime.events());
+                NativeGitRepository repository = source.create(RepositoryName.parse("repo"))
+                        .valueOrFailure("create")) {
             GitIndexAccess index = repository.index().createAccess();
             GitStorageAccess storage = repository.storage().createAccess();
             repository.close();

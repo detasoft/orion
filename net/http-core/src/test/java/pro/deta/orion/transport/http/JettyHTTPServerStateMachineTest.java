@@ -53,7 +53,7 @@ class JettyHTTPServerStateMachineTest {
     void retriesActivationAndCancelsOnlyItsOwnFutureOnStop() throws Exception {
         try (RecordingScheduler scheduler = new RecordingScheduler();
                 GitRepositories repositories =
-                        GitRepositories.inMemory(events.events())) {
+                        new GitRepositories()) {
             AtomicInteger attempts = new AtomicInteger();
             JettyHTTPServer server = new JettyHTTPServer(
                     new BootstrapConfiguration(), null, new OrionKeyMaterial(), null, null, null) {

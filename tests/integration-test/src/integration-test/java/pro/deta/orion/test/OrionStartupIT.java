@@ -1,5 +1,7 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 
 
@@ -346,8 +348,9 @@ class OrionStartupIT {
     }
 
     private static void assertInitialConfigurationCreated(Path orionRoot) throws IOException {
-        try (GitRepositories provider = repositoryProvider(orionRoot)) {
-            assertInitialConfigurationCreated(provider.find("orion").valueOrFailure("repository"));
+        try (GitStorage storage = repositoryStorage(orionRoot);
+             NativeGitRepository repository = storage.open(RepositoryName.parse("orion")).valueOrFailure("orion")) {
+            assertInitialConfigurationCreated(repository);
         }
     }
 
@@ -375,9 +378,9 @@ class OrionStartupIT {
     }
 
     private static String aclHead(Path orionRoot) {
-        try (GitRepositories provider = repositoryProvider(orionRoot)) {
-            String head = provider.find("orion").valueOrFailure("ACL repository should exist")
-                    .refs().get(Constants.R_HEADS + BRANCH);
+        try (GitStorage storage = repositoryStorage(orionRoot);
+             NativeGitRepository repository = storage.open(RepositoryName.parse("orion")).valueOrFailure("orion")) {
+            String head = repository.refs().get(Constants.R_HEADS + BRANCH);
             assertThat(head).isNotNull();
             return head;
         }
@@ -394,8 +397,8 @@ class OrionStartupIT {
         }
     }
 
-    private static GitRepositories repositoryProvider(Path orionRoot) {
-        return GitRepositories.file(orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
+    private static GitStorage repositoryStorage(Path orionRoot) {
+        return GitStorage.file(orionRoot.resolve("repos"), new pro.deta.orion.event.OrionEventManager());
     }
 
     private static byte[] readFileFromRepository(Path repositoryPath, String filePath) throws IOException {

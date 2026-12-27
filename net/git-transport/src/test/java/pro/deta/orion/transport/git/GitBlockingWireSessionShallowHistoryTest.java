@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.git;
 
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
@@ -46,7 +47,7 @@ class GitBlockingWireSessionShallowHistoryTest {
     void smartHttpPostAcceptsClientShallowStateAndRelativeDepth()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId blob = repository.writeObject(
@@ -81,7 +82,7 @@ class GitBlockingWireSessionShallowHistoryTest {
     void smartHttpPostSerializesShallowInfoForDeepenSince()
             throws Exception {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository =
                 provider.create("project").valueOrFailure("repository");
         ObjectId rootBlob = repository.writeObject(
@@ -157,7 +158,8 @@ class GitBlockingWireSessionShallowHistoryTest {
 
     @Test
     void duplicateShallowDeclarationsDoNotDuplicateTheResponse() throws Exception {
-        GitRepositories provider = GitRepositories.inMemory(testRuntime.events());
+        GitRepositories provider = FileTestSupport.projects(
+                GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         FileTestSupport.initialize(repository, "main");
         try (GitFileAccess fileAccess = repository.ref("main").open()) {
@@ -193,7 +195,7 @@ class GitBlockingWireSessionShallowHistoryTest {
 
     private GitRepositories providerWithMainRef() {
         GitRepositories provider =
-                GitRepositories.inMemory(testRuntime.events());
+                FileTestSupport.projects(GitStorage.inMemory(testRuntime.events()), "project");
         NativeGitRepository repository = provider.create("project").valueOrFailure("repository");
         ObjectId id = repository.writeObject(GitObjectType.BLOB, "main".getBytes(StandardCharsets.US_ASCII));
         assertThat(id.toHex()).isEqualTo(MAIN_ID);
