@@ -95,7 +95,7 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
             for (int launch = 0; launch < 2; launch++) {
                 pro.deta.orion.event.OrionEventManager bootstrapEvents1 =
                         new pro.deta.orion.event.OrionEventManager();
-                try (var bootstrap = BootstrapContext.open(configuration, environment, bootstrapEvents1)) {
+                try (var bootstrap = BootstrapContext.open(configuration, environment, false, bootstrapEvents1)) {
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                     var lifecycle = component.orionApplicationLifecycle();
                     try {

@@ -11,7 +11,6 @@ import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.KeyMaterialCreation;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.junit.jupiter.api.Test;
@@ -127,7 +126,7 @@ class S3BootstrapRestartIT {
             pro.deta.orion.event.OrionEventManager bootstrapEvents1 =
                     new pro.deta.orion.event.OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(configuration, environment,
-                    new KeyMaterialCreation(false), bootstrapEvents1)) {
+                    false, bootstrapEvents1)) {
 
                 assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                 assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
@@ -179,7 +178,7 @@ class S3BootstrapRestartIT {
             pro.deta.orion.event.OrionEventManager bootstrapEvents2 =
                     new pro.deta.orion.event.OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(first, environment,
-                    new KeyMaterialCreation(true), bootstrapEvents2)) {
+                    true, bootstrapEvents2)) {
                 OrionComponent component = runtimeComponent(first, bootstrap, bootstrapEvents2);
                 OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                 try {
@@ -234,7 +233,7 @@ class S3BootstrapRestartIT {
             pro.deta.orion.event.OrionEventManager bootstrapEvents3 =
                     new pro.deta.orion.event.OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(restarted, environment,
-                    new KeyMaterialCreation(false), bootstrapEvents3)) {
+                    false, bootstrapEvents3)) {
 
                 assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                 assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),

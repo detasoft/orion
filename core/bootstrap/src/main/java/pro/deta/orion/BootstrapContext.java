@@ -39,38 +39,34 @@ public final class BootstrapContext implements AutoCloseable {
     public static BootstrapContext open(
             BootstrapConfiguration configuration,
             Map<String, String> environment,
-            OrionEventManager events) {
-        return open(configuration, environment, new KeyMaterialCreation(false), events);
-    }
-
-    public static BootstrapContext open(
-            BootstrapConfiguration configuration,
-            Map<String, String> environment,
-            KeyMaterialCreation creation,
+            boolean createIfMissing,
             OrionEventManager events) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(environment, "environment");
         Objects.requireNonNull(events, "events");
-        return new BootstrapContext(configuration, environment, creation, events, null);
-    }
-
-    BootstrapContext(BootstrapConfiguration configuration, Map<String, String> environment,
-            KeyMaterialCreation creation, OrionEventManager events, GitStorage supplied) {
-        transport = new S3Transport();
+        S3Transport transport = new S3Transport();
+        GitStorage storage;
         try {
-            storage = supplied == null ? defaultStorage(configuration, environment, events, transport) : supplied;
+            storage = defaultStorage(configuration, environment, events, transport);
         } catch (RuntimeException failure) {
             try (transport) {
                 throw failure;
             }
         }
+        return new BootstrapContext(configuration, environment, createIfMissing, events, storage, transport);
+    }
+
+    BootstrapContext(BootstrapConfiguration configuration, Map<String, String> environment,
+            boolean createIfMissing, OrionEventManager events, GitStorage storage, S3Transport transport) {
+        this.storage = storage;
+        this.transport = transport;
         repositories = GitRepositories.empty(storage);
         BlobOrionConfigurationStorage xml = null;
         try {
             factory = new GitRepositoryFactory(repositories, environment);
             xml = ConfigurationBootstrap.open(configuration, environment, factory, repositories, events);
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory, repositories,
-                    creation, events);
+                    createIfMissing, events);
             configurationStorage = xml;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             try (transport; repositories; BlobOrionConfigurationStorage opened = xml) {

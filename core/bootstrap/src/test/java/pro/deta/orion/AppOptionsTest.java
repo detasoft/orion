@@ -178,17 +178,17 @@ class AppOptionsTest {
 
     @Test
     void createsMissingMaterialOnlyWhenRequestedAndForwardsServiceFlag() {
-        assertFalse(AppOptions.parse(new String[]{"run"}).keyMaterialCreation().allowed());
+        assertFalse(AppOptions.parse(new String[]{"run"}).createIfMissing());
         for (String[] arguments : java.util.List.of(
                 new String[]{"--create-if-missing"},
                 new String[]{"run", "--create-if-missing"})) {
             AppOptions options = AppOptions.parse(arguments);
-            assertTrue(options.keyMaterialCreation().allowed());
+            assertTrue(options.createIfMissing());
             assertTrue(options.applicationArguments().isEmpty());
         }
         for (String command : java.util.List.of("start", "restart")) {
             AppOptions options = AppOptions.parse(new String[]{command, "--create-if-missing"});
-            assertTrue(options.keyMaterialCreation().allowed());
+            assertTrue(options.createIfMissing());
             assertEquals(java.util.List.of("--create-if-missing"), options.applicationArguments());
         }
     }

@@ -92,7 +92,7 @@ class BootstrapProxyTransportIT {
                 pro.deta.orion.event.OrionEventManager bootstrapEvents1 =
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext bootstrap =
-                        BootstrapContext.open(configuration, environment, bootstrapEvents1)) {
+                        BootstrapContext.open(configuration, environment, false, bootstrapEvents1)) {
                     var provider = bootstrap.repositoryProvider();
                     String cache = bootstrap.gitRepositoryFactory()
                             .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE).orElseThrow();
@@ -146,7 +146,7 @@ class BootstrapProxyTransportIT {
                                                     BootstrapContext.open(
                                                             configuration,
                                                             environment,
-                                                            new pro.deta.orion.event
+                                                            false, new pro.deta.orion.event
                                                                     .OrionEventManager()))
                                     .isInstanceOf(IllegalStateException.class)
                                     .hasMessage("Bootstrap inputs are unavailable or invalid");
@@ -204,7 +204,7 @@ class BootstrapProxyTransportIT {
                 pro.deta.orion.event.OrionEventManager bootstrapEvents2 =
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext restarted =
-                        BootstrapContext.open(configuration, environment, bootstrapEvents2)) {
+                        BootstrapContext.open(configuration, environment, false, bootstrapEvents2)) {
                     assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                             payload, signature)).isTrue();
                     String cache = restarted.gitRepositoryFactory()
@@ -228,7 +228,7 @@ class BootstrapProxyTransportIT {
                                                 BootstrapContext.open(
                                                         configuration,
                                                         environment,
-                                                        new pro.deta.orion.event
+                                                        false, new pro.deta.orion.event
                                                                 .OrionEventManager()))
                                 .isInstanceOf(IllegalStateException.class)
                                 .hasMessage("Bootstrap inputs are unavailable or invalid");

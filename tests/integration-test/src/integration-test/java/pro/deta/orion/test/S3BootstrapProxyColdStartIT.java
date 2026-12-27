@@ -11,7 +11,6 @@ import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.KeyMaterialCreation;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -132,7 +131,7 @@ class S3BootstrapProxyColdStartIT {
                 pro.deta.orion.event.OrionEventManager bootstrapEvents1 =
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext bootstrap = BootstrapContext.open(configuration, environment,
-                        new KeyMaterialCreation(false), bootstrapEvents1)) {
+                        false, bootstrapEvents1)) {
                     assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                     assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                             payload, signature)).isTrue();

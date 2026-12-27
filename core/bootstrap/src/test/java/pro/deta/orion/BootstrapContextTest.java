@@ -161,7 +161,7 @@ class BootstrapContextTest {
     }
 
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment) {
-        return BootstrapContext.open(configuration, environment, testRuntime.unstartedEvents());
+        return BootstrapContext.open(configuration, environment, false, testRuntime.unstartedEvents());
     }
 
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment,
@@ -169,7 +169,7 @@ class BootstrapContextTest {
         return BootstrapContext.open(
                 configuration,
                 environment,
-                new KeyMaterialCreation(createIfMissing),
+                createIfMissing,
                 testRuntime.unstartedEvents());
     }
 
@@ -191,8 +191,8 @@ class BootstrapContextTest {
     private BootstrapContext openContext(BootstrapConfiguration configuration, Map<String, String> environment,
             GitStorage source, boolean createIfMissing) {
         OrionEventManager events = testRuntime.unstartedEvents();
-        return new BootstrapContext(configuration, environment, new KeyMaterialCreation(createIfMissing),
-                events, source);
+        return new BootstrapContext(configuration, environment, createIfMissing,
+                events, source, new S3Transport());
     }
 
     @Test
@@ -1053,14 +1053,14 @@ class BootstrapContextTest {
             }
         };
         try (BootstrapContext context = BootstrapContext.open(
-                configuration(), ENVIRONMENT, new KeyMaterialCreation(true), events)) {
+                configuration(), ENVIRONMENT, true, events)) {
             assertThat(context.configurationStorage()).isSameAs(context.configurationStorage());
             assertThat(subscriptions).isNotEmpty();
             Map<Class<?>, Integer> before = Map.copyOf(subscriptions);
             BootstrapConfiguration next = configuration();
             next.getBootstrap().getKeyMaterial().getServerSigning()
                     .setActive(new SigningKeyReferenceConfig("server-signing-v2", 1));
-            assertThatThrownBy(() -> BootstrapContext.open(next, ENVIRONMENT, events))
+            assertThatThrownBy(() -> BootstrapContext.open(next, ENVIRONMENT, false, events))
                     .rootCause().hasMessageContaining("server-signing-v2");
             assertThat(subscriptions).isEqualTo(before);
         }

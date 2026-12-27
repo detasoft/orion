@@ -243,10 +243,6 @@ record AppOptions(
         );
     }
 
-    KeyMaterialCreation keyMaterialCreation() {
-        return new KeyMaterialCreation(createIfMissing);
-    }
-
     RootPasswordReset rootPasswordReset() {
         return new RootPasswordReset(resetRootPassword, rootPasswordFile);
     }

@@ -84,7 +84,7 @@ public class App {
                     new ConfigurationContext(configuration).getLogDir());
             OrionEventManager events = new OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(
-                    configuration, Map.copyOf(System.getenv()), options.keyMaterialCreation(), events)) {
+                    configuration, Map.copyOf(System.getenv()), options.createIfMissing(), events)) {
                 KeyPairProvider sshHostKeys = bootstrap.sshHostKeys(sshHostKeyAliases(configuration));
                 OrionComponent orionComponent = DaggerOrionComponent.builder()
                         .bootstrapConfiguration(configuration)

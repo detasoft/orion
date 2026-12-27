@@ -65,7 +65,7 @@ class KeyMaterialBootstrapTest {
         byte[] signature;
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
-                new KeyMaterialCreation(true))) {
+                true)) {
             KeyMaterialId active = signing(configuration).getFirst();
             signature = material.sign(active, payload);
             assertThat(active.alias()).isEqualTo("cluster-signing-v2");
@@ -76,7 +76,7 @@ class KeyMaterialBootstrapTest {
 
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
-                new KeyMaterialCreation(false))) {
+                false)) {
             assertThat(material.verify(signing(configuration).getFirst(), payload, signature)).isTrue();
         }
 
@@ -92,7 +92,7 @@ class KeyMaterialBootstrapTest {
                 Map.of(
                         "ORION_TEST_ROOT", tempDir.toString(),
                         PASSWORD_ENV, "test-password"),
-                new KeyMaterialCreation(true))) {
+                true)) {
             // Opening the identity initializes the configured store.
         }
 
@@ -104,7 +104,7 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         try (OrionKeyMaterial ignored = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
-                new KeyMaterialCreation(true))) {
+                true)) {
             // Initialize the active alias in a new store.
         }
         configuration.getBootstrap()
@@ -114,7 +114,7 @@ class KeyMaterialBootstrapTest {
 
         assertThatThrownBy(() -> openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
-                new KeyMaterialCreation(false)))
+                false))
                 .isInstanceOf(Exception.class)
                 .hasMessageContaining("missing-retained");
     }
@@ -125,7 +125,7 @@ class KeyMaterialBootstrapTest {
 
         assertThatThrownBy(() -> openMaterial(configuration,
                 Map.of(),
-                new KeyMaterialCreation(false)))
+                false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(PASSWORD_ENV);
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -139,12 +139,12 @@ class KeyMaterialBootstrapTest {
         repositories.create("material").valueOrFailure("create material repository");
 
         try (OrionKeyMaterial material = openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true))) {
+                configuration, Map.of(PASSWORD_ENV, "test-password"), true)) {
             assertThat(material.contains(signing(configuration).getFirst())).isTrue();
         }
 
         try (OrionKeyMaterial material = openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(false))) {
+                configuration, Map.of(PASSWORD_ENV, "test-password"), false)) {
             assertThat(material.contains(signing(configuration).getFirst())).isTrue();
         }
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -156,7 +156,7 @@ class KeyMaterialBootstrapTest {
         LocalBlobStorage store = new LocalBlobStorage(
                 tempDir.resolve("security/orion.p12"), events);
         assertThatThrownBy(() -> openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(false)))
+                configuration, Map.of(PASSWORD_ENV, "test-password"), false))
                 .isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("creation was not requested");
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -174,7 +174,7 @@ class KeyMaterialBootstrapTest {
         }
         byte[] before = store.readBytes(new VcRevision.Latest());
         assertThatThrownBy(() -> openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true)))
+                configuration, Map.of(PASSWORD_ENV, "test-password"), true))
                 .isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("cluster-signing-v2");
         assertThat(store.readBytes(new VcRevision.Latest())).isEqualTo(before);
@@ -205,7 +205,7 @@ class KeyMaterialBootstrapTest {
         }
         byte[] before = store.readBytes(new VcRevision.Latest());
         assertThatThrownBy(() -> openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true)))
+                configuration, Map.of(PASSWORD_ENV, "test-password"), true))
                 .isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("cluster-signing-v2");
         assertThat(store.readBytes(new VcRevision.Latest())).isEqualTo(before);
@@ -219,7 +219,7 @@ class KeyMaterialBootstrapTest {
         LocalBlobStorage store = new LocalBlobStorage(
                 tempDir.resolve("security/orion.p12"), events);
         assertThatThrownBy(() -> openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true)))
+                configuration, Map.of(PASSWORD_ENV, "test-password"), true))
                 .isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("retained");
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -230,7 +230,7 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getKeyMaterial().getServerSigning().setAlgorithm("ED25519");
         assertThatThrownBy(() -> openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), new KeyMaterialCreation(true)))
+                configuration, Map.of(PASSWORD_ENV, "test-password"), true))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("RSA");
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -239,9 +239,9 @@ class KeyMaterialBootstrapTest {
     private OrionKeyMaterial openMaterial(
             BootstrapConfiguration configuration,
             Map<String, String> environment,
-            KeyMaterialCreation creation) throws Exception {
+            boolean createIfMissing) throws Exception {
         return KeyMaterialBootstrap.open(configuration, environment,
-                new GitRepositoryFactory(repositories, environment), repositories, creation, events);
+                new GitRepositoryFactory(repositories, environment), repositories, createIfMissing, events);
     }
 
     private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {

@@ -314,7 +314,7 @@ class OrionStartupIT {
                                     BootstrapContext.open(
                                             configuration,
                                             Map.of(),
-                                            new pro.deta.orion.event.OrionEventManager()))
+                                            false, new pro.deta.orion.event.OrionEventManager()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Bootstrap inputs are unavailable or invalid");
         }

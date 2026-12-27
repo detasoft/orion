@@ -115,7 +115,7 @@ class RemoteBootstrapConfigurationIT {
                     new pro.deta.orion.event.OrionEventManager();
             try (var seededMaterial = TestServerIdentityMaterial.openMaterial(
                     configuration, environment, materialStore);
-                 var bootstrap = BootstrapContext.open(configuration, environment, bootstrapEvents1)) {
+                 var bootstrap = BootstrapContext.open(configuration, environment, false, bootstrapEvents1)) {
                 byte[] payload = "remote material identity".getBytes(StandardCharsets.UTF_8);
                 assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                         payload, seededMaterial.sign(bootstrap.keyMaterial().signingKey(), payload))).isTrue();
@@ -182,7 +182,7 @@ class RemoteBootstrapConfigurationIT {
             assertThat(repository.refs()).isEqualTo(refsBeforeFailures);
             pro.deta.orion.event.OrionEventManager bootstrapEvents2 =
                     new pro.deta.orion.event.OrionEventManager();
-            try (var recovered = BootstrapContext.open(configuration, environment, bootstrapEvents2)) {
+            try (var recovered = BootstrapContext.open(configuration, environment, false, bootstrapEvents2)) {
                 assertThat(recovered.keyMaterial().signingKey().alias()).isNotBlank();
             }
         }
@@ -242,7 +242,7 @@ class RemoteBootstrapConfigurationIT {
             for (int launch = 0; launch < 2; launch++) {
                 pro.deta.orion.event.OrionEventManager bootstrapEvents3 =
                         new pro.deta.orion.event.OrionEventManager();
-                try (var bootstrap = BootstrapContext.open(target, environment, bootstrapEvents3)) {
+                try (var bootstrap = BootstrapContext.open(target, environment, false, bootstrapEvents3)) {
                     var provider = bootstrap.repositoryProvider();
                     String configurationCache = bootstrap.gitRepositoryFactory()
                             .bootstrapRepositoryName(GitRepositoryFactory.CONFIGURATION_SOURCE)
@@ -345,7 +345,7 @@ class RemoteBootstrapConfigurationIT {
                 assertThatThrownBy(() -> {
                     pro.deta.orion.event.OrionEventManager bootstrapEvents4 =
                             new pro.deta.orion.event.OrionEventManager();
-                    try (var ignored = BootstrapContext.open(configuration, environment, bootstrapEvents4)) {
+                    try (var ignored = BootstrapContext.open(configuration, environment, false, bootstrapEvents4)) {
                         throw new AssertionError("Invalid bootstrap must fail");
                     }
                 }).as(scenario).isInstanceOf(IllegalStateException.class)

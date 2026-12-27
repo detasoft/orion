@@ -50,7 +50,7 @@ public final class KeyMaterialBootstrap {
             BootstrapConfiguration configuration,
             Map<String, String> environment,
             GitRepositoryFactory factory, GitRepositories repositories,
-            KeyMaterialCreation creation,
+            boolean createIfMissing,
             OrionEventManager events) throws IOException, GeneralSecurityException {
         if (configuration == null) {
             throw new IllegalArgumentException("Orion configuration must not be null");
@@ -62,7 +62,7 @@ public final class KeyMaterialBootstrap {
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
             Optional<GitFile> gitSource = factory.resolveBootstrap(
-                    GitRepositoryFactory.MATERIAL_SOURCE, material, creation.allowed(), repositories::register);
+                    GitRepositoryFactory.MATERIAL_SOURCE, material, createIfMissing, repositories::register);
             BlobStorage store = gitSource.isPresent()
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
@@ -70,7 +70,7 @@ public final class KeyMaterialBootstrap {
             keys.register(new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
             try {
                 if (!keys.hasDurableSnapshot()) {
-                    if (!creation.allowed()) {
+                    if (!createIfMissing) {
                         throw new GeneralSecurityException(
                                 "Key material store is missing and creation was not requested");
                     }
