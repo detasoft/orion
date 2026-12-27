@@ -1,5 +1,6 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.git.GitConfiguration;
 import pro.deta.orion.internal.ChangeMetadata;
 import dagger.Module;
 import pro.deta.orion.config.OrionConfigurationEditor;
@@ -31,7 +32,6 @@ import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.proxy.ProxySshConnection;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
-import pro.deta.orion.util.Subscription;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.s3.S3Transport;
@@ -85,18 +85,8 @@ public class OrionRuntimeModule {
         };
         return new GitConfiguration(listener -> {
             proxies.connectionFailures(connectionFailures, hostKeyDecisions);
-            Subscription subscription = editor.onRevision(() -> {
-                register.run();
-                listener.run();
-            });
-            try {
-                register.run();
-                return subscription;
-            } catch (RuntimeException | Error failure) {
-                subscription.close();
-                throw failure;
-            }
-        }, executor, () -> proxies.activate(editor::current, secrets));
+            return editor.onRevision(listener);
+        }, executor, register, () -> proxies.activate(editor::current, secrets));
     }
 
     @Provides

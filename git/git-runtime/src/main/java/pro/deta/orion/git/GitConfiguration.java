@@ -1,4 +1,4 @@
-package pro.deta.orion.component;
+package pro.deta.orion.git;
 
 import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.util.Subscription;
@@ -8,23 +8,30 @@ import java.util.function.Function;
 
 /** Applies the first revision before network startup and later revisions off the editor's event thread. */
 @Slf4j
-final class GitConfiguration implements AutoCloseable {
+public final class GitConfiguration implements AutoCloseable {
     private final Function<Runnable, Subscription> subscribe;
     private final Executor executor;
-    private final Runnable applyCurrent;
+    private final Runnable registerRepositories;
+    private final Runnable activateProxies;
     private Subscription subscription;
 
-    GitConfiguration(Function<Runnable, Subscription> subscribe, Executor executor, Runnable applyCurrent) {
+    public GitConfiguration(Function<Runnable, Subscription> subscribe, Executor executor,
+            Runnable registerRepositories, Runnable activateProxies) {
         this.subscribe = subscribe;
         this.executor = executor;
-        this.applyCurrent = applyCurrent;
+        this.registerRepositories = registerRepositories;
+        this.activateProxies = activateProxies;
     }
 
-    synchronized void start() {
+    public synchronized void start() {
         if (subscription != null) throw new IllegalStateException("Git configuration already started");
-        subscription = subscribe.apply(() -> executor.execute(this::reload));
+        subscription = subscribe.apply(() -> {
+            registerRepositories.run();
+            executor.execute(this::reload);
+        });
         try {
-            applyCurrent.run();
+            registerRepositories.run();
+            activateProxies.run();
         } catch (RuntimeException | Error failure) {
             close();
             throw failure;
@@ -34,13 +41,13 @@ final class GitConfiguration implements AutoCloseable {
     private synchronized void reload() {
         if (subscription == null) return;
         try {
-            applyCurrent.run();
+            activateProxies.run();
         } catch (RuntimeException failure) {
             log.error("Cannot apply Git configuration", failure);
         }
     }
 
-    synchronized boolean isRunning() {
+    public synchronized boolean isRunning() {
         return subscription != null;
     }
 

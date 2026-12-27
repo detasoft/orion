@@ -1,5 +1,6 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.git.GitConfiguration;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import pro.deta.orion.acl.OrionAccessControlStateMachine;

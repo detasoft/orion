@@ -1,5 +1,6 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.git.GitConfiguration;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -108,14 +109,19 @@ class GitConfigurationTest {
     void subscribesBeforeFirstApplicationAndIgnoresQueuedWorkAfterShutdown() {
         EventListeners<Integer> events = new EventListeners<>();
         ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        AtomicInteger registrations = new AtomicInteger();
         AtomicInteger calls = new AtomicInteger();
         try (GitConfiguration git = new GitConfiguration(
-                listener -> events.subscribe(ignored -> listener.run()), queue::add, () -> {
+                listener -> events.subscribe(ignored -> listener.run()), queue::add,
+                registrations::incrementAndGet, () -> {
+                    assertThat(registrations).hasValue(calls.get() + 1);
                     if (calls.incrementAndGet() == 1) events.publish(2);
                 })) {
             git.start();
+            assertThat(registrations).hasValue(2);
             assertThat(calls).hasValue(1);
             queue.remove().run();
+            assertThat(registrations).hasValue(2);
             assertThat(calls).hasValue(2);
             events.publish(3);
         }
@@ -130,7 +136,7 @@ class GitConfigurationTest {
         EventListeners<Integer> events = new EventListeners<>();
         ArrayDeque<Runnable> queue = new ArrayDeque<>();
         GitConfiguration git = new GitConfiguration(listener -> events.subscribe(ignored -> listener.run()),
-                queue::add, () -> { throw new IllegalStateException("invalid route"); });
+                queue::add, () -> { }, () -> { throw new IllegalStateException("invalid route"); });
         assertThatThrownBy(git::start).hasMessage("invalid route");
         events.publish(2);
         assertThat(queue).isEmpty();

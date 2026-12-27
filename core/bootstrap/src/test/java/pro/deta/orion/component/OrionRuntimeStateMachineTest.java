@@ -1,5 +1,6 @@
 package pro.deta.orion.component;
 
+import pro.deta.orion.git.GitConfiguration;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.acme.AcmeCertificateService;
 import pro.deta.orion.acl.OrionAccessControlStateMachine;
@@ -175,6 +176,7 @@ class OrionRuntimeStateMachineTest {
                                 OrionRuntimeStateMachineTest::unstartedService, new OrionEventManager(), null)),
                 acme,
                 new GitConfiguration(listener -> unstartedService(), Runnable::run,
+                        OrionRuntimeStateMachineTest::unstartedService,
                         OrionRuntimeStateMachineTest::unstartedService), decisions);
     }
     private static Result<Decision> register(DecisionRegistry decisions) {
