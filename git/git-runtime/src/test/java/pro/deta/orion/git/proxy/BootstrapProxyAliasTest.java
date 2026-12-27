@@ -42,6 +42,7 @@ class BootstrapProxyAliasTest {
     @RegisterExtension
     final OrionTestRuntime runtime = new OrionTestRuntime();
     private final AtomicInteger fetches = new AtomicInteger();
+    private final List<URI> fetched = new ArrayList<>();
     private final AtomicReference<OrionDocumentRevision> current = new AtomicReference<>();
     private final ConfigurationSecrets secrets = new ConfigurationSecrets(
             () -> current.get().result().valueOrFailure("document"), new OrionKeyMaterial());
@@ -57,16 +58,12 @@ class BootstrapProxyAliasTest {
 
     @Test
     void opensAndClosesLocalGitHubAndProxyRepositories(@TempDir Path root) throws Exception {
-        List<URI> fetched = new ArrayList<>();
         Map<String, String> environment = Map.of("GITHUB_TOKEN", "test-token",
                 "ORION_REPO_ROOT", root.resolve("local").toString());
-        BootstrapGitFetcher fetch = (location, transport, repository) -> fetched.add(location.remoteUri());
         NativeGitRepository local;
         NativeGitRepository github;
         NativeGitRepository proxy;
-        try (MockedConstruction<NativeBootstrapGitFetcher> ignored =
-                     mockConstruction(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(fetch));
-             GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment)) {
+        try (GitRepositoryFactory factory = offlineFactory(root, environment)) {
             local = factory.create("local:${env:ORION_REPO_ROOT}").valueOrFailure("create local");
             assertThat(factory.open("local:local").valueOrFailure("open local")).isSameAs(local);
             factory.repositories().register("local", local);
@@ -192,6 +189,14 @@ class BootstrapProxyAliasTest {
         factory.proxies.activate(current::get, secrets);
         assertThat(factory.proxies.applied(new VcRevision.Stored("r3"))).isTrue();
         assertThat(fetches).hasValue(1);
+    }
+
+    private GitRepositoryFactory offlineFactory(Path root, Map<String, String> environment) {
+        BootstrapGitFetcher fetch = (location, transport, repository) -> fetched.add(location.remoteUri());
+        try (MockedConstruction<NativeBootstrapGitFetcher> ignored =
+                     mockConstruction(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(fetch))) {
+            return new GitRepositoryFactory(root, runtime.events(), environment);
+        }
     }
 
     private ProxyFixture factory(Runnable duringFetch) {
