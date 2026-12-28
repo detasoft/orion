@@ -29,7 +29,6 @@ import java.util.StringJoiner;
 /** Prepares append-only changes on a private copy of one revision; deletion appends a marked entry. */
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
-    private final VcRevision base;
     private final boolean sourceMissing;
     private KeyStore snapshot;
     private final Set<String> changedAliases = new HashSet<>();
@@ -38,7 +37,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
             KeyStore snapshot, boolean sourceMissing) {
         repository.super(base);
         this.repository = repository;
-        this.base = base;
         this.snapshot = snapshot;
         this.sourceMissing = sourceMissing;
     }
@@ -267,7 +265,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     protected synchronized VcRevision.Stored commitChanges(VcChangeDescription description)
             throws IOException {
         requireOpen();
-        VcRevision.Stored committed = repository.commit(base, snapshot, changedAliases, description);
+        VcRevision.Stored committed = repository.commit(revision(), snapshot, changedAliases, description);
         changedAliases.clear();
         return committed;
     }
