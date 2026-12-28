@@ -5,7 +5,8 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialChanged;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.internal.OrionThreadFactory;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -52,8 +53,8 @@ class JettyHTTPServerStateMachineTest {
     @Test
     void retriesActivationAndCancelsOnlyItsOwnFutureOnStop() throws Exception {
         try (RecordingScheduler scheduler = new RecordingScheduler();
-                GitRepositories repositories =
-                        new GitRepositories()) {
+                GitProjectConfiguration repositories =
+                        GitProjectConfiguration.forTests(GitStorage.inMemory(events.events()))) {
             AtomicInteger attempts = new AtomicInteger();
             JettyHTTPServer server = new JettyHTTPServer(
                     new BootstrapConfiguration(), null, new OrionKeyMaterial(), null, null, null) {

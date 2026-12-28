@@ -470,7 +470,7 @@ class LegacySshCommandCatalogTest {
         }
 
         @Override
-        public List<String> registeredNames() {
+        public List<String> names() {
             return List.of("zeta", "alpha");
         }
     }

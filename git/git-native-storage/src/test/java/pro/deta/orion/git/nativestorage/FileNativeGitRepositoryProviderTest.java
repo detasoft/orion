@@ -137,8 +137,8 @@ class FileNativeGitRepositoryProviderTest {
 
         GitProjectConfiguration reopened = projects(rootDirectory);
 
-        assertThat(first.registeredNames()).containsExactly("alpha", "team/zeta");
-        assertThat(reopened.registeredNames()).isEmpty();
+        assertThat(first.names()).containsExactly("alpha", "team/zeta");
+        assertThat(reopened.names()).isEmpty();
     }
 
     @Test
@@ -180,7 +180,7 @@ class FileNativeGitRepositoryProviderTest {
         GitProjectConfiguration reopened = projects(rootDirectory, "team/repo");
         assertThat(reopened.find("team/repo").valueOrFailure("repository").name())
                 .isEqualTo("team/repo");
-        assertThat(reopened.registeredNames()).containsExactly("team/repo");
+        assertThat(reopened.names()).containsExactly("team/repo");
     }
 
     @Test
@@ -198,7 +198,7 @@ class FileNativeGitRepositoryProviderTest {
 
         GitProjectConfiguration reopened = projects(rootDirectory, "team/repo");
 
-        assertThat(reopened.registeredNames()).containsExactly("team/repo");
+        assertThat(reopened.names()).containsExactly("team/repo");
         assertThat(reopened.find("team/repo")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
             assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);
             assertThat(failure.throwable()).isInstanceOf(IllegalArgumentException.class);
@@ -221,7 +221,7 @@ class FileNativeGitRepositoryProviderTest {
         Files.move(sourceDirectory, destinationDirectory);
 
         try (GitProjectConfiguration reopened = projects(destinationRoot, "team/destination")) {
-            assertThat(reopened.registeredNames()).containsExactly("team/destination");
+            assertThat(reopened.names()).containsExactly("team/destination");
             assertThat(reopened.find("team/destination")).isInstanceOfSatisfying(Result.Failure.class, failure -> {
                 assertThat(failure.code()).isEqualTo(Result.FailureCode.GENERAL);
                 assertThat(failure.throwable()).isInstanceOf(IllegalArgumentException.class)

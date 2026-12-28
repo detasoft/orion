@@ -12,7 +12,6 @@ import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
-import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.transport.git.DefaultGitNativeRepositoryService;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
@@ -216,7 +215,7 @@ class SshCommandFactoryTest {
     @Test
     void readOnlyDomainExecRendersPlainOutputWithoutPromptOrAnsi() throws Exception {
         DefaultOperatorDomainSource source = new DefaultOperatorDomainSource(
-                new GitRepositories(),
+                GitProjectConfiguration.forTests(GitStorage.inMemory(testRuntime.events())),
                 new AggregateStateMachine(StateMachineDefinition.define().name("runtime").build()),
                 () -> new OperatorDomainViews.SystemResourceView(1, 0, 0, 0));
         DefaultCommandDispatcher dispatcher = new DefaultCommandDispatcher(

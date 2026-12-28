@@ -98,7 +98,7 @@ class OrionAdminCreateRepositoryRouteTest {
         OrionHttpResponse response = route.doPost(request("team%2Frepo"));
 
         assertThat(response.status()).isEqualTo(SC_CREATED);
-        assertThat(provider.registeredNames()).containsExactly("team/repo");
+        assertThat(provider.names()).containsExactly("team/repo");
         assertThat(route.doGet(request("")).body()).isEqualTo(Map.of(
                 "repositories",
                 List.of(new OrionAdminCreateRepositoryRoute.RepositoryResponse("team/repo"))));
@@ -113,7 +113,7 @@ class OrionAdminCreateRepositoryRouteTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
-        assertThat(provider.registeredNames()).isEmpty();
+        assertThat(provider.names()).isEmpty();
     }
 
     @Test
@@ -131,7 +131,7 @@ class OrionAdminCreateRepositoryRouteTest {
         provider.bindForTests(Map.of("acme/team/visible", storage, "other/team/hidden", storage,
                 "orion", storage, "acme/team/new", storage));
         assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(201);
-        assertThat(provider.registeredNames()).doesNotContain("other/team/new");
+        assertThat(provider.names()).doesNotContain("other/team/new");
     }
 
     @Test
@@ -149,7 +149,7 @@ class OrionAdminCreateRepositoryRouteTest {
         assertThat(response.body()).isEqualTo(Map.of("repositories", List.of(
                 new OrionAdminCreateRepositoryRoute.RepositoryResponse("visible"))));
         assertThat(route.doPost(request("new", reader)).status()).isEqualTo(403);
-        assertThat(provider.registeredNames()).containsExactly("hidden", "visible");
+        assertThat(provider.names()).containsExactly("hidden", "visible");
     }
 
     @Test
@@ -164,7 +164,7 @@ class OrionAdminCreateRepositoryRouteTest {
         for (UserIdentity identity : List.of(SecurityContext.ANONYMOUS, reader)) {
             assertThat(route.doPost(request("acme/team/new", identity)).status()).isEqualTo(403);
         }
-        assertThat(provider.registeredNames()).containsExactly("hidden");
+        assertThat(provider.names()).containsExactly("hidden");
     }
 
     private static HttpServletRequest request(String name) {

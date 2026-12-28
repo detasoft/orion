@@ -3,7 +3,7 @@ package pro.deta.orion.transport.git.command.read;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.lifecycle.state.AggregateStateMachine;
 import pro.deta.orion.lifecycle.state.StateMachine;
 import pro.deta.orion.lifecycle.state.StateMachineStatus;
@@ -18,13 +18,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class DefaultOperatorDomainSource implements OperatorDomainSource {
-    private final GitRepositories repositoryProvider;
+    private final GitProjectConfiguration repositoryProvider;
     private final AggregateStateMachine runtimeStateMachine;
     private final RuntimeMetrics runtimeMetrics;
 
     @Inject
     public DefaultOperatorDomainSource(
-            GitRepositories repositoryProvider,
+            GitProjectConfiguration repositoryProvider,
             @Named("runtime") AggregateStateMachine runtimeStateMachine,
             RuntimeMetrics runtimeMetrics) {
         this.repositoryProvider = Objects.requireNonNull(repositoryProvider, "repositoryProvider");
@@ -36,7 +36,7 @@ public final class DefaultOperatorDomainSource implements OperatorDomainSource {
     public OperatorQueryResult<List<OperatorDomainViews.RepositoryView>> repositories() {
         try {
             List<OperatorDomainViews.RepositoryView> repositories = new ArrayList<>();
-            for (String repositoryName : repositoryProvider.registeredNames()) {
+            for (String repositoryName : repositoryProvider.openedNames()) {
                 Result<NativeGitRepository> result = repositoryProvider.find(repositoryName);
                 if (result instanceof Result.Failure<NativeGitRepository> failure) {
                     return new OperatorQueryResult.Failed<>("repository", cause(failure));

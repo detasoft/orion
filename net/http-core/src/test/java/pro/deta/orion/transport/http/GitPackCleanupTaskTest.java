@@ -5,18 +5,17 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.nativestorage.GitStorage;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
-import pro.deta.orion.util.Result;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -71,15 +70,11 @@ class GitPackCleanupTaskTest {
         }
     }
 
-    private GitRepositories provider(NativeGitRepository repository) {
-        return new GitRepositories() {
-            public List<String> registeredNames() { return List.of(repository.name()); }
-            public boolean exists(String name) { return repository.name().equals(name); }
-            public Result<NativeGitRepository> find(String name) { return Result.of(repository); }
-            public Result<NativeGitRepository> create(String name) {
-                throw new UnsupportedOperationException();
-            }
-            public void close() {}
-        };
+    private GitProjectConfiguration provider(NativeGitRepository repository) {
+        GitProjectConfiguration projects = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(runtime.events()), "unopened");
+        runtime.own(projects);
+        projects.repositories().register(repository.name(), repository);
+        return projects;
     }
 }

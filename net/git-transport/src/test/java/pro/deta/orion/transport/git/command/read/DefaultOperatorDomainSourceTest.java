@@ -1,6 +1,6 @@
 package pro.deta.orion.transport.git.command.read;
 
-import pro.deta.orion.git.nativestorage.GitRepositories;
+import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import org.junit.jupiter.api.Test;
@@ -27,14 +27,9 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void snapshotsRepositoriesWithStablePathSafeIdsAndOriginalNames() {
-        GitRepositories provider = new GitRepositories();
-        testRuntime.own(provider);
-        for (String name : List.of("internal/configuration", "demo")) {
-            NativeGitRepository repository = NativeGitRepository.createInMemory(
-                    RepositoryName.parse(name), testRuntime.events());
-            testRuntime.own(repository);
-            provider.register(name, repository);
-        }
+        GitProjectConfiguration provider = projects("internal/configuration", "demo", "unopened");
+        provider.create("internal/configuration").valueOrFailure("create internal");
+        provider.create("demo").valueOrFailure("create demo");
         DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
 
         OperatorQueryResult.AvailableSnapshot<OperatorDomainViews.RepositoryView> result =
@@ -55,32 +50,29 @@ class DefaultOperatorDomainSourceTest {
 
     @Test
     void readsCurrentSymbolicAndDetachedHeadFromTheIndex() throws Exception {
-        try (GitRepositories provider = new GitRepositories()) {
-            NativeGitRepository repository = NativeGitRepository.createInMemory(
-                    RepositoryName.parse("demo"), testRuntime.events());
-            testRuntime.own(repository);
-            provider.register("demo", repository);
-            DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
-            Head symbolic = new Head.Symbolic(new RefId("refs/heads/trunk"));
-            Head detached = new Head.Detached(new CommitId("1234567890abcdef1234567890abcdef12345678"));
-            for (Head head : List.of(symbolic, detached)) {
-                repository.index().withAccess(index -> {
-                    index.updateHead(head);
-                    index.apply();
-                    return null;
-                });
-                assertThat(availableSnapshot(source.repositories()).value())
-                        .extracting(OperatorDomainViews.RepositoryView::head)
-                        .containsExactly(head);
-            }
+        GitProjectConfiguration provider = projects("demo");
+        NativeGitRepository repository = provider.create("demo").valueOrFailure("create demo");
+        DefaultOperatorDomainSource source = source(provider, emptyRuntime(), () -> resources());
+        Head symbolic = new Head.Symbolic(new RefId("refs/heads/trunk"));
+        Head detached = new Head.Detached(new CommitId("1234567890abcdef1234567890abcdef12345678"));
+        for (Head head : List.of(symbolic, detached)) {
+            repository.index().withAccess(index -> {
+                index.updateHead(head);
+                index.apply();
+                return null;
+            });
+            assertThat(availableSnapshot(source.repositories()).value())
+                    .extracting(OperatorDomainViews.RepositoryView::head)
+                    .containsExactly(head);
         }
     }
 
     @Test
     void returnsOneFailureInsteadOfAPartialRepositorySnapshot() {
-        GitRepositories provider = new GitRepositories() {
+        GitProjectConfiguration provider = new GitProjectConfiguration(
+                GitStorage.inMemory(testRuntime.events())) {
             @Override
-            public List<String> registeredNames() {
+            public List<String> openedNames() {
                 return List.of("available", "broken");
             }
 
@@ -96,6 +88,7 @@ class DefaultOperatorDomainSourceTest {
 
         };
 
+        testRuntime.own(provider);
         OperatorQueryResult<List<OperatorDomainViews.RepositoryView>> result =
                 source(provider, emptyRuntime(), DefaultOperatorDomainSourceTest::resources).repositories();
 
@@ -114,7 +107,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
         DefaultOperatorDomainSource source =
                 source(
-                        new GitRepositories(),
+                        projects(),
                         runtime,
                         DefaultOperatorDomainSourceTest::resources);
 
@@ -141,7 +134,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                new GitRepositories(),
+                projects(),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id)
@@ -175,7 +168,7 @@ class DefaultOperatorDomainSourceTest {
                 .build());
 
         assertThat(availableSnapshot(source(
-                new GitRepositories(),
+                projects(),
                 runtime,
                 DefaultOperatorDomainSourceTest::resources).services()).value())
                 .extracting(OperatorDomainViews.ServiceView::id, OperatorDomainViews.ServiceView::name)
@@ -190,7 +183,7 @@ class DefaultOperatorDomainSourceTest {
     @Test
     void leavesUnfinishedDomainSourcesExplicitlyUnavailable() {
         DefaultOperatorDomainSource source = source(
-                new GitRepositories(),
+                projects(),
                 emptyRuntime(),
                 DefaultOperatorDomainSourceTest::resources);
 
@@ -203,8 +196,15 @@ class DefaultOperatorDomainSourceTest {
         assertThat(source.proxies()).isEqualTo(new OperatorQueryResult.Unavailable<>("proxy"));
     }
 
+    private GitProjectConfiguration projects(String... names) {
+        GitProjectConfiguration projects = GitProjectConfiguration.forTests(
+                GitStorage.inMemory(testRuntime.events()), names);
+        testRuntime.own(projects);
+        return projects;
+    }
+
     private static DefaultOperatorDomainSource source(
-            GitRepositories provider,
+            GitProjectConfiguration provider,
             AggregateStateMachine runtime,
             RuntimeMetrics metrics) {
         return new DefaultOperatorDomainSource(provider, runtime, metrics);

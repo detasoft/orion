@@ -393,8 +393,8 @@ class ConfiguredStorageManagementTest {
         java.util.concurrent.atomic.AtomicInteger fail = new java.util.concurrent.atomic.AtomicInteger(1);
         GitProjectConfiguration observed = new GitProjectConfiguration(projectStorage) {
             @Override
-            public boolean isRegistered(String name) {
-                return repositories.isRegistered(name);
+            public boolean contains(String name) {
+                return repositories.contains(name);
             }
 
             @Override
@@ -459,7 +459,7 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.INVALID);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.registeredNames()).isEmpty();
+        assertThat(repositories.names()).isEmpty();
     }
 
     @Test
@@ -514,7 +514,7 @@ class ConfiguredStorageManagementTest {
                 StorageManagement.FailureCode.DENIED);
         testRuntime.awaitEvents();
         assertThat(storage.saves).isEqualTo(saves);
-        assertThat(repositories.registeredNames()).isEmpty();
+        assertThat(repositories.names()).isEmpty();
         StorageManagement.Connections view = ((StorageManagement.Success<StorageManagement.Connections>)
                 management.connections(actor, Optional.of(organization))).value();
         assertThat(view.connections().getFirst().canUse()).isFalse();

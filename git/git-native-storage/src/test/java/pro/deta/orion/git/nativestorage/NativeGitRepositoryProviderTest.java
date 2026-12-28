@@ -81,9 +81,9 @@ class NativeGitRepositoryProviderTest {
             String name = "team/repo";
             String alias = "proxy/system/demo";
             repositories.bindForTests(Map.of(name, first));
-            assertThat(repositories.isRegistered(name)).isTrue();
+            assertThat(repositories.contains(name)).isTrue();
             assertThat(repositories.exists(name)).isFalse();
-            assertThat(repositories.registeredNames()).containsExactly(name);
+            assertThat(repositories.names()).containsExactly(name);
             NativeGitRepository original = repositories.create(name).valueOrFailure("first");
             repositories.repositories().register(alias, original);
 
@@ -91,13 +91,13 @@ class NativeGitRepositoryProviderTest {
             assertThat(repositories.find(name).isFailure()).isTrue();
             assertThat(repositories.create(name).valueOrFailure("second")).isNotSameAs(original);
             assertThat(repositories.find("proxy%2Fsystem%2Fdemo").valueOrFailure("alias")).isSameAs(original);
-            assertThat(repositories.registeredNames()).containsExactly(name);
+            assertThat(repositories.names()).containsExactly(name);
 
             repositories.repositories().unregister(alias);
             repositories.bindForTests(Map.of(name, first));
             assertThat(repositories.find(alias).isFailure()).isTrue();
             assertThat(repositories.find(name).valueOrFailure("original")).isSameAs(original);
-            assertThat(repositories.registeredNames()).containsExactly(name);
+            assertThat(repositories.names()).containsExactly(name);
         }
     }
 
@@ -108,7 +108,7 @@ class NativeGitRepositoryProviderTest {
             provider.bindForTests(Map.of("team/repo", storage));
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.registeredNames()).containsExactly("team/repo");
+            assertThat(provider.names()).containsExactly("team/repo");
             assertThat(provider.create("team/repo")).isInstanceOf(Result.Failure.class);
         }
         try (GitStorage storage = GitStorage.file(directory, testRuntime.events());
@@ -134,7 +134,7 @@ class NativeGitRepositoryProviderTest {
             repositories.bindForTests(Map.of());
 
             assertThat(repositories.repositories().registered(name)).isEmpty();
-            assertThat(repositories.registeredNames()).isEmpty();
+            assertThat(repositories.names()).isEmpty();
             assertThat(repositories.exists(name)).isFalse();
             assertThat(repositories.find(name)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
@@ -155,7 +155,7 @@ class NativeGitRepositoryProviderTest {
             NativeGitRepository created = provider.create("team/repo").valueOrFailure("create");
             assertThat(source.exists(RepositoryName.parse("team/repo"))).isFalse();
             assertThat(provider.find("team/repo").valueOrFailure("find")).isSameAs(created);
-            assertThat(provider.registeredNames()).containsExactly("team/repo");
+            assertThat(provider.names()).containsExactly("team/repo");
         }
     }
 

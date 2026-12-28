@@ -281,7 +281,7 @@ public final class LegacySshCommandCatalog {
     }
 
     private CommandResult repositories(CommandInvocation invocation) {
-        return new CommandResult.Message(String.join("\n", repositoryProvider.registeredNames()));
+        return new CommandResult.Message(String.join("\n", repositoryProvider.names()));
     }
 
     private static CommandResult.Failure failure(CommandFailureCode code, String message) {

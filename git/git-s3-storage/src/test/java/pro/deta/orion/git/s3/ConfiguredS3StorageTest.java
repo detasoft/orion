@@ -102,7 +102,7 @@ class ConfiguredS3StorageTest {
             String endpoint = "http://127.0.0.1:" + wire.server.getAddress().getPort();
             fixture.connection(true, "archive", endpoint, "us-east-1", "id", "key", null);
             fixture.bind("repo", true, "archive", "s3://bucket/prefix");
-            assertThat(fixture.projects.registeredNames()).containsExactly("acme/dev/repo");
+            assertThat(fixture.projects.names()).containsExactly("acme/dev/repo");
             assertThat(fixture.projects.find("orion").isFailure()).isTrue();
             assertThat(file.events()).isSameAs(local.events());
             assertThat(file.revision()).contains(revision);
@@ -233,7 +233,7 @@ class ConfiguredS3StorageTest {
                 NativeGitRepository repository = fixture.projects.create("acme/dev/repo").valueOrFailure("create");
                 OrionDocument bound = fixture.current.get();
                 fixture.apply(new OrionDocument(bound.system(), List.of()));
-                if (listing) assertThat(fixture.projects.registeredNames()).isEmpty();
+                if (listing) assertThat(fixture.projects.names()).isEmpty();
                 else assertThat(fixture.projects.exists("acme/dev/repo")).isFalse();
                 assertThat(fixture.projects.find("acme/dev/repo").isFailure()).isTrue();
                 fixture.apply(bound);
@@ -291,7 +291,7 @@ class ConfiguredS3StorageTest {
             assertThat(fixture.projects.exists("acme/dev/organization")).isFalse();
             assertThat(server.requests.get(0).authorization()).contains("Credential=system-id/");
             assertThat(server.requests.get(1).authorization()).contains("Credential=organization-id/", "/eu-west-1/s3/");
-            assertThat(fixture.projects.registeredNames()).containsExactly(
+            assertThat(fixture.projects.names()).containsExactly(
                     "acme/dev/local", "acme/dev/organization", "acme/dev/system");
             assertThat(fixture.projects.find("acme/dev/system").isFailure()).isTrue();
         }

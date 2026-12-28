@@ -139,7 +139,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         AuthenticatedRepositoryAccessHook hook = new AuthenticatedRepositoryAccessHook(
                 SecurityContext.createContext().withUserIdentity(new InternalUserImpl("writer", List.of(grant))));
 
-        assertThat(backend.isRegistered("demo")).isTrue();
+        assertThat(backend.contains("demo")).isTrue();
         assertThatThrownBy(() -> service.open(receiveRequest("demo"), hook))
                 .isInstanceOf(AccessDeniedException.class).hasMessageContaining("repository create");
         assertThat(backend.exists("demo")).isFalse();

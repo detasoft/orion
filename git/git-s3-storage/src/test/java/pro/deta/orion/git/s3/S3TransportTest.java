@@ -73,7 +73,7 @@ class S3TransportTest {
             testRuntime.own(provider);
             server.requests.clear();
             provider.create("new").valueOrFailure("create metadata");
-            assertThat(provider.registeredNames()).containsExactly("new");
+            assertThat(provider.names()).containsExactly("new");
             assertThat(server.requests).hasSize(3);
             for (Request request : server.requests) assertRequest(request, "pager", "eu-central-1");
             assertThat(server.requests.get(0).method()).isEqualTo("PUT");

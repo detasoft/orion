@@ -528,7 +528,7 @@ class RuntimeHttpGitRouteIT {
         RuntimeHttpTestSupport.updateConfiguration(orion,
                 serializeDocument(TestRuntimeBootstrap.withProject(document, name, BRANCH)),
                 RuntimeHttpTestSupport.aclEtag(orion, rootToken));
-        assertThat(OrionUtils.waitForCondition(() -> orion.component().gitProjects().isRegistered(name))).isTrue();
+        assertThat(OrionUtils.waitForCondition(() -> orion.component().gitProjects().contains(name))).isTrue();
     }
 
     private static TransportConfigCallback bearerAuthorization(String token) {

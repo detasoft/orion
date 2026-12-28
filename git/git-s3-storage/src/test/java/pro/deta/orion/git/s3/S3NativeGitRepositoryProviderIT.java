@@ -41,7 +41,7 @@ class S3NativeGitRepositoryProviderIT {
              GitProjectConfiguration first = provider(server, "repos", "team/repo", "alpha");
              GitProjectConfiguration second = provider(server, "repos", "team/repo", "alpha");
              GitProjectConfiguration isolated = provider(server, "repos/nested", "team/repo")) {
-            assertThat(first.registeredNames()).containsExactly("alpha", "team/repo");
+            assertThat(first.names()).containsExactly("alpha", "team/repo");
             assertThat(first.exists("team/repo")).isFalse();
             assertFailure(first.find("team/repo"), Result.FailureCode.NOT_FOUND);
             NativeGitRepository created = first.create("team%2Frepo").valueOrFailure("create");
@@ -55,18 +55,18 @@ class S3NativeGitRepositoryProviderIT {
             assertThat(opened.index().getHEAD())
                     .isEqualTo(new Head.Symbolic(new RefId("refs/heads/main")));
             first.create("alpha").valueOrFailure("create alpha");
-            assertThat(second.registeredNames()).containsExactly("alpha", "team/repo");
-            assertThat(isolated.registeredNames()).containsExactly("team/repo");
+            assertThat(second.names()).containsExactly("alpha", "team/repo");
+            assertThat(isolated.names()).containsExactly("team/repo");
             assertThat(isolated.exists("team/repo")).isFalse();
             isolated.create("team/repo").valueOrFailure("isolated create");
-            assertThat(isolated.registeredNames()).containsExactly("team/repo");
-            assertThat(first.registeredNames()).containsExactly("alpha", "team/repo");
+            assertThat(isolated.names()).containsExactly("team/repo");
+            assertThat(first.names()).containsExactly("alpha", "team/repo");
             first.close();
             first.close();
-            assertThatThrownBy(first::registeredNames).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(first::names).isInstanceOf(IllegalStateException.class);
             assertThat(second.exists("alpha")).isTrue();
             try (GitProjectConfiguration reopened = provider(server, "repos/")) {
-                assertThat(reopened.registeredNames()).isEmpty();
+                assertThat(reopened.names()).isEmpty();
             }
         }
     }
@@ -119,7 +119,7 @@ class S3NativeGitRepositoryProviderIT {
                 assertFailure(provider.find("repo"), Result.FailureCode.GENERAL);
                 assertFailure(provider.create("repo"), Result.FailureCode.GENERAL);
                 assertThatThrownBy(() -> provider.exists("repo")).isInstanceOf(UncheckedIOException.class);
-                assertThat(provider.registeredNames()).containsExactly("repo");
+                assertThat(provider.names()).containsExactly("repo");
             }
         }
     }
@@ -129,7 +129,7 @@ class S3NativeGitRepositoryProviderIT {
         try (MinioS3TestServer server = MinioS3TestServer.start("orion-s3-" + UUID.randomUUID());
              GitProjectConfiguration provider = provider(server, "repos", "last-page")) {
             provider.create("last-page").valueOrFailure("create");
-            assertThat(provider.registeredNames()).containsExactly("last-page");
+            assertThat(provider.names()).containsExactly("last-page");
             String key = "repos/" + HexFormat.of().formatHex(GitHashAlgorithm.SHA256.newDigest()
                     .digest("last-page".getBytes(StandardCharsets.UTF_8)))
                     + "/orion-native-repository.properties";
@@ -140,7 +140,7 @@ class S3NativeGitRepositoryProviderIT {
                     assertFailure(fresh.find("last-page"), Result.FailureCode.GENERAL);
                     assertThatThrownBy(() -> fresh.exists("last-page"))
                             .isInstanceOf(UncheckedIOException.class);
-                    assertThat(fresh.registeredNames()).containsExactly("last-page");
+                    assertThat(fresh.names()).containsExactly("last-page");
                     assertFailure(fresh.create("last-page"), Result.FailureCode.FILE_ALREADY_EXISTS);
                 }
             }
@@ -164,10 +164,10 @@ class S3NativeGitRepositoryProviderIT {
                         server.secretAccessKey(), null);
                 fixture.bind("first", false, "archive", "s3://" + server.bucketName() + "/first");
                 fixture.bind("second", false, "archive", "s3://" + secondBucket + "/second");
-                assertThat(fixture.projects.registeredNames()).containsExactly("acme/dev/first", "acme/dev/second");
+                assertThat(fixture.projects.names()).containsExactly("acme/dev/first", "acme/dev/second");
                 fixture.projects.create("acme/dev/first").valueOrFailure("first bucket");
                 fixture.projects.create("acme/dev/second").valueOrFailure("second bucket");
-                assertThat(fixture.projects.registeredNames()).containsExactly("acme/dev/first", "acme/dev/second");
+                assertThat(fixture.projects.names()).containsExactly("acme/dev/first", "acme/dev/second");
                 try (S3Transport reopened = new S3Transport()) {
                     GitStorage storage = GitStorage.file(fixture.localRoot, testRuntime.events());
                     try (GitProjectConfiguration reader = GitProjectConfiguration.forTests(storage)) {

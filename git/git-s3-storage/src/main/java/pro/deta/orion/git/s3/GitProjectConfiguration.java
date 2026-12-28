@@ -75,6 +75,7 @@ public class GitProjectConfiguration implements AutoCloseable {
         return factory;
     }
 
+    @TestOnly
     public GitRepositories repositories() {
         return repositories;
     }
@@ -83,13 +84,17 @@ public class GitProjectConfiguration implements AutoCloseable {
         return repositories.isPublicRepositoryName(name);
     }
 
-    public boolean isRegistered(String name) {
+    public boolean contains(String name) {
         return bindings.containsKey(RepositoryName.parse(name).value()) || repositories.isRegistered(name);
     }
 
-    public List<String> registeredNames() {
+    public List<String> openedNames() {
+        return repositories.registeredNames();
+    }
+
+    public List<String> names() {
         TreeSet<String> names = new TreeSet<>(bindings.keySet());
-        names.addAll(repositories.registeredNames());
+        names.addAll(openedNames());
         return List.copyOf(names);
     }
 

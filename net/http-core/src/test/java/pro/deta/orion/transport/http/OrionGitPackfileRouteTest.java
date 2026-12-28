@@ -397,8 +397,8 @@ class OrionGitPackfileRouteTest {
         }
 
         @Override
-        public List<String> registeredNames() {
-            return backend.registeredNames();
+        public List<String> names() {
+            return backend.names();
         }
 
         @Override
