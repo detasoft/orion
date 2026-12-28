@@ -352,7 +352,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         };
 
         assertThat(repository.publishPack(prepared.pack(), prepared.refUpdates(), true, denied))
-                .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.REJECTED);
+                .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.ACCESS_DENIED);
         assertThat(pushes).hasValue(0);
         assertThat(repository.refs()).isEqualTo(initialRefs);
 

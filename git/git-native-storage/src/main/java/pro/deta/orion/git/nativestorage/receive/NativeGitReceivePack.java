@@ -47,7 +47,7 @@ public final class NativeGitReceivePack {
                     valid.add(update);
                     results.add(new RefUpdateResult(update, APPLIED, Optional.empty()));
                 } catch (GitNativeRepositoryAccessHook.AccessDeniedException failure) {
-                    results.add(new RefUpdateResult(update, REJECTED, Optional.of("ACCESS_DENIED")));
+                    results.add(new RefUpdateResult(update, ACCESS_DENIED, Optional.empty()));
                 }
             }
             if (atomic && valid.size() != requested.size()) {

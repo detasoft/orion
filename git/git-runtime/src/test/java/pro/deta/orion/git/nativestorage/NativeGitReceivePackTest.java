@@ -64,7 +64,7 @@ class NativeGitReceivePackTest {
 
             assertThat(statuses).extracting(RefUpdateResult::status).containsExactly(
                     atomic ? RefUpdateResult.Status.ATOMIC_ABORTED : RefUpdateResult.Status.APPLIED,
-                    RefUpdateResult.Status.REJECTED);
+                    RefUpdateResult.Status.ACCESS_DENIED);
             assertThat(repository.refs()).doesNotContainKey(PROTECTED);
             if (atomic) {
                 assertThat(repository.refs()).isEmpty();
@@ -199,7 +199,7 @@ class NativeGitReceivePackTest {
         assertThat(repository.publishPack(pack,
                 List.of(RefUpdate.fromWire(PROTECTED, merge, side)), true, hook))
                 .extracting(RefUpdateResult::status)
-                .containsExactly(RefUpdateResult.Status.REJECTED);
+                .containsExactly(RefUpdateResult.Status.ACCESS_DENIED);
         assertThat(forceChecks).containsExactly(false, false, true);
         assertThat(repository.refs()).containsEntry(PROTECTED, merge);
     }

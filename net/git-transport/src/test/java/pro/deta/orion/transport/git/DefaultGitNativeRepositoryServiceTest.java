@@ -188,7 +188,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
             List<RefUpdateResult> results = context.publish(Optional.empty(), List.of(branch, other), atomic);
 
             assertThat(results).extracting(RefUpdateResult::status)
-                    .containsExactly(atomic ? ATOMIC_ABORTED : APPLIED, REJECTED);
+                    .containsExactly(atomic ? ATOMIC_ABORTED : APPLIED, ACCESS_DENIED);
             assertThat(repository.refs().containsKey("refs/heads/dev")).isEqualTo(!atomic);
             if (delete) assertThat(repository.refs()).containsEntry(refName, MAIN_ID);
             else assertThat(repository.refs()).doesNotContainKey(refName);
@@ -359,7 +359,7 @@ class DefaultGitNativeRepositoryServiceTest implements GitNativeRepositoryAccess
         try (GitRepositoryContext context = service.open(receiveRequest("demo"), this)) {
             List<RefUpdateResult> results = context.publish(Optional.empty(),
                     List.of(RefUpdate.fromWire("refs/heads/feature", NULL_ID, MAIN_ID)), false);
-            assertThat(results).extracting(RefUpdateResult::status).containsExactly(REJECTED);
+            assertThat(results).extracting(RefUpdateResult::status).containsExactly(ACCESS_DENIED);
             assertThat(repository.refs()).isEmpty();
             assertThat(calls).contains("update demo refs/heads/feature false");
         }

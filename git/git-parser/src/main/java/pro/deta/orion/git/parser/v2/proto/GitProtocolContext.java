@@ -103,7 +103,8 @@ public class GitProtocolContext {
                         case APPLIED -> null;
                         case EXPECTED_OLD_MISMATCH -> "stale info";
                         case OBJECT_NOT_FOUND -> "missing necessary objects";
-                        case REJECTED -> "permission denied";
+                        case ACCESS_DENIED -> "permission denied";
+                        case REJECTED -> "rejected";
                         case STORAGE_ERROR -> "failed to update ref";
                         case ATOMIC_ABORTED -> "atomic push failure";
                     };

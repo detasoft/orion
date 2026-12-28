@@ -14,6 +14,7 @@ import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.GitProtocolVersion;
 import pro.deta.orion.git.parser.v2.data.GitTransport;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.RefId;
@@ -57,6 +58,22 @@ class PushCommandTest {
     @BeforeEach
     void openIndex() throws IOException {
         indexApi = new LocalGitIndex(directory, new RefId("refs/heads/main"));
+    }
+
+    @Test
+    void distinguishesLocalAccessDenialFromRemoteRejection() throws IOException {
+        GitCapabilities capabilities = new GitCapabilities();
+        capabilities.add(GitCapabilityValue.value(GitCapability.REPORT_STATUS));
+        RefUpdate local = RefUpdate.fromWire(REF.value(), ZERO, "1".repeat(40));
+        RefUpdate remote = RefUpdate.fromWire("refs/heads/main", ZERO, "2".repeat(40));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(new byte[0]))) {
+            context(input, output).writer().writePushStatus(capabilities, true, List.of(
+                    new RefUpdateResult(local, RefUpdateResult.Status.ACCESS_DENIED, Optional.empty()),
+                    new RefUpdateResult(remote, RefUpdateResult.Status.REJECTED, Optional.of("ACCESS_DENIED"))));
+        }
+        assertThat(output.toByteArray()).isEqualTo(report("unpack ok\n",
+                "ng " + REF + " permission denied\n", "ng refs/heads/main rejected\n"));
     }
 
     @Test

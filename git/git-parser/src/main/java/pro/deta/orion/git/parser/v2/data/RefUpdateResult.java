@@ -28,6 +28,7 @@ public record RefUpdateResult(RefUpdate update, Status status, Optional<String> 
         EXPECTED_OLD_MISMATCH,
         OBJECT_NOT_FOUND,
         STORAGE_ERROR,
+        ACCESS_DENIED,
         REJECTED,
         ATOMIC_ABORTED
     }
