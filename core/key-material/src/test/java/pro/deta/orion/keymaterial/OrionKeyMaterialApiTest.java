@@ -853,7 +853,9 @@ class OrionKeyMaterialApiTest {
 
             assertThatThrownBy(() -> loser.commit(VcChangeDescription.EMPTY))
                     .isInstanceOf(BlobStorageConflictException.class);
-            assertThatThrownBy(() -> second.contains(OTHER)).isInstanceOf(IllegalStateException.class);
+            assertThat(second.contains(OTHER)).isFalse();
+            second.reload(beforeRevision);
+            assertThat(second.contains(SIGNING)).isTrue();
             assertThat(first.contains(SIGNING)).isTrue();
             assertThat(read(store)).isEqualTo(beforeBytes);
             assertThat(revision(store)).isEqualTo(beforeRevision);

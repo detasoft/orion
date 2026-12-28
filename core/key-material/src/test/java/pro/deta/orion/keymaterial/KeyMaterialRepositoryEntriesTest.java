@@ -19,6 +19,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -195,6 +197,43 @@ class KeyMaterialRepositoryEntriesTest {
         assertThat(keyStore.containsAlias(KeyMaterialTestConstants.SSH_HOST_RSA_2026_05_ALIAS)).isTrue();
         assertThat(keyStore.getCertificateChain(
                 KeyMaterialTestConstants.SSH_HOST_RSA_2026_05_ALIAS)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void editsTheAcceptedLocalFileAfterAnExternalReplacementWithoutOverwritingIt(boolean removed)
+            throws Exception {
+        Path keyStorePath = tempDir.resolve(KeyMaterialTestConstants.KEY_STORE_FILE_NAME);
+        Files.write(keyStorePath, KeyMaterialTestRuntime.emptyContent());
+        if (Files.getFileStore(keyStorePath).supportsFileAttributeView("posix")) {
+            Files.setPosixFilePermissions(keyStorePath,
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        }
+        LocalBlobStorage store = new LocalBlobStorage(keyStorePath, runtime.events);
+        byte[] replacement = {1, 2, 3};
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
+                store, new KeyMaterialCodec(options()), runtime.events)) {
+            generateKey(service, new KeyMaterialId("signing", 1), Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048);
+            if (removed) {
+                Files.delete(keyStorePath);
+            } else {
+                Files.write(keyStorePath, replacement);
+            }
+            try (KeyMaterialOperation modification = service.open(new VcRevision.Latest())) {
+                assertThat(modification.contains("signing")).isTrue();
+                modification.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA).generate(2048);
+                assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
+                        .isInstanceOf(BlobStorageConflictException.class);
+            }
+            if (removed) {
+                assertThat(keyStorePath).doesNotExist();
+            } else {
+                assertThat(Files.readAllBytes(keyStorePath)).isEqualTo(replacement);
+            }
+            assertThat(service.containsAlias("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING))).isTrue();
+        }
     }
 
     @Test

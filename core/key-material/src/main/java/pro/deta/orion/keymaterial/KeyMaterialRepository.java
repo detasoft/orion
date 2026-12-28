@@ -14,6 +14,7 @@ import pro.deta.orion.util.VcResource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -55,6 +56,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private Subscription subscription;
     private KeyStore keyStore;
     private VcRevision sourceRevision;
+    private boolean sourceMissing;
     private boolean sourceChangePending;
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
@@ -76,6 +78,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 byte[] bytes = readAvailableBytes(initial);
                 try {
                     keyStore = bytes == null ? codec.create() : codec.decode(bytes);
+                    sourceMissing = bytes == null;
                 } finally {
                     if (bytes != null) Arrays.fill(bytes, (byte) 0);
                 }
@@ -447,42 +450,39 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     @Override
     protected KeyMaterialOperation createOperation(VcRevision.ReadTarget target) {
-        VcRevision.ReadTarget revision;
-        synchronized (this) {
-            requireOpen();
-            revision = target instanceof VcRevision.Latest ? switch (sourceRevision) {
-                case VcRevision.Stored stored -> stored;
-                case VcRevision.Absent absent -> absent;
-            } : target;
-        }
-        BlobStorageOperations operation = source.open(revision);
+        byte[] bytes = null;
         try {
-            byte[] bytes = readAvailableBytes(operation);
-            try {
+            synchronized (this) {
+                requireOpen();
+                if (isAccepted(target)) {
+                    bytes = codec.encode(keyStore);
+                    return new KeyMaterialOperation(this, sourceRevision, codec.decode(bytes), sourceMissing);
+                }
+            }
+            try (BlobStorageOperations operation = source.open(target)) {
+                bytes = readAvailableBytes(operation);
                 KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation, snapshot, bytes == null);
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            } catch (GeneralSecurityException failure) {
-                throw new IllegalStateException("Cannot decode key material", failure);
-            } finally {
-                if (bytes != null) Arrays.fill(bytes, (byte) 0);
+                return new KeyMaterialOperation(this, operation.revision(), snapshot, bytes == null);
             }
-        } catch (RuntimeException | Error failure) {
-            try {
-                operation.close();
-            } catch (RuntimeException | Error cleanup) {
-                failure.addSuppressed(cleanup);
-            }
-            throw failure;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Cannot decode key material", failure);
+        } finally {
+            if (bytes != null) Arrays.fill(bytes, (byte) 0);
         }
     }
 
-    VcRevision.Stored commit(BlobStorageOperations operation, KeyStore snapshot,
+    /** Latest and the accepted revision start from a copy of the accepted store, not from the source. */
+    private boolean isAccepted(VcRevision.ReadTarget target) {
+        return target instanceof VcRevision.Latest || sourceRevision.equals(target);
+    }
+
+    VcRevision.Stored commit(VcRevision base, KeyStore snapshot,
             Set<String> changedAliases, VcChangeDescription description) throws IOException {
         try {
             Set<String> resources = new HashSet<>();
-            VcRevision.Stored committed = applyState(operation, snapshot, changedAliases, description, resources);
+            VcRevision.Stored committed = applyState(base, snapshot, changedAliases, description, resources);
             if (!resources.isEmpty()) publishChanged(resources, null);
             return committed;
         } finally {
@@ -507,9 +507,8 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private VcRevision.Stored applyState(BlobStorageOperations operation, KeyStore snapshot,
+    private VcRevision.Stored applyState(VcRevision expectedRevision, KeyStore snapshot,
             Set<String> changedAliases, VcChangeDescription description, Set<String> resources) throws IOException {
-        VcRevision expectedRevision = operation.revision();
         synchronized (this) {
             writing = true;
         }
@@ -521,7 +520,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 if (!Objects.equals(sourceRevision, expectedRevision)) {
                     throw new BlobStorageConflictException("Key material changed before apply");
                 }
-                if (changedAliases.isEmpty() && operation.revision() instanceof VcRevision.Stored stored) return stored;
+                if (changedAliases.isEmpty() && expectedRevision instanceof VcRevision.Stored stored) {
+                    return stored;
+                }
                 try {
                     serialized = codec.encode(snapshot);
                     try {
@@ -540,7 +541,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             }
             try {
                 VcRevision.Stored saved;
-                try {
+                try (BlobStorageOperations operation = openForWrite(expectedRevision)) {
                     operation.write(serialized);
                     saved = operation.commit(description);
                 } catch (VcModificationException conflict) {
@@ -556,6 +557,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                         keyStore = publication;
                         resources.addAll(changedAliases);
                         sourceRevision = saved;
+                        sourceMissing = false;
                     } else {
                         for (String physical : physicalAliases(publication)) {
                             if (!keyStore.containsAlias(physical)
@@ -567,6 +569,8 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                     }
                 }
                 return saved;
+            } catch (BlobStorageConflictException conflict) {
+                throw conflict;
             } catch (GeneralSecurityException failure) {
                 close();
                 throw new IOException("Cannot save key material", failure);
@@ -578,6 +582,22 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             synchronized (this) {
                 writing = false;
             }
+        }
+    }
+
+    /** A local file replaced or removed since the base revision cannot be reopened; that is a conflict too. */
+    private BlobStorageOperations openForWrite(VcRevision base) throws BlobStorageConflictException {
+        VcRevision.ReadTarget target = switch (base) {
+            case VcRevision.Stored stored -> stored;
+            case VcRevision.Absent absent -> absent;
+        };
+        try {
+            return source.open(target);
+        } catch (IllegalArgumentException unavailable) {
+            throw new BlobStorageConflictException("Key material changed before apply", unavailable);
+        } catch (UncheckedIOException failure) {
+            if (!(failure.getCause() instanceof NoSuchFileException)) throw failure;
+            throw new BlobStorageConflictException("Key material changed before apply", failure);
         }
     }
 
@@ -605,6 +625,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             throws IOException, GeneralSecurityException {
         KeyStore incoming;
         byte[] bytes = readAvailableBytes(content);
+        boolean missing = bytes == null;
         try {
             requireOpen();
             if (Objects.equals(sourceRevision, content.revision())) return Set.of();
@@ -635,6 +656,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         for (String alias : resources) versions(incoming, alias);
         keyStore = incoming;
         sourceRevision = content.revision();
+        sourceMissing = missing;
         return Set.copyOf(resources);
     }
 

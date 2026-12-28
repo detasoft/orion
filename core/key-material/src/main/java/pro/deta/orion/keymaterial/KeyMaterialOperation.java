@@ -26,19 +26,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 
-/** Reads and prepares append-only changes against one opened source snapshot; deletion appends a marked entry. */
+/** Prepares append-only changes on a private copy of one revision; deletion appends a marked entry. */
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
-    private final BlobStorageOperations source;
+    private final VcRevision base;
     private final boolean sourceMissing;
     private KeyStore snapshot;
     private final Set<String> changedAliases = new HashSet<>();
 
-    KeyMaterialOperation(KeyMaterialRepository repository, BlobStorageOperations source,
+    KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base,
             KeyStore snapshot, boolean sourceMissing) {
-        repository.super(source.revision());
+        repository.super(base);
         this.repository = repository;
-        this.source = source;
+        this.base = base;
         this.snapshot = snapshot;
         this.sourceMissing = sourceMissing;
     }
@@ -267,7 +267,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     protected synchronized VcRevision.Stored commitChanges(VcChangeDescription description)
             throws IOException {
         requireOpen();
-        VcRevision.Stored committed = repository.commit(source, snapshot, changedAliases, description);
+        VcRevision.Stored committed = repository.commit(base, snapshot, changedAliases, description);
         changedAliases.clear();
         return committed;
     }
@@ -277,7 +277,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
         if (snapshot == null) return;
         changedAliases.clear();
         snapshot = null;
-        source.close();
     }
 
     private Entry find(String alias) throws GeneralSecurityException {
