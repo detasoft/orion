@@ -282,9 +282,6 @@ class OrionRuntimeModuleTest {
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
-                .sshHostKeyProvider(session -> {
-                    throw new IllegalStateException("SSH host key material is not available");
-                })
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)
                 .s3Transport(new S3Transport())

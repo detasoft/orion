@@ -1,5 +1,6 @@
 package pro.deta.orion.keymaterial;
 
+import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import java.util.Set;
@@ -215,6 +216,18 @@ public class OrionKeyMaterial implements AutoCloseable {
             CertificateIdentity.validateCertificateChain(
                     chain, read(configuration.identity()).publicKey(), identity.issuerTrustAnchor());
             return createTlsContext(configuration.identity(), chain, configuration.clientTrustAnchors());
+        }
+    }
+
+    public synchronized void prepareSshHostKeys(List<String> aliases)
+            throws IOException, GeneralSecurityException {
+        if (!sshHostKeyPairs(aliases).isEmpty()) return;
+        try (KeyMaterialOperation operation = open(new VcRevision.Stored(revision()))) {
+            operation.generateKey("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+            operation.generateKey("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.EC, KeyMaterialConstants.EC_KEY_SIZE_BITS);
+            operation.commit(VcChangeDescription.EMPTY);
         }
     }
 

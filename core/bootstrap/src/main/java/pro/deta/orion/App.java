@@ -4,8 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.event.OrionEventManager;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
-import pro.deta.orion.bootstrap.config.SshHostKeyReferenceConfig;
 import pro.deta.orion.bootstrap.config.location.BootstrapConfigurationReader;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.lifecycle.state.StateMachineDefinition;
@@ -15,9 +13,6 @@ import pro.deta.orion.util.ConfigurationContext;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.Map;
-import java.util.ArrayList;
-import java.util.List;
-import java.security.GeneralSecurityException;
 import java.util.function.Supplier;
 
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.RUNNING;
@@ -85,13 +80,11 @@ public class App {
             OrionEventManager events = new OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(
                     configuration, Map.copyOf(System.getenv()), options.createIfMissing(), events)) {
-                KeyPairProvider sshHostKeys = bootstrap.sshHostKeys(sshHostKeyAliases(configuration));
                 OrionComponent orionComponent = DaggerOrionComponent.builder()
                         .bootstrapConfiguration(configuration)
                         .createIfMissing(options.createIfMissing())
                         .rootPasswordReset(options.rootPasswordReset())
                         .keyMaterial(bootstrap.keyMaterial())
-                        .sshHostKeyProvider(sshHostKeys)
                         .configurationStorage(bootstrap.configurationStorage())
                         .gitRepositoryFactory(bootstrap.gitRepositoryFactory())
                         .gitRepositories(bootstrap.repositoryProvider())
@@ -100,27 +93,10 @@ public class App {
                         .build();
                 return run(orionComponent.orionApplicationLifecycle(), true);
             }
-        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+        } catch (RuntimeException failure) {
             log.error("Cannot bootstrap Orion runtime", failure);
             return 1;
         }
-    }
-
-    private static List<String> sshHostKeyAliases(BootstrapConfiguration configuration) {
-        if (configuration.getTransport().getSsh().getHostKeys() == null) {
-            throw new IllegalArgumentException("SSH host key references must not be null");
-        }
-        List<String> references = new ArrayList<>();
-        for (SshHostKeyReferenceConfig configured : configuration.getTransport().getSsh().getHostKeys()) {
-            if (configured == null) {
-                throw new IllegalArgumentException("SSH host key reference must not be null");
-            }
-            if (configured.getAlias() == null || configured.getAlias().isBlank()) {
-                throw new IllegalArgumentException("SSH host key alias must not be empty");
-            }
-            references.add(configured.getAlias());
-        }
-        return List.copyOf(references);
     }
 
     private static String usageFor(String[] args) {

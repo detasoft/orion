@@ -122,15 +122,20 @@ class GitSshTransportEndToEndIT {
          */
         KeyPair clientKey = "RSA".equals(algorithm) ? TRUSTED_USER_KEY
                 : KeyPairGenerator.getInstance(algorithm, new BouncyCastleProvider()).generateKeyPair();
-        startedOrion = startOrion(tempDir.resolve("orion-root"), clientKey);
+        Path root = tempDir.resolve("orion-root");
+        String repositoryName = "acme/team/project";
+        AccessControl acl = repositoryAccess(clientKey.getPublic(), repositoryName, true);
+        seedAclRepository(root, TestRuntimeBootstrap.withProject(
+                OrionDocument.withAccessControl(acl), repositoryName, BRANCH));
+        startedOrion = startExistingOrion(root);
 
         Path sourceDirectory = tempDir.resolve("source");
         Path cloneDirectory = tempDir.resolve("clone");
-        String remoteUrl = startedOrion.sshUrl("project.git");
+        String remoteUrl = startedOrion.sshUrl(repositoryName + ".git");
 
         try (SshdSessionFactory ssh = acceptingPublicKeySshFactory(tempDir.resolve("ssh-home"), clientKey);
              Git source = initRepository(sourceDirectory)) {
-            assertThat(startedOrion.repositoryExists("project")).isFalse();
+            assertThat(startedOrion.repositoryExists(repositoryName)).isFalse();
 
             ObjectId initialCommit = createCommit(source, "README.md", "hello from e2e\n", "initial commit");
 
@@ -144,7 +149,7 @@ class GitSshTransportEndToEndIT {
                     .flatExtracting(PushResult::getRemoteUpdates)
                     .extracting(RemoteRefUpdate::getStatus)
                     .containsExactly(RemoteRefUpdate.Status.OK);
-            assertRepositoryContains("project", initialCommit, "README.md", "hello from e2e\n");
+            assertRepositoryContains(repositoryName, initialCommit, "README.md", "hello from e2e\n");
 
             try (Git clone = Git.cloneRepository()
                     .setURI(remoteUrl)
@@ -160,7 +165,7 @@ class GitSshTransportEndToEndIT {
                         .setTransportConfigCallback(sshCallback(ssh))
                         .setRefSpecs(new RefSpec("refs/heads/" + BRANCH + ":refs/heads/" + BRANCH))
                         .call();
-                assertRepositoryContains("project", updatedCommit, "README.md", "hello after pull\n");
+                assertRepositoryContains(repositoryName, updatedCommit, "README.md", "hello after pull\n");
 
                 clone.pull()
                         .setRemote("origin")
@@ -171,7 +176,7 @@ class GitSshTransportEndToEndIT {
         }
 
         assertThat(Files.readString(cloneDirectory.resolve("README.md"))).isEqualTo("hello after pull\n");
-        assertThat(startedOrion.repositoryExists("project")).isTrue();
+        assertThat(startedOrion.repositoryExists(repositoryName)).isTrue();
     }
 
     @Test
@@ -289,7 +294,7 @@ class GitSshTransportEndToEndIT {
         Path orionRoot = tempDir.resolve("orion-root");
         String repositoryName = "acme/team/read-only-project";
         FileUtils.wipeDirectory(orionRoot);
-        AccessControl acl = accessControlForReadOnlyRepository(TRUSTED_USER_KEY.getPublic(), repositoryName);
+        AccessControl acl = repositoryAccess(TRUSTED_USER_KEY.getPublic(), repositoryName, false);
         seedAclRepository(orionRoot, TestRuntimeBootstrap.withProject(
                 OrionDocument.withAccessControl(acl), repositoryName, BRANCH));
         seedProjectRepository(orionRoot, repositoryName, "read-only seed\n");
@@ -1098,7 +1103,6 @@ class GitSshTransportEndToEndIT {
                     .componentBuilder(
                             configuration,
                             identity.material(),
-                            identity.sshHostKeys(),
                             rootPasswordReset)
                     .build();
             OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
@@ -1606,11 +1610,11 @@ class GitSshTransportEndToEndIT {
         return new AccessControl(List.of(user), List.of(), List.of());
     }
 
-    private static AccessControl accessControlForReadOnlyRepository(PublicKey userPublicKey, String repositoryName) {
+    private static AccessControl repositoryAccess(PublicKey userPublicKey, String repositoryName, boolean write) {
         User user = new User(USERNAME, null, null, "e2e@example.test",
                 List.of(new Credential(CredentialType.OPENSSH_PUBLIC_KEY,
                         KeyUtils.publicKeyToString(userPublicKey))), List.of(),
-                List.of(repositoryGrant(repositoryName, false)));
+                List.of(repositoryGrant(repositoryName, write)));
         return new AccessControl(List.of(user), List.of(), List.of());
     }
 

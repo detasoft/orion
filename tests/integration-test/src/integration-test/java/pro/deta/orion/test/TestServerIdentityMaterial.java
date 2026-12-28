@@ -16,20 +16,17 @@ import pro.deta.orion.KeyMaterialBootstrap;
 
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import java.util.Set;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.KeyMaterialResourceResolver;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
-import java.util.List;
 import java.util.Map;
 
 final class TestServerIdentityMaterial implements AutoCloseable {
@@ -39,17 +36,14 @@ final class TestServerIdentityMaterial implements AutoCloseable {
     private final pro.deta.orion.test.util.OrionTestRuntime runtime;
     private final OrionKeyMaterial material;
     private final KeyPair keyPair;
-    private final KeyPairProvider sshHostKeys;
 
     private TestServerIdentityMaterial(
             pro.deta.orion.test.util.OrionTestRuntime runtime,
             OrionKeyMaterial material,
-            KeyPair keyPair,
-            KeyPairProvider sshHostKeys) {
+            KeyPair keyPair) {
         this.runtime = runtime;
         this.material = material;
         this.keyPair = keyPair;
-        this.sshHostKeys = sshHostKeys;
     }
 
     static TestServerIdentityMaterial open(BootstrapConfiguration configuration) throws Exception {
@@ -90,8 +84,7 @@ final class TestServerIdentityMaterial implements AutoCloseable {
                     runtime,
                     material,
                     material.read(KeyMaterialBootstrap.signingKeys(
-                            configuration.getBootstrap().getKeyMaterial()).getFirst()).keyPair(),
-                    hostKeys(material));
+                            configuration.getBootstrap().getKeyMaterial()).getFirst()).keyPair());
         } catch (Exception failure) {
             material.close();
             runtime.close();
@@ -113,27 +106,12 @@ final class TestServerIdentityMaterial implements AutoCloseable {
         }
     }
 
-    static KeyPairProvider hostKeys(OrionKeyMaterial material) throws Exception {
-        KeyMaterialId rsa = new KeyMaterialId("ssh-host-rsa-v1", 1);
-        KeyMaterialId ec = new KeyMaterialId("ssh-host-ec-v1", 1);
-        try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-            modification.generateKey("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-            modification.generateKey("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.EC, KeyMaterialConstants.EC_KEY_SIZE_BITS);
-            modification.commit(VcChangeDescription.EMPTY);
-        }
-        return session -> List.of(material.read(ec).keyPair(), material.read(rsa).keyPair());
-    }
-
     OrionKeyMaterial material() {
         return material;
     }
 
     KeyPair keyPair() {
         return keyPair;
-    }
-
-    KeyPairProvider sshHostKeys() {
-        return sshHostKeys;
     }
 
     @Override

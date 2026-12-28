@@ -9,21 +9,12 @@ import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-import pro.deta.orion.util.VcChangeDescription;
-import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
-import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
-import pro.deta.orion.keymaterial.KeyMaterialPurpose;
-import pro.deta.orion.keymaterial.KeyMaterialConstants;
-import java.util.Set;
 import java.util.Map;
-import java.util.List;
 import java.util.Objects;
 
 public final class BootstrapContext implements AutoCloseable {
@@ -105,32 +96,6 @@ public final class BootstrapContext implements AutoCloseable {
 
     public OrionKeyMaterial keyMaterial() {
         return keyMaterial;
-    }
-
-    public synchronized KeyPairProvider sshHostKeys(List<String> references)
-            throws IOException, GeneralSecurityException {
-        if (references == null) {
-            throw new IllegalArgumentException("SSH host key references must not be null");
-        }
-        for (String reference : references) {
-            if (reference == null || reference.isBlank()) {
-                throw new IllegalArgumentException("SSH host key alias must not be empty");
-            }
-        }
-        List<String> selected = List.copyOf(references);
-        if (selected.isEmpty()
-                && keyMaterial.sshHostKeyPairs(List.of()).isEmpty()) {
-            try (KeyMaterialOperation modification = keyMaterial.open(
-                    new VcRevision.Stored(keyMaterial.revision()))) {
-                modification.generateKey("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                modification.generateKey("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.EC, KeyMaterialConstants.EC_KEY_SIZE_BITS);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-        }
-        keyMaterial.sshHostKeyPairs(selected);
-        return session -> keyMaterial.sshHostKeyPairs(selected);
     }
 
     @Override

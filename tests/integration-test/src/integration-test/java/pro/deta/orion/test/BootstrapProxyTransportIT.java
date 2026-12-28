@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.List;
 import java.security.KeyPairGenerator;
 import java.util.HashSet;
 import java.util.Map;
@@ -85,7 +86,7 @@ class BootstrapProxyTransportIT {
             NativeGitRepository origin = RemoteBootstrapTestSupport.registerInputs(upstream);
             FileTestSupport.initialize(origin, REF);
             Set<String> hosts = new HashSet<>();
-            for (KeyPair host : upstream.identity().sshHostKeys().loadKeys(null)) {
+            for (KeyPair host : upstream.identity().material().sshHostKeyPairs(List.of())) {
                 hosts.add(PublicKeyEntry.toString(host.getPublic()));
             }
 

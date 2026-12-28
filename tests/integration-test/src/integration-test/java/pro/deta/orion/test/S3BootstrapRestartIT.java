@@ -209,7 +209,7 @@ class S3BootstrapRestartIT {
                     assertThat(savedRefs).containsKeys(CONFIGURATION_REF, MATERIAL_REF);
                     signingKeyId = bootstrap.keyMaterial().signingKey().alias();
                     signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
-                    for (KeyPair pair : bootstrap.sshHostKeys(List.of()).loadKeys(null)) {
+                    for (KeyPair pair : bootstrap.keyMaterial().sshHostKeyPairs(List.of())) {
                         hostKeys.add(PublicKeyEntry.toString(pair.getPublic()));
                     }
                     assertThat(hostKeys).isNotEmpty();
@@ -236,7 +236,7 @@ class S3BootstrapRestartIT {
                 assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
                 assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
                         payload, signature)).isTrue();
-                assertThat(bootstrap.sshHostKeys(List.of()).loadKeys(null))
+                assertThat(bootstrap.keyMaterial().sshHostKeyPairs(List.of()))
                         .extracting(pair -> PublicKeyEntry.toString(pair.getPublic()))
                         .containsExactlyElementsOf(hostKeys);
 

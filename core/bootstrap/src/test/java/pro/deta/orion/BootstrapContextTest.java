@@ -29,7 +29,6 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.git.nativestorage.GitRef;
 import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
 
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import java.util.ArrayList;
 import java.security.KeyPair;
 import java.security.GeneralSecurityException;
@@ -94,7 +93,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import java.io.IOException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.NEW;
 import static pro.deta.orion.lifecycle.state.StandardStateDefinition.ERR;
@@ -269,8 +267,6 @@ class BootstrapContextTest {
                     .isEqualTo(initialRevision);
             assertThat(context.keyMaterial().signingKey().alias()).isNotBlank();
             assertThat(context.keyMaterial().contains(context.keyMaterial().signingKey())).isTrue();
-            context.sshHostKeys(List.of());
-
         }
         assertThatThrownBy(() -> backend.find("orion")).hasMessageContaining("closed");
     }
@@ -323,12 +319,13 @@ class BootstrapContextTest {
             context.configurationStorage().save(context.configurationStorage().load().revision(),
                     OrionDocumentCodec.read(new ByteArrayInputStream(xml())),
                     new ChangeMetadata(UserEmail.EMPTY, "initial ACL"));
-            for (KeyPair pair : context.sshHostKeys(List.of()).loadKeys(null)) {
+            context.keyMaterial().prepareSshHostKeys(List.of());
+            for (KeyPair pair : context.keyMaterial().sshHostKeyPairs(List.of())) {
                 publicKeys.add(pair.getPublic().getEncoded());
             }
         }
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT)) {
-            assertThat(context.sshHostKeys(List.of()).loadKeys(null))
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of()))
                     .extracting(pair -> pair.getPublic().getEncoded()).containsExactlyElementsOf(publicKeys);
         }
     }
@@ -345,23 +342,22 @@ class BootstrapContextTest {
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
             byte[] latestPublic = context.keyMaterial().read(latest).publicKey().getEncoded();
             byte[] firstPublic = context.keyMaterial().read(first).publicKey().getEncoded();
-            assertThat(context.sshHostKeys(List.of(latest.alias())).loadKeys(null))
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of(latest.alias())))
                     .extracting(pair -> pair.getPublic().getEncoded()).containsExactly(latestPublic);
-            assertThatThrownBy(() -> context.sshHostKeys(List.of("node-a-rsa")))
+            assertThatThrownBy(() -> context.keyMaterial().prepareSshHostKeys(List.of("node-a-rsa")))
                     .isInstanceOf(GeneralSecurityException.class);
-            assertThat(context.sshHostKeys(List.of("node-a-rsa-v1")).loadKeys(null))
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of("node-a-rsa-v1")))
                     .extracting(pair -> pair.getPublic().getEncoded()).containsExactly(firstPublic);
-            KeyPairProvider provider = context.sshHostKeys(
-                    List.of(latest.alias(), first.alias()));
-            assertThat(provider.loadKey(null, KeyPairProvider.SSH_RSA)
-                    .getPublic().getEncoded()).isEqualTo(latestPublic);
-            assertThat(context.sshHostKeys(List.of()).loadKeys(null)).hasSize(3);
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of(latest.alias(), first.alias())))
+                    .extracting(pair -> pair.getPublic().getEncoded())
+                    .containsExactly(latestPublic, firstPublic);
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of())).hasSize(3);
 
-            assertThatThrownBy(() -> context.sshHostKeys(List.of("missing")))
+            assertThatThrownBy(() -> context.keyMaterial().prepareSshHostKeys(List.of("missing")))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("missing");
         }
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            assertThat(context.sshHostKeys(List.of()).loadKeys(null)).hasSize(3);
+            assertThat(context.keyMaterial().sshHostKeyPairs(List.of())).hasSize(3);
         }
     }
 
@@ -372,20 +368,20 @@ class BootstrapContextTest {
                 Map.of("orion.xml", xml(), "material.p12",
                         materialBytes(configuration, List.of(new KeyMaterialId("node-a-rsa-v1-v3", 1)))));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            assertThatThrownBy(() -> context.sshHostKeys(List.of("node-a-rsa-v1")))
+            assertThatThrownBy(() -> context.keyMaterial().prepareSshHostKeys(List.of("node-a-rsa-v1")))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("node-a-rsa-v1");
         }
     }
 
     @Test
-    void existingSshProviderStopsReturningDeletedMaterial() throws Exception {
+    void sshSelectionStopsReturningDeletedMaterial() throws Exception {
         BootstrapConfiguration configuration = configuration();
         GitRepositories backend = repositoryWith(configuration,
                 Map.of("orion.xml", xml(), "material.p12", materialBytes(configuration)));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend, true)) {
-            context.sshHostKeys(List.of());
-            KeyPairProvider provider = context.sshHostKeys(List.of("ssh-host-ec-v1"));
-            assertThat(provider.loadKeys(null)).hasSize(1);
+            context.keyMaterial().prepareSshHostKeys(List.of());
+            List<String> selected = List.of("ssh-host-ec-v1");
+            assertThat(context.keyMaterial().sshHostKeyPairs(selected)).hasSize(1);
             KeyMaterialId removed = context.keyMaterial().read(
                     new pro.deta.orion.keymaterial.KeyMaterialId("ssh-host-ec-v1", 1)).id();
             try (KeyMaterialOperation modification =
@@ -394,7 +390,8 @@ class BootstrapContextTest {
                 modification.delete(removed);
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            assertThatThrownBy(() -> provider.loadKeys(null)).isInstanceOf(GeneralSecurityException.class);
+            assertThatThrownBy(() -> context.keyMaterial().sshHostKeyPairs(selected))
+                    .isInstanceOf(GeneralSecurityException.class);
         }
     }
 
@@ -405,11 +402,11 @@ class BootstrapContextTest {
                 Map.of("orion.xml", xml(), "material.p12", materialBytes(configuration)));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
             String before = context.keyMaterial().revision();
-            context.sshHostKeys(List.of());
+            context.keyMaterial().prepareSshHostKeys(List.of());
             String saved = context.keyMaterial().revision();
             assertThat(saved).isEqualTo(orion(backend).refs().get("refs/heads/main"))
                     .isNotEqualTo(before);
-            context.sshHostKeys(List.of());
+            context.keyMaterial().prepareSshHostKeys(List.of());
             assertThat(context.keyMaterial().revision()).isEqualTo(saved);
         }
     }
@@ -427,7 +424,7 @@ class BootstrapContextTest {
                         "material.p12", materialBytes(configuration)));
 
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            assertThatThrownBy(() -> context.sshHostKeys(List.of(
+            assertThatThrownBy(() -> context.keyMaterial().prepareSshHostKeys(List.of(
                     reference.getAlias())))
                     .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("missing-ssh-host-key");
@@ -772,6 +769,7 @@ class BootstrapContextTest {
             OrionComponent component = runtimeComponent(configuration, initialized, true);
             try {
                 assertThat(component.orionApplicationLifecycle().runApplication()).isEqualTo(RUNNING);
+                assertThat(initialized.keyMaterial().sshHostKeyPairs(List.of())).isEmpty();
             } finally {
                 component.orionApplicationLifecycle().shutdownApplication();
                 testRuntime.close();
@@ -1502,7 +1500,6 @@ class BootstrapContextTest {
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(context.keyMaterial())
                 .eventManager(testRuntime.unstartedEvents())
-                .sshHostKeyProvider(context.sshHostKeys(List.of()))
                 .gitRepositoryFactory(context.gitRepositoryFactory())
                 .gitRepositories(context.repositoryProvider())
                 .s3Transport(context.s3Transport())

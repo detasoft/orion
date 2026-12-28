@@ -14,7 +14,8 @@ import org.apache.sshd.common.util.security.bouncycastle.BouncyCastleSecurityPro
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.forward.StaticDecisionForwardingFilter;
 import pro.deta.orion.auth.UserIdentity;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import pro.deta.orion.keymaterial.OrionKeyMaterial;
+import pro.deta.orion.bootstrap.config.SshHostKeyReferenceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.bootstrap.config.SshTransportConfig;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
@@ -30,6 +31,8 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -44,17 +47,17 @@ public class GitSshTransportService implements ServiceLifecycleStateMachineAdapt
 
     private final SshCommandFactory commandFactory;
     private final OrionShell shellFactory;
-    private final KeyPairProvider sshHostKeys;
+    private final OrionKeyMaterial keyMaterial;
     private final OrionSshAuthenticator authenticator;
 
     @Inject
     public GitSshTransportService(BootstrapConfiguration orionConfiguration, SshCommandFactory commandFactory,
-                                  OrionShell shellFactory, KeyPairProvider sshHostKeys,
+                                  OrionShell shellFactory, OrionKeyMaterial keyMaterial,
                                   OrionSshAuthenticator authenticator) {
         this.orionConfiguration = orionConfiguration;
         this.commandFactory = commandFactory;
         this.shellFactory = shellFactory;
-        this.sshHostKeys = sshHostKeys;
+        this.keyMaterial = keyMaterial;
         this.authenticator = authenticator;
     }
 
@@ -84,7 +87,18 @@ public class GitSshTransportService implements ServiceLifecycleStateMachineAdapt
             sshd.setPort(addr.getPort());
             sshd.setHost(addr.getHostString());
 
-            sshd.setKeyPairProvider(sshHostKeys);
+            if (config.getHostKeys() == null) {
+                throw new IllegalArgumentException("SSH host key references must not be null");
+            }
+            List<String> aliases = new ArrayList<>();
+            for (SshHostKeyReferenceConfig reference : config.getHostKeys()) {
+                if (reference == null) {
+                    throw new IllegalArgumentException("SSH host key reference must not be null");
+                }
+                aliases.add(reference.getAlias());
+            }
+            keyMaterial.prepareSshHostKeys(aliases);
+            sshd.setKeyPairProvider(session -> keyMaterial.sshHostKeyPairs(aliases));
 
             sshd.setUserAuthFactories(List.of(
                     new EnrollmentAwarePublicKeyAuthFactory(authenticator),
@@ -113,7 +127,7 @@ public class GitSshTransportService implements ServiceLifecycleStateMachineAdapt
             sshd.start();
         } catch (BindException e) {
             throw new IllegalStateException("Cannot bind SSH transport " + config, e);
-        } catch (IOException e) {
+        } catch (IOException | GeneralSecurityException e) {
             throw new RuntimeException(e);
         }
     }

@@ -374,7 +374,7 @@ class BootstrapProxyEndpointIT {
         Path home = Files.createDirectories(tempDir.resolve("ssh-" + username));
         Path sshDirectory = Files.createDirectories(home.resolve(".ssh"));
         List<PublicKey> hostKeys = new ArrayList<>();
-        for (KeyPair hostKey : bootstrap.sshHostKeys(List.of()).loadKeys(null)) {
+        for (KeyPair hostKey : bootstrap.keyMaterial().sshHostKeyPairs(List.of())) {
             hostKeys.add(hostKey.getPublic());
         }
         var factory = new SshdSessionFactoryBuilder().setHomeDirectory(home.toFile())

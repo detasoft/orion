@@ -14,7 +14,6 @@ import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
 import pro.deta.orion.util.ConfigurationContext;
@@ -82,15 +81,13 @@ final class TestRuntimeBootstrap {
 
     static OrionComponent.Builder componentBuilder(
             BootstrapConfiguration configuration,
-            OrionKeyMaterial material,
-            KeyPairProvider sshHostKeys) {
-        return componentBuilder(configuration, material, sshHostKeys, new RootPasswordReset(false));
+            OrionKeyMaterial material) {
+        return componentBuilder(configuration, material, new RootPasswordReset(false));
     }
 
     static OrionComponent.Builder componentBuilder(
             BootstrapConfiguration configuration,
             OrionKeyMaterial material,
-            KeyPairProvider sshHostKeys,
             RootPasswordReset rootPasswordReset) {
         pro.deta.orion.event.OrionEventManager events = new pro.deta.orion.event.OrionEventManager();
         GitStorage backend = GitStorage.file(
@@ -107,7 +104,6 @@ final class TestRuntimeBootstrap {
                 .keyMaterial(material.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
-                .sshHostKeyProvider(sshHostKeys)
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)
                 .s3Transport(new S3Transport());

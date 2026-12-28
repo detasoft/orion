@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.List;
 import java.util.EnumSet;
 import java.util.concurrent.TimeUnit;
 
@@ -112,7 +113,7 @@ class PlaywrightTransportTest {
     }
 
     private static SshClient sshClient(RuntimeHttpTestSupport.StartedOrion orion) throws Exception {
-        Iterable<KeyPair> hostKeys = orion.identity().sshHostKeys().loadKeys(null);
+        Iterable<KeyPair> hostKeys = orion.identity().material().sshHostKeyPairs(List.of());
         SshClient client = SshClient.setUpDefaultClient();
         client.setServerKeyVerifier((session, address, serverKey) -> {
             for (KeyPair expected : hostKeys) {

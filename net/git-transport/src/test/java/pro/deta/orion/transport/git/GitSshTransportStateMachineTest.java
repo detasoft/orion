@@ -36,7 +36,9 @@ import pro.deta.orion.command.CommandNode;
 import pro.deta.orion.command.DefaultCommandDispatcher;
 import pro.deta.orion.command.render.PlainCommandRenderer;
 import pro.deta.orion.internal.OrionExecutor;
-import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import pro.deta.orion.keymaterial.*;
+import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.bootstrap.config.SshHostKeyReferenceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.lifecycle.state.StateTransitionFailedException;
 import pro.deta.orion.transport.git.auth.OrionSshAuthenticator;
@@ -60,7 +62,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -108,10 +110,11 @@ class GitSshTransportStateMachineTest {
     }
 
     @Test
-    void servesTheHostKeyProvidedByKmsProvider() throws Exception {
+    void servesTheConfiguredHostKey() throws Exception {
         KeyPair hostKey = keyPair();
         KeyPair clientKey = keyPair();
-        GitSshTransportService service = service(0, new RecordingAccessControlService(clientKey), hostKey);
+        GitSshTransportService service = service(0, new RecordingAccessControlService(clientKey),
+                material(keyPair(), hostKey), "host-1");
         service.onStart();
 
         try (SshClient client = client(List.of(UserAuthPublicKeyFactory.INSTANCE));
@@ -123,17 +126,31 @@ class GitSshTransportStateMachineTest {
     }
 
     @Test
+    void rejectsMissingHostKeyBeforeListening() throws Exception {
+        OrionKeyMaterial keys = material(keyPair());
+        GitSshTransportService service = service(0, new RecordingAccessControlService(null), keys, "missing");
+        String revision = keys.revision();
+        RuntimeException failure = assertThrows(RuntimeException.class, service::onStart);
+        assertEquals("SSH host key reference not found: missing", failure.getCause().getMessage());
+        assertFalse(service.isRunning());
+        assertEquals(revision, keys.revision());
+    }
+
+    @Test
     void readsHostKeysForEachConnectionAndAcceptsSeveralKeysOfTheSameType() throws Exception {
         KeyPair first = keyPair();
         KeyPair second = keyPair();
         KeyPair clientKey = keyPair();
-        AtomicReference<List<KeyPair>> selected =
-                new AtomicReference<>(List.of(first, second));
-        KeyPairProvider provider = session -> selected.get();
-        GitSshTransportService service = service(0, new RecordingAccessControlService(clientKey), provider);
+        OrionKeyMaterial keys = material(first, second);
+        GitSshTransportService service = service(0, new RecordingAccessControlService(clientKey), keys);
         service.onStart();
         for (KeyPair expected : List.of(first, second)) {
-            selected.set(expected == first ? List.of(first, second) : List.of(second, first));
+            if (expected == second) {
+                try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
+                    operation.delete(new KeyMaterialId("host-0", 1));
+                    operation.commit(VcChangeDescription.EMPTY);
+                }
+            }
             try (SshClient client = client(List.of(UserAuthPublicKeyFactory.INSTANCE));
                  ClientSession session = connect(client, service.boundPort(), "alice")) {
                 session.addPublicKeyIdentity(clientKey);
@@ -272,25 +289,37 @@ class GitSshTransportStateMachineTest {
     private GitSshTransportService service(
             int port,
             OrionAccessControlService accessControlService) throws Exception {
-        return service(port, accessControlService, keyPair());
+        return service(port, accessControlService, material(keyPair()));
     }
 
-    private GitSshTransportService service(
-            int port,
-            OrionAccessControlService accessControlService,
-            KeyPair hostKey) {
-        return service(port, accessControlService, KeyPairProvider.wrap(hostKey));
+    private OrionKeyMaterial material(KeyPair... pairs) throws Exception {
+        OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                events.pkcs12Store("test-password".toCharArray()),
+                new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
+                events.unstartedEvents()));
+        events.own(keys);
+        try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
+            for (int i = 0; i < pairs.length; i++) {
+                operation.importKey("host-" + i, Set.of(KeyMaterialPurpose.SSH_HOST),
+                        KeyMaterialAlgorithm.RSA, pairs[i]);
+            }
+            operation.commit(VcChangeDescription.EMPTY);
+        }
+        return keys;
     }
 
-    private GitSshTransportService service(
-            int port,
-            OrionAccessControlService accessControlService,
-            KeyPairProvider hostKeys) {
+    private GitSshTransportService service(int port, OrionAccessControlService accessControlService,
+            OrionKeyMaterial hostKeys, String... aliases) {
         BootstrapConfiguration configuration = new BootstrapConfiguration();
         configuration.getBootstrap().setBaseDir(tempDir.toString());
         configuration.getTransport().getSsh().setEnabled(true);
         configuration.getTransport().getSsh().setAddress("127.0.0.1");
         configuration.getTransport().getSsh().setPort(port);
+        for (String alias : aliases) {
+            SshHostKeyReferenceConfig reference = new SshHostKeyReferenceConfig();
+            reference.setAlias(alias);
+            configuration.getTransport().getSsh().getHostKeys().add(reference);
+        }
         OrionConfigurationEditor editor =
                 new TestConfiguration(events).editor();
         CommandDispatcher dispatcher = new DefaultCommandDispatcher(

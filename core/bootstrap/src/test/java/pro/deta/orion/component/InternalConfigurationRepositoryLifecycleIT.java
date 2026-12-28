@@ -1008,9 +1008,6 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .keyMaterial(serverIdentity.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
                 .eventManager(events)
-                .sshHostKeyProvider(session -> {
-                    throw new IllegalStateException("SSH host key material is not available");
-                })
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)
                 .s3Transport(new S3Transport())

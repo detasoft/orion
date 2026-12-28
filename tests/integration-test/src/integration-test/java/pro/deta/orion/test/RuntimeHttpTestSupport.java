@@ -48,7 +48,7 @@ final class RuntimeHttpTestSupport {
         try {
             TestServerIdentityMaterial identity = TestServerIdentityMaterial.open(orionConfiguration);
             OrionComponent orionComponent = TestRuntimeBootstrap
-                    .componentBuilder(orionConfiguration, identity.material(), identity.sshHostKeys())
+                    .componentBuilder(orionConfiguration, identity.material())
                     .build();
             OrionApplicationLifecycle lifecycle = orionComponent.orionApplicationLifecycle();
             assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);

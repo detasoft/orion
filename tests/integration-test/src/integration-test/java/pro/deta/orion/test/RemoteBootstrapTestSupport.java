@@ -74,7 +74,6 @@ final class RemoteBootstrapTestSupport {
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(context.keyMaterial())
                 .eventManager(events)
-                .sshHostKeyProvider(context.sshHostKeys(List.of()))
                 .gitRepositoryFactory(context.gitRepositoryFactory())
                 .gitRepositories(context.repositoryProvider())
                 .s3Transport(context.s3Transport())
@@ -119,7 +118,7 @@ final class RemoteBootstrapTestSupport {
                     + "\n-----END PRIVATE KEY-----\n";
             int port = upstream.sshPort();
             StringBuilder hosts = new StringBuilder();
-            for (KeyPair hostKey : upstream.identity().sshHostKeys().loadKeys(null)) {
+            for (KeyPair hostKey : upstream.identity().material().sshHostKeyPairs(List.of())) {
                 hosts.append(PublicKeyEntry.toString(hostKey.getPublic())).append('\n');
             }
             location = "git+ssh://root@localhost:" + port + "/bootstrap-inputs.git";
@@ -160,7 +159,7 @@ final class RemoteBootstrapTestSupport {
                         KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            TestServerIdentityMaterial.hostKeys(material);
+            material.prepareSshHostKeys(List.of());
         }
         return store.readBytes(new VcRevision.Latest());
     }

@@ -142,7 +142,7 @@ class PlaywrightExternalServicesIT {
             for (String phase : List.of("certificate", "browser", "refresh", "revoked")) {
                 boolean issueCertificate = phase.equals("certificate");
                 OrionComponent component = TestRuntimeBootstrap.componentBuilder(
-                                configuration, identity.material(), identity.sshHostKeys())
+                                configuration, identity.material())
                         .keyMaterial(identity.material())
                         .build();
                 OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();

@@ -274,12 +274,7 @@ class OrionStartupIT {
         configuration.getTransport().getHttp().setPort(occupiedHttpPort.getLocalPort());
         try {
             OrionComponent orionComponent = TestRuntimeBootstrap
-                    .componentBuilder(
-                            configuration,
-                            new OrionKeyMaterial(),
-                            session -> {
-                        throw new IllegalStateException("SSH host key material is not available");
-                    })
+                    .componentBuilder(configuration, new OrionKeyMaterial())
                     .build();
             OrionApplicationLifecycle lifecycle = orionComponent.orionApplicationLifecycle();
 
@@ -327,7 +322,7 @@ class OrionStartupIT {
         try {
             TestServerIdentityMaterial identity = TestServerIdentityMaterial.open(orionConfiguration);
             OrionComponent orionComponent = TestRuntimeBootstrap
-                    .componentBuilder(orionConfiguration, identity.material(), identity.sshHostKeys())
+                    .componentBuilder(orionConfiguration, identity.material())
                     .build();
             OrionApplicationLifecycle lifecycle = orionComponent.orionApplicationLifecycle();
             assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
