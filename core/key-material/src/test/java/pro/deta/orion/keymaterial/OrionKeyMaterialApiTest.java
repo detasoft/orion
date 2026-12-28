@@ -73,6 +73,24 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
+    void checksTlsPurposesAgainWhenAnIdentityTakenBeforeItsKeyCreatesAContext() throws Exception {
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
+            CertificateIdentity identity = keys.certificateIdentity(new TlsMaterialConfiguration(
+                    SIGNING, Optional.empty(), List.of(), TlsClientAuthentication.DISABLED));
+            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
+                operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.EC).generate(0);
+                operation.commit(VcChangeDescription.EMPTY);
+            }
+            assertThatThrownBy(identity::createContext)
+                    .isInstanceOf(GeneralSecurityException.class)
+                    .hasMessageContaining("purpose does not match");
+        }
+    }
+
+    @Test
     void containsReportsAbsentAndDeletedAliasesAndRejectsAMissingVersion() throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(

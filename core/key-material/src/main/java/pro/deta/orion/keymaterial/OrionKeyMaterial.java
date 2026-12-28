@@ -1,5 +1,6 @@
 package pro.deta.orion.keymaterial;
 
+import pro.deta.orion.storage.BlobStorageConflictException;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
@@ -13,6 +14,7 @@ import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.CharArrayReader;
 import java.math.BigInteger;
 import java.security.GeneralSecurityException;
@@ -23,19 +25,10 @@ import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.RSAPrivateCrtKeySpec;
 import java.security.cert.X509Certificate;
-import javax.crypto.AEADBadTagException;
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
-import java.security.InvalidKeyException;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 import java.security.Signature;
-import java.security.cert.Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -51,11 +44,6 @@ import java.util.Objects;
  * a failed material save invalidates this repository so a caller must reopen the durable state before retrying.
  */
 public class OrionKeyMaterial implements AutoCloseable {
-    private static final int DATA_KEY_BITS = 256;
-    private static final int GCM_TAG_BITS = 128;
-    private static final int GCM_NONCE_BYTES = 12;
-
-    private final SecureRandom secureRandom = new SecureRandom();
     private final KeyMaterialRepository repository;
     private volatile List<KeyMaterialId> signingKeys = List.of();
 
@@ -167,14 +155,14 @@ public class OrionKeyMaterial implements AutoCloseable {
         if (plaintext == null || plaintext.length == 0 || context == null) {
             throw new IllegalArgumentException("Configuration secret and context must not be empty");
         }
-        repository.prepareConfigurationCipher(descriptor);
-        return sealConfigurationSecret(descriptor, requireCipher(descriptor), plaintext, context);
+        prepareConfigurationCipher(descriptor);
+        return ConfigurationSecretCipher.seal(descriptor, requireCipher(descriptor), plaintext, context);
     }
 
     public byte[] open(KeyMaterialId descriptor, ConfigurationSecretEnvelope envelope,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireAvailable();
-        return openConfigurationSecret(descriptor, requireCipher(descriptor), envelope, context);
+        return ConfigurationSecretCipher.open(descriptor, requireCipher(descriptor), envelope, context);
     }
 
     private SecretKey requireCipher(KeyMaterialId id) throws GeneralSecurityException {
@@ -187,14 +175,31 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public SSLContext createTlsContext(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
         requireAvailable();
-        CertificateIdentity identity = certificateIdentity(configuration);
-        List<X509Certificate> chain = identity.certificateChain();
-        if (chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst())) {
-            throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
+        return certificateIdentity(configuration).createContext();
+    }
+
+    private void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {
+        if (repository.containsAlias(id.alias(), Set.of())) return;
+        if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
+        try {
+            addCipherIfAbsent(id.alias());
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+            repository.close();
+            throw new GeneralSecurityException("Cannot persist configuration cipher", failure);
         }
-        CertificateIdentity.validateCertificateChain(
-                chain, read(configuration.identity()).publicKey(), identity.issuerTrustAnchor());
-        return createTlsContext(configuration.identity(), chain, configuration.clientTrustAnchors());
+    }
+
+    private void addCipherIfAbsent(String alias) throws IOException, GeneralSecurityException {
+        try (KeyMaterialOperation operation = repository.open(new VcRevision.Latest())) {
+            if (operation.contains(alias)) return;
+            operation.material(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES).generate(256);
+            operation.commit(VcChangeDescription.EMPTY);
+        } catch (BlobStorageConflictException conflict) {
+            if (repository.find(alias).isEmpty()) throw conflict;
+        } catch (UncheckedIOException failure) {
+            throw failure.getCause();
+        }
     }
 
     public synchronized void prepareSshHostKeys(List<String> aliases)
@@ -368,6 +373,11 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public CertificateIdentity certificateIdentity(TlsMaterialConfiguration configuration)
             throws GeneralSecurityException {
+        requireTlsPurposes(configuration);
+        return new CertificateIdentity(this, configuration);
+    }
+
+    void requireTlsPurposes(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
         if (configuration == null) {
             throw new IllegalArgumentException("TLS material configuration must not be null");
         }
@@ -381,7 +391,6 @@ public class OrionKeyMaterial implements AutoCloseable {
         for (KeyMaterialId root : configuration.clientTrustAnchors()) {
             if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
         }
-        return new CertificateIdentity(this, configuration);
     }
 
     private void requirePurpose(KeyMaterialId id, KeyMaterialPurpose purpose) throws GeneralSecurityException {
@@ -392,147 +401,6 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     private void requireAvailable() {
         if (repository == null) throw new IllegalStateException("Key material is not available");
-    }
-
-    private ConfigurationSecretEnvelope sealConfigurationSecret(
-            KeyMaterialId descriptor,
-            SecretKey wrappingKey,
-            byte[] plaintext,
-            ConfigurationSecretContext context) throws GeneralSecurityException {
-        requireBytes(plaintext, "Configuration plaintext");
-        requireContext(context);
-        KeyGenerator generator = KeyGenerator.getInstance("AES");
-        generator.init(DATA_KEY_BITS, secureRandom);
-        SecretKey dataKey = generator.generateKey();
-        byte[] nonce = new byte[GCM_NONCE_BYTES];
-        secureRandom.nextBytes(nonce);
-
-        Cipher wrappingCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_WRAP);
-        wrappingCipher.init(Cipher.WRAP_MODE,
-                wrappingKey);
-        byte[] wrappedDataKey = wrappingCipher.wrap(dataKey);
-
-        Cipher encryptionCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_GCM);
-        encryptionCipher.init(
-                Cipher.ENCRYPT_MODE,
-                dataKey,
-                new GCMParameterSpec(GCM_TAG_BITS, nonce));
-        encryptionCipher.updateAAD(context.authenticatedBytes());
-        byte[] ciphertext = encryptionCipher.doFinal(plaintext);
-        return new ConfigurationSecretEnvelope(
-                ConfigurationSecretEnvelopeCodec.CURRENT_VERSION,
-                descriptor.alias(),
-                descriptor.version(),
-                ConfigurationSecretEnvelopeCodec.AES_WRAP,
-                ConfigurationSecretEnvelopeCodec.AES_GCM,
-                ConfigurationSecretEnvelopeCodec.BASE64_URL,
-                wrappedDataKey,
-                nonce,
-                ciphertext);
-    }
-
-    private byte[] openConfigurationSecret(
-            KeyMaterialId descriptor,
-            SecretKey wrappingKey,
-            ConfigurationSecretEnvelope envelope,
-            ConfigurationSecretContext context) throws GeneralSecurityException {
-        requireContext(context);
-        requireEnvelopeMatches(descriptor, envelope);
-        Cipher wrappingCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_WRAP);
-        wrappingCipher.init(Cipher.UNWRAP_MODE,
-                wrappingKey);
-        SecretKey dataKey;
-        try {
-            dataKey = (SecretKey) wrappingCipher.unwrap(
-                    envelope.wrappedDataKey(),
-                    "AES",
-                    Cipher.SECRET_KEY);
-        } catch (InvalidKeyException e) {
-            throw authenticationFailure(e);
-        }
-
-        Cipher decryptionCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_GCM);
-        decryptionCipher.init(
-                Cipher.DECRYPT_MODE,
-                dataKey,
-                new GCMParameterSpec(GCM_TAG_BITS, envelope.nonce()));
-        decryptionCipher.updateAAD(context.authenticatedBytes());
-        try {
-            return decryptionCipher.doFinal(envelope.ciphertext());
-        } catch (AEADBadTagException e) {
-            throw authenticationFailure(e);
-        }
-    }
-
-    private static void requireEnvelopeMatches(
-            KeyMaterialId descriptor,
-            ConfigurationSecretEnvelope envelope) throws ConfigurationSecretException {
-        if (envelope == null) {
-            throw new IllegalArgumentException("Configuration secret envelope must not be null");
-        }
-        if (!descriptor.alias().equals(envelope.keyAlias())
-                || descriptor.version() != envelope.keyVersion()) {
-            throw new ConfigurationSecretException(
-                    ConfigurationSecretException.Reason.MATERIAL_MISMATCH,
-                    "Configuration secret wrapping material does not match the selected material");
-        }
-        if (envelope.version() != ConfigurationSecretEnvelopeCodec.CURRENT_VERSION
-                || !ConfigurationSecretEnvelopeCodec.AES_WRAP.equals(envelope.wrappingAlgorithm())
-                || !ConfigurationSecretEnvelopeCodec.AES_GCM.equals(envelope.encryptionAlgorithm())
-                || !ConfigurationSecretEnvelopeCodec.BASE64_URL.equals(envelope.encoding())) {
-            throw new ConfigurationSecretException(
-                    ConfigurationSecretException.Reason.UNSUPPORTED,
-                    "Configuration secret envelope metadata is unsupported");
-        }
-    }
-
-    private static void requireContext(ConfigurationSecretContext context) {
-        if (context == null) {
-            throw new IllegalArgumentException("Configuration secret context must not be null");
-        }
-    }
-
-    private static ConfigurationSecretException authenticationFailure(Throwable cause) {
-        return new ConfigurationSecretException(
-                ConfigurationSecretException.Reason.AUTHENTICATION_FAILED,
-                "Configuration secret authentication failed",
-                cause);
-    }
-
-    private SSLContext createTlsContext(
-            KeyMaterialId descriptor,
-            List<X509Certificate> identityChain,
-            List<KeyMaterialId> clientTrust) throws GeneralSecurityException {
-        char[] password = java.util.UUID.randomUUID().toString().toCharArray();
-        try {
-            KeyStore keyStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
-            keyStore.load(null, password);
-            KeyPair keyPair = read(descriptor).keyPair();
-            keyStore.setKeyEntry(
-                    descriptor.alias(),
-                    keyPair.getPrivate(),
-                    password,
-                    identityChain.toArray(Certificate[]::new));
-            KeyManagerFactory factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-            factory.init(keyStore, password);
-            KeyStore trustStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
-            trustStore.load(null, password);
-            for (KeyMaterialId trustedCertificate : clientTrust) {
-                trustStore.setCertificateEntry(
-                        trustedCertificate.alias() + "@" + trustedCertificate.version(),
-                        read(trustedCertificate).trustedCertificate());
-            }
-            TrustManagerFactory trustFactory = TrustManagerFactory.getInstance(
-                    TrustManagerFactory.getDefaultAlgorithm());
-            trustFactory.init(trustStore);
-            SSLContext context = SSLContext.getInstance("TLS");
-            context.init(factory.getKeyManagers(), trustFactory.getTrustManagers(), secureRandom);
-            return context;
-        } catch (java.io.IOException e) {
-            throw new GeneralSecurityException("Cannot create TLS key store", e);
-        } finally {
-            Arrays.fill(password, '\0');
-        }
     }
 
     private static void requireBytes(byte[] value, String label) {

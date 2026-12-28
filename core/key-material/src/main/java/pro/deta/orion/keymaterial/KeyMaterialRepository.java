@@ -115,9 +115,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    public record Entry(String alias, KeyStore.Entry entry, long version, boolean deleted) {}
+    record Entry(String alias, KeyStore.Entry entry, long version, boolean deleted) {}
 
-    public synchronized Optional<Entry> find(String alias) throws GeneralSecurityException {
+    synchronized Optional<Entry> find(String alias) throws GeneralSecurityException {
         requireOpen();
         return find(keyStore, alias);
     }
@@ -128,7 +128,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return latest == null ? Optional.empty() : Optional.of(entry(snapshot, latest));
     }
 
-    public synchronized Optional<Entry> find(KeyMaterialId id) throws GeneralSecurityException {
+    synchronized Optional<Entry> find(KeyMaterialId id) throws GeneralSecurityException {
         requireOpen();
         return find(keyStore, id);
     }
@@ -172,7 +172,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 version.version(), version.deleted());
     }
 
-    public synchronized List<Entry> entries() throws GeneralSecurityException {
+    private synchronized List<Entry> entries() throws GeneralSecurityException {
         requireOpen();
         Map<String, EntryVersion> latest = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (String physical : physicalAliases(keyStore)) {
@@ -298,30 +298,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         String[] fields = metadata.split(";", -1);
         if (fields.length != 2) throw metadataFailure(alias, "format");
         return fields;
-    }
-
-    void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {
-        if (containsAlias(id.alias(), Set.of())) return;
-        if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
-        try {
-            addCipherIfAbsent(id.alias());
-        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            close();
-            throw new GeneralSecurityException("Cannot persist configuration cipher", failure);
-        }
-    }
-
-    private void addCipherIfAbsent(String alias) throws IOException, GeneralSecurityException {
-        try (KeyMaterialOperation operation = open(new VcRevision.Latest())) {
-            if (operation.contains(alias)) return;
-            operation.material(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).generate(256);
-            operation.commit(VcChangeDescription.EMPTY);
-        } catch (BlobStorageConflictException conflict) {
-            if (find(alias).isEmpty()) throw conflict;
-        } catch (UncheckedIOException failure) {
-            throw failure.getCause();
-        }
     }
 
     private static Set<KeyMaterialPurpose> parsePurposes(String encoded) {

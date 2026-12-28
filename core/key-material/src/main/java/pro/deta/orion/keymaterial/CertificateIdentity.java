@@ -4,15 +4,19 @@ import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Selected certificate identity shared by issuance and TLS, with its issuer and client trust settings. */
 public final class CertificateIdentity {
@@ -79,7 +83,39 @@ public final class CertificateIdentity {
     }
 
     public SSLContext createContext() throws GeneralSecurityException {
-        return material.createTlsContext(configuration);
+        material.requireTlsPurposes(configuration);
+        KeyMaterialEntry identity = material.read(configuration.identity());
+        List<X509Certificate> chain = identity.certificateChain();
+        if (chain.size() == 1 && isStorageCertificate(chain.getFirst())) {
+            throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
+        }
+        validateCertificateChain(chain, identity.publicKey(), issuerTrustAnchor());
+        char[] password = UUID.randomUUID().toString().toCharArray();
+        try {
+            KeyStore keyStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
+            keyStore.load(null, password);
+            keyStore.setKeyEntry(configuration.identity().alias(), identity.keyPair().getPrivate(), password,
+                    chain.toArray(Certificate[]::new));
+            KeyManagerFactory factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            factory.init(keyStore, password);
+            KeyStore trustStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
+            trustStore.load(null, password);
+            for (KeyMaterialId trustedCertificate : configuration.clientTrustAnchors()) {
+                trustStore.setCertificateEntry(
+                        trustedCertificate.alias() + "@" + trustedCertificate.version(),
+                        material.read(trustedCertificate).trustedCertificate());
+            }
+            TrustManagerFactory trustFactory = TrustManagerFactory.getInstance(
+                    TrustManagerFactory.getDefaultAlgorithm());
+            trustFactory.init(trustStore);
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(factory.getKeyManagers(), trustFactory.getTrustManagers(), null);
+            return context;
+        } catch (IOException e) {
+            throw new GeneralSecurityException("Cannot create TLS key store", e);
+        } finally {
+            Arrays.fill(password, '\0');
+        }
     }
 
     static boolean isStorageCertificate(X509Certificate certificate) {
