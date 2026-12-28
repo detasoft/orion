@@ -21,6 +21,7 @@ public final class BootstrapContext implements AutoCloseable {
     private static final String FAILURE_MESSAGE = "Bootstrap inputs are unavailable or invalid";
 
     private final S3Transport transport;
+    private final GitStorage storage;
     private final GitRepositories repositories = new GitRepositories();
     private final GitRepositoryFactory factory;
     private final OrionKeyMaterial keyMaterial;
@@ -49,19 +50,16 @@ public final class BootstrapContext implements AutoCloseable {
     BootstrapContext(BootstrapConfiguration configuration, Map<String, String> environment,
             boolean createIfMissing, OrionEventManager events, GitStorage storage, S3Transport transport) {
         this.transport = transport;
-        GitRepositoryFactory openedFactory = null;
-        BlobOrionConfigurationStorage xml = null;
+        this.storage = storage;
         try {
-            openedFactory = new GitRepositoryFactory(storage, environment,
+            factory = new GitRepositoryFactory(storage, environment,
                     ConfigurationContext.baseDirectory(configuration, environment));
-            factory = openedFactory;
-            xml = ConfigurationBootstrap.open(configuration, factory, repositories, createIfMissing);
+            configurationStorage = ConfigurationBootstrap.open(configuration, factory, repositories,
+                    createIfMissing);
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory, repositories,
                     createIfMissing, events);
-            configurationStorage = xml;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            try (transport; storage; GitRepositoryFactory git = openedFactory; repositories;
-                    BlobOrionConfigurationStorage opened = xml) {
+            try (BootstrapContext partial = this) {
                 throw new IllegalStateException(FAILURE_MESSAGE, failure);
             }
         }
@@ -100,8 +98,7 @@ public final class BootstrapContext implements AutoCloseable {
 
     @Override
     public void close() {
-        try (transport; GitStorage storage = factory.defaultStorage(); factory; repositories;
-                keyMaterial; configurationStorage) {
+        try (transport; storage; factory; repositories; keyMaterial; configurationStorage) {
             // Close subscriptions before repositories and their shared transport.
         }
     }

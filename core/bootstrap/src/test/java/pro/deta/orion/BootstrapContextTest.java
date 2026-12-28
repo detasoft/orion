@@ -703,6 +703,17 @@ class BootstrapContextTest {
     }
 
     @Test
+    void closesStorageWhenBaseDirectoryResolutionFailsBeforeFactoryCreation() {
+        BootstrapConfiguration configuration = configuration();
+        configuration.getBootstrap().setBaseDir("env:MISSING_BASE_DIR");
+        GitRepositories owner = new GitRepositories();
+        assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, owner))
+                .isInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Environment variable MISSING_BASE_DIR is not set");
+        assertThatThrownBy(owner::registeredNames).hasMessageContaining("closed");
+    }
+
+    @Test
     void closesOwnedS3BackendWhenBootstrapFails() {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getConfiguration().setPath("");
