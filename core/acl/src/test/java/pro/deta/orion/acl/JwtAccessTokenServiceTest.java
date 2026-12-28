@@ -231,7 +231,7 @@ class JwtAccessTokenServiceTest {
         String old = original.issue("alice", 600, null).value();
         KeyMaterialOperation rotation =
                 identity.material.open(new VcRevision.Stored(identity.material.revision()));
-        KeyMaterialId next = rotation.importKey(identity.active, rsaKeyPair());
+        KeyMaterialId next = rotation.material(identity.active).keyPair(rsaKeyPair());
         rotation.commit(VcChangeDescription.EMPTY);
         JwtAccessTokenService current = new JwtAccessTokenService(
                 identity.material.selectSigningKeys(List.of(identity.material.read(next).id(), identity.active)), CLOCK);
@@ -272,7 +272,8 @@ class JwtAccessTokenServiceTest {
         String oldToken = oldService.issue("alice", 600, null).value();
         KeyMaterialId next = new KeyMaterialId("server-signing-v2", 1);
         try (KeyMaterialOperation modification = identity.material.open(new VcRevision.Stored(identity.material.revision()))) {
-            modification.importKey(("server-signing-v2"), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, newKey);
+            modification.material(("server-signing-v2"), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                    .keyPair(newKey);
             modification.commit(VcChangeDescription.EMPTY);
         }
 
@@ -482,7 +483,8 @@ class JwtAccessTokenServiceTest {
                     KeyMaterialId descriptor = entry.getKey().equals(activeKeyId)
                             ? active : new KeyMaterialId((entry.getKey()), 1);
                     if (!descriptor.equals(active)) retained.add(descriptor);
-                    modification.importKey(descriptor.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, entry.getValue());
+                    modification.material(descriptor.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .keyPair(entry.getValue());
                 }
                 modification.commit(VcChangeDescription.EMPTY);
             }

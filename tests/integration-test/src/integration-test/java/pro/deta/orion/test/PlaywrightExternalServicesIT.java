@@ -70,8 +70,10 @@ class PlaywrightExternalServicesIT {
         KeyMaterialId certificateIdentity = new KeyMaterialId("acme-identity", 1);
         try (TestServerIdentityMaterial identity = TestServerIdentityMaterial.open(configuration)) {
             try (KeyMaterialOperation modification = identity.material().open(new VcRevision.Stored(identity.material().revision()))) {
-                modification.generateKey("acme-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048);
-                modification.generateKey("acme-identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("acme-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
+                modification.material("acme-identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             runPlaywright(configuration, identity, rootKey, fixtureRoot, caRoot);

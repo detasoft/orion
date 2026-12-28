@@ -60,8 +60,10 @@ class KeyMaterialRepositoryTest {
                 KeyMaterialOperation stale = repository.open(new VcRevision.Absent())) {
             assertThat(first.revision()).isEqualTo(new VcRevision.Absent());
             assertThat(first.sourceMissing()).isTrue();
-            first.generateKey("first", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256);
-            stale.generateKey("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256);
+            first.material("first", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
+                    .generate(256);
+            stale.material("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
+                    .generate(256);
             VcRevision.Stored saved = first.commit(VcChangeDescription.EMPTY);
             assertThat(repository.revision()).isEqualTo(saved.value());
             assertThat(stale.sourceMissing()).isTrue();
@@ -111,12 +113,14 @@ class KeyMaterialRepositoryTest {
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
                      writerSource, new KeyMaterialCodec(options), runtime.events))) {
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.generateKey("first", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("first", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             initial = read(writerSource);
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.generateKey("second", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("second", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             updated = read(writerSource);
@@ -160,13 +164,13 @@ class KeyMaterialRepositoryTest {
                         source, new KeyMaterialCodec(options), runtime.events);
                 KeyMaterialOperation reader = repository.open(new VcRevision.Latest());
                 KeyMaterialOperation writer = repository.open(new VcRevision.Latest())) {
-            writer.generateKey("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES, 256);
+            writer.material("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES).generate(256);
             VcRevision.Stored saved = writer.commit(VcChangeDescription.EMPTY);
             assertThat(reader.contains("saved")).isFalse();
             assertThat(repository.find("saved")).isPresent();
-            reader.generateKey("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES, 256);
+            reader.material("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES).generate(256);
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.commit(VcChangeDescription.EMPTY))
                     .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
             assertThat(repository.revision()).isEqualTo(saved.value());
@@ -182,12 +186,12 @@ class KeyMaterialRepositoryTest {
                         source, new KeyMaterialCodec(options), runtime.events)) {
             byte[] saved;
             try (KeyMaterialOperation operation = repository.open(new VcRevision.Latest())) {
-                operation.generateKey("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES, 256);
+                operation.material("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES).generate(256);
                 operation.commit(VcChangeDescription.EMPTY);
                 saved = read(source);
-                operation.generateKey("pending", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES, 256);
+                operation.material("pending", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES).generate(256);
                 assertThat(operation.contains("pending")).isTrue();
                 assertThat(repository.find("pending")).isEmpty();
                 assertThat(read(source)).isEqualTo(saved);

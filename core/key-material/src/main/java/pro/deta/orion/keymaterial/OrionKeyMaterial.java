@@ -201,10 +201,10 @@ public class OrionKeyMaterial implements AutoCloseable {
             throws IOException, GeneralSecurityException {
         if (!sshHostKeyPairs(aliases).isEmpty()) return;
         try (KeyMaterialOperation operation = open(new VcRevision.Stored(revision()))) {
-            operation.generateKey("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                    KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-            operation.generateKey("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                    KeyMaterialAlgorithm.EC, KeyMaterialConstants.EC_KEY_SIZE_BITS);
+            operation.material("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.RSA).generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+            operation.material("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.EC).generate(KeyMaterialConstants.EC_KEY_SIZE_BITS);
             operation.commit(VcChangeDescription.EMPTY);
         }
     }

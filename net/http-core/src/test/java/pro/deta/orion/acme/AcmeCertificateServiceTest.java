@@ -241,7 +241,9 @@ class AcmeCertificateServiceTest {
                         assertThat(material.contains(ACCOUNT)).isTrue();
                         assertThat(material.contains(IDENTITY)).isTrue();
                         try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                            modification.generateKey(("other-account"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA, 2048);
+                            modification.material(("other-account"),
+                                    Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA)
+                                    .generate(2048);
                             modification.commit(VcChangeDescription.EMPTY);
                         }
                     } catch (IOException | GeneralSecurityException failure) {
@@ -264,7 +266,8 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial material = owner(events.pkcs12Store("test-password".toCharArray()))) {
             KeyMaterialId signing = new KeyMaterialId((ACCOUNT.alias()), 1);
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey((ACCOUNT.alias()), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material((ACCOUNT.alias()), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             String version = material.revision();
@@ -289,7 +292,8 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial material = owner(store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
                 KeyMaterialId mismatched = new KeyMaterialId(ROOT.alias(), 1);
-                modification.setTrustedCertificate(ROOT.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, issuer.root.certificate());
+                modification.material(ROOT.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
+                        .trustedCertificate(issuer.root.certificate());
                 modification.commit(VcChangeDescription.EMPTY);
             }
             AcmeCertificateService service = new AcmeCertificateService(desiredState(false,

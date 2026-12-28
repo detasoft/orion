@@ -21,6 +21,7 @@ import java.security.cert.X509Certificate;
 import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -62,108 +63,143 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
         repository.requireMatches(id.alias(), read(id), purposes, algorithm);
     }
 
-    public synchronized KeyMaterialId generateKey(String alias, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, int keySize) throws GeneralSecurityException {
-        requireOpen();
-        KeyMaterialId id = new KeyMaterialId(alias, 1);
-        if (find(id.alias()) != null) {
-            repository.requireMatches(id.alias(), repository.describe(requireEntry(id)), purposes, algorithm);
-            return id;
+    /** Starts a new alias with the given purposes and algorithm. */
+    public Draft material(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm) {
+        return new Draft(alias, purposes, algorithm, null);
+    }
+
+    /** Starts the next version of an existing key, keeping its purposes, algorithm and stored attributes. */
+    public Draft material(KeyMaterialId id) {
+        return new Draft(null, null, null, Objects.requireNonNull(id, "id"));
+    }
+
+    /** One key to add to this operation; nothing is checked until a terminal method supplies the content. */
+    public final class Draft {
+        private final String alias;
+        private final Set<KeyMaterialPurpose> purposes;
+        private final KeyMaterialAlgorithm algorithm;
+        private final KeyMaterialId source;
+
+        private Draft(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
+                KeyMaterialId source) {
+            this.alias = alias;
+            this.purposes = purposes == null ? null : new HashSet<>(purposes);
+            this.algorithm = algorithm;
+            this.source = source;
         }
-        return add(id.alias(), prepareKey(id.alias(), purposes, algorithm, keySize), false);
-    }
 
-    public synchronized KeyMaterialId importKey(String alias, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, KeyPair keyPair) throws GeneralSecurityException {
-        requireOpen();
-        alias = requireNewAlias(alias);
-        return add(alias, preparePrivateKey(alias, purposes, algorithm, keyPair), false);
-    }
+        /** Generates a key for a new alias; an existing alias that matches is returned unchanged. */
+        public KeyMaterialId generate(int keySize) throws GeneralSecurityException {
+            synchronized (KeyMaterialOperation.this) {
+                requireOpen();
+                if (source != null) throw new IllegalArgumentException("Generated material requires a new alias");
+                KeyMaterialId id = new KeyMaterialId(alias, 1);
+                KeyMaterialRepository.requireMaterial(id.alias(), purposes, algorithm);
+                if (find(id.alias()) != null) {
+                    repository.requireMatches(id.alias(), repository.describe(requireEntry(id)), purposes,
+                            algorithm);
+                    return id;
+                }
+                return add(id.alias(), prepareKey(id.alias(), purposes, algorithm, keySize), false);
+            }
+        }
 
-    public synchronized KeyMaterialId importKey(KeyMaterialId id, KeyPair keyPair)
-            throws GeneralSecurityException {
-        requireOpen();
-        KeyMaterialEntry existing = repository.describe(requireEntry(id));
-        KeyStore.PrivateKeyEntry prepared = preparePrivateKey(id.alias(), existing.purposes(),
-                existing.algorithm(), keyPair);
-        return add(id.alias(), new KeyStore.PrivateKeyEntry(prepared.getPrivateKey(),
-                prepared.getCertificateChain(), existing.content().getAttributes()), false);
-    }
+        public KeyMaterialId keyPair(KeyPair keyPair) throws GeneralSecurityException {
+            synchronized (KeyMaterialOperation.this) {
+                Target target = target();
+                return store(target, preparePrivateKey(target.alias(), target.purposes(), target.algorithm(),
+                        keyPair));
+            }
+        }
 
-    public synchronized KeyMaterialId importKey(String alias, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, char[] privateKeyPem) throws GeneralSecurityException {
-        try {
+        /** Imports an RSA private key from PEM or JWK text and clears the input whatever the outcome. */
+        public KeyMaterialId keyPair(char[] privateKeyPem) throws GeneralSecurityException {
+            try {
+                synchronized (KeyMaterialOperation.this) {
+                    requireOpen();
+                    if (privateKeyPem == null || privateKeyPem.length == 0) {
+                        throw new IllegalArgumentException("Private key input must not be empty");
+                    }
+                    Target target = target();
+                    if (target.algorithm() != KeyMaterialAlgorithm.RSA) {
+                        throw new IllegalArgumentException("PEM and JWK import requires RSA material");
+                    }
+                    return store(target, preparePrivateKey(target.alias(), target.purposes(), target.algorithm(),
+                            OrionKeyMaterial.readRsaPrivateKey(privateKeyPem)));
+                }
+            } finally {
+                if (privateKeyPem != null) Arrays.fill(privateKeyPem, '\0');
+            }
+        }
+
+        public KeyMaterialId secretKey(SecretKey key) throws GeneralSecurityException {
+            synchronized (KeyMaterialOperation.this) {
+                Target target = target();
+                return store(target, prepareSecretKey(target.alias(), target.purposes(), target.algorithm(), key));
+            }
+        }
+
+        public KeyMaterialId trustedCertificate(X509Certificate certificate) throws GeneralSecurityException {
+            synchronized (KeyMaterialOperation.this) {
+                Target target = target();
+                return store(target, prepareTrustedCertificate(target.alias(), target.purposes(),
+                        target.algorithm(), certificate));
+            }
+        }
+
+        /** Installs an issued chain on the exact version this draft started from. */
+        public KeyMaterialId certificateChain(List<? extends Certificate> chain, Optional<KeyMaterialId> issuer)
+                throws GeneralSecurityException {
+            synchronized (KeyMaterialOperation.this) {
+                requireOpen();
+                if (source == null) {
+                    throw new IllegalArgumentException("Certificate chains require existing key material");
+                }
+                KeyMaterialEntry existing = repository.describe(requireEntry(source));
+                if (existing.purposes().contains(KeyMaterialPurpose.TRUST_ANCHOR)
+                        || (!existing.purposes().contains(KeyMaterialPurpose.TLS_IDENTITY)
+                                && !existing.purposes().contains(KeyMaterialPurpose.CERTIFICATE_AUTHORITY))) {
+                    throw new IllegalArgumentException("Certificate chains require TLS identity or CA material");
+                }
+                if (issuer == null) throw new IllegalArgumentException("Issuer optional must not be null");
+                Optional<X509Certificate> root = Optional.empty();
+                if (issuer.isPresent()) {
+                    KeyMaterialEntry trusted = repository.describe(requireEntry(issuer.orElseThrow()));
+                    if (!trusted.purposes().contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
+                        throw new IllegalArgumentException("Issuer must have TRUST_ANCHOR purpose");
+                    }
+                    root = Optional.of(trusted.trustedCertificate());
+                }
+                List<X509Certificate> certificates = CertificateIdentity.requireX509Chain(chain);
+                KeyPair keyPair = existing.keyPair();
+                CertificateIdentity.validateCertificateChain(certificates, keyPair.getPublic(), root);
+                return store(new Target(source.alias(), existing.purposes(), existing.algorithm(),
+                        existing.content().getAttributes()), prepareCertificateChain(source.alias(),
+                        existing.purposes(), existing.algorithm(), keyPair, certificates));
+            }
+        }
+
+        private Target target() throws GeneralSecurityException {
             requireOpen();
-            if (privateKeyPem == null || privateKeyPem.length == 0) {
-                throw new IllegalArgumentException("Private key input must not be empty");
+            if (source == null) {
+                String normalized = requireNewAlias(alias);
+                KeyMaterialRepository.requireMaterial(normalized, purposes, algorithm);
+                return new Target(normalized, purposes, algorithm, null);
             }
-            if (algorithm != KeyMaterialAlgorithm.RSA) {
-                throw new IllegalArgumentException("PEM and JWK import requires RSA material");
-            }
-            return importKey(alias, purposes, algorithm, OrionKeyMaterial.readRsaPrivateKey(privateKeyPem));
-        } finally {
-            if (privateKeyPem != null) Arrays.fill(privateKeyPem, '\0');
+            KeyMaterialEntry existing = repository.describe(requireEntry(source));
+            return new Target(source.alias(), existing.purposes(), existing.algorithm(),
+                    existing.content().getAttributes());
         }
     }
 
-    public synchronized KeyMaterialId importSecretKey(String alias, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, SecretKey key) throws GeneralSecurityException {
-        requireOpen();
-        alias = requireNewAlias(alias);
-        return add(alias, prepareSecretKey(alias, purposes, algorithm, key), false);
-    }
+    /** Where prepared content goes; attributes are those of the replaced version, or null for a new alias. */
+    private record Target(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
+            Set<KeyStore.Entry.Attribute> attributes) {}
 
-    public synchronized KeyMaterialId importSecretKey(KeyMaterialId id, SecretKey key)
-            throws GeneralSecurityException {
-        requireOpen();
-        KeyMaterialEntry existing = repository.describe(requireEntry(id));
-        KeyStore.SecretKeyEntry prepared = prepareSecretKey(id.alias(), existing.purposes(),
-                existing.algorithm(), key);
-        return add(id.alias(), new KeyStore.SecretKeyEntry(prepared.getSecretKey(),
-                existing.content().getAttributes()), false);
-    }
-
-    public synchronized KeyMaterialId setTrustedCertificate(String alias, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, X509Certificate certificate) throws GeneralSecurityException {
-        requireOpen();
-        alias = requireNewAlias(alias);
-        return add(alias, prepareTrustedCertificate(alias, purposes, algorithm, certificate), false);
-    }
-
-    public synchronized KeyMaterialId setTrustedCertificate(KeyMaterialId id, X509Certificate certificate)
-            throws GeneralSecurityException {
-        requireOpen();
-        KeyMaterialEntry existing = repository.describe(requireEntry(id));
-        prepareTrustedCertificate(id.alias(), existing.purposes(), existing.algorithm(), certificate);
-        return add(id.alias(), new KeyStore.TrustedCertificateEntry(certificate,
-                existing.content().getAttributes()), false);
-    }
-
-    public synchronized KeyMaterialId installCertificateChain(KeyMaterialId identity,
-            List<? extends Certificate> chain, Optional<KeyMaterialId> issuer) throws GeneralSecurityException {
-        requireOpen();
-        KeyMaterialEntry existing = repository.describe(requireEntry(identity));
-        if (existing.purposes().contains(KeyMaterialPurpose.TRUST_ANCHOR)
-                || (!existing.purposes().contains(KeyMaterialPurpose.TLS_IDENTITY)
-                        && !existing.purposes().contains(KeyMaterialPurpose.CERTIFICATE_AUTHORITY))) {
-            throw new IllegalArgumentException("Certificate chains require TLS identity or CA material");
-        }
-        if (issuer == null) throw new IllegalArgumentException("Issuer optional must not be null");
-        Optional<X509Certificate> root = Optional.empty();
-        if (issuer.isPresent()) {
-            KeyMaterialEntry trusted = repository.describe(requireEntry(issuer.orElseThrow()));
-            if (!trusted.purposes().contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
-                throw new IllegalArgumentException("Issuer must have TRUST_ANCHOR purpose");
-            }
-            root = Optional.of(trusted.trustedCertificate());
-        }
-        List<X509Certificate> certificates = CertificateIdentity.requireX509Chain(chain);
-        KeyPair keyPair = existing.keyPair();
-        CertificateIdentity.validateCertificateChain(certificates, keyPair.getPublic(), root);
-        KeyStore.PrivateKeyEntry prepared = prepareCertificateChain(identity.alias(), existing.purposes(),
-                existing.algorithm(), keyPair, certificates);
-        return add(identity.alias(), new KeyStore.PrivateKeyEntry(prepared.getPrivateKey(),
-                prepared.getCertificateChain(), existing.content().getAttributes()), false);
+    private KeyMaterialId store(Target target, KeyStore.Entry prepared) throws GeneralSecurityException {
+        KeyStore.Entry entry = target.attributes() == null
+                ? prepared : KeyMaterialRepository.withAttributes(prepared, target.attributes());
+        return add(target.alias(), entry, false);
     }
 
     public synchronized KeyMaterialId delete(KeyMaterialId id) throws GeneralSecurityException {
@@ -236,7 +272,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     private KeyStore.Entry prepareKey(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm, int keySize)
             throws GeneralSecurityException {
-        KeyMaterialRepository.requireMaterial(alias, purposes, algorithm);
         if (purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
             throw new IllegalArgumentException("Trust anchors cannot be private key material");
         }
@@ -254,7 +289,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     private KeyStore.PrivateKeyEntry preparePrivateKey(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm, KeyPair pair)
             throws GeneralSecurityException {
-        KeyMaterialRepository.requireMaterial(alias, purposes, algorithm);
         if (purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
             throw new IllegalArgumentException("Trust anchors cannot be private key material");
         }
@@ -273,7 +307,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     private KeyStore.PrivateKeyEntry prepareCertificateChain(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm, KeyPair pair,
             List<? extends Certificate> chain) throws GeneralSecurityException {
-        KeyMaterialRepository.requireMaterial(alias, purposes, algorithm);
         if (purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
             throw new IllegalArgumentException("Trust anchors cannot be private key material");
         }
@@ -284,7 +317,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     private KeyStore.SecretKeyEntry prepareSecretKey(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm, SecretKey key)
             throws GeneralSecurityException {
-        KeyMaterialRepository.requireMaterial(alias, purposes, algorithm);
         if (!purposes.contains(KeyMaterialPurpose.CONFIGURATION_CIPHER)) {
             throw new IllegalArgumentException("Secret key material must be an AES configuration cipher");
         }
@@ -297,7 +329,6 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     private KeyStore.TrustedCertificateEntry prepareTrustedCertificate(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
             X509Certificate certificate) throws GeneralSecurityException {
-        KeyMaterialRepository.requireMaterial(alias, purposes, algorithm);
         if (!purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
             throw new IllegalArgumentException("Trusted certificates require TRUST_ANCHOR purpose");
         }

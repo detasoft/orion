@@ -256,8 +256,10 @@ class GitBlobStorageTest {
                              fixture.repository().ref(REF).file("orion.xml")),
                      testRuntime.unstartedEvents())) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048);
-                modification.generateKey("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
+                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material,
@@ -368,8 +370,8 @@ class GitBlobStorageTest {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
                 assertThat(modification.revision()).isEqualTo(base);
                 assertThat(modification.sourceMissing()).isTrue();
-                modification.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA).generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             try (KeyMaterialOperation saved = material.open(new VcRevision.Latest())) {
@@ -605,7 +607,8 @@ class GitBlobStorageTest {
                      new KeyMaterialCodec(options),
                      testRuntime.unstartedEvents()))) {
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.generateKey("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             Fixture fixture = fixture(Map.of(MATERIAL_PATH, open(external).readContent()));
@@ -614,13 +617,15 @@ class GitBlobStorageTest {
                     new KeyMaterialCodec(options),
                     testRuntime.events()))) {
                 try (KeyMaterialOperation modification = running.open(new VcRevision.Stored(running.revision()))) {
-                    modification.generateKey("local", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material("local", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 testRuntime.awaitEvents();
                 String localRevision = running.revision();
                 try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.generateKey("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 {
@@ -661,7 +666,8 @@ class GitBlobStorageTest {
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
                      external, new KeyMaterialCodec(options), testRuntime.unstartedEvents()))) {
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.generateKey("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             Fixture fixture = fixture(Map.of(MATERIAL_PATH, open(external).readContent()));
@@ -669,7 +675,8 @@ class GitBlobStorageTest {
                     fixture.store(), new KeyMaterialCodec(options), testRuntime.events()))) {
                 pro.deta.orion.keymaterial.KeyMaterialOperation stale = running.open(new VcRevision.Stored(running.revision()));
                 try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.generateKey("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 {

@@ -72,9 +72,9 @@ public final class OrionAdminKeyMaterialRoute extends BaseAdminRoute {
                     throw new IllegalArgumentException("Key material name already exists");
                 }
                 if (privateKeyPem == null || privateKeyPem.length == 0) {
-                    modification.generateKey(alias, purposes, KeyMaterialAlgorithm.RSA, 3072);
+                    modification.material(alias, purposes, KeyMaterialAlgorithm.RSA).generate(3072);
                 } else {
-                    modification.importKey(alias, purposes, KeyMaterialAlgorithm.RSA, privateKeyPem);
+                    modification.material(alias, purposes, KeyMaterialAlgorithm.RSA).keyPair(privateKeyPem);
                 }
                 modification.commit(VcChangeDescription.EMPTY);
             }

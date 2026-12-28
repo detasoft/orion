@@ -207,7 +207,8 @@ class KeyMaterialBootstrapTest {
                      new KeyMaterialCodec(options),
                      events))) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey("other-signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("other-signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
         }

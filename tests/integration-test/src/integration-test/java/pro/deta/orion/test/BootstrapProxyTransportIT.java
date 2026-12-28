@@ -78,8 +78,8 @@ class BootstrapProxyTransportIT {
             OrionKeyMaterial material = identity.material();
             KeyMaterialId key;
             try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                key = edit.generateKey("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
-                        KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                key = edit.material("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
+                        KeyMaterialAlgorithm.RSA).generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                 edit.commit(VcChangeDescription.EMPTY);
             }
             TestBearerTokens.enrollRootKey(upstream.accessControlService(),

@@ -73,15 +73,15 @@ class BlobOrionConfigurationStorageTest {
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
                 KeyMaterialId first;
                 try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
-                    first = keys.generateKey("web", Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                            KeyMaterialAlgorithm.RSA, 2048);
+                    first = keys.material("web", Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                            KeyMaterialAlgorithm.RSA).generate(2048);
                     keys.commit(VcChangeDescription.EMPTY);
                 }
                 OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material, runtime.events());
                 runtime.own(editor::onStop);
                 editor.onStart();
                 try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
-                    keys.importKey(first, material.read(first).keyPair());
+                    keys.material(first).keyPair(material.read(first).keyPair());
                     keys.commit(VcChangeDescription.EMPTY);
                 }
                 assertThat(editor.current().result().valueOrFailure("configured")

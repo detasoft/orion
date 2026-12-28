@@ -58,7 +58,8 @@ class AcmeCertificateSettingsTest {
     void selectsStoredAccountKeyPersistsItsReferenceAndReusesItForIssuance() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
             try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.generateKey("existing-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 3072);
+                modification.material("existing-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
+                        .generate(3072);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             KeyMaterialId reference = new KeyMaterialId("existing-account", 1);

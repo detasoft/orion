@@ -300,8 +300,8 @@ class GitSshTransportStateMachineTest {
         events.own(keys);
         try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
             for (int i = 0; i < pairs.length; i++) {
-                operation.importKey("host-" + i, Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.RSA, pairs[i]);
+                operation.material("host-" + i, Set.of(KeyMaterialPurpose.SSH_HOST),
+                        KeyMaterialAlgorithm.RSA).keyPair(pairs[i]);
             }
             operation.commit(VcChangeDescription.EMPTY);
         }

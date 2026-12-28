@@ -35,11 +35,12 @@ class KeyMaterialVersionTest {
         KeyMaterialId secondId;
         try (OrionKeyMaterial material = open(source)) {
             KeyMaterialOperation initial = material.open(new VcRevision.Stored(material.revision()));
-            firstId = initial.setTrustedCertificate("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, first);
+            firstId = initial.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
+                    .trustedCertificate(first);
             initial.commit(VcChangeDescription.EMPTY);
             String revision = material.revision();
             KeyMaterialOperation renewal = material.open(new VcRevision.Stored(revision));
-            secondId = renewal.setTrustedCertificate(root, second);
+            secondId = renewal.material(root).trustedCertificate(second);
             renewal.commit(VcChangeDescription.EMPTY);
             assertThat(firstId).isEqualTo(new KeyMaterialId("root", 1));
             assertThat(secondId).isEqualTo(new KeyMaterialId("root", 2));
@@ -69,15 +70,18 @@ class KeyMaterialVersionTest {
         KeyMaterialId next;
         try (OrionKeyMaterial material = open(source)) {
             KeyMaterialOperation initial = material.open(new VcRevision.Stored(material.revision()));
-            initial.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, 2048);
-            initial.generateKey("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, 2048);
+            initial.material("signing",
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
+                    .generate(2048);
+            initial.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
+                    .generate(2048);
             initial.commit(VcChangeDescription.EMPTY);
             oldSignature = material.sign(signing, payload);
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
             KeyMaterialOperation rotation = material.open(new VcRevision.Stored(material.revision()));
             KeyMaterialId subset = new KeyMaterialId(signing.alias(), signing.version());
-            next = rotation.importKey(subset, generator.generateKeyPair());
+            next = rotation.material(subset).keyPair(generator.generateKeyPair());
             rotation.commit(VcChangeDescription.EMPTY);
             KeyMaterialId active = material.read(next).id();
             assertThat(next).isEqualTo(new KeyMaterialId("signing", 2));
@@ -100,10 +104,10 @@ class KeyMaterialVersionTest {
     void deletingAnAliasHidesEveryVersionThatDiffersOnlyByCase() throws Exception {
         try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
             try (KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-                operation.generateKey("\u03c3", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES, 256);
-                KeyMaterialId replaced = operation.importSecretKey(new KeyMaterialId("\u03c2", 1),
-                        javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+                operation.material("\u03c3", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES).generate(256);
+                KeyMaterialId replaced = operation.material(new KeyMaterialId("\u03c2", 1))
+                        .secretKey(javax.crypto.KeyGenerator.getInstance("AES").generateKey());
                 operation.delete(replaced);
                 operation.commit(VcChangeDescription.EMPTY);
             }

@@ -464,8 +464,8 @@ class BootstrapContextTest {
                              new KeyMaterialCodec(options),
                              testRuntime.unstartedEvents()))) {
                     try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                        modification.generateKey("server-signing-v2", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                                KeyMaterialAlgorithm.RSA, 2048);
+                        modification.material("server-signing-v2", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                                KeyMaterialAlgorithm.RSA).generate(2048);
                         modification.commit(VcChangeDescription.EMPTY);
                     }
                 }
@@ -1157,8 +1157,8 @@ class BootstrapContextTest {
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
                      staged, new KeyMaterialCodec(options), testRuntime.events()));
              KeyMaterialOperation edit = writer.open(new VcRevision.Stored(writer.revision()))) {
-            edit.generateKey(identity.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                    KeyMaterialAlgorithm.RSA, 2048);
+            edit.material(identity.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                    KeyMaterialAlgorithm.RSA).generate(2048);
             edit.commit(VcChangeDescription.EMPTY);
         }
         OrionHttpsConfiguration https = new OrionHttpsConfiguration(false, "localhost", 8443, null,
@@ -1581,12 +1581,12 @@ class BootstrapContextTest {
                  OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                          store, new KeyMaterialCodec(options), fixtureRuntime.events()))) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                    modification.material(KeyMaterialBootstrap.signingKeys(
                             configuration.getBootstrap().getKeyMaterial()).getFirst().alias(),
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA).generate(2048);
                     for (KeyMaterialId descriptor : descriptors) {
-                        modification.generateKey(descriptor.alias(), Set.of(KeyMaterialPurpose.SSH_HOST),
-                                KeyMaterialAlgorithm.RSA, 2048);
+                        modification.material(descriptor.alias(), Set.of(KeyMaterialPurpose.SSH_HOST),
+                                KeyMaterialAlgorithm.RSA).generate(2048);
                     }
                     modification.commit(VcChangeDescription.EMPTY);
                 }

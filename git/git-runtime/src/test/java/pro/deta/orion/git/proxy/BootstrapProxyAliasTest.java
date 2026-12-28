@@ -142,10 +142,10 @@ class BootstrapProxyAliasTest {
             KeyMaterialId first;
             KeyMaterialId host;
             try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                first = edit.generateKey("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
-                        KeyMaterialAlgorithm.ED25519, 0);
-                host = edit.generateKey("host", Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.ED25519, 0);
+                first = edit.material("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
+                        KeyMaterialAlgorithm.ED25519).generate(0);
+                host = edit.material("host", Set.of(KeyMaterialPurpose.SSH_HOST),
+                        KeyMaterialAlgorithm.ED25519).generate(0);
                 edit.commit(VcChangeDescription.EMPTY);
             }
             try (GitCredentials credentials = latest.authorize()) {

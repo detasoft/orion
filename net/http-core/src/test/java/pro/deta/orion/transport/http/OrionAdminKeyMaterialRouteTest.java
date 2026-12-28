@@ -47,8 +47,12 @@ class OrionAdminKeyMaterialRouteTest {
     void exposesOnlyPublicInventoryToApplicationAdmins() throws Exception {
         try (OrionKeyMaterial material = open(events.pkcs12Store("test-password".toCharArray()))) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey("acme-identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY, KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
-                modification.generateKey(material.configurationCipherKey().alias(), Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256);
+                modification.material("acme-identity",
+                        Set.of(KeyMaterialPurpose.TLS_IDENTITY, KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
+                modification.material(material.configurationCipherKey().alias(),
+                        Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
+                        .generate(256);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             OrionAdminKeyMaterialRoute route = new OrionAdminKeyMaterialRoute(material, new ObjectMapper());
@@ -71,7 +75,8 @@ class OrionAdminKeyMaterialRouteTest {
         try (OrionKeyMaterial material = open(events.pkcs12Store("test-password".toCharArray()))) {
             KeyMaterialId identity = new KeyMaterialId("identity", 1);
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             TestCertificateChain.Authority root =
@@ -79,7 +84,7 @@ class OrionAdminKeyMaterialRouteTest {
             X509Certificate leaf = TestCertificateChain.leaf(
                     "orion.test", material.read(identity).keyPair(), root);
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.installCertificateChain(identity, List.of(leaf), java.util.Optional.empty());
+                modification.material(identity).certificateChain(List.of(leaf), java.util.Optional.empty());
                 modification.commit(VcChangeDescription.EMPTY);
             }
             KeyMaterialInventoryEntry entry = KeyMaterialInventoryFormatter.format(material).getFirst();

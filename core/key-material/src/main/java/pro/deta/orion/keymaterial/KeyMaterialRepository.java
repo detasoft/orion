@@ -314,8 +314,8 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private void addCipherIfAbsent(String alias) throws IOException, GeneralSecurityException {
         try (KeyMaterialOperation operation = open(new VcRevision.Latest())) {
             if (operation.contains(alias)) return;
-            operation.generateKey(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES, 256);
+            operation.material(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES).generate(256);
             operation.commit(VcChangeDescription.EMPTY);
         } catch (BlobStorageConflictException conflict) {
             if (find(alias).isEmpty()) throw conflict;
@@ -380,15 +380,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 .encodeToString(alias.getBytes(StandardCharsets.UTF_8))
                 + ";" + addition.version() + ";" + addition.deleted();
         attributes.add(new PKCS12Attribute(ADDITION_ATTRIBUTE_OID, metadata));
-        KeyStore.Entry entry = switch (addition.entry()) {
-            case KeyStore.PrivateKeyEntry key -> new KeyStore.PrivateKeyEntry(
-                    key.getPrivateKey(), key.getCertificateChain(), attributes);
-            case KeyStore.SecretKeyEntry secret -> new KeyStore.SecretKeyEntry(secret.getSecretKey(),
-                    attributes);
-            case KeyStore.TrustedCertificateEntry trusted -> new KeyStore.TrustedCertificateEntry(
-                    trusted.getTrustedCertificate(), attributes);
-            default -> throw new GeneralSecurityException("Unknown key material entry type");
-        };
+        KeyStore.Entry entry = withAttributes(addition.entry(), attributes);
         char[] password = codec.password();
         try {
             KeyStore.ProtectionParameter protection = entry instanceof KeyStore.TrustedCertificateEntry
@@ -397,6 +389,19 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         } finally {
             clear(password);
         }
+    }
+
+    static KeyStore.Entry withAttributes(KeyStore.Entry entry, Set<KeyStore.Entry.Attribute> attributes)
+            throws GeneralSecurityException {
+        return switch (entry) {
+            case KeyStore.PrivateKeyEntry key -> new KeyStore.PrivateKeyEntry(
+                    key.getPrivateKey(), key.getCertificateChain(), attributes);
+            case KeyStore.SecretKeyEntry secret -> new KeyStore.SecretKeyEntry(secret.getSecretKey(),
+                    attributes);
+            case KeyStore.TrustedCertificateEntry trusted -> new KeyStore.TrustedCertificateEntry(
+                    trusted.getTrustedCertificate(), attributes);
+            default -> throw new GeneralSecurityException("Unknown key material entry type");
+        };
     }
 
     private static List<String> physicalAliases(KeyStore source) throws GeneralSecurityException {

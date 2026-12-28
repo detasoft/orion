@@ -370,7 +370,8 @@ class JettyHTTPServerIT {
     void failsHttpsStartupForStorageOnlyIdentity() throws Exception {
         try (OrionKeyMaterial owner = owner(testRuntime.pkcs12Store("test-password".toCharArray()))) {
             try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.generateKey(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             JettyHTTPServer server = server(
@@ -1064,7 +1065,8 @@ class JettyHTTPServerIT {
                 TestCertificateChain.Authority serverRoot = TestCertificateChain.root("Server Root");
                 TestCertificateChain.Authority clientRoot = TestCertificateChain.root("Client Root");
                 try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                    modification.generateKey(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 KeyPair identityKey = owner.read(IDENTITY).keyPair();
@@ -1078,8 +1080,9 @@ class JettyHTTPServerIT {
                 KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()));
                 KeyMaterialId identityId;
                 try {
-                    modification.setTrustedCertificate(("server-root-v1"), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, serverRoot.certificate());
-                    identityId = modification.installCertificateChain(IDENTITY, List.of(serverCertificate),
+                    modification.material(("server-root-v1"), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
+                            .trustedCertificate(serverRoot.certificate());
+                    identityId = modification.material(IDENTITY).certificateChain(List.of(serverCertificate),
                             Optional.of(SERVER_ROOT));
                     modification.commit(VcChangeDescription.EMPTY);
                 } finally {
@@ -1108,7 +1111,8 @@ class JettyHTTPServerIT {
         try {
             if (!material.contains(SIGNING)) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey(("server-signing-v1"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material(("server-signing-v1"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
             }

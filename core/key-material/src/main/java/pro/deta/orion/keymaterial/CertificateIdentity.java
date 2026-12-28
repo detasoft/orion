@@ -55,20 +55,20 @@ public final class CertificateIdentity {
                 KeyMaterialId descriptor = issuer.orElseThrow();
                 KeyMaterialId id;
                 if (modification.contains(descriptor.alias())) {
-                    id = modification.setTrustedCertificate(descriptor, root.orElseThrow());
+                    id = modification.material(descriptor).trustedCertificate(root.orElseThrow());
                 } else {
                     if (descriptor.version() != 1) {
                         throw new GeneralSecurityException("Key material version not found: " + descriptor);
                     }
-                    id = modification.setTrustedCertificate(descriptor.alias(),
+                    id = modification.material(descriptor.alias(),
                             java.util.Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                            KeyMaterialAlgorithm.fromKeyAlgorithm(root.orElseThrow().getPublicKey().getAlgorithm()),
-                            root.orElseThrow());
+                            KeyMaterialAlgorithm.fromKeyAlgorithm(root.orElseThrow().getPublicKey().getAlgorithm()))
+                                    .trustedCertificate(root.orElseThrow());
                 }
                 issuer = Optional.of(id);
             }
             KeyMaterialId id =
-                    modification.installCertificateChain(configuration.identity(), validated, issuer);
+                    modification.material(configuration.identity()).certificateChain(validated, issuer);
             modification.commit(VcChangeDescription.EMPTY);
             return new CertificateIdentity(material,
                     new TlsMaterialConfiguration(id,

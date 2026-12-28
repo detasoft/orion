@@ -46,7 +46,8 @@ class AcmeConfigurationTest {
         OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
             try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.generateKey("other-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 3072);
+                modification.material("other-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
+                        .generate(3072);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             TestConfiguration desired = new TestConfiguration(events,
@@ -84,8 +85,10 @@ class AcmeConfigurationTest {
                     List.of(), List.of()), List.of());
             KeyMaterialId account = new KeyMaterialId("account", 1);
             try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.generateKey("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048);
-                modification.generateKey("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048);
+                modification.material("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
+                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
+                        .generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             byte[] accountKey = owner.read(account).keyPair().getPublic().getEncoded();

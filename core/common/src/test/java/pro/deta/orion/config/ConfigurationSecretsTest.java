@@ -165,7 +165,7 @@ class ConfigurationSecretsTest {
         javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance("AES");
         generator.init(256);
         KeyMaterialOperation rotation = keyMaterial.open(new VcRevision.Stored(keyMaterial.revision()));
-        KeyMaterialId next = rotation.importSecretKey(CIPHER, generator.generateKey());
+        KeyMaterialId next = rotation.material(CIPHER).secretKey(generator.generateKey());
         rotation.commit(VcChangeDescription.EMPTY);
         assertThat(next.version()).isEqualTo(2);
         assertThat(secrets.resolveSystem("github-token")).isEqualTo("old-secret".toCharArray());

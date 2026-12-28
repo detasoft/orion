@@ -150,13 +150,13 @@ final class RemoteBootstrapTestSupport {
         try (OrionKeyMaterial material = TestServerIdentityMaterial.openMaterial(
                 configuration, environment, store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                modification.material(KeyMaterialBootstrap.signingKeys(
                         configuration.getBootstrap().getKeyMaterial()).getFirst()
                                     .alias(),
                             java.util.Set.of(
                                     pro.deta.orion.keymaterial.KeyMaterialPurpose.SERVER_SIGNING),
-                            pro.deta.orion.keymaterial.KeyMaterialAlgorithm.RSA,
-                        KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                            pro.deta.orion.keymaterial.KeyMaterialAlgorithm.RSA)
+                                    .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             material.prepareSshHostKeys(List.of());

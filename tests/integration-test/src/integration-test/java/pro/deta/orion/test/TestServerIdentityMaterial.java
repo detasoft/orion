@@ -74,9 +74,10 @@ final class TestServerIdentityMaterial implements AutoCloseable {
                     KeyMaterialBootstrap.signingKeys(
                                     configuration.getBootstrap().getKeyMaterial()).getFirst())) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey(KeyMaterialBootstrap.signingKeys(
+                    modification.material(KeyMaterialBootstrap.signingKeys(
                             configuration.getBootstrap().getKeyMaterial()).getFirst().alias(),
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                                    .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
             }

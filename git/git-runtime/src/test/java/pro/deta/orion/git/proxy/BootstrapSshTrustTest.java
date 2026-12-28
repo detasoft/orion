@@ -117,7 +117,8 @@ class BootstrapSshTrustTest {
                     testRuntime.unstartedEvents()));
             try {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+                    modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .generate(2048);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 return material;

@@ -86,9 +86,9 @@ public final class KeyMaterialBootstrap {
                     if (keys.signingKey().version() != 1) {
                         throw new GeneralSecurityException("New signing material must start at version 1");
                     }
-                    modification.generateKey(keys.signingKey().alias(),
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
-                            KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                    modification.material(keys.signingKey().alias(),
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                                    .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 for (KeyMaterialId descriptor : keys.verificationKeys()) {

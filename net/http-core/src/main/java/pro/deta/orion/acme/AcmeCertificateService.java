@@ -304,21 +304,21 @@ public class AcmeCertificateService implements ServiceLifecycle {
                     KeyMaterialId descriptor = issuer.orElseThrow();
                     KeyMaterialId savedIssuer;
                     if (modification.contains(descriptor.alias())) {
-                        savedIssuer = modification.setTrustedCertificate(descriptor,
-                                certificates.issuerTrustAnchor().orElseThrow());
+                        savedIssuer = modification.material(descriptor)
+                                .trustedCertificate(certificates.issuerTrustAnchor().orElseThrow());
                     } else {
                         if (descriptor.version() != 1) {
                             throw new GeneralSecurityException("Key material version not found: " + descriptor);
                         }
-                        savedIssuer = modification.setTrustedCertificate(descriptor.alias(),
-                                Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
-                                certificates.issuerTrustAnchor().orElseThrow());
+                        savedIssuer = modification.material(descriptor.alias(),
+                                Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
+                                        .trustedCertificate(certificates.issuerTrustAnchor().orElseThrow());
                     }
                     issuerId = Optional.of(savedIssuer);
                     issuer = Optional.of(savedIssuer);
                 }
-                identityId = modification.installCertificateChain(settings.material().identity(),
-                        certificates.chain(), issuer);
+                identityId = modification.material(settings.material().identity())
+                        .certificateChain(certificates.chain(), issuer);
                 modification.commit(VcChangeDescription.EMPTY);
             } finally {
                 modification.close();
@@ -593,7 +593,7 @@ public class AcmeCertificateService implements ServiceLifecycle {
             modification.require(id, Set.of(purpose), KeyMaterialAlgorithm.RSA);
         } else {
             if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
-            modification.generateKey(id.alias(), Set.of(purpose), KeyMaterialAlgorithm.RSA, RSA_KEY_SIZE);
+            modification.material(id.alias(), Set.of(purpose), KeyMaterialAlgorithm.RSA).generate(RSA_KEY_SIZE);
         }
     }
 

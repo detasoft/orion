@@ -38,17 +38,18 @@ class KeyMaterialAdministrationTest {
         try (OrionKeyMaterial material = open(source)) {
             KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
             try {
-                assertThatThrownBy(() -> modification.generateKey("account",
+                assertThatThrownBy(() -> modification.material("account",
                         Set.of(KeyMaterialPurpose.ACME_ACCOUNT, KeyMaterialPurpose.TLS_IDENTITY),
-                        KeyMaterialAlgorithm.RSA, 2048)).isInstanceOf(IllegalArgumentException.class)
+                        KeyMaterialAlgorithm.RSA).generate(2048)).isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("ACME_ACCOUNT");
-                assertThatThrownBy(() -> modification.generateKey("cipher",
-                        Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.RSA, 2048))
+                assertThatThrownBy(() -> modification.material("cipher",
+                        Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.RSA).generate(2048))
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("AES");
-                assertThatThrownBy(() -> modification.generateKey("signing",
-                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.AES, 256))
+                assertThatThrownBy(() -> modification.material("signing",
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.AES).generate(256))
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("AES");
-                assertThatThrownBy(() -> modification.generateKey("empty", Set.of(), KeyMaterialAlgorithm.RSA, 2048))
+                assertThatThrownBy(() -> modification.material("empty", Set.of(), KeyMaterialAlgorithm.RSA)
+                        .generate(2048))
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("purposes");
                 modification.commit(VcChangeDescription.EMPTY);
                 assertThat(material.inventory()).isEmpty();
@@ -65,8 +66,10 @@ class KeyMaterialAdministrationTest {
         byte[] publicKey;
         try (OrionKeyMaterial material = open(store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.generateKey(("account"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA, 3072);
-                modification.generateKey(("identity"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA, 3072);
+                modification.material(("account"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA)
+                        .generate(3072);
+                modification.material(("identity"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
+                        .generate(3072);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             publicKey = material.read(new KeyMaterialId("account", 1)).publicKey().getEncoded();
@@ -94,7 +97,8 @@ class KeyMaterialAdministrationTest {
             char[] input = pem.toCharArray();
             try (OrionKeyMaterial material = open(store)) {
                 try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.importKey(("imported"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA, input);
+                    modification.material(("imported"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA)
+                            .keyPair(input);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
                 assertThat(input).containsOnly('\0');
@@ -117,7 +121,8 @@ class KeyMaterialAdministrationTest {
         char[] input = (" \n" + jwk((RSAPrivateCrtKey) original.getPrivate())).toCharArray();
         try (OrionKeyMaterial material = open(store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.importKey(("certbot"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA, input);
+                modification.material(("certbot"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA)
+                        .keyPair(input);
                 modification.commit(VcChangeDescription.EMPTY);
             }
             assertThat(input).containsOnly('\0');
@@ -156,11 +161,10 @@ class KeyMaterialAdministrationTest {
                                     try (KeyMaterialOperation modification =
                                             material.open(
                                                     new VcRevision.Stored(material.revision()))) {
-                                        modification.importKey(
+                                        modification.material(
                                                 ("invalid"),
                                                 Set.of((KeyMaterialPurpose.ACME_ACCOUNT)),
-                                                KeyMaterialAlgorithm.RSA,
-                                                input);
+                                                KeyMaterialAlgorithm.RSA).keyPair(input);
                                         modification.commit(VcChangeDescription.EMPTY);
                                     }
                                 })
@@ -207,11 +211,10 @@ class KeyMaterialAdministrationTest {
                                     try (KeyMaterialOperation modification =
                                             material.open(
                                                     new VcRevision.Stored(material.revision()))) {
-                                        modification.importKey(
+                                        modification.material(
                                                 ("invalid"),
                                                 Set.of((KeyMaterialPurpose.ACME_ACCOUNT)),
-                                                KeyMaterialAlgorithm.RSA,
-                                                input);
+                                                KeyMaterialAlgorithm.RSA).keyPair(input);
                                         modification.commit(VcChangeDescription.EMPTY);
                                     }
                                 })
@@ -239,11 +242,10 @@ class KeyMaterialAdministrationTest {
                             () -> {
                                 try (KeyMaterialOperation modification =
                                         material.open(new VcRevision.Stored(material.revision()))) {
-                                    modification.generateKey(
+                                    modification.material(
                                             ("unsaved"),
                                             Set.of((KeyMaterialPurpose.ACME_ACCOUNT)),
-                                            KeyMaterialAlgorithm.RSA,
-                                            3072);
+                                            KeyMaterialAlgorithm.RSA).generate(3072);
                                     modification.commit(VcChangeDescription.EMPTY);
                                 }
                             })
