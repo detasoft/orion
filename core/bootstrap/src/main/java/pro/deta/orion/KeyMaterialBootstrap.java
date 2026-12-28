@@ -58,7 +58,7 @@ public final class KeyMaterialBootstrap {
             throw new IllegalArgumentException("Orion configuration must not be null");
         }
         KeyMaterialConfig material = configuration.getBootstrap().getKeyMaterial();
-        OrionKeyMaterial keys = new OrionKeyMaterial().selectSigningKeys(signingKeys(material));
+        List<KeyMaterialId> signingKeys = signingKeys(material);
         Path baseDirectory = ConfigurationContext.baseDirectory(configuration, environment);
         KeyMaterialResourceResolver resolver = KeyMaterialResourceResolver.standard(environment);
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
@@ -70,8 +70,10 @@ public final class KeyMaterialBootstrap {
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
                             material.getLocation(), baseDirectory, "location"), events);
-            keys.register(new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
+            OrionKeyMaterial keys = OrionKeyMaterial.open(
+                    new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
             try {
+                keys.selectSigningKeys(signingKeys);
                 if (!keys.hasDurableSnapshot()) {
                     if (!createIfMissing) {
                         throw new GeneralSecurityException(

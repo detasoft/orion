@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class KeyMaterialServiceTest {
+class KeyMaterialRepositoryEntriesTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final KeyMaterialTestRuntime runtime = new KeyMaterialTestRuntime();
 
@@ -56,8 +56,8 @@ class KeyMaterialServiceTest {
         X509Certificate root = TestCertificateChain.root("Read concurrency root").certificate();
         KeyPair pair;
         try (KeyMaterialOptions options = options();
-             KeyMaterialService seed = new KeyMaterialService(new KeyMaterialRepository(
-                     source, new KeyMaterialCodec(options), runtime.events))) {
+             KeyMaterialRepository seed = new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), runtime.events)) {
             KeyMaterialOperation modification = seed.open(new VcRevision.Stored(seed.revision()));
             modification.generateKey(("existing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
             modification.generateKey(("cipher"), Set.of((KeyMaterialPurpose.CONFIGURATION_CIPHER)), (KeyMaterialAlgorithm.AES), 256);
@@ -85,15 +85,15 @@ class KeyMaterialServiceTest {
             }
         };
         try (KeyMaterialOptions options = options();
-             KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
-                     source, new KeyMaterialCodec(options), runtime.events), factory);
+             KeyMaterialRepository service = new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), runtime.events, factory);
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
             KeyMaterialId prepared = new KeyMaterialId("prepared", 1);
             Future<?> preparation = executor.submit(() -> {
                 KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
                 try {
-                    modification.add("prepared", service.preparePrivateKey("prepared",
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, pair), false);
+                    modification.importKey("prepared",
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, pair);
                     modification.commit(VcChangeDescription.EMPTY);
                 } finally {
                     modification.close();
@@ -136,17 +136,17 @@ class KeyMaterialServiceTest {
     void createsPkcs12InMemoryStoreAndReloadsPrivateKey() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
 
-        KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         KeyPair generated = generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
         String savedVersion = revision(store);
 
-        KeyMaterialService reloaded = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository reloaded = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         KeyPair loaded =
                 reloaded.read(new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS,
                 1)).keyPair();
@@ -178,10 +178,10 @@ class KeyMaterialServiceTest {
         }
         LocalBlobStorage store = new LocalBlobStorage(keyStorePath, runtime.events);
 
-        KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SSH_HOST_RSA_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SSH_HOST)), (KeyMaterialAlgorithm.RSA), 2048);
 
         KeyStore keyStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
@@ -198,10 +198,10 @@ class KeyMaterialServiceTest {
     @Test
     void trustedCertificatesRoundTripSeparatelyFromPrivateKeyEntries() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.ORION_CA_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.CERTIFICATE_AUTHORITY)), (KeyMaterialAlgorithm.RSA), 2048);
         X509Certificate storageCertificate =
                 (X509Certificate) service
@@ -214,10 +214,10 @@ class KeyMaterialServiceTest {
                 .hasMessageContaining("certificate authority");
         trustCertificate(service, descriptor, issuerCertificate);
 
-        KeyMaterialService reloaded = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository reloaded = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         KeyMaterialEntry entry = reloaded.read(descriptor);
         X509Certificate trustedCertificate = entry.trustedCertificate();
 
@@ -233,18 +233,18 @@ class KeyMaterialServiceTest {
         KeyMaterialId original = new KeyMaterialId("public-root-v1", 1);
         KeyMaterialId privateEntry = new KeyMaterialId("private-entry-v1", 1);
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             trustCertificate(service, original, root.certificate());
             generateKey(service, privateEntry, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
         }
 
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             KeyMaterialId wrongVersion = new KeyMaterialId((original.alias()), 2);
             KeyMaterialId wrongAlgorithm = new KeyMaterialId(original.alias(), original.version());
             KeyMaterialId wrongEntryType = new KeyMaterialId((privateEntry.alias()), 1);
@@ -265,19 +265,19 @@ class KeyMaterialServiceTest {
         KeyMaterialId rsa = new KeyMaterialId("ssh-host-z-rsa-v1", 1);
         KeyMaterialId ec = new KeyMaterialId("ssh-host-a-ec-v1", 1);
         KeyMaterialId signing = new KeyMaterialId("server-signing-v1", 1);
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             generateKey(service, rsa, Set.of((KeyMaterialPurpose.SSH_HOST)), (KeyMaterialAlgorithm.RSA), 2048);
             generateKey(service, ec, Set.of((KeyMaterialPurpose.SSH_HOST)), (KeyMaterialAlgorithm.EC), 256);
             generateKey(service, signing, Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
         }
 
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             assertThat(service.inventory()).containsExactly(signing, ec, rsa);
             assertThat(service.containsAlias(rsa.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isTrue();
             assertThat(service.containsAlias(ec.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isTrue();
@@ -297,10 +297,10 @@ class KeyMaterialServiceTest {
         KeyMaterialId cipher = new KeyMaterialId("configuration-v1", 1);
         KeyMaterialId trust = new KeyMaterialId("issuer-v1", 1);
         TestCertificateChain.Authority issuer = TestCertificateChain.root("Public Root");
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             KeyPair keyPair = generateKey(service, identity, Set.of((KeyMaterialPurpose.TLS_IDENTITY)), (KeyMaterialAlgorithm.RSA), 2048);
             KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
             try {
@@ -314,10 +314,10 @@ class KeyMaterialServiceTest {
             }
         }
 
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             List<KeyMaterialId> entries = service.inventory();
             assertThat(entries).extracting(KeyMaterialId::alias)
                     .containsExactly("configuration-v1", "issuer-v1", "tls-identity-v1");
@@ -340,7 +340,7 @@ class KeyMaterialServiceTest {
                 Set.of(new PKCS12Attribute("2.25.260349814076539099691640886169327825428", "SSH_HOST;EC")));
         KeyMaterialRepository store = new KeyMaterialRepository(
                 new TestBlobStorage(runtime.events), new KeyMaterialCodec(options()), runtime.events);
-        try (KeyMaterialService service = new KeyMaterialService(store)) {
+        try (KeyMaterialRepository service = store) {
             try (KeyMaterialOperation operation = store.open(new VcRevision.Latest())) {
                 operation.add("mismatched", entry, false);
                 operation.commit(VcChangeDescription.EMPTY);
@@ -356,10 +356,10 @@ class KeyMaterialServiceTest {
     @Test
     void refusesPrivateKeyWhenCertificateChainHasDifferentPublicKey() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
 
         KeyPair signingKey = generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
         generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_06_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
@@ -384,20 +384,20 @@ class KeyMaterialServiceTest {
     void detectsConflictingStoreUpdates() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
 
-        KeyMaterialService initial = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository initial = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         generateKey(initial, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
 
-        KeyMaterialService first = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository first = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
-        KeyMaterialService second = new KeyMaterialService(new KeyMaterialRepository(
+                runtime.events);
+        KeyMaterialRepository second = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
 
         generateKey(second, new KeyMaterialId(KeyMaterialTestConstants.SSH_HOST_RSA_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SSH_HOST)), (KeyMaterialAlgorithm.RSA), 2048);
 
@@ -415,18 +415,18 @@ class KeyMaterialServiceTest {
     @Test
     void loadsPkcs12BytesFromReadOnlyStore() throws Exception {
         InMemoryBlobStorage writableStore = new TestBlobStorage(runtime.events);
-        KeyMaterialService writable = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository writable = new KeyMaterialRepository(
                 writableStore,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
         generateKey(writable, new KeyMaterialId(KeyMaterialTestConstants.HTTPS_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), (KeyMaterialAlgorithm.RSA), 2048);
 
         byte[] pkcs12Bytes = read(writableStore);
         BlobStorage readOnlyStore = new InMemoryBlobStorage(pkcs12Bytes, true, runtime.events);
-        KeyMaterialService readOnly = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository readOnly = new KeyMaterialRepository(
                 readOnlyStore,
                 new KeyMaterialCodec(options()),
-                runtime.events));
+                runtime.events);
 
         assertThat(readOnly.containsAlias(KeyMaterialTestConstants.HTTPS_2026_05_ALIAS, Set.of())).isTrue();
         assertThat(readOnly.read(new KeyMaterialId(KeyMaterialTestConstants.HTTPS_2026_05_ALIAS,
@@ -437,10 +437,10 @@ class KeyMaterialServiceTest {
     void serviceOwnsAndClearsItsPasswordLifecycle() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         KeyMaterialOptions callerOptions = options();
-        KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(callerOptions),
-                runtime.events));
+                runtime.events);
 
         try {
             callerOptions.close();
@@ -474,10 +474,10 @@ class KeyMaterialServiceTest {
         String corruptVersion = write(store, null, corruptBytes);
 
         try (KeyMaterialOptions options = options()) {
-            assertThatThrownBy(() -> new KeyMaterialService(new KeyMaterialRepository(
+            assertThatThrownBy(() -> new KeyMaterialRepository(
                     store,
                     new KeyMaterialCodec(options),
-                    runtime.events)))
+                    runtime.events))
                     .isInstanceOf(java.io.IOException.class);
         }
 
@@ -488,7 +488,7 @@ class KeyMaterialServiceTest {
         assertThat(afterFailureBytes).isEqualTo(corruptBytes);
     }
 
-    private static KeyPair generateKey(KeyMaterialService service, KeyMaterialId descriptor, Set<KeyMaterialPurpose> purposes,
+    private static KeyPair generateKey(KeyMaterialRepository service, KeyMaterialId descriptor, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm, int keySize) throws Exception {
         KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
         try {
@@ -501,7 +501,7 @@ class KeyMaterialServiceTest {
     }
 
     private static void trustCertificate(
-            KeyMaterialService service, KeyMaterialId descriptor, X509Certificate certificate)
+            KeyMaterialRepository service, KeyMaterialId descriptor, X509Certificate certificate)
             throws Exception {
         KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
         try {

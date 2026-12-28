@@ -23,6 +23,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -44,9 +45,11 @@ import java.util.TreeSet;
 public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation> implements AutoCloseable {
     private static final String LOCAL_KEY_ID_ATTRIBUTE_OID = "1.2.840.113549.1.9.21";
     private static final String ADDITION_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327826429";
+    static final String DESCRIPTOR_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327825428";
     private boolean writing;
     private final BlobStorage source;
     private final KeyMaterialCodec codec;
+    private final KeyMaterialStorageCertificateFactory storageCertificateFactory;
     private Subscription subscription;
     private KeyStore keyStore;
     private VcRevision sourceRevision;
@@ -55,9 +58,17 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
             OrionEventManager events) throws IOException, GeneralSecurityException {
+        this(source, codec, events, new KeyMaterialStorageCertificateFactory());
+    }
+
+    KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec, OrionEventManager events,
+            KeyMaterialStorageCertificateFactory storageCertificateFactory)
+            throws IOException, GeneralSecurityException {
         super(events);
         this.source = Objects.requireNonNull(source, "source");
         this.codec = Objects.requireNonNull(codec, "codec");
+        this.storageCertificateFactory = Objects.requireNonNull(storageCertificateFactory,
+                "storageCertificateFactory");
         try {
             try (BlobStorageOperations initial = source.open(new VcRevision.Latest())) {
                 sourceRevision = initial.revision();
@@ -148,16 +159,178 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return List.copyOf(result);
     }
 
-    void addIfAbsent(String alias, KeyStore.Entry entry) throws IOException, GeneralSecurityException {
+    KeyMaterialStorageCertificateFactory storageCertificateFactory() {
+        return storageCertificateFactory;
+    }
+
+    long latestVersion(String alias) throws GeneralSecurityException {
+        return find(alias).filter(entry -> !entry.deleted()).orElseThrow(
+                () -> new GeneralSecurityException("Key material alias not found: " + alias)).version();
+    }
+
+    boolean containsAlias(String alias, Set<KeyMaterialPurpose> requiredPurposes)
+            throws GeneralSecurityException {
+        requireOpen();
+        requireAlias(alias);
+        Set<KeyMaterialPurpose> requested = Set.copyOf(requiredPurposes);
+        Entry latest = find(alias).orElse(null);
+        if (latest == null || latest.deleted()) return false;
+        if (requested.isEmpty()) return true;
+        String metadata = attribute(latest.entry().getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
+        if (metadata == null) throw new GeneralSecurityException("Typed key material metadata is missing: " + alias);
+        String[] fields = metadata.split(";", -1);
+        if (fields.length != 2) throw metadataFailure(alias, "format");
+        try {
+            return parsePurposes(fields[0]).containsAll(requested);
+        } catch (IllegalArgumentException failure) {
+            throw new GeneralSecurityException("Invalid key material purposes: " + alias, failure);
+        }
+    }
+
+    void validateExisting(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
+        KeyMaterialEntry entry = read(id);
+        validatePrepared(id.alias(), entry.content(), purposes, algorithm);
+    }
+
+    List<KeyMaterialId> inventory() throws GeneralSecurityException {
+        requireOpen();
+        List<KeyMaterialId> result = new ArrayList<>();
+        for (Entry stored : entries()) {
+            if (stored.deleted()) continue;
+            KeyMaterialId id = new KeyMaterialId(stored.alias(), stored.version());
+            describe(stored);
+            result.add(id);
+        }
+        return List.copyOf(result);
+    }
+
+    KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
+        Entry stored = find(id).orElseThrow(
+                () -> new GeneralSecurityException("Key material version not found: " + id));
+        KeyMaterialEntry entry = describe(stored);
+        return new KeyMaterialEntry(id, entry.purposes(), entry.algorithm(), entry.content());
+    }
+
+    KeyMaterialEntry describe(Entry stored) throws GeneralSecurityException {
+        String metadata = attribute(stored.entry().getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
+        if (metadata == null) {
+            throw new GeneralSecurityException("Typed key material metadata is missing: " + stored.alias());
+        }
+        String[] fields = metadata.split(";", -1);
+        if (fields.length != 2) throw metadataFailure(stored.alias(), "format");
+        try {
+            Set<KeyMaterialPurpose> purposes = parsePurposes(fields[0]);
+            KeyMaterialAlgorithm algorithm = KeyMaterialAlgorithm.valueOf(fields[1]);
+            KeyMaterialEntry.validateMetadata(purposes, algorithm);
+            validatePrepared(stored.alias(), stored.entry(), purposes, algorithm);
+            return new KeyMaterialEntry(new KeyMaterialId(stored.alias(), stored.version()),
+                    purposes, algorithm, stored.entry());
+        } catch (IllegalArgumentException failure) {
+            throw new GeneralSecurityException("Invalid key material metadata: " + stored.alias(), failure);
+        }
+    }
+
+    void validatePrepared(String alias, KeyStore.Entry entry, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm)
+            throws GeneralSecurityException {
+        requireOpen();
+        requireMaterial(alias, purposes, algorithm);
+        if (purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
+            if (!(entry instanceof KeyStore.TrustedCertificateEntry trusted)) {
+                throw new GeneralSecurityException("Key material entry type does not match purpose");
+            }
+            requireAlgorithm(alias, algorithm, trusted.getTrustedCertificate().getPublicKey().getAlgorithm());
+        } else if (purposes.contains(KeyMaterialPurpose.CONFIGURATION_CIPHER)) {
+            if (!(entry instanceof KeyStore.SecretKeyEntry secret)) {
+                throw new GeneralSecurityException("Key material entry type does not match purpose");
+            }
+            requireAlgorithm(alias, algorithm, secret.getSecretKey().getAlgorithm());
+        } else {
+            if (!(entry instanceof KeyStore.PrivateKeyEntry key)) {
+                throw new GeneralSecurityException("Key material entry type does not match purpose");
+            }
+            requireAlgorithm(alias, algorithm, key.getPrivateKey().getAlgorithm());
+        }
+        validateMetadata(alias, attribute(entry.getAttributes(), DESCRIPTOR_ATTRIBUTE_OID),
+                purposes, algorithm);
+    }
+
+    private static void validateMetadata(String alias, String metadata, Set<KeyMaterialPurpose> requiredPurposes,
+            KeyMaterialAlgorithm algorithm)
+            throws GeneralSecurityException {
+        if (metadata == null) throw new GeneralSecurityException("Typed key material metadata is missing: " + alias);
+        String[] fields = metadata.split(";", -1);
+        if (fields.length != 2) throw metadataFailure(alias, "format");
+        try {
+            if (!parsePurposes(fields[0]).containsAll(requiredPurposes)) throw metadataFailure(alias, "purpose");
+        } catch (IllegalArgumentException failure) {
+            throw new GeneralSecurityException("Invalid key material purposes: " + alias, failure);
+        }
+        requireMetadataField(alias, "algorithm", algorithm.name(), fields[1]);
+    }
+
+    void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {
+        if (containsAlias(id.alias(), Set.of())) return;
+        if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
+        try {
+            addCipherIfAbsent(id.alias());
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+            close();
+            throw new GeneralSecurityException("Cannot persist configuration cipher", failure);
+        }
+    }
+
+    private void addCipherIfAbsent(String alias) throws IOException, GeneralSecurityException {
         try (KeyMaterialOperation operation = open(new VcRevision.Latest())) {
             if (operation.contains(alias)) return;
-            operation.add(alias, entry, false);
+            operation.generateKey(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES, 256);
             operation.commit(VcChangeDescription.EMPTY);
         } catch (BlobStorageConflictException conflict) {
             if (find(alias).isEmpty()) throw conflict;
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
+    }
+
+    private static Set<KeyMaterialPurpose> parsePurposes(String encoded) {
+        EnumSet<KeyMaterialPurpose> purposes = EnumSet.noneOf(KeyMaterialPurpose.class);
+        for (String value : encoded.split(",", -1)) {
+            if (!purposes.add(KeyMaterialPurpose.valueOf(value))) {
+                throw new IllegalArgumentException("Duplicate key material purpose");
+            }
+        }
+        return purposes;
+    }
+
+    private static void requireMetadataField(
+            String alias,
+            String field,
+            String expected,
+            String actual) throws GeneralSecurityException {
+        if (!expected.equals(actual)) {
+            throw metadataFailure(alias, field);
+        }
+    }
+
+    private static GeneralSecurityException metadataFailure(String alias, String field) {
+        return new GeneralSecurityException("Key material " + field + " does not match alias: " + alias);
+    }
+
+    static void requireAlgorithm(String alias, KeyMaterialAlgorithm algorithm, String actual)
+            throws GeneralSecurityException {
+        if (!algorithm.acceptsKeyAlgorithm(actual)) {
+            throw new GeneralSecurityException(
+                    "Key material algorithm does not match alias " + alias
+                            + ": expected " + algorithm.keyAlgorithm() + ", found " + actual);
+        }
+    }
+
+    static void requireMaterial(String alias, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm) {
+        requireAlias(alias);
+        KeyMaterialEntry.validateMetadata(purposes, algorithm);
     }
 
     synchronized boolean hasDurableSnapshot() {

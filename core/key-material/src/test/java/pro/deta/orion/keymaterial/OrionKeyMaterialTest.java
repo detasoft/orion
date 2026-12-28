@@ -69,10 +69,10 @@ class OrionKeyMaterialTest {
         KeyMaterialId active = new KeyMaterialId("server-signing-v2", 1);
         byte[] payload = "retained-jwt".getBytes(StandardCharsets.UTF_8);
         byte[] oldSignature;
-        try (KeyMaterialService service = new KeyMaterialService(new KeyMaterialRepository(
+        try (KeyMaterialRepository service = new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
-                runtime.events))) {
+                runtime.events)) {
             KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
             try {
                 modification.generateKey((("server-signing-v1")), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);

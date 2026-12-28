@@ -61,19 +61,14 @@ class OrionKeyMaterialApiTest {
     private final KeyMaterialId ROOT = new KeyMaterialId("root", 1);
 
     @Test
-    void registersTheStoreOnceAndKeepsTheBootstrapSigningSelection() throws Exception {
+    void opensTheStoreAndKeepsTheBootstrapSigningSelection() throws Exception {
+        assertThatThrownBy(new OrionKeyMaterial()::revision).isInstanceOf(IllegalStateException.class);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
-             OrionKeyMaterial keys = new OrionKeyMaterial().selectSigningKeys(List.of(SIGNING))) {
-            assertThat(keys.signingKey()).isEqualTo(SIGNING);
-            assertThatThrownBy(keys::revision).isInstanceOf(IllegalStateException.class);
-            KeyMaterialRepository store = new KeyMaterialRepository(
-                    new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events);
-            keys.register(store);
+             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))
+                     .selectSigningKeys(List.of(SIGNING))) {
             assertThat(keys.revision()).isNotBlank();
             assertThat(keys.signingKey()).isEqualTo(SIGNING);
-            assertThatThrownBy(() -> keys.register(store)).isInstanceOf(IllegalStateException.class);
-            keys.close();
-            assertThatThrownBy(() -> keys.register(store)).isInstanceOf(IllegalStateException.class);
         }
     }
 

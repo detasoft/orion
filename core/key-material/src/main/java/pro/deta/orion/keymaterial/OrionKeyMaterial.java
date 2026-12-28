@@ -48,7 +48,7 @@ import java.util.Objects;
 /**
  * Owns runtime key material and opens isolated read/write operations.
  * The configuration wrapping key is persisted on first seal;
- * a failed material save invalidates this owner so a caller must reopen the durable state before retrying.
+ * a failed material save invalidates this repository so a caller must reopen the durable state before retrying.
  */
 public class OrionKeyMaterial implements AutoCloseable {
     private static final int DATA_KEY_BITS = 256;
@@ -56,8 +56,8 @@ public class OrionKeyMaterial implements AutoCloseable {
     private static final int GCM_NONCE_BYTES = 12;
 
     private final SecureRandom secureRandom = new SecureRandom();
-    private volatile KeyMaterialService owner;
-    private boolean closed;
+    private final KeyMaterialRepository repository;
+    private final Object lock = new Object();
     private volatile List<KeyMaterialId> signingKeys = List.of();
 
     public OrionKeyMaterial selectSigningKeys(List<KeyMaterialId> keys) {
@@ -74,46 +74,45 @@ public class OrionKeyMaterial implements AutoCloseable {
         return signingKeys;
     }
 
+    /** Key material that is not available; used where no store is configured and by test doubles. */
     public OrionKeyMaterial() {
+        repository = null;
     }
 
-    public synchronized void register(KeyMaterialRepository store) {
-        if (closed || owner != null) throw new IllegalStateException("Key material cannot be registered twice");
-        owner = new KeyMaterialService(Objects.requireNonNull(store));
+    private OrionKeyMaterial(KeyMaterialRepository repository) {
+        this.repository = Objects.requireNonNull(repository, "repository");
     }
 
     public static OrionKeyMaterial open(KeyMaterialRepository store) {
-        OrionKeyMaterial keys = new OrionKeyMaterial();
-        keys.register(store);
-        return keys;
+        return new OrionKeyMaterial(store);
     }
 
     public boolean hasDurableSnapshot() {
         requireAvailable();
-        return owner.hasDurableSnapshot();
+        return repository.hasDurableSnapshot();
     }
 
     public void reload(String revision) throws IOException, GeneralSecurityException {
         requireAvailable();
-        owner.reload(revision);
+        repository.reload(revision);
     }
 
     public String revision() {
         requireAvailable();
-        return owner.revision();
+        return repository.revision();
     }
 
     public KeyMaterialOperation open(VcRevision.ReadTarget revision)
             throws IOException, GeneralSecurityException {
         requireAvailable();
-        return owner.open(revision);
+        return repository.open(revision);
     }
 
     public KeyMaterialId resolve(KeyMaterialId reference) {
         if (reference.version() != 0) return reference;
         requireAvailable();
         try {
-            return new KeyMaterialId(reference.alias(), owner.latestVersion(reference.alias()));
+            return new KeyMaterialId(reference.alias(), repository.latestVersion(reference.alias()));
         } catch (GeneralSecurityException error) {
             throw new IllegalStateException("Cannot resolve material alias: " + reference.alias(), error);
         }
@@ -122,9 +121,9 @@ public class OrionKeyMaterial implements AutoCloseable {
     public boolean contains(KeyMaterialId descriptor) throws GeneralSecurityException {
         Objects.requireNonNull(descriptor, "descriptor");
         requireAvailable();
-        synchronized (owner) {
-            if (!owner.containsAlias(descriptor.alias(), Set.of())) return false;
-            owner.read(descriptor);
+        synchronized (lock) {
+            if (!repository.containsAlias(descriptor.alias(), Set.of())) return false;
+            repository.read(descriptor);
             return true;
         }
     }
@@ -132,17 +131,17 @@ public class OrionKeyMaterial implements AutoCloseable {
     public boolean contains(String alias, Set<KeyMaterialPurpose> requiredPurposes) throws GeneralSecurityException {
         requireAvailable();
         Objects.requireNonNull(alias, "alias");
-        return owner.containsAlias(alias, requiredPurposes);
+        return repository.containsAlias(alias, requiredPurposes);
     }
 
     public KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
         requireAvailable();
-        return owner.read(id);
+        return repository.read(id);
     }
 
     public byte[] sign(KeyMaterialId descriptor, byte[] payload) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (owner) {
+        synchronized (lock) {
             KeyMaterialEntry entry = requireSigningMaterial(descriptor);
             requireBytes(payload, "Payload");
             Signature signer = Signature.getInstance(entry.algorithm().requireSignatureAlgorithm());
@@ -155,7 +154,7 @@ public class OrionKeyMaterial implements AutoCloseable {
     public boolean verify(KeyMaterialId descriptor, byte[] payload, byte[] signature)
             throws GeneralSecurityException {
         requireAvailable();
-        synchronized (owner) {
+        synchronized (lock) {
             KeyMaterialEntry entry = requireSigningMaterial(descriptor);
             requireBytes(payload, "Payload");
             requireBytes(signature, "Signature");
@@ -182,9 +181,9 @@ public class OrionKeyMaterial implements AutoCloseable {
         if (plaintext == null || plaintext.length == 0 || context == null) {
             throw new IllegalArgumentException("Configuration secret and context must not be empty");
         }
-        owner.prepareConfigurationCipher(descriptor);
+        repository.prepareConfigurationCipher(descriptor);
         requireCipher(descriptor);
-        synchronized (owner) {
+        synchronized (lock) {
             return sealConfigurationSecret(descriptor, plaintext, context);
         }
     }
@@ -192,7 +191,7 @@ public class OrionKeyMaterial implements AutoCloseable {
     public byte[] open(KeyMaterialId descriptor, ConfigurationSecretEnvelope envelope,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (owner) {
+        synchronized (lock) {
             requireCipher(descriptor);
             return openConfigurationSecret(descriptor, envelope, context);
         }
@@ -207,7 +206,7 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public SSLContext createTlsContext(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (owner) {
+        synchronized (lock) {
             CertificateIdentity identity = certificateIdentity(configuration);
             List<X509Certificate> chain = identity.certificateChain();
             if (chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst())) {
@@ -234,7 +233,7 @@ public class OrionKeyMaterial implements AutoCloseable {
     public List<KeyPair> sshHostKeyPairs(List<String> references) throws GeneralSecurityException {
         requireAvailable();
         if (references == null) throw new IllegalArgumentException("SSH host key references must not be null");
-        synchronized (owner) {
+        synchronized (lock) {
             List<KeyMaterialId> available = new ArrayList<>();
             for (KeyMaterialId id : inventory()) {
                 KeyMaterialEntry entry = read(id);
@@ -345,15 +344,15 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public void require(KeyMaterialId id, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm)
             throws GeneralSecurityException {
-        if (owner == null) throw new GeneralSecurityException("Configuration material is unavailable");
+        if (repository == null) throw new GeneralSecurityException("Configuration material is unavailable");
         Objects.requireNonNull(id, "id");
-        owner.validateExisting(id, purposes, algorithm);
+        repository.validateExisting(id, purposes, algorithm);
     }
 
     public List<KeyMaterialId> inventory()
             throws GeneralSecurityException {
-        if (owner == null) throw new GeneralSecurityException("Configuration material inventory is unavailable");
-        return owner.inventory();
+        if (repository == null) throw new GeneralSecurityException("Configuration material inventory is unavailable");
+        return repository.inventory();
     }
 
     public KeyMaterialId configurationCipherKey() {
@@ -388,9 +387,7 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        if (owner != null) owner.close();
+        if (repository != null) repository.close();
     }
 
     public CertificateIdentity certificateIdentity(TlsMaterialConfiguration configuration)
@@ -399,7 +396,7 @@ public class OrionKeyMaterial implements AutoCloseable {
             throw new IllegalArgumentException("TLS material configuration must not be null");
         }
         requireAvailable();
-        synchronized (owner) {
+        synchronized (lock) {
             KeyMaterialId identity = configuration.identity();
             if (contains(identity.alias(), Set.of())) requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
             if (configuration.serverIssuerTrustAnchor().isPresent()) {
@@ -420,7 +417,7 @@ public class OrionKeyMaterial implements AutoCloseable {
     }
 
     private void requireAvailable() {
-        if (owner == null) throw new IllegalStateException("Key material is not available");
+        if (repository == null) throw new IllegalStateException("Key material is not available");
     }
 
     private ConfigurationSecretEnvelope sealConfigurationSecret(
