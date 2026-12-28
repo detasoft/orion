@@ -123,13 +123,13 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     synchronized Optional<Entry> find(String alias) throws GeneralSecurityException {
         requireOpen();
-        return find(keyStore, alias);
+        return find(keyStore, List.of(), alias);
     }
 
     /** The highest live version of the alias; empty when the alias is unknown or every version is deleted. */
-    Optional<Entry> find(KeyStore snapshot, String alias) throws GeneralSecurityException {
+    Optional<Entry> find(KeyStore snapshot, List<Entry> pending, String alias) throws GeneralSecurityException {
         requireAlias(alias);
-        EntryVersion latest = versions(snapshot, alias).latest();
+        EntryVersion latest = versions(snapshot, pending, alias).latest();
         return latest == null ? Optional.empty() : Optional.of(entry(snapshot, latest));
     }
 
@@ -145,9 +145,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     /** Returns the requested live version, failing differently for a deleted and a missing version. */
-    Entry require(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
+    Entry require(KeyStore snapshot, List<Entry> pending, KeyMaterialId id) throws GeneralSecurityException {
         Objects.requireNonNull(id, "id");
-        Versions versions = versions(snapshot, id.alias());
+        Versions versions = versions(snapshot, pending, id.alias());
         EntryVersion exact = versions.live().get(id.version());
         if (exact != null) return entry(snapshot, exact);
         if (versions.highest() > 0 && versions.live().isEmpty()) {
@@ -160,13 +160,13 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     /** The next version number of an alias; deleted numbers are never issued again. */
-    long nextVersion(KeyStore snapshot, String alias) throws GeneralSecurityException {
-        return Math.incrementExact(versions(snapshot, alias).highest());
+    long nextVersion(KeyStore snapshot, List<Entry> pending, String alias) throws GeneralSecurityException {
+        return Math.incrementExact(versions(snapshot, pending, alias).highest());
     }
 
     /** True once the alias has any history, even if every version is deleted. */
-    boolean known(KeyStore snapshot, String alias) throws GeneralSecurityException {
-        return versions(snapshot, alias).highest() > 0;
+    boolean known(KeyStore snapshot, List<Entry> pending, String alias) throws GeneralSecurityException {
+        return versions(snapshot, pending, alias).highest() > 0;
     }
 
     /**
@@ -180,10 +180,21 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     private static Versions versions(KeyStore snapshot, String alias) throws GeneralSecurityException {
+        return versions(snapshot, List.of(), alias);
+    }
+
+    /** Versions of the stored snapshot followed by additions not yet written to it. */
+    private static Versions versions(KeyStore snapshot, List<Entry> pending, String alias)
+            throws GeneralSecurityException {
+        List<EntryVersion> all = new ArrayList<>();
+        for (String physical : physicalAliases(snapshot)) all.add(entryVersion(snapshot, physical));
+        for (Entry addition : pending) {
+            all.add(new EntryVersion(null, addition.alias(), addition.version(), addition.deleted(),
+                    addition.entry()));
+        }
         NavigableMap<Long, EntryVersion> live = new TreeMap<>();
         Set<Long> deleted = new HashSet<>();
-        for (String physical : physicalAliases(snapshot)) {
-            EntryVersion version = entryVersion(snapshot, physical);
+        for (EntryVersion version : all) {
             if (!version.alias().equalsIgnoreCase(alias)) continue;
             if (version.deleted()) deleted.add(version.version());
             else live.putIfAbsent(version.version(), version);
@@ -200,8 +211,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     private Entry entry(KeyStore snapshot, EntryVersion version) throws GeneralSecurityException {
-        return new Entry(version.alias(), readEntry(snapshot, version.physicalAlias()),
-                version.version(), version.deleted());
+        KeyStore.Entry content = version.pending() != null
+                ? version.pending() : readEntry(snapshot, version.physicalAlias());
+        return new Entry(version.alias(), content, version.version(), version.deleted());
     }
 
     private synchronized List<Entry> entries() throws GeneralSecurityException {
@@ -273,7 +285,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
         requireOpen();
-        KeyMaterialEntry entry = describe(require(keyStore, id));
+        KeyMaterialEntry entry = describe(require(keyStore, List.of(), id));
         return new KeyMaterialEntry(id, entry.purposes(), entry.algorithm(), entry.content());
     }
 
@@ -419,7 +431,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     private static EntryVersion entryVersion(KeyStore source, String physical) throws GeneralSecurityException {
         String metadata = attribute(source.getAttributes(physical), ADDITION_ATTRIBUTE_OID);
-        if (metadata == null) return new EntryVersion(physical, physical, 1, false);
+        if (metadata == null) return new EntryVersion(physical, physical, 1, false, null);
         try {
             String[] fields = metadata.split(";", -1);
             if (fields.length != 3 || (!fields[2].equals("true") && !fields[2].equals("false"))) {
@@ -428,7 +440,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             String alias = new String(Base64.getUrlDecoder().decode(fields[0]), StandardCharsets.UTF_8);
             long entryVersion = Long.parseLong(fields[1]);
             if (alias.isBlank() || entryVersion < 1) throw new IllegalArgumentException();
-            return new EntryVersion(physical, alias, entryVersion, Boolean.parseBoolean(fields[2]));
+            return new EntryVersion(physical, alias, entryVersion, Boolean.parseBoolean(fields[2]), null);
         } catch (IllegalArgumentException failure) {
             throw new GeneralSecurityException("Invalid key material addition: " + physical, failure);
         }
@@ -441,7 +453,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return null;
     }
 
-    private record EntryVersion(String physicalAlias, String alias, long version, boolean deleted) {}
+    /** A stored entry has a physical alias; an addition not yet stored carries its content instead. */
+    private record EntryVersion(String physicalAlias, String alias, long version, boolean deleted,
+            KeyStore.Entry pending) {}
 
     public synchronized String revision() {
         requireOpen();
@@ -454,12 +468,12 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         try {
             synchronized (this) {
                 requireOpen();
-                if (isAccepted(target)) return new KeyMaterialOperation(this, sourceRevision, keyStore, true);
+                if (isAccepted(target)) return new KeyMaterialOperation(this, sourceRevision, keyStore);
             }
             try (BlobStorageOperations operation = source.open(target)) {
                 bytes = readAvailableBytes(operation);
                 KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation.revision(), snapshot, false);
+                return new KeyMaterialOperation(this, operation.revision(), snapshot);
             }
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -475,32 +489,20 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             throws IOException, GeneralSecurityException {
         requireOpen();
         if (!sourceMissing) return Optional.empty();
-        return Optional.of(new KeyMaterialOperation(this, sourceRevision, codec.create(), false));
+        return Optional.of(new KeyMaterialOperation(this, sourceRevision, keyStore));
     }
 
-    /** Accepted stores are never changed in place, so operations share them until their first change. */
-    synchronized KeyStore copy(KeyStore accepted) throws GeneralSecurityException {
-        byte[] bytes = null;
-        try {
-            bytes = codec.encode(accepted);
-            return codec.decode(bytes);
-        } catch (IOException failure) {
-            throw new GeneralSecurityException("Cannot copy key material", failure);
-        } finally {
-            if (bytes != null) Arrays.fill(bytes, (byte) 0);
-        }
-    }
-
-    /** Latest and the accepted revision start from a copy of the accepted store, not from the source. */
+    /** Latest and the accepted revision read the accepted store; it is replaced, never changed in place. */
     private boolean isAccepted(VcRevision.ReadTarget target) {
         return target instanceof VcRevision.Latest || sourceRevision.equals(target);
     }
 
-    VcRevision.Stored commit(VcRevision base, KeyStore snapshot,
-            Set<String> changedAliases, VcChangeDescription description) throws IOException {
+    /** Appends the additions to the accepted store when it is still at the base revision, then saves it. */
+    VcRevision.Stored commit(VcRevision base, List<Entry> additions, VcChangeDescription description)
+            throws IOException {
         try {
             Set<String> resources = new HashSet<>();
-            VcRevision.Stored committed = applyState(base, snapshot, changedAliases, description, resources);
+            VcRevision.Stored committed = applyState(base, additions, description, resources);
             if (!resources.isEmpty()) publishChanged(resources, null);
             return committed;
         } finally {
@@ -525,8 +527,10 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private VcRevision.Stored applyState(VcRevision expectedRevision, KeyStore snapshot,
-            Set<String> changedAliases, VcChangeDescription description, Set<String> resources) throws IOException {
+    private VcRevision.Stored applyState(VcRevision expectedRevision, List<Entry> additions,
+            VcChangeDescription description, Set<String> resources) throws IOException {
+        Set<String> changedAliases = new HashSet<>();
+        for (Entry addition : additions) changedAliases.add(addition.alias());
         synchronized (this) {
             writing = true;
         }
@@ -542,6 +546,14 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                     return stored;
                 }
                 try {
+                    byte[] accepted = codec.encode(keyStore);
+                    KeyStore snapshot;
+                    try {
+                        snapshot = codec.decode(accepted);
+                    } finally {
+                        Arrays.fill(accepted, (byte) 0);
+                    }
+                    for (Entry addition : additions) append(snapshot, addition);
                     serialized = codec.encode(snapshot);
                     try {
                         publication = codec.decode(serialized);

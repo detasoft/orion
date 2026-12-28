@@ -18,7 +18,7 @@ import java.security.PKCS12Attribute;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -26,19 +26,20 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 
-/** Prepares append-only changes on a private copy of one revision; deletion appends a marked entry. */
+/**
+ * Prepares append-only changes to one revision: reads see the revision followed by the additions,
+ * and commit appends the additions to the store; deletion adds a marked entry.
+ */
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
+    /** The store at the base revision; never changed, since it may be the repository's accepted store. */
     private KeyStore snapshot;
-    /** The repository's accepted store, read in place and copied before the first change. */
-    private boolean shared;
-    private final Set<String> changedAliases = new HashSet<>();
+    private final List<Entry> additions = new ArrayList<>();
 
-    KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base, KeyStore snapshot, boolean shared) {
+    KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base, KeyStore snapshot) {
         repository.super(base);
         this.repository = repository;
         this.snapshot = snapshot;
-        this.shared = shared;
     }
 
     public synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
@@ -129,7 +130,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
                     repository.requireMatches(id.alias(), repository.describe(latest), purposes, algorithm);
                     return new KeyMaterialId(id.alias(), latest.version());
                 }
-                if (repository.known(snapshot, id.alias())) requireEntry(id);
+                if (repository.known(snapshot, additions, id.alias())) requireEntry(id);
                 return add(id.alias(), prepareKey(id.alias(), purposes, algorithm, kind, keySize));
             }
         }
@@ -253,55 +254,43 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     }
 
     private void markDeleted(Entry existing) throws GeneralSecurityException {
-        repository.append(writable(), new Entry(existing.alias(), existing.entry(), existing.version(), true));
-        changedAliases.add(existing.alias());
+        additions.add(new Entry(existing.alias(), existing.entry(), existing.version(), true));
     }
 
     @Override
     protected synchronized VcRevision.Stored commitChanges(VcChangeDescription description)
             throws IOException {
         requireOpen();
-        VcRevision.Stored committed = repository.commit(revision(), snapshot, changedAliases, description);
-        changedAliases.clear();
-        return committed;
+        return repository.commit(revision(), List.copyOf(additions), description);
     }
 
     @Override
     public synchronized void close() {
         if (snapshot == null) return;
-        changedAliases.clear();
+        additions.clear();
         snapshot = null;
     }
 
     private Entry find(String alias) throws GeneralSecurityException {
-        return repository.find(snapshot, alias).orElse(null);
+        return repository.find(snapshot, additions, alias).orElse(null);
     }
 
     private Entry requireEntry(KeyMaterialId id) throws GeneralSecurityException {
-        return repository.require(snapshot, id);
+        return repository.require(snapshot, additions, id);
     }
 
     private String requireNewAlias(String alias) throws GeneralSecurityException {
         String normalized = new KeyMaterialId(alias, 1).alias();
-        if (repository.known(snapshot, normalized)) {
+        if (repository.known(snapshot, additions, normalized)) {
             throw new IllegalArgumentException("Key material name already exists");
         }
         return normalized;
     }
 
     KeyMaterialId add(String alias, KeyStore.Entry entry) throws GeneralSecurityException {
-        long next = repository.nextVersion(snapshot, alias);
-        repository.append(writable(), new Entry(alias, entry, next, false));
-        changedAliases.add(alias);
+        long next = repository.nextVersion(snapshot, additions, alias);
+        additions.add(new Entry(alias, entry, next, false));
         return new KeyMaterialId(alias, next);
-    }
-
-    private KeyStore writable() throws GeneralSecurityException {
-        if (shared) {
-            snapshot = repository.copy(snapshot);
-            shared = false;
-        }
-        return snapshot;
     }
 
     private void requireOpen() {

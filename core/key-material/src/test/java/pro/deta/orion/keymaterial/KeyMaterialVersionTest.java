@@ -18,6 +18,7 @@ import java.security.KeyStore;
 import javax.crypto.KeyGenerator;
 import java.security.KeyPairGenerator;
 import java.security.cert.X509Certificate;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -173,7 +174,7 @@ class KeyMaterialVersionTest {
             KeyStore.Entry key = new KeyStore.SecretKeyEntry(KeyGenerator.getInstance("AES").generateKey());
             repository.append(snapshot, new KeyMaterialRepository.Entry("a", key, first.version(), false));
             repository.append(snapshot, new KeyMaterialRepository.Entry("a", key, 2, true));
-            assertThatThrownBy(() -> repository.find(snapshot, "a"))
+            assertThatThrownBy(() -> repository.find(snapshot, List.of(), "a"))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("a:2");
         }
     }

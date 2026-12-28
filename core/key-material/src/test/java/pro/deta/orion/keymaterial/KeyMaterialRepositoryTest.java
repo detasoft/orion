@@ -51,7 +51,7 @@ class KeyMaterialRepositoryTest {
     }
 
     @Test
-    void copiesTheAcceptedStoreWhenAnOperationFirstChangesIt() throws Exception {
+    void keepsAdditionsOffTheAcceptedStoreAndReadsTheOperationBase() throws Exception {
         Set<KeyMaterialPurpose> cipher = Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
                 KeyMaterialRepository repository = new KeyMaterialRepository(
@@ -208,8 +208,10 @@ class KeyMaterialRepositoryTest {
                         KeyMaterialAlgorithm.AES).generate(256);
                 operation.commit(VcChangeDescription.EMPTY);
                 saved = read(source);
+                assertThat(operation.contains("saved")).isTrue();
                 operation.material("pending", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
                         KeyMaterialAlgorithm.AES).generate(256);
+                assertThat(operation.contains("saved")).isTrue();
                 assertThat(operation.contains("pending")).isTrue();
                 assertThat(repository.find("pending")).isEmpty();
                 assertThat(read(source)).isEqualTo(saved);

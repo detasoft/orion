@@ -645,6 +645,9 @@ class KeyMaterialOperationsTest {
                 }
             }
             KeyMaterialId id = modification.material(identity).certificateChain(chain, issuer);
+            KeyMaterialEntry pending = modification.read(id);
+            assertThat(pending.id()).isEqualTo(id);
+            assertThat(pending.certificateChain()).containsExactlyElementsOf(chain);
             modification.commit(VcChangeDescription.EMPTY);
             return material.read(id).id();
         } finally {
