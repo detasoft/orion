@@ -421,6 +421,10 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.proxies.hasConfigurationProxy()).isFalse();
         assertThat(provider.repositories.isRegistered("team/repo")).isFalse();
         assertThat(provider.bootstrap.backingExists("team/repo", provider.storage)).isTrue();
+        assertThatThrownBy(() -> prepare(provider, "configuration", localSource("other")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Bootstrap source already registered: configuration");
+        assertThat(provider.bootstrap.backingExists("other", provider.storage)).isFalse();
     }
 
     @Test
@@ -490,9 +494,25 @@ class ProxyAwareNativeGitRepositoryProviderTest {
     }
 
     @Test
+    void rejectsRepeatedConfigurationBeforeRefreshingTheRepository() {
+        AtomicInteger refreshes = new AtomicInteger();
+        ProxyFixture provider = provider(refreshes, new AtomicInteger());
+        BootstrapSourceConfig source = remoteSource("orion.xml");
+        String name = prepare(provider, "configuration", source);
+        NativeGitRepository original = provider.repositories.registered(name).orElseThrow();
+
+        assertThatThrownBy(() -> prepare(provider, "configuration", source))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Bootstrap source already registered: configuration");
+        assertThat(refreshes).hasValue(1);
+        assertThat(provider.repositories.registered(name)).containsSame(original);
+    }
+
+    @Test
     void rejectsConflictingAuthenticationWithoutReplacingTheOriginalBinding() {
+        AtomicInteger refreshes = new AtomicInteger();
         ProxyFixture provider = provider(
-                new AtomicInteger(),
+                refreshes,
                 new AtomicInteger(),
                 Map.of(
                         "CONFIGURATION_TOKEN", "configuration-secret",
@@ -506,21 +526,19 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 "material.p12",
                 "env:MATERIAL_TOKEN");
         String repositoryName = prepare(provider, "configuration", configuration);
+        NativeGitRepository original = provider.repositories.registered(repositoryName).orElseThrow();
 
         assertThatThrownBy(() -> prepare(provider, "material", conflicting))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Bootstrap proxy binding configuration conflicts");
-        assertThatThrownBy(() -> prepare(provider, "configuration", conflicting))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Bootstrap proxy binding configuration conflicts");
+        assertThat(provider.repositories.registered(repositoryName)).containsSame(original);
+        assertThat(provider.repositories.isRegistered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
+        assertThat(refreshes).hasValue(1);
 
         BootstrapSourceConfig material = remoteHttpSource(
                 "git+https://example.test/material.git", "material.p12", "env:MATERIAL_TOKEN");
-        assertThatThrownBy(() -> prepare(provider, "configuration", material))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Bootstrap source binding conflicts");
-        assertThat(prepare(provider, "configuration", configuration)).isEqualTo(repositoryName);
         assertThat(prepare(provider, "material", material)).isEqualTo("bootstrap-material-set");
+        assertThat(refreshes).hasValue(2);
     }
 
     @Nested
@@ -1052,7 +1070,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThatThrownBy(() -> provider.bootstrap.openBootstrap(
                 "configuration", remoteSource("missing.xml"), provider.repositories))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Bootstrap source path is unavailable: configuration");
+                .hasMessage("Bootstrap source already registered: configuration");
         assertThat(retained.refs().get("refs/heads/main")).isNotNull();
         assertThat(provider.find("bootstrap-config")).isSameAs(retained);
     }

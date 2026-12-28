@@ -142,15 +142,18 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getKeyMaterial().setLocation("local:material");
         configuration.getBootstrap().getKeyMaterial().setPath("security/material.p12");
+        Map<String, String> environment = Map.of(PASSWORD_ENV, "test-password");
+        byte[] publicKey;
 
-        try (OrionKeyMaterial material = openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), true)) {
-            assertThat(material.contains(signing(configuration).getFirst())).isTrue();
+        try (GitRepositories initial = new GitRepositories();
+             OrionKeyMaterial material = KeyMaterialBootstrap.open(
+                     configuration, environment, factory, initial, true, events)) {
+            publicKey = material.read(signing(configuration).getFirst()).publicKey().getEncoded();
         }
 
-        try (OrionKeyMaterial material = openMaterial(
-                configuration, Map.of(PASSWORD_ENV, "test-password"), false)) {
-            assertThat(material.contains(signing(configuration).getFirst())).isTrue();
+        try (OrionKeyMaterial material = openMaterial(configuration, environment, false)) {
+            assertThat(material.read(signing(configuration).getFirst()).publicKey().getEncoded())
+                    .isEqualTo(publicKey);
         }
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
     }

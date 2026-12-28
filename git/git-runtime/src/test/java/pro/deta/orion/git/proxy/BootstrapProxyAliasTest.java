@@ -196,17 +196,20 @@ class BootstrapProxyAliasTest {
         GitFile config = fixture.bootstrap.initializeBootstrap(
                 "configuration", configurationSource(), repositories).orElseThrow();
         GitFile material = fixture.bootstrap.initializeBootstrap("material", keys, repositories).orElseThrow();
-        GitFile reopened = fixture.bootstrap.initializeBootstrap("material", keys, repositories).orElseThrow();
         NativeGitRepository first = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
         NativeGitRepository second = fixture.repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)
                 .orElseThrow();
         assertThat(first).isNotSameAs(second);
         assertThat(first.repositoryId()).isEqualTo(second.repositoryId());
         int beforeClose = fetches.get();
+        assertThatThrownBy(() -> fixture.bootstrap.initializeBootstrap("material", keys, repositories))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Bootstrap source already registered: material");
+        assertThat(repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).containsSame(second);
 
         try (GitRepositoryFactory factory = fixture.bootstrap) {
             repositories.close();
-            for (GitFile file : List.of(config, material, reopened)) {
+            for (GitFile file : List.of(config, material)) {
                 assertThatThrownBy(file::revision).isInstanceOf(IllegalStateException.class)
                         .hasMessage("Proxy binding is unavailable");
             }

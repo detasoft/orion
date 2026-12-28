@@ -165,6 +165,9 @@ public final class GitRepositoryFactory implements AutoCloseable {
             case MATERIAL_SOURCE -> RepositoryName.BOOTSTRAP_MATERIAL_SET;
             default -> throw new IllegalArgumentException("Unknown bootstrap source: " + id);
         };
+        if (repositories.isRegistered(alias)) {
+            throw new IllegalStateException("Bootstrap source already registered: " + id);
+        }
         Objects.requireNonNull(source, "source");
         URI location = GitUrl.parseUri(source.getLocation());
         String scheme = location.getScheme();
@@ -174,15 +177,11 @@ public final class GitRepositoryFactory implements AutoCloseable {
         if (!localSource && !directory && !GitUrl.isRemote(location)) return Optional.empty();
 
         String path = repositoryPath(source.getPath());
-        NativeGitRepository previous = repositories.registered(alias).orElse(null);
         NativeGitRepository repository;
         if (localSource) {
             RepositoryName local = RepositoryName.parse(location.getRawSchemeSpecificPart());
             if (local.isReserved()) {
                 throw new IllegalArgumentException("Local bootstrap requires a native repository");
-            }
-            if (previous != null && !previous.name().equals(local.value())) {
-                throw new IllegalStateException("Bootstrap source binding conflicts");
             }
             repository = allowMissing ? initialize(local.value())
                     : open(local.value(), defaultStorage)
@@ -192,12 +191,12 @@ public final class GitRepositoryFactory implements AutoCloseable {
                     : canonicalFile(GitUrl.parse(location, refName));
             refName = remote.refName();
             GitAuthorizer authorizer = GitAuthorizerFactory.bootstrap(remote, source, secrets);
-            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote, authorizer, repositories);
+            ProxyNativeGitRepository proxy = sharedProxy(id, remote, authorizer, repositories);
             if (proxy == null) {
                 String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : proxyName(remote, "yaml-");
                 proxy = create(cache, remote, bootstrapTransport(authorizer, repositories, id));
             }
-            repository = previous == null ? proxy.named(alias) : proxy;
+            repository = proxy.named(alias);
         }
 
         try {
@@ -205,10 +204,10 @@ public final class GitRepositoryFactory implements AutoCloseable {
             GitRef ref = repository.ref(refName);
             checkFile(id, ref, path, allowMissing);
             GitFile file = ref.file(path);
-            if (previous == null) repositories.register(alias, repository);
+            repositories.register(alias, repository);
             return Optional.of(file);
         } catch (RuntimeException failure) {
-            if (previous == null && repository instanceof ProxyNativeGitRepository proxy) proxy.revoke();
+            if (repository instanceof ProxyNativeGitRepository proxy) proxy.revoke();
             throw failure;
         }
     }
@@ -248,25 +247,14 @@ public final class GitRepositoryFactory implements AutoCloseable {
         }
     }
 
-    private static ProxyNativeGitRepository existingProxy(
-            String id, NativeGitRepository previous, GitUrl remote,
-            GitAuthorizer authorizer, GitRepositories repositories) {
-        ProxyNativeGitRepository proxy = null;
-        if (previous != null) {
-            if (!(previous instanceof ProxyNativeGitRepository existing)
-                    || !existing.location().equals(remote)) {
-                throw new IllegalStateException("Bootstrap source binding conflicts");
-            }
-            proxy = existing;
-        } else if (MATERIAL_SOURCE.equals(id)) {
-            NativeGitRepository configuration = repositories.registered(
-                    RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
-            if (configuration instanceof ProxyNativeGitRepository shared
-                    && shared.location().equals(remote)) {
-                proxy = shared;
-            }
+    private static ProxyNativeGitRepository sharedProxy(
+            String id, GitUrl remote, GitAuthorizer authorizer, GitRepositories repositories) {
+        if (!MATERIAL_SOURCE.equals(id)) return null;
+        NativeGitRepository configuration = repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
+        if (!(configuration instanceof ProxyNativeGitRepository proxy) || !proxy.location().equals(remote)) {
+            return null;
         }
-        if (proxy != null && !proxy.authorizer().equals(authorizer)) {
+        if (!proxy.authorizer().equals(authorizer)) {
             throw new IllegalStateException("Bootstrap proxy binding configuration conflicts");
         }
         return proxy;
