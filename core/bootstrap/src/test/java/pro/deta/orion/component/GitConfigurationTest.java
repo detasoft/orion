@@ -16,6 +16,7 @@ import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.s3.S3Transport;
 import pro.deta.orion.internal.ChangeMetadata;
@@ -55,7 +56,7 @@ class GitConfigurationTest {
             source.setLocation("git+" + directory.toUri());
             source.setPath("orion.xml");
             GitFile file = factory.initializeBootstrap(
-                    GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories).orElseThrow();
+                    BootstrapSource.CONFIGURATION, source, repositories).orElseThrow();
             BlobOrionConfigurationStorage storage = ConfigurationBootstrap.storage(file);
             runtime.own(storage);
             GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("bootstrap"),

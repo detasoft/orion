@@ -62,6 +62,7 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
@@ -492,7 +493,7 @@ class GitBlobStorageTest {
         GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of());
         testRuntime.own(factory);
         testRuntime.own(repositories);
-        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, source, repositories)
+        GitFile file = factory.initializeBootstrap(BootstrapSource.MATERIAL, source, repositories)
                 .orElseThrow();
         GitBlobStorage store = new GitBlobStorage(file);
 

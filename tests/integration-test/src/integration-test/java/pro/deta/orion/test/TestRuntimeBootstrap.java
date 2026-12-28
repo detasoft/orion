@@ -13,6 +13,7 @@ import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.acl.RootPasswordReset;
@@ -94,7 +95,7 @@ final class TestRuntimeBootstrap {
                 new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
         GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv());
-        GitFile file = factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
+        GitFile file = factory.initializeBootstrap(BootstrapSource.CONFIGURATION,
                 configuration.getBootstrap().getConfiguration(), repositories).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)

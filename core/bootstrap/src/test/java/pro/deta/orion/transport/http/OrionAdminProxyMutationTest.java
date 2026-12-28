@@ -33,6 +33,7 @@ import pro.deta.orion.decision.DecisionRegistry;
 import pro.deta.orion.decision.DecisionRequest;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -800,7 +801,7 @@ class OrionAdminProxyMutationTest {
             GitStorage gitStorage = GitStorage.inMemory(testRuntime.events());
             factory = new GitRepositoryFactory(gitStorage, java.util.Map.of());
             if (bootstrapSource != null) {
-                factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, bootstrapSource, repositories);
+                factory.openBootstrap(BootstrapSource.CONFIGURATION, bootstrapSource, repositories);
             }
             provider = new GitProxyConfiguration(factory, repositories);
             provider.connectionFailures(OrionRuntimeModule.connectionFailures(decisions),

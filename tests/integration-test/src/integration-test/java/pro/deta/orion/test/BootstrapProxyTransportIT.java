@@ -31,6 +31,7 @@ import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.proxy.GitProxyConfiguration;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
@@ -161,7 +162,7 @@ class BootstrapProxyTransportIT {
                             new pro.deta.orion.event.OrionEventManager());
                  GitRepositoryFactory factory = new GitRepositoryFactory(probeStorage, environment);
                  GitRepositories probe = new GitRepositories()) {
-                factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE,
+                factory.openBootstrap(BootstrapSource.CONFIGURATION,
                         configuration.getBootstrap().getConfiguration(), probe).orElseThrow();
                 String upstreamCache = probe.find("bootstrap-config")
                         .valueOrFailure("bootstrap-config").repositoryId().name();
@@ -340,7 +341,7 @@ class BootstrapProxyTransportIT {
              GitRepositoryFactory factory = new GitRepositoryFactory(storage, environment);
              GitRepositories repositories = new GitRepositories()) {
             assertThatThrownBy(() -> factory.openBootstrap(
-                    GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories))
+                    BootstrapSource.CONFIGURATION, source, repositories))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Remote Git bootstrap failed during upstream discovery");
         }

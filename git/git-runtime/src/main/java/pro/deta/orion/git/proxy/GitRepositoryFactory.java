@@ -33,8 +33,34 @@ import java.util.function.Supplier;
 
 /** Opens, creates and owns Git repositories, sharing one instance per physical location. */
 public final class GitRepositoryFactory implements AutoCloseable {
-    public static final String CONFIGURATION_SOURCE = "configuration";
-    public static final String MATERIAL_SOURCE = "material";
+    /**
+     * A bootstrap file source. {@code fixedCache} names the configuration cache; when it is null the source
+     * gets one cache per location and reuses the configuration proxy for the same location.
+     */
+    public enum BootstrapSource {
+        CONFIGURATION("configuration", RepositoryName.BOOTSTRAP_CONFIG, true, "bootstrap"),
+        MATERIAL("material", RepositoryName.BOOTSTRAP_MATERIAL_SET, false, null);
+
+        private final String id;
+        private final String alias;
+        private final boolean allowsDirectory;
+        private final String fixedCache;
+
+        BootstrapSource(String id, String alias, boolean allowsDirectory, String fixedCache) {
+            this.id = id;
+            this.alias = alias;
+            this.allowsDirectory = allowsDirectory;
+            this.fixedCache = fixedCache;
+        }
+
+        public String id() { return id; }
+
+        public String alias() { return alias; }
+
+        boolean allowsDirectory() { return allowsDirectory; }
+
+        String fixedCache() { return fixedCache; }
+    }
     private final ConcurrentMap<Object, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
@@ -90,12 +116,16 @@ public final class GitRepositoryFactory implements AutoCloseable {
                 || uri.getRawFragment() != null || uri.getRawSchemeSpecificPart().contains("?")) {
             throw new IllegalArgumentException("Expected a local repository path");
         }
-        String path = expandPath(uri.isOpaque() ? uri.getSchemeSpecificPart() : uri.getPath());
-        if (path.isBlank()) throw new IllegalArgumentException("Missing local repository path");
-        Path directory = baseDir.resolve(path).normalize();
+        Path directory = localDirectory(uri.isOpaque() ? uri.getSchemeSpecificPart() : uri.getPath());
         return resolve(directory, create, () -> create
                 ? GitStorage.createLocal(directory, defaultStorage.events())
                 : GitStorage.openLocal(directory, defaultStorage.events()));
+    }
+
+    /** Resolves a local directory: {@code ${env:NAME}} placeholders first, then the base directory. */
+    private Path localDirectory(String path) {
+        if (path == null || path.isBlank()) throw new IllegalArgumentException("Missing local repository path");
+        return baseDir.resolve(expandPath(path)).normalize();
     }
 
     private String expandPath(String path) {
@@ -134,12 +164,12 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     public synchronized Optional<GitFile> openBootstrap(
-            String id, BootstrapSourceConfig source, GitRepositories repositories) {
+            BootstrapSource id, BootstrapSourceConfig source, GitRepositories repositories) {
         return operation(() -> bootstrapFile(id, source, repositories, false));
     }
 
     public synchronized Optional<GitFile> initializeBootstrap(
-            String id, BootstrapSourceConfig source, GitRepositories repositories) {
+            BootstrapSource id, BootstrapSourceConfig source, GitRepositories repositories) {
         return operation(() -> bootstrapFile(id, source, repositories, true));
     }
 
@@ -147,22 +177,19 @@ public final class GitRepositoryFactory implements AutoCloseable {
         bootstrapFixed = true;
     }
 
-    private Optional<GitFile> bootstrapFile(String id, BootstrapSourceConfig source,
+    private Optional<GitFile> bootstrapFile(BootstrapSource id, BootstrapSourceConfig source,
             GitRepositories repositories, boolean allowMissing) {
         if (bootstrapFixed) throw new IllegalStateException("Bootstrap sources are fixed after activation");
-        String alias = switch (id) {
-            case CONFIGURATION_SOURCE -> RepositoryName.BOOTSTRAP_CONFIG;
-            case MATERIAL_SOURCE -> RepositoryName.BOOTSTRAP_MATERIAL_SET;
-            default -> throw new IllegalArgumentException("Unknown bootstrap source: " + id);
-        };
+        Objects.requireNonNull(id, "id");
+        String alias = id.alias();
         if (repositories.isRegistered(alias)) {
-            throw new IllegalStateException("Bootstrap source already registered: " + id);
+            throw new IllegalStateException("Bootstrap source already registered: " + id.id());
         }
         Objects.requireNonNull(source, "source");
         URI location = GitUrl.parseUri(source.getLocation());
         String scheme = location.getScheme();
         boolean localSource = "local".equalsIgnoreCase(scheme);
-        boolean directory = CONFIGURATION_SOURCE.equals(id) && (scheme == null || "file".equalsIgnoreCase(scheme));
+        boolean directory = id.allowsDirectory() && (scheme == null || "file".equalsIgnoreCase(scheme));
         String refName = source.selectedRef();
         if (!localSource && !directory && !GitUrl.isRemote(location)) return Optional.empty();
 
@@ -183,7 +210,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
             GitAuthorizer authorizer = GitAuthorizerFactory.bootstrap(remote, source, secrets);
             ProxyNativeGitRepository proxy = sharedProxy(id, remote, authorizer, repositories);
             if (proxy == null) {
-                String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : proxyName(remote, "yaml-");
+                String cache = id.fixedCache() != null ? id.fixedCache() : proxyName(remote, "yaml-");
                 proxy = create(cache, remote, bootstrapTransport(remote, authorizer));
             }
             repository = proxy.named(alias);
@@ -207,9 +234,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
                 || location.getRawFragment() != null) {
             throw new IllegalArgumentException("Configuration file location must contain only a local repository path");
         }
-        String path = location.isOpaque() ? location.getSchemeSpecificPart() : location.getPath();
-        if (path == null || path.isBlank()) throw new IllegalArgumentException("Configuration path is required");
-        Path directory = baseDir.resolve(path).normalize();
+        Path directory = localDirectory(location.isOpaque() ? location.getSchemeSpecificPart() : location.getPath());
         try {
             GitFileClientTransport.openOrInitialize(directory, allowMissing);
         } catch (IOException failure) {
@@ -238,8 +263,8 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     private static ProxyNativeGitRepository sharedProxy(
-            String id, GitUrl remote, GitAuthorizer authorizer, GitRepositories repositories) {
-        if (!MATERIAL_SOURCE.equals(id)) return null;
+            BootstrapSource id, GitUrl remote, GitAuthorizer authorizer, GitRepositories repositories) {
+        if (id.fixedCache() != null) return null;
         NativeGitRepository configuration = repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
         if (!(configuration instanceof ProxyNativeGitRepository proxy) || !proxy.location().equals(remote)) {
             return null;
@@ -261,18 +286,18 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return new BootstrapGitTransportFactory(authorizer);
     }
 
-    private static void checkFile(String id, GitRef ref, String path, boolean allowMissing) {
+    private static void checkFile(BootstrapSource id, GitRef ref, String path, boolean allowMissing) {
         try (GitFileAccess files = ref.openOrEmpty()) {
             if (files.baseRevision() instanceof VcRevision.Absent) {
                 if (allowMissing) return;
-                throw new IllegalStateException("Bootstrap source ref is unavailable: " + id);
+                throw new IllegalStateException("Bootstrap source ref is unavailable: " + id.id());
             }
             files.entry(path).read((type, size, base, input) -> Boolean.TRUE);
         } catch (GitRepositoryFileNotFoundException failure) {
             if (allowMissing) return;
-            throw new IllegalStateException("Bootstrap source path is unavailable: " + id);
+            throw new IllegalStateException("Bootstrap source path is unavailable: " + id.id());
         } catch (IOException failure) {
-            throw new IllegalStateException("Bootstrap source path is unavailable: " + id, failure);
+            throw new IllegalStateException("Bootstrap source path is unavailable: " + id.id(), failure);
         }
     }
 
@@ -287,10 +312,6 @@ public final class GitRepositoryFactory implements AutoCloseable {
         if (result instanceof Result.Failure<NativeGitRepository> missing
                 && missing.code() == Result.FailureCode.NOT_FOUND) {
             result = create(RepositoryName.parse(name), defaultStorage);
-            if (result instanceof Result.Failure<NativeGitRepository> raced
-                    && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
-                result = open(name, defaultStorage);
-            }
         }
         return result.valueOrFailure("Cannot initialize Git repository");
     }

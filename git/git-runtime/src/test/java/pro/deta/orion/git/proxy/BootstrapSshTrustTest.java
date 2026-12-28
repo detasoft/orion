@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
@@ -48,12 +49,17 @@ class BootstrapSshTrustTest {
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
 
+    private static BootstrapSource bootstrapSource(String id) {
+        return id.equals("configuration")
+                ? BootstrapSource.CONFIGURATION : BootstrapSource.MATERIAL;
+    }
+
     @ParameterizedTest
     @CsvSource({"configuration,", "material,''"})
     void requiresTrustedHostBeforeConnecting(String sourceId, String keys) throws Exception {
         try (Fixture fixture = new Fixture()) {
             assertThatThrownBy(() -> fixture.provider.bootstrap.initializeBootstrap(
-                    sourceId, fixture.source(keys), fixture.provider.repositories))
+                    bootstrapSource(sourceId), fixture.source(keys), fixture.provider.repositories))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("SSH requires a trusted host key");
             assertThat(fixture.authentications).hasValue(0);
@@ -66,7 +72,7 @@ class BootstrapSshTrustTest {
             String previous = PublicKeyEntry.toString(KeyPairGenerator.getInstance("EC")
                     .generateKeyPair().getPublic());
             assertThatThrownBy(() -> fixture.provider.bootstrap.initializeBootstrap(
-                    "configuration", fixture.source(previous), fixture.provider.repositories))
+                    BootstrapSource.CONFIGURATION, fixture.source(previous), fixture.provider.repositories))
                     .isInstanceOf(BootstrapGitProxyException.class);
             assertThat(fixture.authentications).hasValue(0);
         }
@@ -76,7 +82,7 @@ class BootstrapSshTrustTest {
     void acceptsConfiguredKey() throws Exception {
         try (Fixture fixture = new Fixture()) {
             fixture.provider.bootstrap.initializeBootstrap(
-                    "configuration", fixture.source(fixture.key()), fixture.provider.repositories);
+                    BootstrapSource.CONFIGURATION, fixture.source(fixture.key()), fixture.provider.repositories);
             assertThat(fixture.authentications.get()).isPositive();
         }
     }
@@ -85,9 +91,10 @@ class BootstrapSshTrustTest {
     @CsvSource({"configuration", "material"})
     void rejectsChangedHostKeyAfterActivation(String sourceId) throws Exception {
         try (Fixture fixture = new Fixture(); OrionKeyMaterial material = material()) {
+            var source = bootstrapSource(sourceId);
             fixture.provider.bootstrap.initializeBootstrap(
-                    sourceId, fixture.source(fixture.key()), fixture.provider.repositories);
-            String repository = sourceId.equals("configuration") ? "bootstrap-config" : "bootstrap-material-set";
+                    source, fixture.source(fixture.key()), fixture.provider.repositories);
+            String repository = source.alias();
             AtomicReference<OrionDocument> current = new AtomicReference<>(
                     OrionDocument.withAccessControl(new AccessControl()));
             ConfigurationSecrets secrets = new ConfigurationSecrets(current::get, material);

@@ -23,6 +23,7 @@ import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.bootstrap.config.BootstrapConfigurationSourceConfig;
 
@@ -112,7 +113,7 @@ class NativeGitOrionConfigurationStorageTest {
         configuration.setLocation("local:team%2Frepo");
         configuration.setRef("configuration");
         GitFile configurationFile = factory.openBootstrap(
-                GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, repositories).orElseThrow();
+                BootstrapSource.CONFIGURATION, configuration, repositories).orElseThrow();
         assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())
                 .isEqualTo("team/repo");
         BlobOrionConfigurationStorage storage =

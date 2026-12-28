@@ -7,6 +7,7 @@ import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 
 import java.util.Optional;
 
@@ -19,8 +20,8 @@ public final class ConfigurationBootstrap {
             GitRepositoryFactory factory, GitRepositories repositories, boolean createIfMissing) {
         BootstrapConfigurationSourceConfig source = configuration.getBootstrap().getConfiguration();
         Optional<GitFile> gitFile = createIfMissing
-                ? factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories)
-                : factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories);
+                ? factory.initializeBootstrap(BootstrapSource.CONFIGURATION, source, repositories)
+                : factory.openBootstrap(BootstrapSource.CONFIGURATION, source, repositories);
         return storage(gitFile.orElseThrow(
                 () -> new IllegalArgumentException("Configuration requires a Git repository")));
     }

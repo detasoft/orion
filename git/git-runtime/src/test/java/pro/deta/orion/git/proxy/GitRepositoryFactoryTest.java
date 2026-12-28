@@ -3,14 +3,18 @@ package pro.deta.orion.git.proxy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +35,31 @@ class GitRepositoryFactoryTest {
             assertThat(same.eventSource()).isSameAs(main.eventSource());
             assertThat(dev.eventSource()).isNotSameAs(main.eventSource());
             assertThat(upstream).isEmptyDirectory();
+        }
+    }
+
+    @Test
+    void reportsACacheCreatedConcurrentlyAsAConflict(@TempDir Path root) {
+        GitStorage memory = GitStorage.inMemory(events);
+        AtomicInteger opens = new AtomicInteger();
+        AtomicReference<Result<NativeGitRepository>> createdByOther = new AtomicReference<>();
+        GitStorage racing = new GitStorage() {
+            public OrionEventManager events() { return events; }
+            public boolean exists(RepositoryName name) { return false; }
+            public Result<NativeGitRepository> open(RepositoryName name) {
+                return opens.getAndIncrement() == 0
+                        ? new Result.Failure<>(Result.FailureCode.NOT_FOUND, "missing") : createdByOther.get();
+            }
+            public Result<NativeGitRepository> create(RepositoryName name) {
+                createdByOther.set(memory.create(name));
+                return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS, "created concurrently");
+            }
+            public void close() { }
+        };
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(racing, Map.of())) {
+            assertThatThrownBy(() -> factory.create("proxy://git+" + root.toUri(), GitAuthorizer.none()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Cannot initialize Git repository");
         }
     }
 

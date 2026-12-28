@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import java.net.URI;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
@@ -194,15 +195,15 @@ class BootstrapProxyAliasTest {
         keys.setPath("material.p12");
         GitRepositories repositories = fixture.repositories;
         GitFile config = fixture.bootstrap.initializeBootstrap(
-                "configuration", configurationSource(), repositories).orElseThrow();
-        GitFile material = fixture.bootstrap.initializeBootstrap("material", keys, repositories).orElseThrow();
+                BootstrapSource.CONFIGURATION, configurationSource(), repositories).orElseThrow();
+        GitFile material = fixture.bootstrap.initializeBootstrap(BootstrapSource.MATERIAL, keys, repositories).orElseThrow();
         NativeGitRepository first = fixture.repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElseThrow();
         NativeGitRepository second = fixture.repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)
                 .orElseThrow();
         assertThat(first).isNotSameAs(second);
         assertThat(first.repositoryId()).isEqualTo(second.repositoryId());
         int beforeClose = fetches.get();
-        assertThatThrownBy(() -> fixture.bootstrap.initializeBootstrap("material", keys, repositories))
+        assertThatThrownBy(() -> fixture.bootstrap.initializeBootstrap(BootstrapSource.MATERIAL, keys, repositories))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Bootstrap source already registered: material");
         assertThat(repositories.registered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).containsSame(second);
@@ -222,7 +223,7 @@ class BootstrapProxyAliasTest {
     @Test
     void aliasReportsFirstBootstrapFetchWithoutRefreshing() {
         ProxyFixture factory = factory(() -> {});
-        factory.bootstrap.initializeBootstrap("configuration", configurationSource(), factory.repositories)
+        factory.bootstrap.initializeBootstrap(BootstrapSource.CONFIGURATION, configurationSource(), factory.repositories)
                 .orElseThrow();
         GitProxyBinding alias = new GitProxyBinding(new RemoteAlias("bootstrap"),
                 new GitProxyBinding.Bootstrap(), null);
@@ -239,9 +240,9 @@ class BootstrapProxyAliasTest {
     void removingAliasRevokesOnlyPublicAccessAndKeepsTheOriginalFile() {
         ProxyFixture factory = factory(() -> {});
         BootstrapSourceConfig source = configurationSource();
-        GitFile file = factory.bootstrap.initializeBootstrap("configuration", source, factory.repositories)
+        GitFile file = factory.bootstrap.initializeBootstrap(BootstrapSource.CONFIGURATION, source, factory.repositories)
                 .orElseThrow();
-        factory.bootstrap.initializeBootstrap("material", source, factory.repositories);
+        factory.bootstrap.initializeBootstrap(BootstrapSource.MATERIAL, source, factory.repositories);
         assertThat(fetches).hasValue(2);
         assertThat(factory.find("bootstrap-material-set").repositoryId().name())
                 .isEqualTo("bootstrap");

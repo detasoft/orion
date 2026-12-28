@@ -3,6 +3,7 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.GitReader;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -386,7 +387,7 @@ class PersistentProxyActivationTest {
         }
 
         String prepareMaterial(ProxyFixture factory) {
-            factory.bootstrap.initializeBootstrap("material", source(), factory.repositories).orElseThrow();
+            factory.bootstrap.initializeBootstrap(BootstrapSource.MATERIAL, source(), factory.repositories).orElseThrow();
             return "bootstrap-material-set";
         }
 

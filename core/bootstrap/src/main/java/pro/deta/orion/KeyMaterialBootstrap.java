@@ -20,6 +20,7 @@ import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
 import pro.deta.orion.storage.BlobStorage;
@@ -63,8 +64,8 @@ public final class KeyMaterialBootstrap {
         String password = resolveAgainstBaseDirectory(material.getPassword(), baseDirectory, "password");
         try (KeyMaterialOptions options = resolver.pkcs12Options(password)) {
             Optional<GitFile> gitSource = createIfMissing
-                    ? factory.initializeBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material, repositories)
-                    : factory.openBootstrap(GitRepositoryFactory.MATERIAL_SOURCE, material, repositories);
+                    ? factory.initializeBootstrap(BootstrapSource.MATERIAL, material, repositories)
+                    : factory.openBootstrap(BootstrapSource.MATERIAL, material, repositories);
             BlobStorage store = gitSource.isPresent()
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
