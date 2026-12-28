@@ -820,6 +820,20 @@ class BootstrapContextTest {
     }
 
     @Test
+    void leavesExistingEmptyGitKeyStoreUntouchedWhenCreationIsAllowed() throws Exception {
+        BootstrapConfiguration configuration = configuration();
+        byte[] empty = pro.deta.orion.test.util.OrionTestRuntime.pkcs12Content(
+                ENVIRONMENT.get(PASSWORD_ENV).toCharArray());
+        try (GitRepositories backend = repositoryWith(configuration,
+                Map.of("orion.xml", xml(), "material.p12", empty))) {
+            VcRevision before = materialRevision(backend);
+            assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT, borrow(backend), true))
+                    .hasCauseInstanceOf(GeneralSecurityException.class);
+            assertThat(materialRevision(backend)).isEqualTo(before);
+        }
+    }
+
+    @Test
     void rejectsMissingRepositoryMaterialWithoutExplicitCreationRequest() throws Exception {
         BootstrapConfiguration configuration = configuration();
         try (GitRepositories backend = repositoryWith(

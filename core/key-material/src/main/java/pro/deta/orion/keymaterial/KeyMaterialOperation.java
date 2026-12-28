@@ -29,14 +29,21 @@ import java.util.StringJoiner;
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
     private final BlobStorageOperations source;
+    private final boolean sourceMissing;
     private KeyStore snapshot;
     private final Set<String> changedAliases = new HashSet<>();
 
-    KeyMaterialOperation(KeyMaterialRepository repository, BlobStorageOperations source, KeyStore snapshot) {
+    KeyMaterialOperation(KeyMaterialRepository repository, BlobStorageOperations source,
+            KeyStore snapshot, boolean sourceMissing) {
         repository.super(source.revision());
         this.repository = repository;
         this.source = source;
         this.snapshot = snapshot;
+        this.sourceMissing = sourceMissing;
+    }
+
+    public boolean sourceMissing() {
+        return sourceMissing;
     }
 
     public synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {

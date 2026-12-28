@@ -353,7 +353,6 @@ class GitBlobStorageTest {
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                      source, new KeyMaterialCodec(options), testRuntime.events()))) {
             assertThat(material.revision()).isEqualTo(base.value());
-            assertThat(material.hasDurableSnapshot()).isFalse();
             NativeGitRepository repository = fixture.repository();
             GitRef branch = repository.ref(REF);
             try (GitFileAccess files = branch.open()) {
@@ -366,13 +365,18 @@ class GitBlobStorageTest {
             assertThat(current).isNotEqualTo(base);
             assertThat(material.revision()).isEqualTo(base.value());
             KeyMaterialId signing = new KeyMaterialId("signing", 1);
-            pro.deta.orion.keymaterial.KeyMaterialOperation modification =
-                    material.open(new VcRevision.Latest());
-            assertThat(modification.revision()).isEqualTo(base);
-            modification.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
-            modification.commit(VcChangeDescription.EMPTY);
-            assertThat(open(source).revision()).isEqualTo(new VcRevision.Stored(material.revision())).isNotEqualTo(base);
-            assertThat(material.hasDurableSnapshot()).isTrue();
+            try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
+                assertThat(modification.revision()).isEqualTo(base);
+                assertThat(modification.sourceMissing()).isTrue();
+                modification.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA, 2048);
+                modification.commit(VcChangeDescription.EMPTY);
+            }
+            try (KeyMaterialOperation saved = material.open(new VcRevision.Latest())) {
+                assertThat(saved.revision()).isEqualTo(new VcRevision.Stored(material.revision())).isNotEqualTo(base);
+                assertThat(source.isCurrent(saved.revision())).isTrue();
+                assertThat(saved.sourceMissing()).isFalse();
+            }
             assertThat(material.contains(signing)).isTrue();
             assertThat(readGit(fixture.repository(), "orion.xml"))
                     .isEqualTo(bytes("updated configuration"));

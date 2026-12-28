@@ -87,11 +87,6 @@ public class OrionKeyMaterial implements AutoCloseable {
         return new OrionKeyMaterial(store);
     }
 
-    public boolean hasDurableSnapshot() {
-        requireAvailable();
-        return repository.hasDurableSnapshot();
-    }
-
     public void reload(String revision) throws IOException, GeneralSecurityException {
         requireAvailable();
         repository.reload(revision);

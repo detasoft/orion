@@ -104,7 +104,6 @@ class KeyMaterialRepositoryEntriesTest {
                 assertThat(preparationStarted.await(5, TimeUnit.SECONDS)).isTrue();
                 Future<?> reads = executor.submit(() -> {
                     assertThat(service.revision()).isEqualTo("2");
-                    assertThat(service.hasDurableSnapshot()).isTrue();
                     assertThat(service.containsAlias(signing.alias(), Set.of((KeyMaterialPurpose.SERVER_SIGNING)))).isTrue();
                     assertThat(service.read(signing).keyPair().getPublic()).isEqualTo(pair.getPublic());
                     assertThat(service.read(signing).keyPair().getPrivate().getEncoded())

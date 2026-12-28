@@ -366,7 +366,7 @@ class OrionKeyMaterialApiTest {
             modification.generateKey(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA, 2048);
             modification.generateKey(("ssh"), Set.of((KeyMaterialPurpose.SSH_HOST)), KeyMaterialAlgorithm.RSA, 2048);
 
-            assertThat(material.hasDurableSnapshot()).isTrue();
+            assertThat(modification.sourceMissing()).isFalse();
             assertThat(material.revision()).isEqualTo("1");
             assertThat(modification.revision()).isEqualTo(new VcRevision.Stored("1"));
             assertThat(material.contains(SIGNING)).isFalse();
@@ -375,7 +375,6 @@ class OrionKeyMaterialApiTest {
 
             modification.commit(VcChangeDescription.EMPTY);
 
-            assertThat(material.hasDurableSnapshot()).isTrue();
             assertThat(material.revision()).isEqualTo("2");
             assertThat(revision(store)).isEqualTo("2");
 
@@ -387,7 +386,6 @@ class OrionKeyMaterialApiTest {
         }
 
         try (OrionKeyMaterial reloaded = open(store)) {
-            assertThat(reloaded.hasDurableSnapshot()).isTrue();
             assertThat(reloaded.revision()).isEqualTo("2");
             assertThat(reloaded.read(SIGNING).publicKey().getEncoded()).isEqualTo(publicKey);
             assertThat(reloaded.verify(SIGNING, payload, signature)).isTrue();

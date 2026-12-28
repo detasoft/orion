@@ -72,9 +72,9 @@ public final class KeyMaterialBootstrap {
                             material.getLocation(), baseDirectory, "location"), events);
             OrionKeyMaterial keys = OrionKeyMaterial.open(
                     new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
-            try {
+            try (KeyMaterialOperation modification = keys.open(new VcRevision.Latest())) {
                 keys.selectSigningKeys(signingKeys);
-                if (!keys.hasDurableSnapshot()) {
+                if (modification.sourceMissing()) {
                     if (!createIfMissing) {
                         throw new GeneralSecurityException(
                                 "Key material store is missing and creation was not requested");
@@ -83,15 +83,13 @@ public final class KeyMaterialBootstrap {
                         throw new GeneralSecurityException(
                                 "A new material store cannot contain retained server identities");
                     }
-                    try (KeyMaterialOperation modification = keys.open(new VcRevision.Latest())) {
-                        if (keys.signingKey().version() != 1) {
-                            throw new GeneralSecurityException("New signing material must start at version 1");
-                        }
-                        modification.generateKey(keys.signingKey().alias(),
-                                Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
-                                KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                        modification.commit(VcChangeDescription.EMPTY);
+                    if (keys.signingKey().version() != 1) {
+                        throw new GeneralSecurityException("New signing material must start at version 1");
                     }
+                    modification.generateKey(keys.signingKey().alias(),
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
+                            KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                    modification.commit(VcChangeDescription.EMPTY);
                 }
                 for (KeyMaterialId descriptor : keys.verificationKeys()) {
                     keys.require(descriptor, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);

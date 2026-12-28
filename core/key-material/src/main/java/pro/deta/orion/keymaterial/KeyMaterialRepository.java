@@ -54,7 +54,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private KeyStore keyStore;
     private VcRevision sourceRevision;
     private boolean sourceChangePending;
-    private boolean durableSnapshot;
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
             OrionEventManager events) throws IOException, GeneralSecurityException {
@@ -75,7 +74,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 byte[] bytes = readAvailableBytes(initial);
                 try {
                     keyStore = bytes == null ? codec.create() : codec.decode(bytes);
-                    durableSnapshot = bytes != null;
                 } finally {
                     if (bytes != null) Arrays.fill(bytes, (byte) 0);
                 }
@@ -333,11 +331,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         KeyMaterialEntry.validateMetadata(purposes, algorithm);
     }
 
-    synchronized boolean hasDurableSnapshot() {
-        requireOpen();
-        return durableSnapshot;
-    }
-
     void append(KeyStore target, Entry addition) throws GeneralSecurityException {
         String alias = addition.alias().toLowerCase(Locale.ROOT);
         String physical = target.containsAlias(alias)
@@ -448,7 +441,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             byte[] bytes = readAvailableBytes(operation);
             try {
                 KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation, snapshot);
+                return new KeyMaterialOperation(this, operation, snapshot, bytes == null);
             } catch (IOException failure) {
                 throw new UncheckedIOException(failure);
             } catch (GeneralSecurityException failure) {
@@ -544,7 +537,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                         keyStore = publication;
                         resources.addAll(changedAliases);
                         sourceRevision = saved;
-                        durableSnapshot = true;
                     } else {
                         for (String physical : physicalAliases(publication)) {
                             if (!keyStore.containsAlias(physical)
@@ -624,7 +616,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
         keyStore = incoming;
         sourceRevision = content.revision();
-        durableSnapshot = bytes != null;
         return Set.copyOf(resources);
     }
 
