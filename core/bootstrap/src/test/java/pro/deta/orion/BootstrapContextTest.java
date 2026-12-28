@@ -214,21 +214,34 @@ class BootstrapContextTest {
     }
 
     @Test
-    void plainFilesLeaveTheProjectRegistryEmptyEvenWhenAGitRepositoryExists() throws Exception {
+    void rejectsPlainXmlOutsideGit() throws Exception {
         BootstrapConfiguration configuration = configuration();
-        configuration.getBootstrap().getConfiguration().setLocation("localfile:orion%20config.xml");
-        configuration.getBootstrap().getKeyMaterial().setLocation("file:material.p12");
-        makeOwnerOnly(Files.write(tempDir.resolve("orion config.xml"), xml()));
-        makeOwnerOnly(Files.write(tempDir.resolve("material.p12"), materialBytes(configuration)));
-        try (GitRepositories backend = repositoryWith(configuration, Map.of("other", bytes("hidden")));
-             BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
-            assertThat(context.configurationStorage().load().result().isFailure()).isFalse();
-            assertThat(context.keyMaterial().contains(context.keyMaterial().signingKey())).isTrue();
-            GitRepositories repositories = context.repositoryProvider();
-            assertThat(repositories.registeredNames()).isEmpty();
-            assertThat(repositories.find("orion").isFailure()).isTrue();
-            assertThat(repositories.isRegistered(RepositoryName.BOOTSTRAP_CONFIG)).isFalse();
-            assertThat(repositories.isRegistered(RepositoryName.BOOTSTRAP_MATERIAL_SET)).isFalse();
+        configuration.getBootstrap().getConfiguration().setLocation("localfile:orion.xml");
+        Files.write(tempDir.resolve("orion.xml"), xml());
+        assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT))
+                .rootCause().hasMessage("Configuration requires a Git repository");
+    }
+
+    @Test
+    void remoteConfigurationKeepsTheDefaultLocalSigningKey() throws Exception {
+        BootstrapConfiguration configuration = configuration();
+        byte[] expected;
+        try (BootstrapContext local = openContext(configuration, ENVIRONMENT, true)) {
+            OrionKeyMaterial keys = local.keyMaterial();
+            expected = keys.read(keys.signingKey()).publicKey().getEncoded();
+        }
+
+        Upstream upstream = upstream("configuration", Map.of("orion.xml", xml()));
+        configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
+        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
+        try (Git ignored = upstream.git();
+             BootstrapContext context = openContext(configuration, ENVIRONMENT)) {
+            OrionKeyMaterial keys = context.keyMaterial();
+            assertThat(keys.read(keys.signingKey()).publicKey().getEncoded()).isEqualTo(expected);
+        }
+        try (Git remote = Git.open(upstream.bare().toFile())) {
+            assertThat(remote.getRepository().resolve("refs/heads/main:orion.xml")).isNotNull();
+            assertThat(remote.getRepository().resolve("refs/heads/main:material.p12")).isNull();
         }
     }
 

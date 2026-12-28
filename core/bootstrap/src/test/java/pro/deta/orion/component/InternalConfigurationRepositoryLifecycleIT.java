@@ -1002,8 +1002,7 @@ class InternalConfigurationRepositoryLifecycleIT {
         testRuntime.own(repositories);
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(
-                        configuration, Map.of(), factory, repositories, events))
+                .configurationStorage(ConfigurationBootstrap.open(configuration, factory, repositories))
                 .rootPasswordReset(rootPasswordReset)
                 .keyMaterial(serverIdentity.selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
