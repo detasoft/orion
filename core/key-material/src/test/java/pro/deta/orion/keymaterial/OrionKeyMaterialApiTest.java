@@ -1067,7 +1067,9 @@ class OrionKeyMaterialApiTest {
     @ValueSource(booleans = {false, true})
     void retainsWorkingKeysWhenAnExternalRevisionIsCorruptOrReplacesHistory(boolean corrupt) throws Exception {
         TestBlobStorage store = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial reader = open(store)) {
+        OrionEventManager events = new OrionEventManager();
+        List<Set<String>> changes = new ArrayList<>();
+        try (OrionKeyMaterial reader = open(store, events)) {
             try (KeyMaterialOperation modification = reader.open(new VcRevision.Stored(reader.revision()))) {
                 modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
                         .generate(2048);
@@ -1085,12 +1087,36 @@ class OrionKeyMaterialApiTest {
                 }
                 replacement = read(otherStore);
             }
+            InMemoryBlobStorage recovery = new InMemoryBlobStorage(read(store), false, runtime.events);
+            try (OrionKeyMaterial writer = open(recovery);
+                 KeyMaterialOperation edit = writer.open(new VcRevision.Latest())) {
+                edit.material("wrapping", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES).generate(256);
+                edit.commit(VcChangeDescription.EMPTY);
+            }
+            events.subscribe(KeyMaterialChanged.class, event -> changes.add(event.resources()));
+            events.onStart();
             String revision = write(store, revision(store),
                     corrupt ? new byte[]{1, 2, 3} : replacement);
             assertThatThrownBy(() -> reader.reload(revision)).isInstanceOfAny(
                     IOException.class, GeneralSecurityException.class);
             assertThat(reader.revision()).isEqualTo("2");
             assertThat(reader.verify(SIGNING, payload, signature)).isTrue();
+            try (KeyMaterialOperation edit = reader.open(new VcRevision.Latest())) {
+                edit.delete(SIGNING);
+                assertThatThrownBy(() -> edit.commit(VcChangeDescription.EMPTY))
+                        .isInstanceOf(BlobStorageConflictException.class);
+            }
+            assertThat(reader.verify(SIGNING, payload, signature)).isTrue();
+            String restored = write(store, revision, read(recovery));
+            reader.reload(restored);
+            reader.reload(restored);
+            events.awaitIdle();
+            assertThat(reader.revision()).isEqualTo(restored);
+            assertThat(reader.verify(SIGNING, payload, signature)).isTrue();
+            assertThat(changes).containsExactly(Set.of("wrapping"));
+        } finally {
+            events.onStop();
         }
     }
 
