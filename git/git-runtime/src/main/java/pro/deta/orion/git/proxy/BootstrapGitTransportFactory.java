@@ -33,16 +33,16 @@ final class BootstrapGitTransportFactory {
 
     private final GitAuthorizer authorizer;
     private final ProxySshConnection ssh;
-    private final Function<GitRemote, List<String>> bootstrapSections;
+    private final Function<GitUrl, List<String>> bootstrapSections;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
-    private final Map<GitRemote, Set<String>> acceptedKeys = new ConcurrentHashMap<>();
+    private final Map<GitUrl, Set<String>> acceptedKeys = new ConcurrentHashMap<>();
 
     BootstrapGitTransportFactory(GitAuthorizer authorizer) {
         this(authorizer, null, null, null);
     }
 
-    BootstrapGitTransportFactory(GitAuthorizer authorizer, Function<GitRemote, List<String>> bootstrapSections) {
+    BootstrapGitTransportFactory(GitAuthorizer authorizer, Function<GitUrl, List<String>> bootstrapSections) {
         this.authorizer = Objects.requireNonNull(authorizer);
         this.bootstrapSections = Objects.requireNonNull(bootstrapSections);
         connectionFailures = null;
@@ -65,7 +65,7 @@ final class BootstrapGitTransportFactory {
     }
 
     <T> T withTransport(
-            GitRemote location,
+            GitUrl location,
             TransportOperation<T> operation) throws Exception {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(operation, "operation");
@@ -100,13 +100,13 @@ final class BootstrapGitTransportFactory {
         }
     }
 
-    Set<String> knownHosts(GitRemote location) {
+    Set<String> knownHosts(GitUrl location) {
         Set<String> keys = new TreeSet<>(authorizer.knownHosts());
         keys.addAll(acceptedKeys.getOrDefault(location, Set.of()));
         return Set.copyOf(keys);
     }
 
-    private boolean verifyBootstrapKey(GitRemote location, PublicKey serverKey) {
+    private boolean verifyBootstrapKey(GitUrl location, PublicKey serverKey) {
         String key = PublicKeyEntry.toString(serverKey);
         if (authorizer.knownHosts().contains(key)) return true;
         List<String> sections = bootstrapSections.apply(location);
@@ -134,6 +134,6 @@ final class BootstrapGitTransportFactory {
 
     @FunctionalInterface
     interface TransportOperation<T> {
-        T run(GitRemote location, GitClientTransport transport) throws Exception;
+        T run(GitUrl location, GitClientTransport transport) throws Exception;
     }
 }

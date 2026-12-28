@@ -58,6 +58,9 @@ import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.*;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 class ProxyAwareNativeGitRepositoryProviderTest {
+    private static final String MATERIAL_CACHE =
+            "bootstrap/proxy-yaml-50e08f5b5f67c823a5c8703aa3602bd3a0b153adfb487666603eaf19b54db723";
+
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
@@ -129,7 +132,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                                         file -> file.entry("file").readBytes()))
                 .isEqualTo(new byte[] {1});
         assertThat(provider.repositories.isPublicRepositoryName(
-                GitRemote.persistent(document.system().proxies().getFirst(), document.system()).proxyName())).isFalse();
+                proxyCacheName(document))).isFalse();
     }
 
     @Test
@@ -786,8 +789,8 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         ProxyFixture provider = provider(new AtomicInteger(), new AtomicInteger());
         OrionDocument first = proxyDocument("first", "file:///first.git");
         OrionDocument second = proxyDocument("second", "file:///second.git");
-        String firstName = GitRemote.persistent(first.system().proxies().getFirst(), first.system()).proxyName();
-        String secondName = GitRemote.persistent(second.system().proxies().getFirst(), second.system()).proxyName();
+        String firstName = proxyCacheName(first);
+        String secondName = proxyCacheName(second);
 
         provider.proxies.activate(() -> revision(first), secrets(first));
         assertThat(provider.repositories.find("proxy/system/first")).isInstanceOf(Result.Success.class);
@@ -942,7 +945,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         replacement.setLocation("git+file:///material.git");
         String alias = prepare(provider, "material", replacement);
         assertThat(provider.find(alias).repositoryId().name())
-                .isEqualTo(GitRemote.parse(replacement).yamlProxyName());
+                .isEqualTo(MATERIAL_CACHE);
     }
 
     @Test
@@ -1045,13 +1048,18 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(provider.bootstrap.initializeBootstrap(
                 "material", material, provider.repositories)).isPresent();
         assertThat(provider.find("bootstrap-material-set").repositoryId().name())
-                .isEqualTo(GitRemote.parse(material).yamlProxyName());
+                .isEqualTo(MATERIAL_CACHE);
         assertThatThrownBy(() -> provider.bootstrap.openBootstrap(
                 "configuration", remoteSource("missing.xml"), provider.repositories))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Bootstrap source path is unavailable: configuration");
         assertThat(retained.refs().get("refs/heads/main")).isNotNull();
         assertThat(provider.find("bootstrap-config")).isSameAs(retained);
+    }
+
+    private static String proxyCacheName(OrionDocument document) {
+        GitProxyBinding binding = document.system().proxies().getFirst();
+        return GitRepositoryFactory.proxyName(new GitUrl(binding.upstream(document.system()), binding.ref()));
     }
 
     private static void assertUnavailableCache(ProxyFixture provider, String name) {

@@ -21,7 +21,6 @@ import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.schema.acl.AccessControl;
-import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
@@ -31,9 +30,9 @@ import pro.deta.orion.util.Result;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -49,9 +48,10 @@ class ProxyNativeGitRepositoryTest {
 
     @Test
     void rejectedUpstreamCasDoesNotAdvanceLocalRef() throws Exception {
-        GitRemote location = fileLocation();
+        GitUrl location = fileLocation();
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {
@@ -92,16 +92,17 @@ class ProxyNativeGitRepositoryTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void fetchAndPushFailuresReachTheSameDecisionHandlerWithoutChangingRefs(boolean failFetch) throws Exception {
-        GitRemote source = fileLocation();
+        GitUrl source = fileLocation();
         GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("upstream"),
                 new GitProxyBinding.Direct(source.remoteUri(), GitCredentialKind.NONE, Optional.empty(),
                         Optional.empty()), source.refName());
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                 Optional.empty(), List.of(), List.of(binding), List.of(),
                 List.of(), List.of()), List.of());
-        GitRemote location = GitRemote.persistent(binding, document.system());
+        GitUrl location = new GitUrl(binding.upstream(document.system()), binding.ref());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, location.refName());
         try (GitFileAccess fileAccess =
                 repository.ref(location.refName()).open()) {
@@ -151,12 +152,8 @@ class ProxyNativeGitRepositoryTest {
         }
     }
 
-    private static GitRemote fileLocation() {
-        BootstrapSourceConfig config = new BootstrapSourceConfig();
-        config.setLocation("git+file:///upstream.git?ref=main");
-        config.setPath("orion.xml");
-        config.setAuth(Map.of());
-        return GitRemote.parse(config);
+    private static GitUrl fileLocation() {
+        return new GitUrl(URI.create("file:///upstream.git"), "refs/heads/main");
     }
 
     private static Optional<PackChecksum> ingest(

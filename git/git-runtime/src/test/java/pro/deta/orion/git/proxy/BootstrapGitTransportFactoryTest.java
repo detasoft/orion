@@ -30,7 +30,7 @@ class BootstrapGitTransportFactoryTest {
         BootstrapSourceConfig source = location("git+https://github.com/example/repository.git",
                 Map.of("type", "github-app", "appId", "42", "installationId", "123",
                         "privateKey", "env:APP_KEY"));
-        GitRemote location = GitRemote.parse(source);
+        GitUrl location = url(source);
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of());
 
@@ -69,7 +69,7 @@ class BootstrapGitTransportFactoryTest {
             URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/repository.git");
             BootstrapSourceConfig source = httpLocation(
                     uri, "password", Map.of("credentialUsername", "orion"));
-            GitRemote location = GitRemote.parse(source);
+            GitUrl location = url(source);
             BootstrapGitTransportFactory factory = transportFactory(location, source,
                     Map.of("GIT_CREDENTIAL", "password"));
             AtomicReference<GitClientTransport> retained = new AtomicReference<>();
@@ -123,7 +123,7 @@ class BootstrapGitTransportFactoryTest {
         String second = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC";
         BootstrapSourceConfig source = sshLocation("password", "env:SSH_PASSWORD",
                 first + "\n" + second + "\n" + first);
-        GitRemote location = GitRemote.parse(source);
+        GitUrl location = url(source);
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of("SSH_PASSWORD", "password-value"));
         factory.withTransport(location, (selected, transport) -> {
@@ -135,7 +135,8 @@ class BootstrapGitTransportFactoryTest {
     @Test
     void rejectsMalformedConfiguredKeys() {
         BootstrapSourceConfig source = sshLocation("password", "env:SSH_PASSWORD", "ssh-ed25519 invalid!");
-        assertThatThrownBy(() -> transportFactory(GitRemote.parse(source), source, Map.of()))
+        GitUrl location = url(source);
+        assertThatThrownBy(() -> transportFactory(location, source, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("host key");
     }
 
@@ -159,7 +160,7 @@ class BootstrapGitTransportFactoryTest {
                     + server.getAddress().getPort()
                     + "/repository.git");
             BootstrapSourceConfig source = httpLocation(uri, credentialKind, extraAuth);
-            GitRemote location = GitRemote.parse(source);
+            GitUrl location = url(source);
             BootstrapGitTransportFactory factory = transportFactory(location, source,
                     Map.of("GIT_CREDENTIAL", credential));
 
@@ -176,7 +177,11 @@ class BootstrapGitTransportFactoryTest {
         }
     }
 
-    private static BootstrapGitTransportFactory transportFactory(GitRemote remote, BootstrapSourceConfig source,
+    private static GitUrl url(BootstrapSourceConfig source) {
+        return GitUrl.parse(URI.create(source.getLocation()), source.selectedRef());
+    }
+
+    private static BootstrapGitTransportFactory transportFactory(GitUrl remote, BootstrapSourceConfig source,
             Map<String, String> environment) {
         return new BootstrapGitTransportFactory(GitAuthorizerFactory.bootstrap(
                 remote, source, new BootstrapSecretResolver(environment)));

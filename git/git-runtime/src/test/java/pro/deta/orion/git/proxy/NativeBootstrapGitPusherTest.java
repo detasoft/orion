@@ -18,14 +18,12 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -48,7 +46,7 @@ class NativeBootstrapGitPusherTest {
     @Test
     void runtimeProxyPushesNativeCommitToFileUpstream() throws Exception {
         Upstream upstream = upstream("success", "first");
-        GitRemote location = location(upstream.bare());
+        GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         fetcher.fetch(location, new GitFileClientTransport(), repository);
@@ -91,7 +89,7 @@ class NativeBootstrapGitPusherTest {
     @Test
     void upstreamRejectsStaleExpectedObjectWithoutAdvancingProxyRef() throws Exception {
         Upstream upstream = upstream("conflict", "first");
-        GitRemote location = location(upstream.bare());
+        GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
         new NativeBootstrapGitFetcher().fetch(location, new GitFileClientTransport(), repository);
         String localOldId = repository.refs().get(location.refName());
@@ -129,7 +127,7 @@ class NativeBootstrapGitPusherTest {
 
     @Test
     void runtimeRecordsNativePushAuthenticationFailureAndPreservesItsCause() throws Exception {
-        GitRemote location = location(tempDir.resolve("upstream.git"));
+        GitUrl location = location(tempDir.resolve("upstream.git"));
         NativeGitRepository repository = repository(location);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "update", VcChangeAuthor.EMPTY, fileAccess -> {
@@ -177,9 +175,10 @@ class NativeBootstrapGitPusherTest {
         assertThat(NativeBootstrapGitPusher.requestAtomic(2, false)).isFalse();
     }
 
-    private NativeGitRepository repository(GitRemote location) {
+    private NativeGitRepository repository(GitUrl location) {
         return GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
     }
 
     private Upstream upstream(String name, String content) throws Exception {
@@ -209,12 +208,8 @@ class NativeBootstrapGitPusherTest {
         }
     }
 
-    private static GitRemote location(Path upstream) {
-        BootstrapSourceConfig config = new BootstrapSourceConfig();
-        config.setLocation("git+" + upstream.toUri() + "?ref=main");
-        config.setPath("orion.xml");
-        config.setAuth(Map.of());
-        return GitRemote.parse(config);
+    private static GitUrl location(Path upstream) {
+        return new GitUrl(upstream.toUri(), "refs/heads/main");
     }
 
     private record Upstream(Git git, Path worktree, Path bare) {

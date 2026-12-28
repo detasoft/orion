@@ -24,7 +24,7 @@ final class GitAuthorizerFactory {
 
     private GitAuthorizerFactory() {}
 
-    static GitAuthorizer bootstrap(GitRemote remote, BootstrapSourceConfig config,
+    static GitAuthorizer bootstrap(GitUrl remote, BootstrapSourceConfig config,
             BootstrapSecretResolver resolver) {
         URI uri = remote.remoteUri();
         String scheme = uri.getScheme();

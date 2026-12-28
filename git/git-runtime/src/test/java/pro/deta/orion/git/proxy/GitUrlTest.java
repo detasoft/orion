@@ -1,23 +1,31 @@
 package pro.deta.orion.git.proxy;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static pro.deta.orion.git.proxy.GitRepositoryFactory.proxyName;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class GitRemoteTest {
+class GitUrlTest {
     private final BootstrapSecretResolver secrets = new BootstrapSecretResolver(Map.of(
             "ORION_GIT_CREDENTIAL", "test-token", "HTTP_PASSWORD", "http-test",
             "SSH_PASSWORD", "ssh-test", "SSH_KEY", "key-test"));
 
+    private static GitUrl parse(BootstrapSourceConfig config) {
+        return GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
+    }
+
     private GitAuthorizer authorizer(BootstrapSourceConfig config) {
-        return GitAuthorizerFactory.bootstrap(GitRemote.parse(config), config, secrets);
+        return GitAuthorizerFactory.bootstrap(parse(config), config, secrets);
     }
 
     @Test
@@ -43,11 +51,26 @@ class GitRemoteTest {
 
     @Test
     void parsesProxyWithAnEncodedPathAndSelectedBranch() {
-        GitRemote remote = GitRemote.proxy(URI.create("proxy://git+https://example.test/a%2Fb.git?branch=dev"));
+        GitUrl remote = GitUrl.proxy(URI.create("proxy://git+https://example.test/a%2Fb.git?branch=dev"));
         assertThat(remote.remoteUri()).isEqualTo(URI.create("https://example.test/a%2Fb.git"));
         assertThat(remote.refName()).isEqualTo("refs/heads/dev");
-        assertThatThrownBy(() -> GitRemote.proxy(URI.create("proxy://git+file:///repo.git#fragment")))
+        assertThatThrownBy(() -> GitUrl.proxy(URI.create("proxy://git+file:///repo.git#fragment")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void lastValueWinsAndBlankRefFallsBackToBranch() {
+        URI source = URI.create("git+https://example.test/repo?ref=release&branch=dev%26ops&ref=");
+        assertThat(GitUrl.parse(source, "main").refName()).isEqualTo("refs/heads/dev&ops");
+    }
+
+    @Test
+    void fileUrlDoesNotDependOnDirectoryExistence(@TempDir Path root) throws Exception {
+        Path directory = root.resolve("repo.git");
+        URI source = URI.create("git+" + directory.toUri());
+        GitUrl before = GitUrl.parse(source, "main");
+        Files.createDirectory(directory);
+        assertThat(GitUrl.parse(source, "main")).isEqualTo(before);
     }
 
     @Test
@@ -58,7 +81,7 @@ class GitRemoteTest {
                         "credentialKind", "token",
                         "credential", "env:ORION_GIT_CREDENTIAL"));
 
-        GitRemote location = GitRemote.parse(config);
+        GitUrl location = parse(config);
 
         assertThat(location.remoteUri()).isEqualTo(
                 URI.create("https://example.test/team/orion.git"));
@@ -71,7 +94,7 @@ class GitRemoteTest {
 
     @Test
     void preservesEncodedRepositoryPathWhenBuildingTransportUri() {
-        GitRemote location = GitRemote.parse(config(
+        GitUrl location = parse(config(
                 "git+file:///srv/git/team%20config.git?ref=main",
                 fileAuth()));
 
@@ -100,53 +123,53 @@ class GitRemoteTest {
         configuration.setPath("orion.xml");
         material.setPath("security/material.p12");
 
-        assertThat(GitRemote.parse(configuration).proxyName())
-                .isEqualTo(GitRemote.parse(material).proxyName());
+        assertThat(proxyName(parse(configuration)))
+                .isEqualTo(proxyName(parse(material)));
     }
 
     @Test
     void canonicalizesEquivalentNetworkAndFileUpstreams() {
-        GitRemote networkAlias = GitRemote.parse(config(
+        GitUrl networkAlias = parse(config(
                 "git+HTTPS://Example.TEST:443/team/./orion.git",
                 validAuth()));
-        GitRemote equivalentNetworkAlias = GitRemote.parse(config(
+        GitUrl equivalentNetworkAlias = parse(config(
                 "git+https://example.test/team/orion.git",
                 validAuth()));
-        GitRemote fileAlias = GitRemote.parse(config(
+        GitUrl fileAlias = parse(config(
                 "git+file:///srv/git/team/../orion.git",
                 fileAuth()));
-        GitRemote equivalentFileAlias = GitRemote.parse(config(
+        GitUrl equivalentFileAlias = parse(config(
                 "git+file:///srv/git/orion.git",
                 fileAuth()));
 
-        assertThat(networkAlias.proxyName()).isEqualTo(equivalentNetworkAlias.proxyName());
-        assertThat(fileAlias.proxyName()).isEqualTo(equivalentFileAlias.proxyName());
+        assertThat(proxyName(networkAlias)).isEqualTo(proxyName(equivalentNetworkAlias));
+        assertThat(proxyName(fileAlias)).isEqualTo(proxyName(equivalentFileAlias));
     }
 
     @Test
     void canonicalIdentityPreservesEncodedPathUsernameAndNonDefaultPort() {
-        GitRemote encoded = GitRemote.parse(config(
+        GitUrl encoded = parse(config(
                 "git+https://example.test/team%2Frepo.git",
                 validAuth()));
-        GitRemote slash = GitRemote.parse(config(
+        GitUrl slash = parse(config(
                 "git+https://example.test/team/repo.git",
                 validAuth()));
-        GitRemote sshUser = GitRemote.parse(config(
+        GitUrl sshUser = parse(config(
                 "git+ssh://git@example.test/repo.git",
                 auth("password", "env:SSH_PASSWORD")));
-        GitRemote anotherSshUser = GitRemote.parse(config(
+        GitUrl anotherSshUser = parse(config(
                 "git+ssh://deploy@example.test/repo.git",
                 auth("password", "env:SSH_PASSWORD")));
-        GitRemote nonDefaultPort = GitRemote.parse(config(
+        GitUrl nonDefaultPort = parse(config(
                 "git+https://example.test:8443/repo.git",
                 validAuth()));
-        GitRemote defaultPort = GitRemote.parse(config(
+        GitUrl defaultPort = parse(config(
                 "git+https://example.test/repo.git",
                 validAuth()));
 
-        assertThat(encoded.proxyName()).isNotEqualTo(slash.proxyName());
-        assertThat(sshUser.proxyName()).isNotEqualTo(anotherSshUser.proxyName());
-        assertThat(nonDefaultPort.proxyName()).isNotEqualTo(defaultPort.proxyName());
+        assertThat(proxyName(encoded)).isNotEqualTo(proxyName(slash));
+        assertThat(proxyName(sshUser)).isNotEqualTo(proxyName(anotherSshUser));
+        assertThat(proxyName(nonDefaultPort)).isNotEqualTo(proxyName(defaultPort));
     }
 
     @Test
@@ -162,10 +185,10 @@ class GitRemoteTest {
                 "git+https://mirror.example.test/orion.git",
                 validAuth());
 
-        assertThat(GitRemote.parse(main).proxyName())
-                .isNotEqualTo(GitRemote.parse(anotherRef).proxyName());
-        assertThat(GitRemote.parse(main).proxyName())
-                .isNotEqualTo(GitRemote.parse(anotherUpstream).proxyName());
+        assertThat(proxyName(parse(main)))
+                .isNotEqualTo(proxyName(parse(anotherRef)));
+        assertThat(proxyName(parse(main)))
+                .isNotEqualTo(proxyName(parse(anotherUpstream)));
     }
 
     @Test
@@ -207,12 +230,12 @@ class GitRemoteTest {
                 "git+file:///srv/git/config.git?ref=HEAD",
                 fileAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Remote Git bootstrap ref must be a full Git ref name");
+                .hasMessage("Invalid proxy ref");
         assertThatThrownBy(() -> authorizer(config(
                 "git+file:///srv/git/config.git?ref=refs/heads/../secret",
                 fileAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Remote Git bootstrap ref must be a full Git ref name");
+                .hasMessage("Invalid proxy ref");
     }
 
     @Test
@@ -221,17 +244,17 @@ class GitRemoteTest {
                 "git+https://user:plain@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Remote Git bootstrap URI must not contain credentials");
+                .hasMessage("Invalid proxy upstream URI");
         assertThatThrownBy(() -> authorizer(config(
                 "git+https://plain-token@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Remote Git bootstrap URI must not contain credentials");
+                .hasMessage("Invalid proxy upstream URI");
         assertThatThrownBy(() -> authorizer(config(
                 "git+ssh://user:encoded%3Asecret@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Remote Git bootstrap URI must not contain credentials")
+                .hasMessage("Invalid proxy upstream URI")
                 .hasMessageNotContaining("secret");
         assertThatThrownBy(() -> authorizer(config(
                 "git+https://example.test/repo.git?credential=plain",

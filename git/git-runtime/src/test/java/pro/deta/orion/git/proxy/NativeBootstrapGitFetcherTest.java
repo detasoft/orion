@@ -28,7 +28,6 @@ import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
-import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -58,9 +57,10 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void fetchesAndRefreshesSelectedRefIntoNativeRepository() throws Exception {
         Upstream upstream = upstream("first");
-        GitRemote location = location(upstream.bare());
+        GitUrl location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
 
         try {
@@ -88,9 +88,10 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void missingUpstreamFailsWithoutDisclosingItsPath() {
         Path missing = tempDir.resolve("credential-looking-upstream.git");
-        GitRemote location = location(missing);
+        GitUrl location = location(missing);
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
 
         assertThatThrownBy(() -> {
             new NativeBootstrapGitFetcher().fetch(
@@ -106,9 +107,10 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void rewindsSelectedRefToObjectAlreadyPresentWithoutPackData() throws Exception {
         Upstream upstream = upstream("first");
-        GitRemote location = location(upstream.bare());
+        GitUrl location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
-                .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
+                .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
+                .valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         String firstId = upstream.git().getRepository().resolve("refs/heads/main").name();
         try {
@@ -174,7 +176,7 @@ class NativeBootstrapGitFetcherTest {
             writer.finish();
         }
         GitClientTransport transport = packTransport(tip, bytes.toByteArray());
-        GitRemote location = location(tempDir.resolve("upstream.git"));
+        GitUrl location = location(tempDir.resolve("upstream.git"));
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         if (includeBlob && mode.equals("100664")) {
             fetcher.fetch(location, transport, repository);
@@ -266,7 +268,7 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void reportsConcurrentLocalRefPublicationAsAConflictWithoutChangingRefs() throws Exception {
         Upstream upstream = upstream("remote");
-        GitRemote location = location(upstream.bare());
+        GitUrl location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse("proxy")).valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, "refs/heads/main");
@@ -362,12 +364,8 @@ class NativeBootstrapGitFetcherTest {
         return new Upstream(git, worktree, bare);
     }
 
-    private static GitRemote location(Path upstream) {
-        BootstrapSourceConfig config = new BootstrapSourceConfig();
-        config.setLocation("git+" + upstream.toUri() + "?ref=main");
-        config.setPath("orion.xml");
-        config.setAuth(Map.of());
-        return GitRemote.parse(config);
+    private static GitUrl location(Path upstream) {
+        return new GitUrl(upstream.toUri(), "refs/heads/main");
     }
 
     private record Upstream(Git git, Path worktree, Path bare) {

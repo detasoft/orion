@@ -103,6 +103,7 @@ class GitHubAppTest {
         config.setLocation(url);
         config.setAuth(Map.of("type", "github-app", "appId", "17", "installationId", installation,
                 "privateKey", key));
-        return GitAuthorizerFactory.bootstrap(GitRemote.parse(config), config, resolver);
+        GitUrl location = GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
+        return GitAuthorizerFactory.bootstrap(location, config, resolver);
     }
 }

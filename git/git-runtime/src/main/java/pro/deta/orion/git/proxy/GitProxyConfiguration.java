@@ -146,8 +146,8 @@ public final class GitProxyConfiguration {
                     throw new IllegalArgumentException("Configuration requires a bootstrap proxy");
                 }
             } else {
-                GitRemote location = GitRemote.persistent(binding, system);
-                String cache = location.proxyName();
+                GitUrl location = new GitUrl(binding.upstream(system), binding.ref());
+                String cache = GitRepositoryFactory.proxyName(location);
                 repository = prepared.get(cache);
                 if (repository == null || connectionChanged(binding, previous, system)) {
                     GitAuthorizer authorizer = GitAuthorizerFactory.persistent(binding, system,

@@ -8,6 +8,7 @@ import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.util.Result;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -16,6 +17,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitRepositoryFactoryTest {
     private final OrionEventManager events = new OrionEventManager();
+
+    @Test
+    void sharesFileProxyCacheAcrossDirectorySpellingsButNotBranches(@TempDir Path root) throws Exception {
+        Path upstream = root.resolve("external repo");
+        String url = "proxy://git+" + upstream.toUri();
+        Files.createDirectory(upstream);
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root.resolve("cache"), events, Map.of())) {
+            NativeGitRepository main = factory.create(url, GitAuthorizer.none()).valueOrFailure("main");
+            NativeGitRepository same = factory.create(url + "/", GitAuthorizer.none()).valueOrFailure("same");
+            NativeGitRepository dev = factory.create(url + "?branch=dev", GitAuthorizer.none())
+                    .valueOrFailure("dev");
+            assertThat(same.eventSource()).isSameAs(main.eventSource());
+            assertThat(dev.eventSource()).isNotSameAs(main.eventSource());
+            assertThat(upstream).isEmptyDirectory();
+        }
+    }
 
     @Test
     void resolvesRelativePathsAgainstTheConfiguredRoot(@TempDir Path root) {
