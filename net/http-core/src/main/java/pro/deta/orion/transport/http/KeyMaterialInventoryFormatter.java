@@ -5,10 +5,8 @@ import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 
 import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.PublicKey;
-import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -25,26 +23,13 @@ public final class KeyMaterialInventoryFormatter {
         List<KeyMaterialInventoryEntry> result = new ArrayList<>();
         for (KeyMaterialId id : material.inventory()) {
             KeyMaterialEntry entry = material.read(id);
-            Certificate[] chain = switch (entry.content()) {
-                case KeyStore.PrivateKeyEntry key -> key.getCertificateChain();
-                case KeyStore.TrustedCertificateEntry trusted ->
-                        new Certificate[]{trusted.getTrustedCertificate()};
-                case KeyStore.SecretKeyEntry ignored -> new Certificate[0];
-                default -> throw new GeneralSecurityException("Unknown key material entry type: " + id);
-            };
-            String pem = chain.length == 0 ? null : publicKeyPem(chain[0].getPublicKey());
-            String fingerprint = chain.length == 0 ? null : HexFormat.of().withDelimiter(":").formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(chain[0].getPublicKey().getEncoded()));
+            PublicKey key = entry.hasPublicKey() ? entry.publicKey() : null;
+            String pem = key == null ? null : publicKeyPem(key);
+            String fingerprint = key == null ? null : HexFormat.of().withDelimiter(":").formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(key.getEncoded()));
             List<KeyMaterialInventoryEntry.CertificateDetails> certificates = new ArrayList<>();
-            boolean storageCertificate = entry.content() instanceof KeyStore.PrivateKeyEntry
-                    && entry.issuedCertificateChain().isEmpty();
-            if (!storageCertificate) {
-                for (Certificate certificate : chain) {
-                    if (!(certificate instanceof X509Certificate x509)) {
-                        throw new GeneralSecurityException("Non-X509 certificate in key material: " + id);
-                    }
-                    certificates.add(certificateDetails(x509));
-                }
+            for (X509Certificate certificate : entry.certificates()) {
+                certificates.add(certificateDetails(certificate));
             }
             result.add(new KeyMaterialInventoryEntry(new KeyMaterialInventoryEntry.Metadata(
                     entry.id().alias(), entry.purposes(), entry.algorithm(), entry.id().version()),

@@ -12,13 +12,46 @@ import java.util.Objects;
 import java.util.Set;
 
 /** One exact stored material version and its validated metadata and Java content. */
-public record KeyMaterialEntry(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
-        KeyMaterialAlgorithm algorithm, KeyStore.Entry content) {
-    public KeyMaterialEntry {
-        Objects.requireNonNull(id, "id");
+public final class KeyMaterialEntry {
+    private final KeyMaterialId id;
+    private final Set<KeyMaterialPurpose> purposes;
+    private final KeyMaterialAlgorithm algorithm;
+    private final KeyStore.Entry content;
+
+    KeyMaterialEntry(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm, KeyStore.Entry content) {
+        this.id = Objects.requireNonNull(id, "id");
         validateMetadata(purposes, algorithm);
-        purposes = Set.copyOf(purposes);
-        Objects.requireNonNull(content, "content");
+        this.purposes = Set.copyOf(purposes);
+        this.algorithm = algorithm;
+        this.content = Objects.requireNonNull(content, "content");
+    }
+
+    public KeyMaterialId id() {
+        return id;
+    }
+
+    public Set<KeyMaterialPurpose> purposes() {
+        return purposes;
+    }
+
+    public KeyMaterialAlgorithm algorithm() {
+        return algorithm;
+    }
+
+    KeyStore.Entry content() {
+        return content;
+    }
+
+    public boolean hasPublicKey() {
+        return content instanceof KeyStore.PrivateKeyEntry || content instanceof KeyStore.TrustedCertificateEntry;
+    }
+
+    public List<X509Certificate> certificates() throws GeneralSecurityException {
+        if (content instanceof KeyStore.SecretKeyEntry) return List.of();
+        if (content instanceof KeyStore.TrustedCertificateEntry) return List.of(trustedCertificate());
+        List<X509Certificate> chain = storedChain();
+        return isStorageChain(chain) ? List.of() : chain;
     }
 
     static void validateMetadata(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm) {
@@ -52,12 +85,15 @@ public record KeyMaterialEntry(KeyMaterialId id, Set<KeyMaterialPurpose> purpose
         return keyPair().getPublic();
     }
 
-    public List<X509Certificate> certificateChain() throws GeneralSecurityException {
+    private List<X509Certificate> storedChain() throws GeneralSecurityException {
         if (!(content instanceof KeyStore.PrivateKeyEntry key)) {
             throw new GeneralSecurityException("Certificate chain not found: " + id);
         }
-        List<X509Certificate> chain = CertificateIdentity.requireX509Chain(
-                Arrays.asList(key.getCertificateChain()));
+        return CertificateIdentity.requireX509Chain(Arrays.asList(key.getCertificateChain()));
+    }
+
+    public List<X509Certificate> certificateChain() throws GeneralSecurityException {
+        List<X509Certificate> chain = storedChain();
         if (chain.size() > 1 && CertificateIdentity.isSelfSigned(chain.getLast())) {
             return List.copyOf(chain.subList(0, chain.size() - 1));
         }
@@ -66,9 +102,11 @@ public record KeyMaterialEntry(KeyMaterialId id, Set<KeyMaterialPurpose> purpose
 
     public Optional<List<X509Certificate>> issuedCertificateChain() throws GeneralSecurityException {
         List<X509Certificate> chain = certificateChain();
-        if (chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst()))
-                return Optional.empty();
-        return Optional.of(chain);
+        return isStorageChain(chain) ? Optional.empty() : Optional.of(chain);
+    }
+
+    private static boolean isStorageChain(List<X509Certificate> chain) throws GeneralSecurityException {
+        return chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst());
     }
 
     public X509Certificate trustedCertificate() throws GeneralSecurityException {

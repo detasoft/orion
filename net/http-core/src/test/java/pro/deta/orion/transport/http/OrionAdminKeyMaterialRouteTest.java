@@ -65,7 +65,9 @@ class OrionAdminKeyMaterialRouteTest {
             assertThat(descriptor.path("version").asLong()).isEqualTo(1);
             assertThat(descriptor.path("purposes").toString()).contains("TLS_IDENTITY", "SERVER_SIGNING");
             assertThat(body.path("entries").get(0).path("publicKeyPem").asText()).contains("BEGIN PUBLIC KEY");
+            assertThat(body.path("entries").get(0).required("certificates").size()).isZero();
             assertThat(body.path("entries").get(1).path("publicKeyPem").isNull()).isTrue();
+            assertThat(body.path("entries").get(1).required("certificates").size()).isZero();
             assertThat(body.toString()).doesNotContain("PRIVATE KEY", "privateKey", "secretKey", "content");
         }
     }
@@ -85,12 +87,21 @@ class OrionAdminKeyMaterialRouteTest {
                     "orion.test", material.read(identity).keyPair(), root);
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
                 modification.material(identity).certificateChain(List.of(leaf), java.util.Optional.empty());
+                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                        KeyMaterialAlgorithm.RSA).trustedCertificate(root.certificate());
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            KeyMaterialInventoryEntry entry = KeyMaterialInventoryFormatter.format(material).getFirst();
+            List<KeyMaterialInventoryEntry> entries = KeyMaterialInventoryFormatter.format(material);
+            KeyMaterialInventoryEntry trusted = entries.getLast();
+            assertThat(trusted.publicKeyPem()).contains("BEGIN PUBLIC KEY");
+            assertThat(trusted.certificates()).extracting(KeyMaterialInventoryEntry.CertificateDetails::subject)
+                    .containsExactly(root.certificate().getSubjectX500Principal().getName());
+            KeyMaterialInventoryEntry entry = entries.getFirst();
             assertThat(entry.descriptor().version()).isEqualTo(2);
             assertThat(entry.publicKeySha256Fingerprint()).matches("([0-9a-f]{2}:){31}[0-9a-f]{2}");
-            assertThat(entry.certificates()).hasSize(1);
+            assertThat(entry.certificates()).extracting(KeyMaterialInventoryEntry.CertificateDetails::subject)
+                    .containsExactly(leaf.getSubjectX500Principal().getName(),
+                            root.certificate().getSubjectX500Principal().getName());
             KeyMaterialInventoryEntry.CertificateDetails certificate = entry.certificates().getFirst();
             assertThat(certificate.subject()).isEqualTo(leaf.getSubjectX500Principal().getName());
             assertThat(certificate.issuer()).isEqualTo(leaf.getIssuerX500Principal().getName());
