@@ -27,12 +27,13 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.security.Key;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
 /**
  * Owns decoded material, revisions, persistence, and source-change handling without retaining serialized bytes.
@@ -78,7 +79,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                     if (bytes != null) Arrays.fill(bytes, (byte) 0);
                 }
             }
-            for (String physical : physicalAliases()) entryVersion(physical);
+            for (String physical : physicalAliases(keyStore)) entryVersion(keyStore, physical);
             subscription = events.subscribe(VcResourceModified.class, this::accept);
             try {
                 reload(new VcRevision.Latest(), null);
@@ -124,9 +125,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     Optional<Entry> find(KeyStore snapshot, String alias) throws GeneralSecurityException {
         requireAlias(alias);
         EntryVersion latest = findVersion(snapshot, alias);
-        if (latest == null) return Optional.empty();
-        return Optional.of(new Entry(latest.alias(), readEntry(snapshot, latest.physicalAlias()),
-                latest.version(), latest.deleted()));
+        return latest == null ? Optional.empty() : Optional.of(entry(snapshot, latest));
     }
 
     public synchronized Optional<Entry> find(KeyMaterialId id) throws GeneralSecurityException {
@@ -135,25 +134,56 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     Optional<Entry> find(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
+        Lookup found = lookup(snapshot, id);
+        if (found.latest() == null || found.latest().deleted() || found.exact() == null) return Optional.empty();
+        return Optional.of(entry(snapshot, found.exact()));
+    }
+
+    /** Returns the requested version, failing differently for a deleted alias and a missing version. */
+    Entry require(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
+        Lookup found = lookup(snapshot, id);
+        if (found.latest() != null && found.latest().deleted()) {
+            throw new GeneralSecurityException("Key material is deleted: " + found.latest().alias());
+        }
+        if (found.exact() == null) throw new GeneralSecurityException("Key material version not found: " + id);
+        if (found.exact().deleted()) {
+            throw new GeneralSecurityException("Key material is deleted: " + found.exact().alias());
+        }
+        return entry(snapshot, found.exact());
+    }
+
+    private record Lookup(EntryVersion latest, EntryVersion exact) {}
+
+    private static Lookup lookup(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
         Objects.requireNonNull(id, "id");
-        EntryVersion latest = findVersion(snapshot, id.alias());
-        if (latest == null || latest.deleted()) return Optional.empty();
+        EntryVersion latest = null;
+        EntryVersion exact = null;
         for (String physical : physicalAliases(snapshot)) {
             EntryVersion version = entryVersion(snapshot, physical);
-            if (version.alias().equalsIgnoreCase(id.alias()) && version.version() == id.version()) {
-                return Optional.of(new Entry(version.alias(), readEntry(snapshot, physical),
-                        version.version(), version.deleted()));
-            }
+            if (!version.alias().equalsIgnoreCase(id.alias())) continue;
+            if (latest == null || version.version() > latest.version()) latest = version;
+            if (exact == null && version.version() == id.version()) exact = version;
         }
-        return Optional.empty();
+        return new Lookup(latest, exact);
+    }
+
+    private Entry entry(KeyStore snapshot, EntryVersion version) throws GeneralSecurityException {
+        return new Entry(version.alias(), readEntry(snapshot, version.physicalAlias()),
+                version.version(), version.deleted());
     }
 
     public synchronized List<Entry> entries() throws GeneralSecurityException {
         requireOpen();
-        Set<String> aliases = new TreeSet<>();
-        for (String physical : physicalAliases()) aliases.add(entryVersion(physical).alias());
+        Map<String, EntryVersion> latest = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (String physical : physicalAliases(keyStore)) {
+            EntryVersion version = entryVersion(keyStore, physical);
+            latest.merge(version.alias(), version,
+                    (current, candidate) -> candidate.version() > current.version() ? candidate : current);
+        }
+        List<EntryVersion> selected = new ArrayList<>(latest.values());
+        selected.sort(java.util.Comparator.comparing(EntryVersion::alias));
         List<Entry> result = new ArrayList<>();
-        for (String alias : aliases) result.add(find(alias).orElseThrow());
+        for (EntryVersion version : selected) result.add(entry(keyStore, version));
         return List.copyOf(result);
     }
 
@@ -174,10 +204,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         Entry latest = find(alias).orElse(null);
         if (latest == null || latest.deleted()) return false;
         if (requested.isEmpty()) return true;
-        String metadata = attribute(latest.entry().getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
-        if (metadata == null) throw new GeneralSecurityException("Typed key material metadata is missing: " + alias);
-        String[] fields = metadata.split(";", -1);
-        if (fields.length != 2) throw metadataFailure(alias, "format");
+        String[] fields = descriptorFields(alias, latest.entry());
         try {
             return parsePurposes(fields[0]).containsAll(requested);
         } catch (IllegalArgumentException failure) {
@@ -187,8 +214,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     synchronized void validateExisting(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
-        KeyMaterialEntry entry = read(id);
-        validatePrepared(id.alias(), entry.content(), purposes, algorithm);
+        requireMatches(id.alias(), read(id), purposes, algorithm);
     }
 
     synchronized List<KeyMaterialId> inventory() throws GeneralSecurityException {
@@ -220,18 +246,15 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return new KeyMaterialEntry(id, entry.purposes(), entry.algorithm(), entry.content());
     }
 
+    /** Parses the descriptor once and checks that the stored key matches it. */
     KeyMaterialEntry describe(Entry stored) throws GeneralSecurityException {
-        String metadata = attribute(stored.entry().getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
-        if (metadata == null) {
-            throw new GeneralSecurityException("Typed key material metadata is missing: " + stored.alias());
-        }
-        String[] fields = metadata.split(";", -1);
-        if (fields.length != 2) throw metadataFailure(stored.alias(), "format");
+        String[] fields = descriptorFields(stored.alias(), stored.entry());
         try {
             Set<KeyMaterialPurpose> purposes = parsePurposes(fields[0]);
             KeyMaterialAlgorithm algorithm = KeyMaterialAlgorithm.valueOf(fields[1]);
             KeyMaterialEntry.validateMetadata(purposes, algorithm);
-            validatePrepared(stored.alias(), stored.entry(), purposes, algorithm);
+            requireMaterial(stored.alias(), purposes, algorithm);
+            requireEntryType(stored.alias(), stored.entry(), purposes, algorithm);
             return new KeyMaterialEntry(new KeyMaterialId(stored.alias(), stored.version()),
                     purposes, algorithm, stored.entry());
         } catch (IllegalArgumentException failure) {
@@ -239,11 +262,18 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    void validatePrepared(String alias, KeyStore.Entry entry, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm)
-            throws GeneralSecurityException {
+    /** Checks a described entry against what a caller requires of it. */
+    void requireMatches(String alias, KeyMaterialEntry entry, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
         requireOpen();
         requireMaterial(alias, purposes, algorithm);
+        requireEntryType(alias, entry.content(), purposes, algorithm);
+        if (!entry.purposes().containsAll(purposes)) throw metadataFailure(alias, "purpose");
+        requireMetadataField(alias, "algorithm", algorithm.name(), entry.algorithm().name());
+    }
+
+    private static void requireEntryType(String alias, KeyStore.Entry entry, Set<KeyMaterialPurpose> purposes,
+            KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
         if (purposes.contains(KeyMaterialPurpose.TRUST_ANCHOR)) {
             if (!(entry instanceof KeyStore.TrustedCertificateEntry trusted)) {
                 throw new GeneralSecurityException("Key material entry type does not match purpose");
@@ -260,22 +290,14 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             }
             requireAlgorithm(alias, algorithm, key.getPrivateKey().getAlgorithm());
         }
-        validateMetadata(alias, attribute(entry.getAttributes(), DESCRIPTOR_ATTRIBUTE_OID),
-                purposes, algorithm);
     }
 
-    private static void validateMetadata(String alias, String metadata, Set<KeyMaterialPurpose> requiredPurposes,
-            KeyMaterialAlgorithm algorithm)
-            throws GeneralSecurityException {
+    private static String[] descriptorFields(String alias, KeyStore.Entry entry) throws GeneralSecurityException {
+        String metadata = attribute(entry.getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
         if (metadata == null) throw new GeneralSecurityException("Typed key material metadata is missing: " + alias);
         String[] fields = metadata.split(";", -1);
         if (fields.length != 2) throw metadataFailure(alias, "format");
-        try {
-            if (!parsePurposes(fields[0]).containsAll(requiredPurposes)) throw metadataFailure(alias, "purpose");
-        } catch (IllegalArgumentException failure) {
-            throw new GeneralSecurityException("Invalid key material purposes: " + alias, failure);
-        }
-        requireMetadataField(alias, "algorithm", algorithm.name(), fields[1]);
+        return fields;
     }
 
     void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {
@@ -377,18 +399,10 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    private List<String> physicalAliases() throws GeneralSecurityException {
-        return physicalAliases(keyStore);
-    }
-
     private static List<String> physicalAliases(KeyStore source) throws GeneralSecurityException {
         List<String> aliases = new ArrayList<>();
         source.aliases().asIterator().forEachRemaining(aliases::add);
         return aliases;
-    }
-
-    private EntryVersion findVersion(String alias) throws GeneralSecurityException {
-        return findVersion(keyStore, alias);
     }
 
     private EntryVersion findVersion(KeyStore snapshot, String alias) throws GeneralSecurityException {
@@ -399,10 +413,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                     && (latest == null || entry.version() > latest.version())) latest = entry;
         }
         return latest;
-    }
-
-    private EntryVersion entryVersion(String physical) throws GeneralSecurityException {
-        return entryVersion(keyStore, physical);
     }
 
     private static EntryVersion entryVersion(KeyStore source, String physical) throws GeneralSecurityException {
@@ -603,7 +613,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         } finally {
             if (bytes != null) Arrays.fill(bytes, (byte) 0);
         }
-        for (String physical : physicalAliases()) {
+        for (String physical : physicalAliases(keyStore)) {
             if (!incoming.containsAlias(physical)
                     || !sameEntry(readEntry(keyStore, physical), readEntry(incoming, physical))) {
                 throw new GeneralSecurityException("Key material history was replaced or removed: " + physical);
@@ -617,7 +627,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 throw new GeneralSecurityException("Duplicate key material version: " + entry.alias());
             }
             if (keyStore.containsAlias(physical)) continue;
-            EntryVersion previous = findVersion(entry.alias());
+            EntryVersion previous = findVersion(keyStore, entry.alias());
             if (previous != null && entry.version() <= previous.version()) {
                 throw new GeneralSecurityException("Key material revision does not extend active history");
             }

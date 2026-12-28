@@ -59,8 +59,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     public synchronized void require(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
-        KeyMaterialEntry entry = read(id);
-        repository.validatePrepared(id.alias(), entry.content(), purposes, algorithm);
+        repository.requireMatches(id.alias(), read(id), purposes, algorithm);
     }
 
     public synchronized KeyMaterialId generateKey(String alias, Set<KeyMaterialPurpose> purposes,
@@ -68,8 +67,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
         requireOpen();
         KeyMaterialId id = new KeyMaterialId(alias, 1);
         if (find(id.alias()) != null) {
-            Entry selected = requireEntry(id);
-            repository.validatePrepared(id.alias(), selected.entry(), purposes, algorithm);
+            repository.requireMatches(id.alias(), repository.describe(requireEntry(id)), purposes, algorithm);
             return id;
         }
         return add(id.alias(), prepareKey(id.alias(), purposes, algorithm, keySize), false);
@@ -197,22 +195,13 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     }
 
     private Entry requireEntry(KeyMaterialId id) throws GeneralSecurityException {
-        Entry latest = find(id.alias());
-        if (latest != null) requireAvailable(latest);
-        Entry entry = repository.find(snapshot, id).orElse(null);
-        if (entry == null) throw new GeneralSecurityException("Key material version not found: " + id);
-        requireAvailable(entry);
-        return entry;
+        return repository.require(snapshot, id);
     }
 
     private String requireNewAlias(String alias) throws GeneralSecurityException {
         String normalized = new KeyMaterialId(alias, 1).alias();
         if (find(normalized) != null) throw new IllegalArgumentException("Key material name already exists");
         return normalized;
-    }
-
-    private void requireAvailable(Entry addition) throws GeneralSecurityException {
-        if (addition.deleted()) throw new GeneralSecurityException("Key material is deleted: " + addition.alias());
     }
 
     KeyMaterialId add(String alias, KeyStore.Entry entry, boolean deleted)

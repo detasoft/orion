@@ -168,22 +168,21 @@ public class OrionKeyMaterial implements AutoCloseable {
             throw new IllegalArgumentException("Configuration secret and context must not be empty");
         }
         repository.prepareConfigurationCipher(descriptor);
-        requireCipher(descriptor);
-        return sealConfigurationSecret(descriptor, plaintext, context);
+        return sealConfigurationSecret(descriptor, requireCipher(descriptor), plaintext, context);
     }
 
     public byte[] open(KeyMaterialId descriptor, ConfigurationSecretEnvelope envelope,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireAvailable();
-        requireCipher(descriptor);
-        return openConfigurationSecret(descriptor, envelope, context);
+        return openConfigurationSecret(descriptor, requireCipher(descriptor), envelope, context);
     }
 
-    private void requireCipher(KeyMaterialId id) throws GeneralSecurityException {
+    private SecretKey requireCipher(KeyMaterialId id) throws GeneralSecurityException {
         KeyMaterialEntry entry = read(id);
         if (!entry.purposes().contains(KeyMaterialPurpose.CONFIGURATION_CIPHER)) {
             throw new IllegalArgumentException("Encryption requires configuration cipher material");
         }
+        return ((KeyStore.SecretKeyEntry) entry.content()).getSecretKey();
     }
 
     public SSLContext createTlsContext(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
@@ -397,6 +396,7 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     private ConfigurationSecretEnvelope sealConfigurationSecret(
             KeyMaterialId descriptor,
+            SecretKey wrappingKey,
             byte[] plaintext,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireBytes(plaintext, "Configuration plaintext");
@@ -409,7 +409,7 @@ public class OrionKeyMaterial implements AutoCloseable {
 
         Cipher wrappingCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_WRAP);
         wrappingCipher.init(Cipher.WRAP_MODE,
-                ((KeyStore.SecretKeyEntry) read(descriptor).content()).getSecretKey());
+                wrappingKey);
         byte[] wrappedDataKey = wrappingCipher.wrap(dataKey);
 
         Cipher encryptionCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_GCM);
@@ -433,13 +433,14 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     private byte[] openConfigurationSecret(
             KeyMaterialId descriptor,
+            SecretKey wrappingKey,
             ConfigurationSecretEnvelope envelope,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireContext(context);
         requireEnvelopeMatches(descriptor, envelope);
         Cipher wrappingCipher = Cipher.getInstance(ConfigurationSecretEnvelopeCodec.AES_WRAP);
         wrappingCipher.init(Cipher.UNWRAP_MODE,
-                ((KeyStore.SecretKeyEntry) read(descriptor).content()).getSecretKey());
+                wrappingKey);
         SecretKey dataKey;
         try {
             dataKey = (SecretKey) wrappingCipher.unwrap(

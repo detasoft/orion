@@ -96,6 +96,21 @@ class KeyMaterialVersionTest {
         }
     }
 
+    @Test
+    void deletingAnAliasHidesEveryVersionThatDiffersOnlyByCase() throws Exception {
+        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
+            try (KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
+                operation.generateKey("\u03c3", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES, 256);
+                KeyMaterialId replaced = operation.importSecretKey(new KeyMaterialId("\u03c2", 1),
+                        javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+                operation.delete(replaced);
+                operation.commit(VcChangeDescription.EMPTY);
+            }
+            assertThat(material.inventory()).isEmpty();
+        }
+    }
+
     private OrionKeyMaterial open(BlobStorage source) throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password())) {
             return OrionKeyMaterial.open(new KeyMaterialRepository(source,
