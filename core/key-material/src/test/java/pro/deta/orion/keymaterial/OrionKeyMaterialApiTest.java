@@ -73,6 +73,30 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
+    void containsReportsAbsentAndDeletedAliasesAndRejectsAMissingVersion() throws Exception {
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
+            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
+                operation.generateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.EC, 0);
+                operation.commit(VcChangeDescription.EMPTY);
+            }
+            assertThat(keys.contains(SIGNING)).isTrue();
+            assertThat(keys.contains(OTHER)).isFalse();
+            assertThatThrownBy(() -> keys.contains(new KeyMaterialId("signing", 2)))
+                    .isInstanceOf(GeneralSecurityException.class)
+                    .hasMessageContaining("version not found");
+
+            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
+                operation.delete(SIGNING);
+                operation.commit(VcChangeDescription.EMPTY);
+            }
+            assertThat(keys.contains(SIGNING)).isFalse();
+        }
+    }
+
+    @Test
     void releasesStateMonitorDuringStoreWriteAndChangePublication() throws Exception {
         AtomicReference<OrionKeyMaterial> materialRef =
                 new AtomicReference<>();

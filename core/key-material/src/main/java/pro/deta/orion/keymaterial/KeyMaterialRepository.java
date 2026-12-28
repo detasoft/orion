@@ -161,12 +161,12 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return storageCertificateFactory;
     }
 
-    long latestVersion(String alias) throws GeneralSecurityException {
+    synchronized long latestVersion(String alias) throws GeneralSecurityException {
         return find(alias).filter(entry -> !entry.deleted()).orElseThrow(
                 () -> new GeneralSecurityException("Key material alias not found: " + alias)).version();
     }
 
-    boolean containsAlias(String alias, Set<KeyMaterialPurpose> requiredPurposes)
+    synchronized boolean containsAlias(String alias, Set<KeyMaterialPurpose> requiredPurposes)
             throws GeneralSecurityException {
         requireOpen();
         requireAlias(alias);
@@ -185,25 +185,35 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         }
     }
 
-    void validateExisting(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
+    synchronized void validateExisting(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm) throws GeneralSecurityException {
         KeyMaterialEntry entry = read(id);
         validatePrepared(id.alias(), entry.content(), purposes, algorithm);
     }
 
-    List<KeyMaterialId> inventory() throws GeneralSecurityException {
+    synchronized List<KeyMaterialId> inventory() throws GeneralSecurityException {
+        return describeAll().stream().map(KeyMaterialEntry::id).toList();
+    }
+
+    /** Describes every live entry of one snapshot. */
+    synchronized List<KeyMaterialEntry> describeAll() throws GeneralSecurityException {
         requireOpen();
-        List<KeyMaterialId> result = new ArrayList<>();
+        List<KeyMaterialEntry> result = new ArrayList<>();
         for (Entry stored : entries()) {
-            if (stored.deleted()) continue;
-            KeyMaterialId id = new KeyMaterialId(stored.alias(), stored.version());
-            describe(stored);
-            result.add(id);
+            if (!stored.deleted()) result.add(describe(stored));
         }
         return List.copyOf(result);
     }
 
-    KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
+    /** False when the alias is absent or deleted; fails when the alias is live but the version is not. */
+    synchronized boolean contains(KeyMaterialId id) throws GeneralSecurityException {
+        Objects.requireNonNull(id, "id");
+        if (!containsAlias(id.alias(), Set.of())) return false;
+        read(id);
+        return true;
+    }
+
+    synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
         Entry stored = find(id).orElseThrow(
                 () -> new GeneralSecurityException("Key material version not found: " + id));
         KeyMaterialEntry entry = describe(stored);

@@ -57,7 +57,6 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final KeyMaterialRepository repository;
-    private final Object lock = new Object();
     private volatile List<KeyMaterialId> signingKeys = List.of();
 
     public OrionKeyMaterial selectSigningKeys(List<KeyMaterialId> keys) {
@@ -116,11 +115,7 @@ public class OrionKeyMaterial implements AutoCloseable {
     public boolean contains(KeyMaterialId descriptor) throws GeneralSecurityException {
         Objects.requireNonNull(descriptor, "descriptor");
         requireAvailable();
-        synchronized (lock) {
-            if (!repository.containsAlias(descriptor.alias(), Set.of())) return false;
-            repository.read(descriptor);
-            return true;
-        }
+        return repository.contains(descriptor);
     }
 
     public boolean contains(String alias, Set<KeyMaterialPurpose> requiredPurposes) throws GeneralSecurityException {
@@ -136,28 +131,24 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public byte[] sign(KeyMaterialId descriptor, byte[] payload) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (lock) {
-            KeyMaterialEntry entry = requireSigningMaterial(descriptor);
-            requireBytes(payload, "Payload");
-            Signature signer = Signature.getInstance(entry.algorithm().requireSignatureAlgorithm());
-            signer.initSign(read(descriptor).keyPair().getPrivate());
-            signer.update(payload);
-            return signer.sign();
-        }
+        KeyMaterialEntry entry = requireSigningMaterial(descriptor);
+        requireBytes(payload, "Payload");
+        Signature signer = Signature.getInstance(entry.algorithm().requireSignatureAlgorithm());
+        signer.initSign(entry.keyPair().getPrivate());
+        signer.update(payload);
+        return signer.sign();
     }
 
     public boolean verify(KeyMaterialId descriptor, byte[] payload, byte[] signature)
             throws GeneralSecurityException {
         requireAvailable();
-        synchronized (lock) {
-            KeyMaterialEntry entry = requireSigningMaterial(descriptor);
-            requireBytes(payload, "Payload");
-            requireBytes(signature, "Signature");
-            Signature verifier = Signature.getInstance(entry.algorithm().requireSignatureAlgorithm());
-            verifier.initVerify(read(descriptor).keyPair().getPublic());
-            verifier.update(payload);
-            return verifier.verify(signature);
-        }
+        KeyMaterialEntry entry = requireSigningMaterial(descriptor);
+        requireBytes(payload, "Payload");
+        requireBytes(signature, "Signature");
+        Signature verifier = Signature.getInstance(entry.algorithm().requireSignatureAlgorithm());
+        verifier.initVerify(entry.keyPair().getPublic());
+        verifier.update(payload);
+        return verifier.verify(signature);
     }
 
     private KeyMaterialEntry requireSigningMaterial(KeyMaterialId id) throws GeneralSecurityException {
@@ -178,18 +169,14 @@ public class OrionKeyMaterial implements AutoCloseable {
         }
         repository.prepareConfigurationCipher(descriptor);
         requireCipher(descriptor);
-        synchronized (lock) {
-            return sealConfigurationSecret(descriptor, plaintext, context);
-        }
+        return sealConfigurationSecret(descriptor, plaintext, context);
     }
 
     public byte[] open(KeyMaterialId descriptor, ConfigurationSecretEnvelope envelope,
             ConfigurationSecretContext context) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (lock) {
-            requireCipher(descriptor);
-            return openConfigurationSecret(descriptor, envelope, context);
-        }
+        requireCipher(descriptor);
+        return openConfigurationSecret(descriptor, envelope, context);
     }
 
     private void requireCipher(KeyMaterialId id) throws GeneralSecurityException {
@@ -201,16 +188,14 @@ public class OrionKeyMaterial implements AutoCloseable {
 
     public SSLContext createTlsContext(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
         requireAvailable();
-        synchronized (lock) {
-            CertificateIdentity identity = certificateIdentity(configuration);
-            List<X509Certificate> chain = identity.certificateChain();
-            if (chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst())) {
-                throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
-            }
-            CertificateIdentity.validateCertificateChain(
-                    chain, read(configuration.identity()).publicKey(), identity.issuerTrustAnchor());
-            return createTlsContext(configuration.identity(), chain, configuration.clientTrustAnchors());
+        CertificateIdentity identity = certificateIdentity(configuration);
+        List<X509Certificate> chain = identity.certificateChain();
+        if (chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst())) {
+            throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
         }
+        CertificateIdentity.validateCertificateChain(
+                chain, read(configuration.identity()).publicKey(), identity.issuerTrustAnchor());
+        return createTlsContext(configuration.identity(), chain, configuration.clientTrustAnchors());
     }
 
     public synchronized void prepareSshHostKeys(List<String> aliases)
@@ -228,21 +213,18 @@ public class OrionKeyMaterial implements AutoCloseable {
     public List<KeyPair> sshHostKeyPairs(List<String> references) throws GeneralSecurityException {
         requireAvailable();
         if (references == null) throw new IllegalArgumentException("SSH host key references must not be null");
-        synchronized (lock) {
-            List<KeyMaterialId> available = new ArrayList<>();
-            for (KeyMaterialId id : inventory()) {
-                KeyMaterialEntry entry = read(id);
-                if (entry.content() instanceof KeyStore.PrivateKeyEntry
-                        && entry.purposes().contains(KeyMaterialPurpose.SSH_HOST)) {
-                    available.add(entry.id());
-                }
+        Map<KeyMaterialId, KeyMaterialEntry> available = new java.util.LinkedHashMap<>();
+        for (KeyMaterialEntry entry : repository.describeAll()) {
+            if (entry.content() instanceof KeyStore.PrivateKeyEntry
+                    && entry.purposes().contains(KeyMaterialPurpose.SSH_HOST)) {
+                available.put(entry.id(), entry);
             }
-            List<KeyMaterialId> selected = references.isEmpty()
-                    ? available : selectSshHostKeys(available, references);
-            List<KeyPair> keys = new ArrayList<>();
-            for (KeyMaterialId descriptor : selected) keys.add(read(descriptor).keyPair());
-            return List.copyOf(keys);
         }
+        List<KeyMaterialId> ids = List.copyOf(available.keySet());
+        List<KeyMaterialId> selected = references.isEmpty() ? ids : selectSshHostKeys(ids, references);
+        List<KeyPair> keys = new ArrayList<>();
+        for (KeyMaterialId descriptor : selected) keys.add(available.get(descriptor).keyPair());
+        return List.copyOf(keys);
     }
 
     public static KeyPair readRsaPrivateKey(char[] input) {
@@ -391,18 +373,16 @@ public class OrionKeyMaterial implements AutoCloseable {
             throw new IllegalArgumentException("TLS material configuration must not be null");
         }
         requireAvailable();
-        synchronized (lock) {
-            KeyMaterialId identity = configuration.identity();
-            if (contains(identity.alias(), Set.of())) requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
-            if (configuration.serverIssuerTrustAnchor().isPresent()) {
-                KeyMaterialId root = configuration.serverIssuerTrustAnchor().orElseThrow();
-                if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
-            }
-            for (KeyMaterialId root : configuration.clientTrustAnchors()) {
-                if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
-            }
-            return new CertificateIdentity(this, configuration);
+        KeyMaterialId identity = configuration.identity();
+        if (contains(identity.alias(), Set.of())) requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
+        if (configuration.serverIssuerTrustAnchor().isPresent()) {
+            KeyMaterialId root = configuration.serverIssuerTrustAnchor().orElseThrow();
+            if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
         }
+        for (KeyMaterialId root : configuration.clientTrustAnchors()) {
+            if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
+        }
+        return new CertificateIdentity(this, configuration);
     }
 
     private void requirePurpose(KeyMaterialId id, KeyMaterialPurpose purpose) throws GeneralSecurityException {
