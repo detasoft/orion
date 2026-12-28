@@ -51,6 +51,28 @@ class KeyMaterialRepositoryTest {
     }
 
     @Test
+    void copiesTheAcceptedStoreWhenAnOperationFirstChangesIt() throws Exception {
+        Set<KeyMaterialPurpose> cipher = Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER);
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+                KeyMaterialRepository repository = new KeyMaterialRepository(
+                        new InMemoryBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events);
+                KeyMaterialOperation stale = repository.open(new VcRevision.Latest())) {
+            try (KeyMaterialOperation published = repository.open(new VcRevision.Latest())) {
+                published.material("published", cipher, KeyMaterialAlgorithm.AES).generate(256);
+                published.commit(VcChangeDescription.EMPTY);
+            }
+            try (KeyMaterialOperation pending = repository.open(new VcRevision.Latest())) {
+                pending.material("pending", cipher, KeyMaterialAlgorithm.AES).generate(256);
+                assertThat(repository.find("pending")).isEmpty();
+            }
+            stale.material("stale", cipher, KeyMaterialAlgorithm.AES).generate(256);
+            assertThat(stale.contains("published")).isFalse();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
+        }
+    }
+
+    @Test
     void firstCommitPersistsMaterialAndRejectsAnotherCreator() throws Exception {
         InMemoryBlobStorage source = new InMemoryBlobStorage(runtime.events);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());

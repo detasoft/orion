@@ -454,15 +454,12 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         try {
             synchronized (this) {
                 requireOpen();
-                if (isAccepted(target)) {
-                    bytes = codec.encode(keyStore);
-                    return new KeyMaterialOperation(this, sourceRevision, codec.decode(bytes));
-                }
+                if (isAccepted(target)) return new KeyMaterialOperation(this, sourceRevision, keyStore, true);
             }
             try (BlobStorageOperations operation = source.open(target)) {
                 bytes = readAvailableBytes(operation);
                 KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation.revision(), snapshot);
+                return new KeyMaterialOperation(this, operation.revision(), snapshot, false);
             }
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -478,7 +475,20 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             throws IOException, GeneralSecurityException {
         requireOpen();
         if (!sourceMissing) return Optional.empty();
-        return Optional.of(new KeyMaterialOperation(this, sourceRevision, codec.create()));
+        return Optional.of(new KeyMaterialOperation(this, sourceRevision, codec.create(), false));
+    }
+
+    /** Accepted stores are never changed in place, so operations share them until their first change. */
+    synchronized KeyStore copy(KeyStore accepted) throws GeneralSecurityException {
+        byte[] bytes = null;
+        try {
+            bytes = codec.encode(accepted);
+            return codec.decode(bytes);
+        } catch (IOException failure) {
+            throw new GeneralSecurityException("Cannot copy key material", failure);
+        } finally {
+            if (bytes != null) Arrays.fill(bytes, (byte) 0);
+        }
     }
 
     /** Latest and the accepted revision start from a copy of the accepted store, not from the source. */

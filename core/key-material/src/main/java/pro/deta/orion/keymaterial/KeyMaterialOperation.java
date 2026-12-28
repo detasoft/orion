@@ -30,12 +30,15 @@ import java.util.StringJoiner;
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
     private KeyStore snapshot;
+    /** The repository's accepted store, read in place and copied before the first change. */
+    private boolean shared;
     private final Set<String> changedAliases = new HashSet<>();
 
-    KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base, KeyStore snapshot) {
+    KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base, KeyStore snapshot, boolean shared) {
         repository.super(base);
         this.repository = repository;
         this.snapshot = snapshot;
+        this.shared = shared;
     }
 
     public synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
@@ -250,7 +253,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
     }
 
     private void markDeleted(Entry existing) throws GeneralSecurityException {
-        repository.append(snapshot, new Entry(existing.alias(), existing.entry(), existing.version(), true));
+        repository.append(writable(), new Entry(existing.alias(), existing.entry(), existing.version(), true));
         changedAliases.add(existing.alias());
     }
 
@@ -288,9 +291,17 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     KeyMaterialId add(String alias, KeyStore.Entry entry) throws GeneralSecurityException {
         long next = repository.nextVersion(snapshot, alias);
-        repository.append(snapshot, new Entry(alias, entry, next, false));
+        repository.append(writable(), new Entry(alias, entry, next, false));
         changedAliases.add(alias);
         return new KeyMaterialId(alias, next);
+    }
+
+    private KeyStore writable() throws GeneralSecurityException {
+        if (shared) {
+            snapshot = repository.copy(snapshot);
+            shared = false;
+        }
+        return snapshot;
     }
 
     private void requireOpen() {
