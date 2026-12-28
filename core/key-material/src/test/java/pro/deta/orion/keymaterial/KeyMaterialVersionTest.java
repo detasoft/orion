@@ -174,7 +174,7 @@ class KeyMaterialVersionTest {
             KeyStore.Entry key = new KeyStore.SecretKeyEntry(KeyGenerator.getInstance("AES").generateKey());
             repository.append(snapshot, new KeyMaterialRepository.Entry("a", key, first.version(), false));
             repository.append(snapshot, new KeyMaterialRepository.Entry("a", key, 2, true));
-            assertThatThrownBy(() -> repository.find(snapshot, List.of(), "a"))
+            assertThatThrownBy(() -> repository.view(snapshot, List.of()).find("a"))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("a:2");
         }
     }

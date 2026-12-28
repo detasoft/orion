@@ -32,14 +32,14 @@ import java.util.StringJoiner;
  */
 public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>.VcOperation {
     private final KeyMaterialRepository repository;
-    /** The store at the base revision; never changed, since it may be the repository's accepted store. */
-    private KeyStore snapshot;
     private final List<Entry> additions = new ArrayList<>();
+    /** The base revision, which may be the repository's accepted store, followed by the additions. */
+    private KeyMaterialRepository.View view;
 
     KeyMaterialOperation(KeyMaterialRepository repository, VcRevision base, KeyStore snapshot) {
         repository.super(base);
         this.repository = repository;
-        this.snapshot = snapshot;
+        this.view = repository.view(snapshot, additions);
     }
 
     public synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
@@ -130,7 +130,7 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
                     repository.requireMatches(id.alias(), repository.describe(latest), purposes, algorithm);
                     return new KeyMaterialId(id.alias(), latest.version());
                 }
-                if (repository.known(snapshot, additions, id.alias())) requireEntry(id);
+                if (view.known(id.alias())) requireEntry(id);
                 return add(id.alias(), prepareKey(id.alias(), purposes, algorithm, kind, keySize));
             }
         }
@@ -266,35 +266,35 @@ public final class KeyMaterialOperation extends VcResource<KeyMaterialOperation>
 
     @Override
     public synchronized void close() {
-        if (snapshot == null) return;
+        if (view == null) return;
         additions.clear();
-        snapshot = null;
+        view = null;
     }
 
     private Entry find(String alias) throws GeneralSecurityException {
-        return repository.find(snapshot, additions, alias).orElse(null);
+        return view.find(alias).orElse(null);
     }
 
     private Entry requireEntry(KeyMaterialId id) throws GeneralSecurityException {
-        return repository.require(snapshot, additions, id);
+        return view.require(id);
     }
 
     private String requireNewAlias(String alias) throws GeneralSecurityException {
         String normalized = new KeyMaterialId(alias, 1).alias();
-        if (repository.known(snapshot, additions, normalized)) {
+        if (view.known(normalized)) {
             throw new IllegalArgumentException("Key material name already exists");
         }
         return normalized;
     }
 
     KeyMaterialId add(String alias, KeyStore.Entry entry) throws GeneralSecurityException {
-        long next = repository.nextVersion(snapshot, additions, alias);
+        long next = view.nextVersion(alias);
         additions.add(new Entry(alias, entry, next, false));
         return new KeyMaterialId(alias, next);
     }
 
     private void requireOpen() {
-        if (snapshot == null) throw new IllegalStateException("Key material operation is closed");
+        if (view == null) throw new IllegalStateException("Key material operation is closed");
         repository.requireOpen();
     }
 
