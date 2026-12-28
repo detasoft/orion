@@ -4,14 +4,10 @@ import java.util.IdentityHashMap;
 import java.util.Collections;
 import pro.deta.orion.decision.Decisionable;
 import pro.deta.orion.decision.DecisionRequiredException;
-import org.apache.sshd.common.config.keys.KeyUtils;
-import org.apache.sshd.common.config.keys.PublicKeyEntry;
-import org.slf4j.LoggerFactory;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import java.util.function.BiFunction;
-import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitCredentials;
@@ -19,35 +15,19 @@ import pro.deta.orion.git.client.GitRemoteClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 
 import java.net.http.HttpClient;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
-import java.security.PublicKey;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
-import java.util.function.Function;
 
 final class BootstrapGitTransportFactory {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
     private final GitAuthorizer authorizer;
     private final ProxySshConnection ssh;
-    private final Function<GitUrl, List<String>> bootstrapSections;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
-    private final Map<GitUrl, Set<String>> acceptedKeys = new ConcurrentHashMap<>();
 
     BootstrapGitTransportFactory(GitAuthorizer authorizer) {
         this(authorizer, null, null, null);
-    }
-
-    BootstrapGitTransportFactory(GitAuthorizer authorizer, Function<GitUrl, List<String>> bootstrapSections) {
-        this.authorizer = Objects.requireNonNull(authorizer);
-        this.bootstrapSections = Objects.requireNonNull(bootstrapSections);
-        connectionFailures = null;
-        hostKeyDecisions = null;
-        ssh = null;
     }
 
     GitAuthorizer authorizer() {
@@ -61,7 +41,6 @@ final class BootstrapGitTransportFactory {
         this.ssh = ssh;
         this.connectionFailures = connectionFailures;
         this.hostKeyDecisions = hostKeyDecisions;
-        bootstrapSections = null;
     }
 
     <T> T withTransport(
@@ -76,10 +55,6 @@ final class BootstrapGitTransportFactory {
              HttpClient client = http ? HttpClient.newBuilder()
                      .connectTimeout(OPTIONS.connectTimeout())
                      .followRedirects(HttpClient.Redirect.NEVER).build() : null) {
-            if (scheme == GitTransportScheme.SSH && bootstrapSections != null) {
-                return operation.run(location, GitSshClientTransport.verifyingHostKeys(
-                        (session, address, key) -> verifyBootstrapKey(location, key), credentials));
-            }
             return operation.run(location, new GitRemoteClientTransport(
                     client, credentials, authorizer.knownHosts(), scheme == GitTransportScheme.HTTP));
         } catch (Exception failure) {
@@ -98,38 +73,6 @@ final class BootstrapGitTransportFactory {
             }
             throw connectionFailures.handle(prepared);
         }
-    }
-
-    Set<String> knownHosts(GitUrl location) {
-        Set<String> keys = new TreeSet<>(authorizer.knownHosts());
-        keys.addAll(acceptedKeys.getOrDefault(location, Set.of()));
-        return Set.copyOf(keys);
-    }
-
-    private boolean verifyBootstrapKey(GitUrl location, PublicKey serverKey) {
-        String key = PublicKeyEntry.toString(serverKey);
-        if (authorizer.knownHosts().contains(key)) return true;
-        List<String> sections = bootstrapSections.apply(location);
-        if (sections.isEmpty()) return false;
-        Set<String> observed = acceptedKeys.getOrDefault(location, Set.of());
-        boolean accept = authorizer.knownHosts().isEmpty() && (observed.isEmpty() || observed.contains(key));
-        if (accept) {
-            acceptedKeys.computeIfAbsent(location, ignored -> ConcurrentHashMap.newKeySet()).add(key);
-        }
-        Set<String> suggestedKeys = new TreeSet<>(knownHosts(location));
-        suggestedKeys.add(key);
-        StringBuilder yaml = new StringBuilder("bootstrap:\n");
-        for (String section : sections) {
-            yaml.append("  ").append(section).append(":\n    auth:\n      knownHosts: |\n");
-            for (String suggested : suggestedKeys) yaml.append("        ").append(suggested).append('\n');
-        }
-        LoggerFactory.getLogger(BootstrapGitTransportFactory.class).warn(
-                "Bootstrap SSH host key {} for [{}]:{}; fingerprint {}. "
-                        + "Verify this key independently, then merge into orion.yml, preserving other auth settings:\n{}",
-                accept ? "not verified; accepted for this run" : "rejected; configured keys do not match",
-                location.remoteUri().getHost(), location.remoteUri().getPort() < 0 ? 22 : location.remoteUri().getPort(),
-                KeyUtils.getFingerPrint(serverKey), yaml);
-        return accept;
     }
 
     @FunctionalInterface

@@ -126,10 +126,7 @@ class BootstrapGitTransportFactoryTest {
         GitUrl location = url(source);
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of("SSH_PASSWORD", "password-value"));
-        factory.withTransport(location, (selected, transport) -> {
-            assertThat(factory.knownHosts(selected)).containsExactlyInAnyOrder(first, second);
-            return null;
-        });
+        assertThat(factory.authorizer().knownHosts()).containsExactlyInAnyOrder(first, second);
     }
 
     @Test

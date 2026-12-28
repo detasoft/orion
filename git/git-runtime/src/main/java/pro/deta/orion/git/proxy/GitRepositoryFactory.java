@@ -22,7 +22,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,15 +77,8 @@ public final class GitRepositoryFactory implements AutoCloseable {
             URI uri = repositoryUri(url);
             if ("local".equalsIgnoreCase(uri.getScheme())) return local(uri, true);
             GitUrl remote = canonicalFile(GitUrl.proxy(uri));
-            boolean ssh = "ssh".equals(remote.remoteUri().getScheme());
-            if (ssh && authorizer.knownHosts().isEmpty()) {
-                throw new IllegalArgumentException("SSH requires a trusted host key");
-            }
-            if (!ssh && !authorizer.knownHosts().isEmpty()) {
-                throw new IllegalArgumentException("Remote Git trusted host keys require SSH");
-            }
             return new Result.Success<>(create(proxyName(remote, ""), remote,
-                    new BootstrapGitTransportFactory(authorizer)));
+                    bootstrapTransport(remote, authorizer)));
         });
     }
 
@@ -194,7 +186,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
             ProxyNativeGitRepository proxy = sharedProxy(id, remote, authorizer, repositories);
             if (proxy == null) {
                 String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : proxyName(remote, "yaml-");
-                proxy = create(cache, remote, bootstrapTransport(authorizer, repositories, id));
+                proxy = create(cache, remote, bootstrapTransport(remote, authorizer));
             }
             repository = proxy.named(alias);
         }
@@ -260,17 +252,15 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return proxy;
     }
 
-    private static BootstrapGitTransportFactory bootstrapTransport(
-            GitAuthorizer authorizer, GitRepositories repositories, String id) {
-        return new BootstrapGitTransportFactory(authorizer, location -> {
-            if (MATERIAL_SOURCE.equals(id)) return List.of("keyMaterial");
-            NativeGitRepository material = repositories.registered(
-                    RepositoryName.BOOTSTRAP_MATERIAL_SET).orElse(null);
-            if (material instanceof ProxyNativeGitRepository proxy && proxy.location().equals(location)) {
-                return List.of("configuration", "keyMaterial");
-            }
-            return List.of("configuration");
-        });
+    private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, GitAuthorizer authorizer) {
+        boolean ssh = "ssh".equals(remote.remoteUri().getScheme());
+        if (ssh && authorizer.knownHosts().isEmpty()) {
+            throw new IllegalArgumentException("SSH requires a trusted host key");
+        }
+        if (!ssh && !authorizer.knownHosts().isEmpty()) {
+            throw new IllegalArgumentException("Remote Git trusted host keys require SSH");
+        }
+        return new BootstrapGitTransportFactory(authorizer);
     }
 
     private static void checkFile(String id, GitRef ref, String path, boolean allowMissing) {
