@@ -1005,8 +1005,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                 .createIfMissing(true)
                 .configurationStorage(ConfigurationBootstrap.open(configuration, factory, repositories, true))
                 .rootPasswordReset(rootPasswordReset)
-                .keyMaterial(serverIdentity.selectSigningKeys(
-                        KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
+                .keyMaterial(serverIdentity)
+                .signingAlias(KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial()))
                 .eventManager(events)
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)

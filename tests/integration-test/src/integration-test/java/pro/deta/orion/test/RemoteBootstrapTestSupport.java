@@ -73,6 +73,7 @@ final class RemoteBootstrapTestSupport {
                 .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(context.keyMaterial())
+                .signingAlias(context.signingAlias())
                 .eventManager(events)
                 .gitRepositoryFactory(context.gitRepositoryFactory())
                 .gitRepositories(context.repositoryProvider())
@@ -150,9 +151,8 @@ final class RemoteBootstrapTestSupport {
         try (OrionKeyMaterial material = TestServerIdentityMaterial.openMaterial(
                 configuration, environment, store)) {
             try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(KeyMaterialBootstrap.signingKeys(
-                        configuration.getBootstrap().getKeyMaterial()).getFirst()
-                                    .alias(),
+                modification.material(KeyMaterialBootstrap.signingAlias(
+                        configuration.getBootstrap().getKeyMaterial()),
                             java.util.Set.of(
                                     pro.deta.orion.keymaterial.KeyMaterialPurpose.SERVER_SIGNING),
                             pro.deta.orion.keymaterial.KeyMaterialAlgorithm.RSA)

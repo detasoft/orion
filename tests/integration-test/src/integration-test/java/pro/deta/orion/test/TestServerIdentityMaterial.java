@@ -12,7 +12,9 @@ import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
 import pro.deta.orion.event.OrionEventManager;
 
+import pro.deta.orion.BootstrapContext;
 import pro.deta.orion.KeyMaterialBootstrap;
+import pro.deta.orion.keymaterial.KeyMaterialId;
 
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
@@ -30,6 +32,10 @@ import java.security.KeyPair;
 import java.util.Map;
 
 final class TestServerIdentityMaterial implements AutoCloseable {
+    static KeyMaterialId signingKey(BootstrapContext context) {
+        return context.keyMaterial().resolve(new KeyMaterialId(context.signingAlias(), 0));
+    }
+
     private static final String PASSWORD_ENV = "ORION_TEST_KEY_MATERIAL_PASSWORD";
     private static final String PASSWORD = "integration-test-password";
 
@@ -70,22 +76,16 @@ final class TestServerIdentityMaterial implements AutoCloseable {
                                 runtime.events());
         OrionKeyMaterial material = openMaterial(configuration, Map.of(PASSWORD_ENV, PASSWORD), store);
         try {
-            if (!material.contains(
-                    KeyMaterialBootstrap.signingKeys(
-                                    configuration.getBootstrap().getKeyMaterial()).getFirst())) {
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material(KeyMaterialBootstrap.signingKeys(
-                            configuration.getBootstrap().getKeyMaterial()).getFirst().alias(),
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                                    .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+            String alias = KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
+            if (!material.contains(alias, Set.of())) {
+                try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
+                    modification.material(alias, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                            .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
                     modification.commit(VcChangeDescription.EMPTY);
                 }
             }
-            return new TestServerIdentityMaterial(
-                    runtime,
-                    material,
-                    material.read(KeyMaterialBootstrap.signingKeys(
-                            configuration.getBootstrap().getKeyMaterial()).getFirst()).keyPair());
+            KeyMaterialId active = material.resolve(new KeyMaterialId(alias, 0));
+            return new TestServerIdentityMaterial(runtime, material, material.read(active).keyPair());
         } catch (Exception failure) {
             material.close();
             runtime.close();

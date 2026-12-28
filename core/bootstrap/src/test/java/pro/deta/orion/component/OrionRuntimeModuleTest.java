@@ -280,8 +280,8 @@ class OrionRuntimeModuleTest {
                 .createIfMissing(true)
                 .configurationStorage(ConfigurationBootstrap.open(configuration, factory, repositories, true))
                 .rootPasswordReset(new RootPasswordReset(false))
-                .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
-                        KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
+                .keyMaterial(new OrionKeyMaterial())
+                .signingAlias(KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial()))
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)
                 .s3Transport(new S3Transport())

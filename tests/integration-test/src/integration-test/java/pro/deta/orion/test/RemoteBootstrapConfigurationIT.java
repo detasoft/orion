@@ -116,8 +116,8 @@ class RemoteBootstrapConfigurationIT {
                     configuration, environment, materialStore);
                  var bootstrap = BootstrapContext.open(configuration, environment, false, bootstrapEvents1)) {
                 byte[] payload = "remote material identity".getBytes(StandardCharsets.UTF_8);
-                assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
-                        payload, seededMaterial.sign(bootstrap.keyMaterial().signingKey(), payload))).isTrue();
+                assertThat(bootstrap.keyMaterial().verify(TestServerIdentityMaterial.signingKey(bootstrap),
+                        payload, seededMaterial.sign(TestServerIdentityMaterial.signingKey(bootstrap), payload))).isTrue();
                 var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
                 var lifecycle = component.orionApplicationLifecycle();
                 try {
@@ -182,7 +182,7 @@ class RemoteBootstrapConfigurationIT {
             pro.deta.orion.event.OrionEventManager bootstrapEvents2 =
                     new pro.deta.orion.event.OrionEventManager();
             try (var recovered = BootstrapContext.open(configuration, environment, false, bootstrapEvents2)) {
-                assertThat(recovered.keyMaterial().signingKey().alias()).isNotBlank();
+                assertThat(recovered.signingAlias()).isNotBlank();
             }
         }
     }
@@ -267,7 +267,7 @@ class RemoteBootstrapConfigurationIT {
                         assertThat(provider.isPublicRepositoryName(materialCache)).isFalse();
                         if (launch == 0) {
                             signature =
-                                    bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
+                                    bootstrap.keyMaterial().sign(TestServerIdentityMaterial.signingKey(bootstrap), payload);
                             var materialRefs = materialRepository.refs();
                             {
                                 NativeGitRepository modifiedRepository =
@@ -317,7 +317,7 @@ class RemoteBootstrapConfigurationIT {
                             configurationRevision = configurationRepository.refs().get(acl.getRef());
                             materialRevision = materialRepository.refs().get(material.getRef());
                         } else {
-                            assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
+                            assertThat(bootstrap.keyMaterial().verify(TestServerIdentityMaterial.signingKey(bootstrap),
                                     payload, signature)).isTrue();
                             assertThat(configurationRepository.refs()).containsEntry(acl.getRef(), configurationRevision);
                             assertThat(materialRepository.refs()).containsEntry(material.getRef(), materialRevision);

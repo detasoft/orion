@@ -98,9 +98,9 @@ class S3BootstrapProxyColdStartIT {
                 byte[] xml;
                 try (OrionKeyMaterial seeded = TestServerIdentityMaterial.openMaterial(
                         configuration, environment, materialStore)) {
-                    KeyMaterialId active = KeyMaterialBootstrap.signingKeys(
-                            configuration.getBootstrap().getKeyMaterial()).getFirst();
-                    signingKeyId = active.alias();
+                    signingKeyId = KeyMaterialBootstrap.signingAlias(
+                            configuration.getBootstrap().getKeyMaterial());
+                    KeyMaterialId active = seeded.resolve(new KeyMaterialId(signingKeyId, 0));
                     signature = seeded.sign(active, payload);
                     OrionDocument document = OrionDocument.withAccessControl(
                             DefaultAccessControl.create("proxy-cold-start-password-hash"));
@@ -131,8 +131,8 @@ class S3BootstrapProxyColdStartIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext bootstrap = BootstrapContext.open(configuration, environment,
                         false, bootstrapEvents1)) {
-                    assertThat(bootstrap.keyMaterial().signingKey().alias()).isEqualTo(signingKeyId);
-                    assertThat(bootstrap.keyMaterial().verify(bootstrap.keyMaterial().signingKey(),
+                    assertThat(bootstrap.signingAlias()).isEqualTo(signingKeyId);
+                    assertThat(bootstrap.keyMaterial().verify(TestServerIdentityMaterial.signingKey(bootstrap),
                             payload, signature)).isTrue();
                     cacheName = cacheName(bootstrap, "bootstrap-config");
                     assertThat(cacheName(bootstrap, "bootstrap-material-set")).isEqualTo(cacheName);

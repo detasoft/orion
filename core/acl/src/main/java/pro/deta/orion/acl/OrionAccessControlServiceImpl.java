@@ -77,13 +77,14 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
             OrionPasswordHashingService orionPasswordHashingService,
             RootPasswordReset rootPasswordReset,
             OrionKeyMaterial keyMaterial,
+            @Named("signingAlias") String signingAlias,
             @Named("createIfMissing") boolean createIfMissing,
             OrionConfigurationEditor editor) {
         this.orionPasswordHashingService = orionPasswordHashingService;
         this.rootPasswordReset = rootPasswordReset;
         this.createIfMissing = createIfMissing;
         this.editor = editor;
-        this.jwtAccessTokenService = new JwtAccessTokenService(keyMaterial);
+        this.jwtAccessTokenService = new JwtAccessTokenService(keyMaterial, signingAlias);
     }
 
     @Override

@@ -45,21 +45,6 @@ import java.util.Objects;
  */
 public class OrionKeyMaterial implements AutoCloseable {
     private final KeyMaterialRepository repository;
-    private volatile List<KeyMaterialId> signingKeys = List.of();
-
-    public OrionKeyMaterial selectSigningKeys(List<KeyMaterialId> keys) {
-        if (keys.isEmpty()) throw new IllegalArgumentException("A signing key is required");
-        signingKeys = List.copyOf(new java.util.LinkedHashSet<>(keys));
-        return this;
-    }
-
-    public KeyMaterialId signingKey() {
-        return signingKeys.getFirst();
-    }
-
-    public List<KeyMaterialId> verificationKeys() {
-        return signingKeys;
-    }
 
     /** Key material that is not available; used where no store is configured and by test doubles. */
     public OrionKeyMaterial() {

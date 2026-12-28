@@ -66,12 +66,7 @@ class OrionConfigurationBootstrapShapeTest {
                       credential: file:/run/secrets/orion-material-key
                     serverSigning:
                       algorithm: RSA
-                      active:
-                        alias: server-signing-v2
-                        version: 2
-                      verification:
-                        - alias: server-signing-v1
-                          version: 1
+                      alias: server-signing-v2
                 storage:
                   location: file:/tmp/orion/repositories/
                   createOnPush: false
@@ -124,18 +119,7 @@ class OrionConfigurationBootstrapShapeTest {
                 configuration.getBootstrap().getKeyMaterial().getAuth().get("credential"));
         assertEquals(
                 "server-signing-v2",
-                configuration.getBootstrap().getKeyMaterial().getServerSigning().getActive().getAlias());
-        assertEquals(
-                2,
-                configuration.getBootstrap().getKeyMaterial().getServerSigning().getActive().getVersion());
-        assertEquals(
-                "server-signing-v1",
-                configuration.getBootstrap()
-                        .getKeyMaterial()
-                        .getServerSigning()
-                        .getVerification()
-                        .getFirst()
-                        .getAlias());
+                configuration.getBootstrap().getKeyMaterial().getServerSigning().getAlias());
         assertEquals("file:/tmp/orion/repositories/", configuration.getStorage().getLocation());
         assertFalse(configuration.getStorage().isCreateOnPush());
         assertEquals(8000, configuration.getTransport().getHttp().getPort());

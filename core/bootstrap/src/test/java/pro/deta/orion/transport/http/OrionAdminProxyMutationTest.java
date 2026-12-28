@@ -790,7 +790,8 @@ class OrionAdminProxyMutationTest {
                     new OrionAccessControlServiceImpl(
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
-                            material.selectSigningKeys(List.of(signing)),
+                            material,
+                            signing.alias(),
                             true,
                             editor);
             editor.onStart();

@@ -154,8 +154,7 @@ class OrionAccessControlServiceImplTest {
         }
     }
 
-    private static final List<KeyMaterialId> SIGNING = List.of(
-            new KeyMaterialId("test-signing-key", 1));
+    private static final KeyMaterialId SIGNING = new KeyMaterialId("test-signing-key", 1);
     private static final KeyPair KEY_ONE = keyPair("RSA", 2048);
     private static final KeyPair KEY_TWO = keyPair("EC", 256);
     private static final KeyPair KEY_THREE = keyPair("RSA", 2048);
@@ -503,7 +502,7 @@ class OrionAccessControlServiceImplTest {
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(false),
-                        testServerIdentity().selectSigningKeys(SIGNING),
+                        testServerIdentity(), SIGNING.alias(),
                         true,
                         editor);
         try {
@@ -1378,7 +1377,7 @@ class OrionAccessControlServiceImplTest {
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(resetRoot),
-                        testServerIdentity().selectSigningKeys(SIGNING),
+                        testServerIdentity(), SIGNING.alias(),
                         true,
                         editor);
         try {
@@ -1396,7 +1395,7 @@ class OrionAccessControlServiceImplTest {
                     new OrionAccessControlServiceImpl(
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
-                            testServerIdentity().selectSigningKeys(SIGNING),
+                            testServerIdentity(), SIGNING.alias(),
                             true,
                             editor);
             try {
@@ -1424,7 +1423,7 @@ class OrionAccessControlServiceImplTest {
         OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(), new RootPasswordReset(false),
-                testServerIdentity().selectSigningKeys(SIGNING), true, editor);
+                testServerIdentity(), SIGNING.alias(), true, editor);
         storage.afterSave = () -> {
             OrionDocument document = storage.snapshot.result().valueOrFailure("saved configuration");
             AccessControl accessControl = document.system().accessControl();
@@ -1480,7 +1479,7 @@ class OrionAccessControlServiceImplTest {
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         rootPasswordReset,
-                        testServerIdentity().selectSigningKeys(SIGNING),
+                        testServerIdentity(), SIGNING.alias(),
                         true,
                         editor);
         ByteArrayOutputStream processOutput = new ByteArrayOutputStream();
@@ -1510,7 +1509,7 @@ class OrionAccessControlServiceImplTest {
                 new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(), new RootPasswordReset(false, destination),
-                testServerIdentity().selectSigningKeys(SIGNING), true, editor);
+                testServerIdentity(), SIGNING.alias(), true, editor);
         ByteArrayOutputStream processOutput = new ByteArrayOutputStream();
         PrintStream originalOut = System.out;
         try (PrintStream output = new PrintStream(processOutput, true, StandardCharsets.UTF_8)) {
@@ -1600,7 +1599,7 @@ class OrionAccessControlServiceImplTest {
         OrionConfigurationEditor editor =
                 new OrionConfigurationEditor(storage, material, storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(hashing,
-                new RootPasswordReset(false), identity.selectSigningKeys(SIGNING), true, editor);
+                new RootPasswordReset(false), identity, SIGNING.alias(), true, editor);
         storage.runtime.own(editor::onStop);
         storage.runtime.own(service::onStop);
         try {
@@ -1817,6 +1816,17 @@ class OrionAccessControlServiceImplTest {
 
     private static OrionKeyMaterial testServerIdentity() {
         return new OrionKeyMaterial() {
+            @Override
+            public KeyMaterialId resolve(KeyMaterialId reference) {
+                assertThat(reference).isEqualTo(new KeyMaterialId(SIGNING.alias(), 0));
+                return SIGNING;
+            }
+
+            @Override
+            public void require(KeyMaterialId id, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm) {
+                assertThat(id).isEqualTo(SIGNING);
+            }
+
             @Override
             public byte[] sign(KeyMaterialId descriptor, byte[] payload)
                     throws java.security.GeneralSecurityException {

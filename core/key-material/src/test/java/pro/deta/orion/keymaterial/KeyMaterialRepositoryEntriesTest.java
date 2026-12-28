@@ -347,7 +347,7 @@ class KeyMaterialRepositoryEntriesTest {
                 new TestBlobStorage(runtime.events), new KeyMaterialCodec(options()), runtime.events);
         try (KeyMaterialRepository service = store) {
             try (KeyMaterialOperation operation = store.open(new VcRevision.Latest())) {
-                operation.add("mismatched", entry, false);
+                operation.add("mismatched", entry);
                 operation.commit(VcChangeDescription.EMPTY);
             }
 

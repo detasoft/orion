@@ -61,14 +61,12 @@ class OrionKeyMaterialApiTest {
     private final KeyMaterialId ROOT = new KeyMaterialId("root", 1);
 
     @Test
-    void opensTheStoreAndKeepsTheBootstrapSigningSelection() throws Exception {
+    void opensTheStore() throws Exception {
         assertThatThrownBy(new OrionKeyMaterial()::revision).isInstanceOf(IllegalStateException.class);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
-                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))
-                     .selectSigningKeys(List.of(SIGNING))) {
+                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
             assertThat(keys.revision()).isNotBlank();
-            assertThat(keys.signingKey()).isEqualTo(SIGNING);
         }
     }
 
@@ -583,7 +581,7 @@ class OrionKeyMaterialApiTest {
             Set<KeyStore.Entry.Attribute> attributes = new java.util.HashSet<>(generated.getAttributes());
             attributes.add(note);
             KeyMaterialId annotated = operation.add("signing", new KeyStore.PrivateKeyEntry(
-                    generated.getPrivateKey(), generated.getCertificateChain(), attributes), false);
+                    generated.getPrivateKey(), generated.getCertificateChain(), attributes));
             operation.material(annotated).keyPair(generator.generateKeyPair());
             operation.commit(VcChangeDescription.EMPTY);
         }
@@ -891,8 +889,8 @@ class OrionKeyMaterialApiTest {
             assertThat(material.revision()).isEqualTo("3");
 
             KeyMaterialOperation deletion = material.open(new VcRevision.Stored(material.revision()));
-            deletion.delete(SIGNING);
-            deletion.delete(ROOT);
+            deletion.delete(SIGNING.alias());
+            deletion.delete(ROOT.alias());
             assertThat(material.contains(SIGNING)).isTrue();
             assertThat(material.read(new KeyMaterialId(ROOT.alias(),
                     2)).trustedCertificate()).isEqualTo(replacement);
@@ -918,7 +916,7 @@ class OrionKeyMaterialApiTest {
         KeyStore history = KeyStore.getInstance("PKCS12");
         history.load(new ByteArrayInputStream(read(store)),
                 KeyMaterialTestConstants.password());
-        assertThat(history.size()).isEqualTo(5);
+        assertThat(history.size()).isEqualTo(6);
         assertThat(history.getCertificate("signing").getPublicKey().getEncoded()).isEqualTo(publicKey);
         assertThat(history.getCertificate("root")).isEqualTo(original);
         List<Certificate> certificates = new ArrayList<>();

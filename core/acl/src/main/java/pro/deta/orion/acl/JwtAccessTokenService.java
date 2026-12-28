@@ -1,5 +1,7 @@
 package pro.deta.orion.acl;
 
+import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
@@ -9,6 +11,7 @@ import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,16 +32,16 @@ final class JwtAccessTokenService {
     private static final Pattern LONG_CLAIM = Pattern.compile("\"%s\"\\s*:\\s*(\\d+)");
 
     private final OrionKeyMaterial keyMaterial;
-    private final java.util.List<KeyMaterialId> verificationKeys;
+    private final KeyMaterialId signingKey;
     private final Clock clock;
 
-    JwtAccessTokenService(OrionKeyMaterial keyMaterial) {
-        this(keyMaterial, Clock.systemUTC());
+    JwtAccessTokenService(OrionKeyMaterial keyMaterial, String signingAlias) {
+        this(keyMaterial, signingAlias, Clock.systemUTC());
     }
 
-    JwtAccessTokenService(OrionKeyMaterial keyMaterial, Clock clock) {
+    JwtAccessTokenService(OrionKeyMaterial keyMaterial, String signingAlias, Clock clock) {
         this.keyMaterial = Objects.requireNonNull(keyMaterial, "key material");
-        this.verificationKeys = keyMaterial.verificationKeys();
+        this.signingKey = new KeyMaterialId(signingAlias, 0);
         this.clock = clock;
     }
 
@@ -67,13 +70,20 @@ final class JwtAccessTokenService {
             throw new IllegalArgumentException("Authentication generation is invalid");
         }
 
+        KeyMaterialId activeKey;
+        try {
+            activeKey = keyMaterial.resolve(signingKey);
+        } catch (IllegalStateException unavailable) {
+            throw new GeneralSecurityException("Cannot resolve JWT signing key", unavailable);
+        }
+        keyMaterial.require(activeKey, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);
         long issuedAt = clock.instant().getEpochSecond();
         long expiresAt = Math.addExact(issuedAt, expiresInSeconds);
         String tokenId = UUID.randomUUID().toString();
         String header = "{\"alg\":\"%s\",\"typ\":\"%s\",\"kid\":%s}".formatted(
                 HEADER_ALGORITHM,
                 JWT_TYPE,
-                jsonString(keyId(verificationKeys.getFirst())));
+                jsonString(keyId(activeKey)));
         String generationClaim = authenticationGeneration == null
                 ? ""
                 : ",\"%s\":%s".formatted(
@@ -97,7 +107,7 @@ final class JwtAccessTokenService {
         String signingInput = base64Url(header.getBytes(StandardCharsets.UTF_8))
                 + "."
                 + base64Url(payload.getBytes(StandardCharsets.UTF_8));
-        byte[] signature = keyMaterial.sign(verificationKeys.getFirst(), signingInput.getBytes(StandardCharsets.US_ASCII));
+        byte[] signature = keyMaterial.sign(activeKey, signingInput.getBytes(StandardCharsets.US_ASCII));
         String token = signingInput + "." + base64Url(signature);
         return new IssuedToken(token, expiresAt);
     }
@@ -217,11 +227,19 @@ final class JwtAccessTokenService {
         }
     }
 
-    private KeyMaterialId verificationKey(String keyId) {
-        for (KeyMaterialId descriptor : verificationKeys) {
-            if (keyId(descriptor).equals(keyId)) return descriptor;
+    private KeyMaterialId verificationKey(String kid) {
+        int separator = kid.lastIndexOf(':');
+        if (separator <= 0) return null;
+        try {
+            long version = Long.parseLong(kid.substring(separator + 1));
+            if (version <= 0) return null;
+            KeyMaterialId id = new KeyMaterialId(kid.substring(0, separator), version);
+            if (!keyId(id).equals(kid)) return null;
+            keyMaterial.require(id, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);
+            return id;
+        } catch (IllegalArgumentException | GeneralSecurityException invalid) {
+            return null;
         }
-        return null;
     }
 
     private static String keyId(KeyMaterialId descriptor) {

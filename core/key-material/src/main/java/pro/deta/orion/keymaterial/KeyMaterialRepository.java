@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.security.Key;
 import java.util.Locale;
@@ -122,9 +123,10 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return find(keyStore, alias);
     }
 
+    /** The highest live version of the alias; empty when the alias is unknown or every version is deleted. */
     Optional<Entry> find(KeyStore snapshot, String alias) throws GeneralSecurityException {
         requireAlias(alias);
-        EntryVersion latest = findVersion(snapshot, alias);
+        EntryVersion latest = versions(snapshot, alias).latest();
         return latest == null ? Optional.empty() : Optional.of(entry(snapshot, latest));
     }
 
@@ -134,37 +136,64 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     Optional<Entry> find(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
-        Lookup found = lookup(snapshot, id);
-        if (found.latest() == null || found.latest().deleted() || found.exact() == null) return Optional.empty();
-        return Optional.of(entry(snapshot, found.exact()));
-    }
-
-    /** Returns the requested version, failing differently for a deleted alias and a missing version. */
-    Entry require(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
-        Lookup found = lookup(snapshot, id);
-        if (found.latest() != null && found.latest().deleted()) {
-            throw new GeneralSecurityException("Key material is deleted: " + found.latest().alias());
-        }
-        if (found.exact() == null) throw new GeneralSecurityException("Key material version not found: " + id);
-        if (found.exact().deleted()) {
-            throw new GeneralSecurityException("Key material is deleted: " + found.exact().alias());
-        }
-        return entry(snapshot, found.exact());
-    }
-
-    private record Lookup(EntryVersion latest, EntryVersion exact) {}
-
-    private static Lookup lookup(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
         Objects.requireNonNull(id, "id");
-        EntryVersion latest = null;
-        EntryVersion exact = null;
+        EntryVersion exact = versions(snapshot, id.alias()).live().get(id.version());
+        return exact == null ? Optional.empty() : Optional.of(entry(snapshot, exact));
+    }
+
+    /** Returns the requested live version, failing differently for a deleted and a missing version. */
+    Entry require(KeyStore snapshot, KeyMaterialId id) throws GeneralSecurityException {
+        Objects.requireNonNull(id, "id");
+        Versions versions = versions(snapshot, id.alias());
+        EntryVersion exact = versions.live().get(id.version());
+        if (exact != null) return entry(snapshot, exact);
+        if (versions.highest() > 0 && versions.live().isEmpty()) {
+            throw new GeneralSecurityException("Key material is deleted: " + id.alias());
+        }
+        if (id.version() >= 1 && id.version() <= versions.highest()) {
+            throw new GeneralSecurityException("Key material is deleted: " + id);
+        }
+        throw new GeneralSecurityException("Key material version not found: " + id);
+    }
+
+    /** The next version number of an alias; deleted numbers are never issued again. */
+    long nextVersion(KeyStore snapshot, String alias) throws GeneralSecurityException {
+        return Math.incrementExact(versions(snapshot, alias).highest());
+    }
+
+    /** True once the alias has any history, even if every version is deleted. */
+    boolean known(KeyStore snapshot, String alias) throws GeneralSecurityException {
+        return versions(snapshot, alias).highest() > 0;
+    }
+
+    /**
+     * Live versions of one alias and the highest version ever issued.
+     * A deletion marker names the version it deletes and is never a version itself.
+     */
+    private record Versions(NavigableMap<Long, EntryVersion> live, long highest) {
+        EntryVersion latest() {
+            return live.isEmpty() ? null : live.lastEntry().getValue();
+        }
+    }
+
+    private static Versions versions(KeyStore snapshot, String alias) throws GeneralSecurityException {
+        NavigableMap<Long, EntryVersion> live = new TreeMap<>();
+        Set<Long> deleted = new HashSet<>();
         for (String physical : physicalAliases(snapshot)) {
             EntryVersion version = entryVersion(snapshot, physical);
-            if (!version.alias().equalsIgnoreCase(id.alias())) continue;
-            if (latest == null || version.version() > latest.version()) latest = version;
-            if (exact == null && version.version() == id.version()) exact = version;
+            if (!version.alias().equalsIgnoreCase(alias)) continue;
+            if (version.deleted()) deleted.add(version.version());
+            else live.putIfAbsent(version.version(), version);
         }
-        return new Lookup(latest, exact);
+        long highest = live.isEmpty() ? 0 : live.lastKey();
+        for (long version : deleted) {
+            if (!live.containsKey(version)) {
+                throw new GeneralSecurityException(
+                        "Key material deletion names no version: " + alias + ":" + version);
+            }
+        }
+        live.keySet().removeAll(deleted);
+        return new Versions(live, highest);
     }
 
     private Entry entry(KeyStore snapshot, EntryVersion version) throws GeneralSecurityException {
@@ -174,13 +203,13 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     private synchronized List<Entry> entries() throws GeneralSecurityException {
         requireOpen();
-        Map<String, EntryVersion> latest = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (String physical : physicalAliases(keyStore)) {
-            EntryVersion version = entryVersion(keyStore, physical);
-            latest.merge(version.alias(), version,
-                    (current, candidate) -> candidate.version() > current.version() ? candidate : current);
+        Set<String> aliases = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String physical : physicalAliases(keyStore)) aliases.add(entryVersion(keyStore, physical).alias());
+        List<EntryVersion> selected = new ArrayList<>();
+        for (String alias : aliases) {
+            EntryVersion latest = versions(keyStore, alias).latest();
+            if (latest != null) selected.add(latest);
         }
-        List<EntryVersion> selected = new ArrayList<>(latest.values());
         selected.sort(java.util.Comparator.comparing(EntryVersion::alias));
         List<Entry> result = new ArrayList<>();
         for (EntryVersion version : selected) result.add(entry(keyStore, version));
@@ -192,7 +221,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     synchronized long latestVersion(String alias) throws GeneralSecurityException {
-        return find(alias).filter(entry -> !entry.deleted()).orElseThrow(
+        return find(alias).orElseThrow(
                 () -> new GeneralSecurityException("Key material alias not found: " + alias)).version();
     }
 
@@ -202,7 +231,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         requireAlias(alias);
         Set<KeyMaterialPurpose> requested = Set.copyOf(requiredPurposes);
         Entry latest = find(alias).orElse(null);
-        if (latest == null || latest.deleted()) return false;
+        if (latest == null) return false;
         if (requested.isEmpty()) return true;
         String[] fields = descriptorFields(alias, latest.entry());
         try {
@@ -225,24 +254,23 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     synchronized List<KeyMaterialEntry> describeAll() throws GeneralSecurityException {
         requireOpen();
         List<KeyMaterialEntry> result = new ArrayList<>();
-        for (Entry stored : entries()) {
-            if (!stored.deleted()) result.add(describe(stored));
-        }
+        for (Entry stored : entries()) result.add(describe(stored));
         return List.copyOf(result);
     }
 
-    /** False when the alias is absent or deleted; fails when the alias is live but the version is not. */
+    /** False when the version or the whole alias is absent or deleted; fails for a version never issued. */
     synchronized boolean contains(KeyMaterialId id) throws GeneralSecurityException {
+        requireOpen();
         Objects.requireNonNull(id, "id");
-        if (!containsAlias(id.alias(), Set.of())) return false;
-        read(id);
-        return true;
+        Versions versions = versions(keyStore, id.alias());
+        if (versions.live().containsKey(id.version())) return true;
+        if (versions.live().isEmpty() || id.version() >= 1 && id.version() <= versions.highest()) return false;
+        throw new GeneralSecurityException("Key material version not found: " + id);
     }
 
     synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
-        Entry stored = find(id).orElseThrow(
-                () -> new GeneralSecurityException("Key material version not found: " + id));
-        KeyMaterialEntry entry = describe(stored);
+        requireOpen();
+        KeyMaterialEntry entry = describe(require(keyStore, id));
         return new KeyMaterialEntry(id, entry.purposes(), entry.algorithm(), entry.content());
     }
 
@@ -343,7 +371,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         String alias = addition.alias().toLowerCase(Locale.ROOT);
         String physical = target.containsAlias(alias)
                 ? "__orion_kms_" + HexFormat.of().formatHex(alias.getBytes(StandardCharsets.UTF_8))
-                        + "_v" + addition.version()
+                        + (addition.deleted() ? "_d" : "_v") + addition.version()
                 : alias;
         if (target.containsAlias(physical)) {
             throw new GeneralSecurityException("Key material version already exists: " + alias);
@@ -384,16 +412,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         List<String> aliases = new ArrayList<>();
         source.aliases().asIterator().forEachRemaining(aliases::add);
         return aliases;
-    }
-
-    private EntryVersion findVersion(KeyStore snapshot, String alias) throws GeneralSecurityException {
-        EntryVersion latest = null;
-        for (String physical : physicalAliases(snapshot)) {
-            EntryVersion entry = entryVersion(snapshot, physical);
-            if (entry.alias().equalsIgnoreCase(alias)
-                    && (latest == null || entry.version() > latest.version())) latest = entry;
-        }
-        return latest;
     }
 
     private static EntryVersion entryVersion(KeyStore source, String physical) throws GeneralSecurityException {
@@ -604,17 +622,17 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         Set<String> entryVersions = new HashSet<>();
         for (String physical : physicalAliases(incoming)) {
             EntryVersion entry = entryVersion(incoming, physical);
-            if (!entryVersions.add(entry.alias() + ":" + entry.version())) {
+            if (!entryVersions.add(entry.alias() + ":" + entry.version() + ":" + entry.deleted())) {
                 throw new GeneralSecurityException("Duplicate key material version: " + entry.alias());
             }
             if (keyStore.containsAlias(physical)) continue;
-            EntryVersion previous = findVersion(keyStore, entry.alias());
-            if (previous != null && entry.version() <= previous.version()) {
+            if (!entry.deleted() && entry.version() <= versions(keyStore, entry.alias()).highest()) {
                 throw new GeneralSecurityException("Key material revision does not extend active history");
             }
             readEntry(incoming, physical);
             resources.add(entry.alias());
         }
+        for (String alias : resources) versions(incoming, alias);
         keyStore = incoming;
         sourceRevision = content.revision();
         return Set.copyOf(resources);

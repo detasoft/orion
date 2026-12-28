@@ -5,7 +5,6 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.keymaterial.KeyMaterialOperation;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -29,12 +28,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtAccessTokenServiceTest {
     private static final Clock CLOCK = Clock.fixed(
@@ -225,20 +223,51 @@ class JwtAccessTokenServiceTest {
     }
 
     @Test
-    void verifiesRetainedVersionsOfOneAliasAndRejectsTheAliasOnlyKid() throws Exception {
+    void rotatesAndRevokesVersionsWithoutRestartingTheService() throws Exception {
         TestIdentity identity = single("signing");
-        JwtAccessTokenService original = service(identity, CLOCK);
-        String old = original.issue("alice", 600, null).value();
-        KeyMaterialOperation rotation =
-                identity.material.open(new VcRevision.Stored(identity.material.revision()));
-        KeyMaterialId next = rotation.material(identity.active).keyPair(rsaKeyPair());
-        rotation.commit(VcChangeDescription.EMPTY);
-        JwtAccessTokenService current = new JwtAccessTokenService(
-                identity.material.selectSigningKeys(List.of(identity.material.read(next).id(), identity.active)), CLOCK);
-        assertThat(header(current.issue("alice", 600, null).value())).contains("\"kid\":\"signing:2\"");
-        assertVerified(current, old, "alice", null);
-        assertThat(current.verify(signedToken(identity, validPayload(), "signing")))
+        JwtAccessTokenService service = service(identity, CLOCK);
+        String first = service.issue("alice", 600, null).value();
+        KeyMaterialId secondId = identity.rotate();
+        String second = service.issue("alice", 600, null).value();
+        identity.rotate();
+        String third = service.issue("alice", 600, null).value();
+        assertThat(header(second)).contains("\"kid\":\"signing:2\"");
+        assertThat(header(third)).contains("\"kid\":\"signing:3\"");
+        assertVerified(service, second, "alice", null);
+
+        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
+            change.delete(secondId);
+            change.commit(VcChangeDescription.EMPTY);
+        }
+        assertVerified(service, first, "alice", null);
+        assertUnknown(service, second);
+        assertVerified(service, third, "alice", null);
+        assertThat(header(service.issue("alice", 600, null).value())).contains("\"kid\":\"signing:3\"");
+
+        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
+            change.delete("signing");
+            change.commit(VcChangeDescription.EMPTY);
+        }
+        assertUnknown(service, first);
+        assertUnknown(service, second);
+        assertUnknown(service, third);
+        assertThatThrownBy(() -> service.issue("alice", 600, null))
+                .isInstanceOf(GeneralSecurityException.class);
+    }
+
+    private static void assertUnknown(JwtAccessTokenService service, String token) {
+        assertThat(service.verify(token))
                 .isEqualTo(JwtAccessTokenService.VerificationResult.failure("JWT signing key is unknown"));
+    }
+
+    @Test
+    void rejectsMissingOrNonCanonicalVersions() throws Exception {
+        TestIdentity identity = single("signing");
+        JwtAccessTokenService service = service(identity, CLOCK);
+        for (String kid : List.of("signing", "signing:0", "signing:-1", "signing:+1", "signing:01",
+                "signing:9999999999999999999999")) {
+            assertUnknown(service, signedToken(identity, validPayload(), kid));
+        }
     }
 
     @Test
@@ -264,42 +293,33 @@ class JwtAccessTokenServiceTest {
     }
 
     @Test
-    void stagesActivatesAndRetiresSigningKeysWithoutDeletingStoredMaterial() throws Exception {
-        KeyPair oldKey = rsaKeyPair();
-        KeyPair newKey = rsaKeyPair();
-        TestIdentity identity = new TestIdentity("server-signing-v1", Map.of("server-signing-v1", oldKey));
-        JwtAccessTokenService oldService = service(identity, CLOCK);
-        String oldToken = oldService.issue("alice", 600, null).value();
-        KeyMaterialId next = new KeyMaterialId("server-signing-v2", 1);
-        try (KeyMaterialOperation modification = identity.material.open(new VcRevision.Stored(identity.material.revision()))) {
-            modification.material(("server-signing-v2"), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                    .keyPair(newKey);
-            modification.commit(VcChangeDescription.EMPTY);
+    void verifiesOtherServerSigningAliasesAndChecksTheOriginalHeader() throws Exception {
+        TestIdentity identity = single("server:a");
+        JwtAccessTokenService original = service(identity, CLOCK);
+        String token = signedToken(identity, validPayload(), "Server:A:1");
+        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
+            change.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                    .keyPair(rsaKeyPair());
+            change.material("ec", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.EC)
+                    .generate(256);
+            change.material("host", Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
+                    .keyPair(rsaKeyPair());
+            change.commit(VcChangeDescription.EMPTY);
         }
-
-        String stagedToken = oldService.issue("alice", 600, null).value();
-        assertThat(header(stagedToken)).contains("\"kid\":\"server-signing-v1:1\"");
-        assertVerified(oldService, stagedToken, "alice", null);
-        JwtAccessTokenService rotatedService = new JwtAccessTokenService(
-                identity.material.selectSigningKeys(List.of(next, identity.active)), CLOCK);
-        String newToken = rotatedService.issue("alice", 600, null).value();
-
-        assertVerified(rotatedService, oldToken, "alice", null);
-        assertThat(header(newToken)).contains("\"kid\":\"server-signing-v2:1\"");
-        assertVerified(rotatedService, newToken, "alice", null);
-        assertThat(oldService.verify(newToken)).isEqualTo(
-                JwtAccessTokenService.VerificationResult.failure("JWT signing key is unknown"));
-
-        JwtAccessTokenService retired = new JwtAccessTokenService(
-                identity.material.selectSigningKeys(List.of(next)), CLOCK);
-        assertThat(retired.verify(oldToken)).isEqualTo(
-                JwtAccessTokenService.VerificationResult.failure("JWT signing key is unknown"));
-        assertVerified(retired, newToken, "alice", null);
-        assertThat(identity.material.contains(identity.active)).isTrue();
+        JwtAccessTokenService other = new JwtAccessTokenService(identity.material, "other", CLOCK);
+        assertVerified(other, token, "alice", null);
+        assertVerified(original, other.issue("alice", 600, null).value(), "alice", null);
+        assertUnknown(original, signedToken(identity, validPayload(), "host:1"));
+        assertUnknown(original, signedToken(identity, validPayload(), "ec:1"));
+        String changed = header(token).replace("Server:A", "server:a");
+        String encoded = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(changed.getBytes(StandardCharsets.UTF_8));
+        assertThat(other.verify(encoded + token.substring(token.indexOf('.'))))
+                .isEqualTo(JwtAccessTokenService.VerificationResult.failure("JWT signature is invalid"));
     }
 
     @Test
-    void rejectsTokenWhoseExactKidIsNotConfigured() throws Exception {
+    void rejectsTokenWhoseKeyIsAbsent() throws Exception {
         TestIdentity unknown = single("unknown-signing");
         String token = service(unknown, CLOCK).issue("alice", 600, null).value();
         JwtAccessTokenService configured = service(
@@ -439,17 +459,6 @@ class JwtAccessTokenServiceTest {
                 + "\"iat\":1788382800,\"nbf\":1788382800,\"exp\":1788383400}";
     }
 
-    private static Map<String, KeyPair> orderedKeys(
-            String firstAlias,
-            KeyPair first,
-            String secondAlias,
-            KeyPair second) {
-        Map<String, KeyPair> keys = new LinkedHashMap<>();
-        keys.put(firstAlias, first);
-        keys.put(secondAlias, second);
-        return keys;
-    }
-
     private static KeyPair rsaKeyPair() throws GeneralSecurityException {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -457,18 +466,18 @@ class JwtAccessTokenServiceTest {
     }
 
     private static JwtAccessTokenService service(TestIdentity identity, Clock clock) {
-        return new JwtAccessTokenService(identity.material, clock);
+        return new JwtAccessTokenService(identity.material, identity.active.alias(), clock);
     }
 
     private TestIdentity single(String alias) throws Exception {
-        return new TestIdentity(alias, Map.of(alias, rsaKeyPair()));
+        return new TestIdentity(alias);
     }
 
     private final class TestIdentity {
         private final OrionKeyMaterial material;
         private final KeyMaterialId active;
 
-        private TestIdentity(String activeKeyId, Map<String, KeyPair> keys) throws Exception {
+        private TestIdentity(String alias) throws Exception {
             try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray())) {
                 material = OrionKeyMaterial.open(new KeyMaterialRepository(
                         runtime.pkcs12Store("test-password".toCharArray()),
@@ -476,20 +485,19 @@ class JwtAccessTokenServiceTest {
                         runtime.events()));
             }
             materials.add(material);
-            List<KeyMaterialId> retained = new ArrayList<>();
-            active = new KeyMaterialId(activeKeyId, 1);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                for (Map.Entry<String, KeyPair> entry : keys.entrySet()) {
-                    KeyMaterialId descriptor = entry.getKey().equals(activeKeyId)
-                            ? active : new KeyMaterialId((entry.getKey()), 1);
-                    if (!descriptor.equals(active)) retained.add(descriptor);
-                    modification.material(descriptor.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .keyPair(entry.getValue());
-                }
-                modification.commit(VcChangeDescription.EMPTY);
+            try (KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
+                active = change.material(alias, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                        .keyPair(rsaKeyPair());
+                change.commit(VcChangeDescription.EMPTY);
             }
-            retained.addFirst(active);
-            material.selectSigningKeys(retained);
+        }
+
+        private KeyMaterialId rotate() throws Exception {
+            try (KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
+                KeyMaterialId next = change.material(active).keyPair(rsaKeyPair());
+                change.commit(VcChangeDescription.EMPTY);
+                return next;
+            }
         }
 
         private String activeKeyId() {

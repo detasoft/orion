@@ -85,6 +85,7 @@ public class App {
                         .createIfMissing(options.createIfMissing())
                         .rootPasswordReset(options.rootPasswordReset())
                         .keyMaterial(bootstrap.keyMaterial())
+                        .signingAlias(bootstrap.signingAlias())
                         .configurationStorage(bootstrap.configurationStorage())
                         .gitRepositoryFactory(bootstrap.gitRepositoryFactory())
                         .gitRepositories(bootstrap.repositoryProvider())

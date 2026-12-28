@@ -25,43 +25,36 @@ class OrionConfigurationJsonSchemaTest {
     }
 
     @Test
-    void describesServerSigningVerificationEntriesAsObjects() {
+    void describesServerSigningByAliasAndAlgorithm() {
         Map<String, Object> document = new OrionConfigurationJsonSchema().document();
+        Map<?, ?> signing = schemaAt(document, "bootstrap", "keyMaterial", "serverSigning");
+        Map<?, ?> properties = (Map<?, ?>) signing.get("properties");
 
-        Map<?, ?> verificationItems = itemsAt(
-                document,
-                "bootstrap",
-                "keyMaterial",
-                "serverSigning",
-                "verification");
-        Map<?, ?> verificationProperties = (Map<?, ?>) verificationItems.get("properties");
-
-        assertThat(verificationItems.get("type")).isEqualTo("object");
-        assertThat(verificationItems.get("additionalProperties")).isEqualTo(false);
-        assertThat(((Map<?, ?>) verificationProperties.get("alias")).get("type")).isEqualTo("string");
-        assertThat(((Map<?, ?>) verificationProperties.get("version")).get("type")).isEqualTo("integer");
+        assertThat(signing.get("additionalProperties")).isEqualTo(false);
+        assertThat(properties.keySet()).isEqualTo(java.util.Set.of("alias", "algorithm"));
+        assertThat(((Map<?, ?>) properties.get("alias")).get("type")).isEqualTo("string");
     }
 
     @Test
     void retainsStringItemsForStringCollections() {
         Map<String, Object> document = new OrionConfigurationJsonSchema().document();
 
-        Map<?, ?> trustedProxyAddressItems = itemsAt(
+        Map<?, ?> trustedProxyAddresses = schemaAt(
                 document,
                 "transport",
                 "git",
                 "packfileUri",
                 "trustedProxyAddresses");
 
-        assertThat(trustedProxyAddressItems).isEqualTo(Map.of("type", "string"));
+        assertThat(trustedProxyAddresses.get("items")).isEqualTo(Map.of("type", "string"));
     }
 
-    private static Map<?, ?> itemsAt(Map<String, Object> document, String... propertyNames) {
+    private static Map<?, ?> schemaAt(Map<String, Object> document, String... propertyNames) {
         Map<?, ?> schema = document;
         for (String propertyName : propertyNames) {
             Map<?, ?> properties = (Map<?, ?>) schema.get("properties");
             schema = (Map<?, ?>) properties.get(propertyName);
         }
-        return (Map<?, ?>) schema.get("items");
+        return schema;
     }
 }

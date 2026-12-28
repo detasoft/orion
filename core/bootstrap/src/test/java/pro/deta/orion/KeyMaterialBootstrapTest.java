@@ -10,6 +10,7 @@ import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
+import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.io.ByteArrayOutputStream;
 
@@ -27,13 +28,11 @@ import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import java.util.Set;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
-import pro.deta.orion.bootstrap.config.SigningKeyReferenceConfig;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,10 +68,10 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         byte[] payload = "jwt-input".getBytes(StandardCharsets.UTF_8);
         byte[] signature;
+        KeyMaterialId active = new KeyMaterialId(signingAlias(configuration), 1);
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
                 true)) {
-            KeyMaterialId active = signing(configuration).getFirst();
             signature = material.sign(active, payload);
             assertThat(active.alias()).isEqualTo("cluster-signing-v2");
             VcRevision localRevision = new LocalBlobStorage(tempDir.resolve("security/orion.p12"), events)
@@ -83,7 +82,7 @@ class KeyMaterialBootstrapTest {
         try (OrionKeyMaterial material = openMaterial(configuration,
                 Map.of(PASSWORD_ENV, "test-password"),
                 false)) {
-            assertThat(material.verify(signing(configuration).getFirst(), payload, signature)).isTrue();
+            assertThat(material.verify(active, payload, signature)).isTrue();
         }
 
         assertThat(Files.isRegularFile(tempDir.resolve("security/orion.p12"))).isTrue();
@@ -106,23 +105,22 @@ class KeyMaterialBootstrapTest {
     }
 
     @Test
-    void resolvesConfiguredRetainedAliases() throws Exception {
+    void reopensTheLatestVersionOfTheConfiguredSigningAlias() throws Exception {
         BootstrapConfiguration configuration = configuration();
-        try (OrionKeyMaterial ignored = openMaterial(configuration,
-                Map.of(PASSWORD_ENV, "test-password"),
-                true)) {
-            // Initialize the active alias in a new store.
+        Map<String, String> environment = Map.of(PASSWORD_ENV, "test-password");
+        KeyMaterialId first = new KeyMaterialId(signingAlias(configuration), 1);
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        try (OrionKeyMaterial material = openMaterial(configuration, environment, true);
+             KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
+            change.material(first).keyPair(generator.generateKeyPair());
+            change.delete(first);
+            change.commit(VcChangeDescription.EMPTY);
         }
-        configuration.getBootstrap()
-                .getKeyMaterial()
-                .getServerSigning()
-                .setVerification(List.of(new SigningKeyReferenceConfig("missing-retained", 1)));
-
-        assertThatThrownBy(() -> openMaterial(configuration,
-                Map.of(PASSWORD_ENV, "test-password"),
-                false))
-                .isInstanceOf(Exception.class)
-                .hasMessageContaining("missing-retained");
+        try (OrionKeyMaterial material = openMaterial(configuration, environment, false)) {
+            assertThat(material.resolve(new KeyMaterialId(signingAlias(configuration), 0)))
+                    .isEqualTo(new KeyMaterialId("cluster-signing-v2", 2));
+        }
     }
 
     @Test
@@ -143,16 +141,17 @@ class KeyMaterialBootstrapTest {
         configuration.getBootstrap().getKeyMaterial().setLocation("local:material");
         configuration.getBootstrap().getKeyMaterial().setPath("security/material.p12");
         Map<String, String> environment = Map.of(PASSWORD_ENV, "test-password");
+        KeyMaterialId active = new KeyMaterialId(signingAlias(configuration), 1);
         byte[] publicKey;
 
         try (GitRepositories initial = new GitRepositories();
              OrionKeyMaterial material = KeyMaterialBootstrap.open(
-                     configuration, environment, factory, initial, true, events)) {
-            publicKey = material.read(signing(configuration).getFirst()).publicKey().getEncoded();
+                     configuration, signingAlias(configuration), environment, factory, initial, true, events)) {
+            publicKey = material.read(active).publicKey().getEncoded();
         }
 
         try (OrionKeyMaterial material = openMaterial(configuration, environment, false)) {
-            assertThat(material.read(signing(configuration).getFirst()).publicKey().getEncoded())
+            assertThat(material.read(active).publicKey().getEncoded())
                     .isEqualTo(publicKey);
         }
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
@@ -183,7 +182,7 @@ class KeyMaterialBootstrapTest {
         byte[] before = store.readBytes(new VcRevision.Latest());
         assertThatThrownBy(() -> openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), true))
-                .isInstanceOf(GeneralSecurityException.class)
+                .rootCause().isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("cluster-signing-v2");
         assertThat(store.readBytes(new VcRevision.Latest())).isEqualTo(before);
     }
@@ -215,22 +214,19 @@ class KeyMaterialBootstrapTest {
         byte[] before = store.readBytes(new VcRevision.Latest());
         assertThatThrownBy(() -> openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), true))
-                .isInstanceOf(GeneralSecurityException.class)
+                .rootCause().isInstanceOf(GeneralSecurityException.class)
                 .hasMessageContaining("cluster-signing-v2");
         assertThat(store.readBytes(new VcRevision.Latest())).isEqualTo(before);
     }
 
     @Test
-    void rejectsRetainedKeysOnCreationWithoutWritingTheStore() throws Exception {
+    void rejectsBlankSigningAliasBeforeCreatingTheStore() {
         BootstrapConfiguration configuration = configuration();
-        configuration.getBootstrap().getKeyMaterial().getServerSigning()
-                .setVerification(List.of(new SigningKeyReferenceConfig("previous-signing", 1)));
-        LocalBlobStorage store = new LocalBlobStorage(
-                tempDir.resolve("security/orion.p12"), events);
+        configuration.getBootstrap().getKeyMaterial().getServerSigning().setAlias("  ");
         assertThatThrownBy(() -> openMaterial(
                 configuration, Map.of(PASSWORD_ENV, "test-password"), true))
-                .isInstanceOf(GeneralSecurityException.class)
-                .hasMessageContaining("retained");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("signing alias");
         assertThat(Files.exists(tempDir.resolve("security/orion.p12"))).isFalse();
     }
 
@@ -249,12 +245,12 @@ class KeyMaterialBootstrapTest {
             BootstrapConfiguration configuration,
             Map<String, String> environment,
             boolean createIfMissing) throws Exception {
-        return KeyMaterialBootstrap.open(configuration, environment,
+        return KeyMaterialBootstrap.open(configuration, signingAlias(configuration), environment,
                 factory, repositories, createIfMissing, events);
     }
 
-    private static List<KeyMaterialId> signing(BootstrapConfiguration configuration) {
-        return KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial());
+    private static String signingAlias(BootstrapConfiguration configuration) {
+        return KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
     }
 
     private BootstrapConfiguration configuration() {
@@ -265,7 +261,7 @@ class KeyMaterialBootstrapTest {
         configuration.getBootstrap()
                 .getKeyMaterial()
                 .getServerSigning()
-                .setActive(new SigningKeyReferenceConfig("cluster-signing-v2", 1));
+                .setAlias("cluster-signing-v2");
         return configuration;
     }
 }

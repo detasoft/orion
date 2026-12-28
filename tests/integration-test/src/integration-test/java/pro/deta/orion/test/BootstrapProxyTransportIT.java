@@ -184,7 +184,7 @@ class BootstrapProxyTransportIT {
                     String cache = cacheName(bootstrap, "bootstrap-config");
                     assertThat(cacheName(bootstrap, "bootstrap-material-set")).isEqualTo(cache);
                     assertThat(provider.registeredNames()).doesNotContain(cache);
-                    signature = bootstrap.keyMaterial().sign(bootstrap.keyMaterial().signingKey(), payload);
+                    signature = bootstrap.keyMaterial().sign(TestServerIdentityMaterial.signingKey(bootstrap), payload);
 
                     NativeGitRepository retained = provider.find("bootstrap-config").valueOrFailure("bootstrap handle");
                     var component = runtimeComponent(configuration, bootstrap, bootstrapEvents1);
@@ -290,7 +290,7 @@ class BootstrapProxyTransportIT {
                         new pro.deta.orion.event.OrionEventManager();
                 try (BootstrapContext restarted =
                         BootstrapContext.open(configuration, environment, false, bootstrapEvents2)) {
-                    assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
+                    assertThat(restarted.keyMaterial().verify(TestServerIdentityMaterial.signingKey(restarted),
                             payload, signature)).isTrue();
                     String cache = cacheName(restarted, "bootstrap-config");
                     var provider = restarted.repositoryProvider();

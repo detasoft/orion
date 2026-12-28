@@ -17,11 +17,7 @@ password = "env:ORION_KEY_MATERIAL_PASSWORD"
 
 [bootstrap.keyMaterial.serverSigning]
 algorithm = "RSA"
-verification = []
-
-[bootstrap.keyMaterial.serverSigning.active]
 alias = "server-signing-v1"
-version = 1
 
 [storage]
 location = "repos"

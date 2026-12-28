@@ -147,7 +147,7 @@ class GitSshTransportStateMachineTest {
         for (KeyPair expected : List.of(first, second)) {
             if (expected == second) {
                 try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-                    operation.delete(new KeyMaterialId("host-0", 1));
+                    operation.delete("host-0");
                     operation.commit(VcChangeDescription.EMPTY);
                 }
             }

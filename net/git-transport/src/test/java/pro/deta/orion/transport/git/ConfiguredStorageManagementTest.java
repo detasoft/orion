@@ -82,7 +82,7 @@ class ConfiguredStorageManagementTest {
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(false),
-                        new OrionKeyMaterial().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
+                        new OrionKeyMaterial(), "signing",
                         true,
                         editor);
         editor.onStart();

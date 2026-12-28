@@ -59,6 +59,7 @@ public interface OrionComponent {
         @BindsInstance Builder createIfMissing(@Named("createIfMissing") boolean createIfMissing);
         @BindsInstance Builder rootPasswordReset(RootPasswordReset rootPasswordReset);
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
+        @BindsInstance Builder signingAlias(@Named("signingAlias") String signingAlias);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);
         @BindsInstance Builder gitRepositories(GitRepositories repositories);
         @BindsInstance Builder gitRepositoryFactory(GitRepositoryFactory factory);

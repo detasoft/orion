@@ -26,7 +26,6 @@ import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.auth.AuthenticationResult;
 import pro.deta.orion.auth.SshCredentialUpdateResult;
 import pro.deta.orion.crypto.OrionPasswordHashingService;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
@@ -135,7 +134,7 @@ class NativeSshCredentialPersistenceTest {
         return new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(),
                 new RootPasswordReset(false),
-                new OrionKeyMaterial().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
+                new OrionKeyMaterial(), "signing",
                 true,
                 editor);
     }

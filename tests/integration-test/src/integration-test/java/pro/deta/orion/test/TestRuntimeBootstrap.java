@@ -102,8 +102,8 @@ final class TestRuntimeBootstrap {
                 .createIfMissing(true)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
                 .rootPasswordReset(rootPasswordReset)
-                .keyMaterial(material.selectSigningKeys(
-                        KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
+                .keyMaterial(material)
+                .signingAlias(KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial()))
                 .eventManager(events)
                 .gitRepositoryFactory(factory)
                 .gitRepositories(repositories)

@@ -14,10 +14,7 @@ bootstrap:
     password: env:ORION_KEY_MATERIAL_PASSWORD
     serverSigning:
       algorithm: RSA
-      active:
-        alias: server-signing-v1
-        version: 1
-      verification: []
+      alias: server-signing-v1
 storage:
   location: repos
   createOnPush: true

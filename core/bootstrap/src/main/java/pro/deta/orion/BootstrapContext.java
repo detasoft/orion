@@ -24,6 +24,7 @@ public final class BootstrapContext implements AutoCloseable {
     private final GitStorage storage;
     private final GitRepositories repositories = new GitRepositories();
     private final GitRepositoryFactory factory;
+    private final String signingAlias;
     private final OrionKeyMaterial keyMaterial;
     private final BlobOrionConfigurationStorage configurationStorage;
 
@@ -56,8 +57,9 @@ public final class BootstrapContext implements AutoCloseable {
                     ConfigurationContext.baseDirectory(configuration, environment));
             configurationStorage = ConfigurationBootstrap.open(configuration, factory, repositories,
                     createIfMissing);
-            keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory, repositories,
-                    createIfMissing, events);
+            signingAlias = KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
+            keyMaterial = KeyMaterialBootstrap.open(configuration, signingAlias, environment, factory,
+                    repositories, createIfMissing, events);
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             try (BootstrapContext partial = this) {
                 throw new IllegalStateException(FAILURE_MESSAGE, failure);
@@ -90,6 +92,10 @@ public final class BootstrapContext implements AutoCloseable {
 
     public OrionVersionedConfigurationStorage configurationStorage() {
         return configurationStorage;
+    }
+
+    public String signingAlias() {
+        return signingAlias;
     }
 
     public OrionKeyMaterial keyMaterial() {
