@@ -62,6 +62,35 @@ class BlobStorageTest {
     }
 
     @Test
+    void keepsTheAcceptedRevisionReadableAfterTheFileIsReplaced() throws Exception {
+        Path path = tempDir.resolve("applied");
+        LocalBlobStorage store = new LocalBlobStorage(path, events);
+        try (BlobStorageOperations created = store.open(new VcRevision.Latest())) {
+            created.write(bytes("accepted"));
+            created.commit(VcChangeDescription.EMPTY);
+        }
+        VcRevision accepted;
+        try (BlobStorageOperations operation = store.open(new VcRevision.Latest())) {
+            accepted = operation.revision();
+            operation.accept(accepted);
+        }
+        LocalBlobStorage other = new LocalBlobStorage(path, events);
+        try (BlobStorageOperations replacement = other.open(new VcRevision.Latest())) {
+            replacement.write(bytes("replaced"));
+            replacement.commit(VcChangeDescription.EMPTY);
+        }
+
+        assertThat(store.applied()).isEqualTo(accepted);
+        assertThat(store.readBytes((VcRevision.Stored) accepted)).isEqualTo(bytes("accepted"));
+        try (BlobStorageOperations stale = store.open((VcRevision.Stored) accepted)) {
+            stale.write(bytes("lost"));
+            assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                    .isInstanceOf(VcModificationException.class);
+        }
+        assertThat(Files.readAllBytes(path)).isEqualTo(bytes("replaced"));
+    }
+
+    @Test
     void localStoreCreatesOwnerOnlyFiles() throws Exception {
         assumeTrue(ProtectedFiles.supportsPosix(tempDir), "POSIX permissions are not available");
         Path path = tempDir.resolve("created");

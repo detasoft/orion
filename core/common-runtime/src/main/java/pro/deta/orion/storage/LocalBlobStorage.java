@@ -20,7 +20,7 @@ public class LocalBlobStorage extends BlobStorage {
     }
 
     @Override
-    protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
+    protected BlobStorageOperations openRevision(VcRevision.ReadTarget target) {
         byte[] initial;
         try {
             initial = LocalBlobStorageSupport.readContent(path, target);

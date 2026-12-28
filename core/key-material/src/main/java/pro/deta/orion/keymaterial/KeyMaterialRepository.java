@@ -56,8 +56,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     /** Orders writes and reloads of the source; the instance monitor guards only the accepted state. */
     private final Object sourceLock = new Object();
     private KeyStore keyStore;
-    private VcRevision sourceRevision;
-    private boolean sourceMissing;
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
             OrionEventManager events) throws IOException, GeneralSecurityException {
@@ -74,16 +72,15 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 "storageCertificateFactory");
         try {
             try (BlobStorageOperations initial = source.open(new VcRevision.Latest())) {
-                sourceRevision = initial.revision();
                 byte[] bytes = readAvailableBytes(initial);
                 try {
                     keyStore = bytes == null ? codec.create() : codec.decode(bytes);
-                    sourceMissing = bytes == null;
                 } finally {
                     if (bytes != null) Arrays.fill(bytes, (byte) 0);
                 }
+                for (String physical : physicalAliases(keyStore)) entryVersion(keyStore, physical);
+                initial.accept(initial.revision());
             }
-            for (String physical : physicalAliases(keyStore)) entryVersion(keyStore, physical);
             subscription = events.subscribe(VcResourceModified.class, this::accept);
             try {
                 reload(new VcRevision.Latest(), null);
@@ -472,7 +469,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     public synchronized String revision() {
         requireOpen();
-        return sourceRevision instanceof VcRevision.Stored stored ? stored.value() : null;
+        return source.applied() instanceof VcRevision.Stored stored ? stored.value() : null;
     }
 
     @Override
@@ -481,7 +478,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         try {
             synchronized (this) {
                 requireOpen();
-                if (isAccepted(target)) return new KeyMaterialOperation(this, sourceRevision, keyStore);
+                if (isAccepted(target)) return new KeyMaterialOperation(this, source.applied(), keyStore);
             }
             try (BlobStorageOperations operation = source.open(target)) {
                 bytes = readAvailableBytes(operation);
@@ -498,16 +495,26 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     /** Starts the store when the accepted revision has no file; a file without keys is not missing. */
-    public synchronized Optional<KeyMaterialOperation> openIfMissing()
-            throws IOException, GeneralSecurityException {
+    public synchronized Optional<KeyMaterialOperation> openIfMissing() throws IOException {
         requireOpen();
-        if (!sourceMissing) return Optional.empty();
-        return Optional.of(new KeyMaterialOperation(this, sourceRevision, keyStore));
+        VcRevision applied = source.applied();
+        if (applied instanceof VcRevision.Stored stored) {
+            try (BlobStorageOperations operation = source.open(stored)) {
+                byte[] bytes = readAvailableBytes(operation);
+                if (bytes != null) {
+                    Arrays.fill(bytes, (byte) 0);
+                    return Optional.empty();
+                }
+            } catch (UncheckedIOException failure) {
+                throw failure.getCause();
+            }
+        }
+        return Optional.of(new KeyMaterialOperation(this, applied, keyStore));
     }
 
     /** Latest and the accepted revision read the accepted store; it is replaced, never changed in place. */
     private boolean isAccepted(VcRevision.ReadTarget target) {
-        return target instanceof VcRevision.Latest || sourceRevision.equals(target);
+        return target instanceof VcRevision.Latest || source.applied().equals(target);
     }
 
     /** Appends the additions to the accepted store when it is still at the base revision, then saves it. */
@@ -532,7 +539,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             KeyStore publication;
             synchronized (this) {
                 requireOpen();
-                if (!Objects.equals(sourceRevision, expectedRevision)) {
+                if (!source.applied().equals(expectedRevision)) {
                     throw new BlobStorageConflictException("Key material changed before apply");
                 }
                 if (additions.isEmpty() && expectedRevision instanceof VcRevision.Stored stored) {
@@ -566,6 +573,11 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             try (BlobStorageOperations operation = openForWrite(expectedRevision)) {
                 operation.write(serialized);
                 saved = operation.commit(description);
+                synchronized (this) {
+                    requireOpen();
+                    operation.accept(saved);
+                    keyStore = publication;
+                }
             } catch (BlobStorageConflictException conflict) {
                 throw conflict;
             } catch (VcModificationException conflict) {
@@ -578,12 +590,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 throw failure;
             } finally {
                 Arrays.fill(serialized, (byte) 0);
-            }
-            synchronized (this) {
-                requireOpen();
-                keyStore = publication;
-                sourceRevision = saved;
-                sourceMissing = false;
             }
             return saved;
         }
@@ -609,7 +615,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         synchronized (this) {
             requireOpen();
             Objects.requireNonNull(requestedRevision, "revision");
-            if (Objects.equals(sourceRevision, new VcRevision.Stored(requestedRevision))) return;
+            if (source.applied().equals(new VcRevision.Stored(requestedRevision))) return;
         }
         reload(new VcRevision.Stored(requestedRevision), null);
     }
@@ -631,10 +637,9 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             throws IOException, GeneralSecurityException {
         KeyStore incoming;
         byte[] bytes = readAvailableBytes(content);
-        boolean missing = bytes == null;
         try {
             requireOpen();
-            if (Objects.equals(sourceRevision, content.revision())) return Set.of();
+            if (source.applied().equals(content.revision())) return Set.of();
             incoming = bytes == null ? codec.create() : codec.decode(bytes);
         } finally {
             if (bytes != null) Arrays.fill(bytes, (byte) 0);
@@ -660,9 +665,8 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             resources.add(entry.alias());
         }
         for (String alias : resources) view(incoming, List.of()).versions(alias);
+        content.accept(content.revision());
         keyStore = incoming;
-        sourceRevision = content.revision();
-        sourceMissing = missing;
         return Set.copyOf(resources);
     }
 

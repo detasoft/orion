@@ -32,7 +32,7 @@ public class InMemoryBlobStorage extends BlobStorage {
     }
 
     @Override
-    protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
+    protected BlobStorageOperations openRevision(VcRevision.ReadTarget target) {
         VcRevision base = switch (target) {
             case VcRevision.Latest ignored -> currentRevision();
             case VcRevision.Stored stored -> stored;

@@ -66,7 +66,7 @@ public final class GitBlobStorage extends BlobStorage implements AutoCloseable {
     }
 
     @Override
-    protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
+    protected BlobStorageOperations openRevision(VcRevision.ReadTarget target) {
         VcRevision base = switch (target) {
             case VcRevision.Latest ignored -> currentRevision();
             case VcRevision.Stored stored -> stored;

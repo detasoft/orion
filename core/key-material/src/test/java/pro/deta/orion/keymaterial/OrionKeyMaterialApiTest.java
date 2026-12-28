@@ -149,7 +149,7 @@ class OrionKeyMaterialApiTest {
 
     @Test
     void releasesStateMonitorBeforePublishingReloadChanges() throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
+        TestBlobStorage store = new TestBlobStorage(runtime.events);
         AtomicReference<OrionKeyMaterial> readerRef =
                 new AtomicReference<>();
         try (ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -161,7 +161,7 @@ class OrionKeyMaterialApiTest {
                         assertReadable(executor, readerRef.get());
                     }
                 });
-                OrionKeyMaterial writer = open(store)) {
+                OrionKeyMaterial writer = open(store.anotherOwner())) {
             readerRef.set(reader);
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
                 modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
@@ -854,8 +854,8 @@ class OrionKeyMaterialApiTest {
 
     @Test
     void rejectsAnOutdatedOwnerWithoutOverwritingTheStoredWinner() throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial first = open(store); OrionKeyMaterial second = open(store)) {
+        TestBlobStorage store = new TestBlobStorage(runtime.events);
+        try (OrionKeyMaterial first = open(store); OrionKeyMaterial second = open(store.anotherOwner())) {
             KeyMaterialOperation winner = first.open(new VcRevision.Stored(first.revision()));
             KeyMaterialOperation loser = second.open(new VcRevision.Stored(second.revision()));
             winner.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
@@ -875,7 +875,7 @@ class OrionKeyMaterialApiTest {
             assertThat(read(store)).isEqualTo(beforeBytes);
             assertThat(revision(store)).isEqualTo(beforeRevision);
         }
-        try (OrionKeyMaterial reloaded = open(store)) {
+        try (OrionKeyMaterial reloaded = open(store.anotherOwner())) {
             assertThat(reloaded.contains(SIGNING)).isTrue();
             assertThat(reloaded.contains(OTHER)).isFalse();
             assertThat(reloaded.revision()).isEqualTo("2");
@@ -1019,7 +1019,7 @@ class OrionKeyMaterialApiTest {
         events.subscribe(KeyMaterialChanged.class, changes::add);
         events.onStart();
         try (OrionKeyMaterial reader = open(store, events);
-             OrionKeyMaterial writer = open(store)) {
+             OrionKeyMaterial writer = open(store.anotherOwner())) {
             try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
                 modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
                         .generate(2048);

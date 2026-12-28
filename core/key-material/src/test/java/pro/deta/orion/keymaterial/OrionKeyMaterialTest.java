@@ -416,12 +416,12 @@ class OrionKeyMaterialTest {
 
     @Test
     void reopensAConcurrentCipherWinnerWithoutOverwritingItsKey() throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
+        TestBlobStorage store = new TestBlobStorage(runtime.events);
         KeyMaterialId signing = new KeyMaterialId("server-signing-v1", 1);
         ConfigurationSecretContext context = new ConfigurationSecretContext("system/token", "credential");
         try (OrionKeyMaterial first = openWithKey(store, signing);
              OrionKeyMaterial second = OrionKeyMaterial.open(new KeyMaterialRepository(
-                     store,
+                     store.anotherOwner(),
                      new KeyMaterialCodec(options()),
                      runtime.events))) {
             ConfigurationSecretEnvelope envelope = first.seal(first.configurationCipherKey(), new byte[]{1}, context);
@@ -430,7 +430,7 @@ class OrionKeyMaterialTest {
                     .isInstanceOf(GeneralSecurityException.class);
             assertThat(revision(store)).isEqualTo(winnerVersion);
             try (OrionKeyMaterial reopened = OrionKeyMaterial.open(new KeyMaterialRepository(
-                    store,
+                    store.anotherOwner(),
                     new KeyMaterialCodec(options()),
                     runtime.events))) {
                 assertThat(reopened.open(reopened.configurationCipherKey(), envelope, context)).containsExactly((byte) 1);

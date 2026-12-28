@@ -428,7 +428,7 @@ class KeyMaterialRepositoryEntriesTest {
 
     @Test
     void detectsConflictingStoreUpdates() throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
+        TestBlobStorage store = new TestBlobStorage(runtime.events);
 
         KeyMaterialRepository initial = new KeyMaterialRepository(
                 store,
@@ -437,11 +437,11 @@ class KeyMaterialRepositoryEntriesTest {
         generateKey(initial, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
 
         KeyMaterialRepository first = new KeyMaterialRepository(
-                store,
+                store.anotherOwner(),
                 new KeyMaterialCodec(options()),
                 runtime.events);
         KeyMaterialRepository second = new KeyMaterialRepository(
-                store,
+                store.anotherOwner(),
                 new KeyMaterialCodec(options()),
                 runtime.events);
 

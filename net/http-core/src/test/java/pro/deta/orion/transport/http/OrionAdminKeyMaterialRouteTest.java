@@ -279,8 +279,8 @@ class OrionAdminKeyMaterialRouteTest {
         }
 
         @Override
-        protected BlobStorageOperations createOperation(VcRevision.ReadTarget revision) {
-            BlobStorageOperations delegate = super.createOperation(revision);
+        protected BlobStorageOperations openRevision(VcRevision.ReadTarget revision) {
+            BlobStorageOperations delegate = super.openRevision(revision);
             return new BlobStorageOperations(delegate.revision()) {
                 @Override
                 public byte[] readContent() { return delegate.readContent(); }

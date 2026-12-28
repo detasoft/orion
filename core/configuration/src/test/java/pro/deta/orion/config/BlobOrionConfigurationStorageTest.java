@@ -199,7 +199,7 @@ class BlobOrionConfigurationStorageTest {
         }
 
         @Override
-        protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
+        protected BlobStorageOperations openRevision(VcRevision.ReadTarget target) {
             return new BlobStorageOperations(new VcRevision.Stored("unreadable")) {
                 @Override
                 public byte[] readContent() {

@@ -58,13 +58,26 @@ final class KeyMaterialTestRuntime implements AfterEachCallback {
     }
 
     static class TestBlobStorage extends InMemoryBlobStorage implements AutoCloseable {
+        private final TestBlobStorage shared;
+
         TestBlobStorage(OrionEventManager events) {
+            this(events, null);
+        }
+
+        private TestBlobStorage(OrionEventManager events, TestBlobStorage shared) {
             super(emptyContent(), false, events);
+            this.shared = shared;
+        }
+
+        /** A storage of another owner over the same blobs; each owner accepts its own revision. */
+        TestBlobStorage anotherOwner() {
+            return new TestBlobStorage(events, this);
         }
 
         @Override
-        protected BlobStorageOperations createOperation(VcRevision.ReadTarget target) {
-            BlobStorageOperations delegate = super.createOperation(target);
+        protected BlobStorageOperations openRevision(VcRevision.ReadTarget target) {
+            BlobStorageOperations delegate = shared == null
+                    ? super.openRevision(target) : shared.openRevision(target);
             return new BlobStorageOperations(delegate.revision()) {
                 @Override
                 public byte[] readContent() {
