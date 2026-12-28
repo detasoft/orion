@@ -45,6 +45,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -172,39 +174,53 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void acceptsItsOwnReloadWhileStoreWriteIsCompleting() throws Exception {
-        AtomicReference<OrionKeyMaterial> materialRef =
-                new AtomicReference<>();
+    void reloadsTheStoreOnlyAfterAWriteInProgressIsAccepted() throws Exception {
+        AtomicReference<OrionKeyMaterial> materialRef = new AtomicReference<>();
+        AtomicReference<Future<?>> reload = new AtomicReference<>();
         AtomicInteger changes = new AtomicInteger();
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events) {
-            @Override
-            protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
-                    VcChangeDescription description) throws IOException {
-                VcRevision.Stored saved = super.commitSnapshot(operation, description);
-                try {
-                    materialRef.get().reload(saved.value());
-                } catch (GeneralSecurityException failure) {
-                    throw new IOException(failure);
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            InMemoryBlobStorage store = new TestBlobStorage(runtime.events) {
+                /** Like Git, the store can be read while a write is in progress. */
+                @Override
+                protected boolean canOpenSnapshotDuringCommit() {
+                    return true;
                 }
-                return saved;
+
+                @Override
+                protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
+                        VcChangeDescription description) throws IOException {
+                    VcRevision.Stored saved = super.commitSnapshot(operation, description);
+                    reload.set(executor.submit(() -> {
+                        materialRef.get().reload(saved.value());
+                        return null;
+                    }));
+                    try {
+                        reload.get().get(500, TimeUnit.MILLISECONDS);
+                    } catch (TimeoutException expected) {
+                        // The reload waits for this write to be accepted.
+                    } catch (InterruptedException | ExecutionException failure) {
+                        throw new IOException(failure);
+                    }
+                    return saved;
+                }
+            };
+            OrionEventManager events = runtime.events;
+            events.subscribe(KeyMaterialChanged.class, event -> changes.incrementAndGet());
+            events.onStart();
+            try (OrionKeyMaterial material = open(store, events)) {
+                materialRef.set(material);
+                try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
+                    modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA).generate(2048);
+                    modification.commit(VcChangeDescription.EMPTY);
+                }
+                reload.get().get(2, TimeUnit.SECONDS);
+                events.awaitIdle();
+                assertThat(material.contains(SIGNING)).isTrue();
+                assertThat(changes).hasValue(1);
+            } finally {
+                events.onStop();
             }
-        };
-        OrionEventManager events = runtime.events;
-        events.subscribe(KeyMaterialChanged.class, event -> changes.incrementAndGet());
-        events.onStart();
-        try (OrionKeyMaterial material = open(store, events)) {
-            materialRef.set(material);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            assertThat(material.revision()).isEqualTo("2");
-            assertThat(material.contains(SIGNING)).isTrue();
-            events.awaitIdle();
-            assertThat(changes).hasValue(1);
-        } finally {
-            events.onStop();
         }
     }
 
@@ -807,7 +823,6 @@ class OrionKeyMaterialApiTest {
             protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
                     VcChangeDescription description) throws IOException {
                 VcRevision.Stored saved = super.commitSnapshot(operation, description);
-                runtime.events.publishAndWait(id(), new VcResourceModified(id(), operation.revision(), saved));
                 if (responseLost) throw new IOException("Write response lost");
                 return saved;
             }
@@ -824,6 +839,7 @@ class OrionKeyMaterialApiTest {
             } else {
                 modification.commit(VcChangeDescription.EMPTY);
                 assertThat(material.revision()).isEqualTo("2");
+                assertThat(material.contains(SIGNING)).isTrue();
             }
             events.awaitIdle();
             assertThat(notifications).hasValue(responseLost ? 0 : 1);

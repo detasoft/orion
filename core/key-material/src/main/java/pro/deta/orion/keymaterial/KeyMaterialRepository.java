@@ -49,15 +49,15 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private static final String LOCAL_KEY_ID_ATTRIBUTE_OID = "1.2.840.113549.1.9.21";
     private static final String ADDITION_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327826429";
     static final String DESCRIPTOR_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327825428";
-    private boolean writing;
     private final BlobStorage source;
     private final KeyMaterialCodec codec;
     private final KeyMaterialStorageCertificateFactory storageCertificateFactory;
     private Subscription subscription;
+    /** Orders writes and reloads of the source; the instance monitor guards only the accepted state. */
+    private final Object sourceLock = new Object();
     private KeyStore keyStore;
     private VcRevision sourceRevision;
     private boolean sourceMissing;
-    private boolean sourceChangePending;
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
             OrionEventManager events) throws IOException, GeneralSecurityException {
@@ -105,12 +105,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     private void accept(VcResourceModified event) {
         if (!source.id().equals(event.resourceId())) return;
-        synchronized (this) {
-            if (writing) {
-                sourceChangePending = true;
-                return;
-            }
-        }
         try {
             reload(new VcRevision.Latest(), event);
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
@@ -500,41 +494,21 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     /** Appends the additions to the accepted store when it is still at the base revision, then saves it. */
     VcRevision.Stored commit(VcRevision base, List<Entry> additions, VcChangeDescription description)
             throws IOException {
-        try {
-            Set<String> resources = new HashSet<>();
-            VcRevision.Stored committed = applyState(base, additions, description, resources);
-            if (!resources.isEmpty()) publishChanged(resources, null);
-            return committed;
-        } finally {
-            processPendingSourceChange();
-        }
+        VcRevision.Stored committed = applyState(base, additions, description);
+        Set<String> changed = new HashSet<>();
+        for (Entry addition : additions) changed.add(addition.alias());
+        if (!changed.isEmpty()) publishChanged(changed, null);
+        return committed;
     }
 
-    private void processPendingSourceChange() {
-        synchronized (this) {
-            if (keyStore == null) {
-                sourceChangePending = false;
-                return;
-            }
-            if (writing || !sourceChangePending) return;
-            sourceChangePending = false;
-        }
-        try {
-            reload(new VcRevision.Latest(), null);
-        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
-            System.getLogger(KeyMaterialRepository.class.getName()).log(System.Logger.Level.WARNING,
-                    "Cannot refresh material source after save; retaining the committed state", failure);
-        }
-    }
-
+    /**
+     * Holds the source lock for the whole write, so no reload can interleave, and the instance monitor only
+     * while reading or replacing the accepted state, so readers are not blocked by a slow store. The storage
+     * publishes its event without waiting for it; the event then names the revision already accepted here.
+     */
     private VcRevision.Stored applyState(VcRevision expectedRevision, List<Entry> additions,
-            VcChangeDescription description, Set<String> resources) throws IOException {
-        Set<String> changedAliases = new HashSet<>();
-        for (Entry addition : additions) changedAliases.add(addition.alias());
-        synchronized (this) {
-            writing = true;
-        }
-        try {
+            VcChangeDescription description) throws IOException {
+        synchronized (sourceLock) {
             byte[] serialized;
             KeyStore publication;
             synchronized (this) {
@@ -542,7 +516,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 if (!Objects.equals(sourceRevision, expectedRevision)) {
                     throw new BlobStorageConflictException("Key material changed before apply");
                 }
-                if (changedAliases.isEmpty() && expectedRevision instanceof VcRevision.Stored stored) {
+                if (additions.isEmpty() && expectedRevision instanceof VcRevision.Stored stored) {
                     return stored;
                 }
                 try {
@@ -569,49 +543,30 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                     throw failure;
                 }
             }
-            try {
-                VcRevision.Stored saved;
-                try (BlobStorageOperations operation = openForWrite(expectedRevision)) {
-                    operation.write(serialized);
-                    saved = operation.commit(description);
-                } catch (VcModificationException conflict) {
-                    throw new BlobStorageConflictException("Key material changed before apply", conflict);
-                } catch (UncheckedIOException failure) {
-                    throw failure.getCause();
-                } finally {
-                    Arrays.fill(serialized, (byte) 0);
-                }
-                synchronized (this) {
-                    requireOpen();
-                    if (Objects.equals(sourceRevision, expectedRevision)) {
-                        keyStore = publication;
-                        resources.addAll(changedAliases);
-                        sourceRevision = saved;
-                        sourceMissing = false;
-                    } else {
-                        for (String physical : physicalAliases(publication)) {
-                            if (!keyStore.containsAlias(physical)
-                                    || !sameEntry(readEntry(keyStore, physical), readEntry(publication,
-                                            physical))) {
-                                throw new GeneralSecurityException("Reloaded material does not contain saved history");
-                            }
-                        }
-                    }
-                }
-                return saved;
+            VcRevision.Stored saved;
+            try (BlobStorageOperations operation = openForWrite(expectedRevision)) {
+                operation.write(serialized);
+                saved = operation.commit(description);
             } catch (BlobStorageConflictException conflict) {
                 throw conflict;
-            } catch (GeneralSecurityException failure) {
+            } catch (VcModificationException conflict) {
+                throw new BlobStorageConflictException("Key material changed before apply", conflict);
+            } catch (UncheckedIOException failure) {
                 close();
-                throw new IOException("Cannot save key material", failure);
+                throw failure.getCause();
             } catch (IOException | RuntimeException failure) {
                 close();
                 throw failure;
+            } finally {
+                Arrays.fill(serialized, (byte) 0);
             }
-        } finally {
             synchronized (this) {
-                writing = false;
+                requireOpen();
+                keyStore = publication;
+                sourceRevision = saved;
+                sourceMissing = false;
             }
+            return saved;
         }
     }
 
@@ -643,10 +598,12 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     private void reload(VcRevision.ReadTarget revision, VcResourceModified parent)
             throws IOException, GeneralSecurityException {
         Set<String> resources;
-        try (BlobStorageOperations operation = source.open(revision)) {
-            resources = reloadState(operation);
-        } catch (UncheckedIOException failure) {
-            throw failure.getCause();
+        synchronized (sourceLock) {
+            try (BlobStorageOperations operation = source.open(revision)) {
+                resources = reloadState(operation);
+            } catch (UncheckedIOException failure) {
+                throw failure.getCause();
+            }
         }
         if (!resources.isEmpty()) publishChanged(resources, parent);
     }
