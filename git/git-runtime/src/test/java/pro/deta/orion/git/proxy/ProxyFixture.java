@@ -1,17 +1,21 @@
 package pro.deta.orion.git.proxy;
 
-import org.mockito.MockSettings;
-import org.mockito.MockedConstruction;
+import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.parser.v2.GitRepository;
+import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
-import static org.mockito.AdditionalAnswers.answer;
-import static org.mockito.AdditionalAnswers.answerVoid;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.withSettings;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 final class ProxyFixture {
     final GitRepositories repositories;
@@ -23,21 +27,46 @@ final class ProxyFixture {
             BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
         this.storage = storage;
         repositories = new GitRepositories();
-        try (MockedConstruction<NativeBootstrapGitFetcher> fetch = mockConstruction(
-                     NativeBootstrapGitFetcher.class, fetching(fetcher));
-             MockedConstruction<NativeBootstrapGitPusher> push = mockConstruction(
-                     NativeBootstrapGitPusher.class, pushing(pusher))) {
-            bootstrap = new GitRepositoryFactory(storage, environment);
-            proxies = new GitProxyConfiguration(bootstrap, repositories);
-        }
+        bootstrap = spy(new GitRepositoryFactory(storage, environment));
+        doAnswer(call -> {
+            ProxyNativeGitRepository proxy = (ProxyNativeGitRepository) call.callRealMethod();
+            return new ProxyNativeGitRepository(proxy.name(), proxy.location(), proxy.eventSource(),
+                    transport(call.getArgument(2), proxy.eventSource(), fetcher, pusher));
+        }).when(bootstrap).create(any(), any(), any(BootstrapGitTransportFactory.class));
+        proxies = new GitProxyConfiguration(bootstrap, repositories);
     }
 
-    static MockSettings fetching(BootstrapGitFetcher fetcher) {
-        return withSettings().defaultAnswer(answerVoid(fetcher::fetch));
-    }
+    static BootstrapGitTransportFactory transport(BootstrapGitTransportFactory factory, NativeGitRepository cache,
+            BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
+        BootstrapGitTransportFactory stub = spy(factory);
+        doAnswer(call -> {
+            GitUrl location = call.getArgument(0);
+            GitClientTransport transport = call.getArgument(1);
+            return new GitRepository() {
+                public Map<String, String> refs() {
+                    return cache.refs();
+                }
 
-    static MockSettings pushing(BootstrapGitPusher pusher) {
-        return withSettings().defaultAnswer(answer(pusher::push));
+                public void fetch(Fetch selection) throws java.io.IOException {
+                    fetcher.fetch(location, transport, cache);
+                    selection.wants(refs());
+                }
+
+                public PushResult push(UpdateSelection selection, boolean atomic, PackSource source)
+                        throws java.io.IOException {
+                    List<RefUpdate> updates = selection.select(refs());
+                    List<Boolean> accepted = pusher.push(location, transport, cache, source, updates, atomic);
+                    List<RefUpdateResult> results = new ArrayList<>();
+                    for (int i = 0; i < accepted.size(); i++) {
+                        results.add(new RefUpdateResult(updates.get(i), accepted.get(i)
+                                ? RefUpdateResult.Status.APPLIED : RefUpdateResult.Status.EXPECTED_OLD_MISMATCH,
+                                Optional.empty()));
+                    }
+                    return new PushResult(refs(), "ok", results);
+                }
+            };
+        }).when(stub).peer(any(), any());
+        return stub;
     }
 
     NativeGitRepository find(String name) {

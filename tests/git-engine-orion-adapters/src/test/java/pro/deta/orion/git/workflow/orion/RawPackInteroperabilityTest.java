@@ -16,11 +16,12 @@ import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
-import pro.deta.orion.git.client.GitUploadPackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitUploadPackRequest;
 import pro.deta.orion.git.client.GitUploadPackResult;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
+import pro.deta.orion.git.parser.v2.GitPackWriter;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.git.workflow.GitClients;
 import pro.deta.orion.git.workflow.GitRemoteRepository;
@@ -80,23 +81,24 @@ class RawPackInteroperabilityTest {
                 case SSH -> new GitSshClientTransport(ssh, GitCredentials.none());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
-            GitUploadPackClient client = new GitUploadPackClient(withoutSideBand(transport));
             source.writeFile("README.md", "initial\n");
             source.add("README.md");
             source.commit("initial");
             String common = source.head();
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
+            GitClientRepository client = new GitClientRepository(URI.create(remote.uri()),
+                    withoutSideBand(transport), GitClientOptions.defaults());
             source.addRemote("origin", remote);
             source.push("origin", "main");
             try (GitStorage storage = GitStorage.file(directory.resolve("copy"), testRuntime.events());
                  NativeGitRepository copy = storage.create(RepositoryName.parse("project"))
                          .valueOrFailure("repository")) {
-                fetch(client, remote, common, List.of(), copy);
+                fetch(client, common, List.of(), copy);
                 source.writeFile("README.md", "updated\n");
                 source.add("README.md");
                 source.commit("second");
                 source.push("origin", "main");
-                fetch(client, remote, source.head(), List.of(common), copy);
+                fetch(client, source.head(), List.of(common), copy);
                 copy.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), source.head()));
                 assertThat(new String(copy.ref("main").read(file -> file.entry("README.md").readBytes()),
                         StandardCharsets.UTF_8)).isEqualTo("updated\n");
@@ -104,14 +106,17 @@ class RawPackInteroperabilityTest {
         }
     }
 
-    private static void fetch(GitUploadPackClient client, GitRemoteRepository remote, String want,
+    private static void fetch(GitClientRepository client, String want,
             List<String> haves, NativeGitRepository copy) throws Exception {
-        GitUploadPackResult<PackMetadata> result = OrionGitClient.requireSuccess(client.fetch(URI.create(remote.uri()),
-                GitClientOptions.defaults(), new GitUploadPackRequest<>(List.of(want), haves,
-                        copy::ingestAndPublish, ignored -> { })), "raw fetch");
-        assertThat(result.advertisement().capabilities()).contains("multi_ack_detailed")
-                .doesNotContain("side-band", "side-band-64k");
-        assertThat(result.packBytes()).isPositive();
+        try (GitPackWriter pack = copy.newPack()) {
+            GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
+                    List.of(want), haves, pack::ingest, ignored -> { });
+            GitUploadPackResult<PackMetadata> result = OrionGitClient.requireSuccess(client.fetch(request), "raw fetch");
+            assertThat(result.advertisement().capabilities()).contains("multi_ack_detailed")
+                    .doesNotContain("side-band", "side-band-64k");
+            assertThat(result.packBytes()).isPositive();
+            pack.publish();
+        }
     }
 
     private static GitClientTransport withoutSideBand(GitClientTransport transport) {

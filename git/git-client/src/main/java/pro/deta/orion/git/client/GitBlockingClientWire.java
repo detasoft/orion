@@ -30,13 +30,19 @@ final class GitBlockingClientWire {
     private final GitBlockingWireTransport wire;
     private final BufferedByteInputV2 input;
 
-    GitBlockingClientWire(GitClientTransportSession session) {
+    private final GitClientTransportSession session;
+    private final long packLimit;
+    private GitClientFailure.Phase phase = GitClientFailure.Phase.ADVERTISEMENT;
+
+    GitBlockingClientWire(GitClientTransportSession session, long packLimit) {
+        this.session = session;
+        this.packLimit = packLimit;
         input = session.input();
         wire = new GitBlockingWireTransport(input, session.output());
     }
 
     GitRemoteAdvertisement readAdvertisement(GitClientService service)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         List<String> lines = new ArrayList<>();
         while (true) {
             GitPktLine packet = readPacket(
@@ -55,10 +61,32 @@ final class GitBlockingClientWire {
         return parseAdvertisement(lines, service);
     }
 
-    void writeUploadRequest(
+    GitClientFailure.Phase phase() {
+        return phase;
+    }
+
+    <T> GitUploadPackResult<T> fetch(GitRemoteAdvertisement advertised, GitUploadPackRequest<T> request)
+            throws IOException {
+        phase = GitClientFailure.Phase.NEGOTIATION;
+        writeUploadRequest(request, advertised);
+        session.finishRequest();
+        phase = GitClientFailure.Phase.PACK_TRANSFER;
+        return readUploadPack(request, advertised, packLimit);
+    }
+
+    GitReceivePackResult push(GitRemoteAdvertisement advertised, GitReceivePackRequest request)
+            throws IOException {
+        phase = GitClientFailure.Phase.PACK_TRANSFER;
+        writeReceiveRequest(request, advertised, session.output(), packLimit);
+        session.finishRequest();
+        phase = GitClientFailure.Phase.REPORT_STATUS;
+        return readReceiveStatus(advertised, request);
+    }
+
+    private void writeUploadRequest(
             GitUploadPackRequest<?> request,
             GitRemoteAdvertisement advertisement)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         Set<String> capabilities = advertisement.capabilities();
         List<String> selected = new ArrayList<>();
         if (capabilities.contains("side-band-64k")) {
@@ -82,11 +110,11 @@ final class GitBlockingClientWire {
         wire.writeTextLine("done");
     }
 
-    <T> GitUploadPackResult<T> readUploadPack(
+    private <T> GitUploadPackResult<T> readUploadPack(
             GitUploadPackRequest<T> request,
             GitRemoteAdvertisement advertisement,
             long maximumPackBytes)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         boolean sideBand = advertisement.capabilities().contains("side-band-64k")
                 || advertisement.capabilities().contains("side-band");
         while (true) {
@@ -125,7 +153,7 @@ final class GitBlockingClientWire {
             GitUploadPackRequest<T> request,
             GitRemoteAdvertisement advertisement,
             long maximumPackBytes)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         PackInput source = new PackInput(first, request, maximumPackBytes);
         try (BufferedByteInputV2 pack = new BufferedByteInputV2(source)) {
             T value = request.packReader().read(pack);
@@ -145,12 +173,12 @@ final class GitBlockingClientWire {
         }
     }
 
-    void writeReceiveRequest(
+    private void writeReceiveRequest(
             GitReceivePackRequest request,
             GitRemoteAdvertisement advertisement,
             BufferedByteOutput output,
             long maximumPackBytes)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         requireCapability(
                 advertisement, "report-status", GitClientFailure.Phase.NEGOTIATION);
         List<String> selected = new ArrayList<>();
@@ -207,10 +235,10 @@ final class GitBlockingClientWire {
         }
     }
 
-    GitReceivePackResult readReceiveStatus(
+    private GitReceivePackResult readReceiveStatus(
             GitRemoteAdvertisement advertisement,
             GitReceivePackRequest request)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         boolean sideBand = advertisement.capabilities().contains("side-band-64k");
         List<String> lines = sideBand
                 ? readSideBandStatus()
@@ -251,33 +279,22 @@ final class GitBlockingClientWire {
                     GitClientFailure.Phase.REPORT_STATUS,
                     "Malformed receive-pack ref status");
         }
-        requireExpectedRefStatuses(request.commands(), refs);
+        Map<String, GitReceivePackResult.RefStatus> byName = new LinkedHashMap<>();
+        for (GitReceivePackResult.RefStatus ref : refs) {
+            if (byName.put(ref.refName(), ref) != null) throw malformedStatus();
+        }
+        refs.clear();
+        for (GitReceivePackRequest.Command command : request.commands()) {
+            GitReceivePackResult.RefStatus status = byName.remove(command.refName());
+            if (status == null) throw malformedStatus();
+            refs.add(status);
+        }
+        if (!byName.isEmpty()) throw malformedStatus();
         return new GitReceivePackResult(advertisement, unpackStatus, refs);
     }
 
-    private static void requireExpectedRefStatuses(
-            List<GitReceivePackRequest.Command> commands,
-            List<GitReceivePackResult.RefStatus> statuses)
-            throws GitClientProtocolException {
-        Set<String> expected = new LinkedHashSet<>();
-        for (GitReceivePackRequest.Command command : commands) {
-            if (!expected.add(command.refName())) {
-                throw malformedStatus();
-            }
-        }
-        Set<String> received = new LinkedHashSet<>();
-        for (GitReceivePackResult.RefStatus status : statuses) {
-            if (!received.add(status.refName()) || !expected.contains(status.refName())) {
-                throw malformedStatus();
-            }
-        }
-        if (received.size() != expected.size()) {
-            throw malformedStatus();
-        }
-    }
-
     private List<String> readDirectStatus()
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         List<String> lines = new ArrayList<>();
         int statusBytes = 0;
         while (true) {
@@ -294,7 +311,7 @@ final class GitBlockingClientWire {
     }
 
     private List<String> readSideBandStatus()
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         ByteArrayOutputStream status = new ByteArrayOutputStream();
         while (true) {
             GitPktLine packet = readPacket(
@@ -328,7 +345,7 @@ final class GitBlockingClientWire {
         }
     }
 
-    private static void requireStatusSize(int bytes) throws GitClientProtocolException {
+    private static void requireStatusSize(int bytes) throws GitClientException {
         if (bytes > MAXIMUM_REPORT_STATUS_BYTES) {
             throw protocolFailure(
                     GitClientFailure.Kind.MALFORMED_RESPONSE,
@@ -338,7 +355,7 @@ final class GitBlockingClientWire {
     }
 
     private static List<String> parsePacketLines(byte[] bytes)
-            throws GitClientProtocolException {
+            throws GitClientException {
         List<String> lines = new ArrayList<>();
         try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes))) {
             while (true) {
@@ -362,7 +379,7 @@ final class GitBlockingClientWire {
     }
 
     private static GitRemoteAdvertisement parseAdvertisement(List<String> lines, GitClientService service)
-            throws GitClientProtocolException {
+            throws GitClientException {
         Set<String> capabilities = new LinkedHashSet<>();
         Map<String, RefBuilder> refs = new LinkedHashMap<>();
         boolean capabilitiesRead = false;
@@ -427,7 +444,7 @@ final class GitBlockingClientWire {
     }
 
     private static void validateShallowAdvertisement(String line)
-            throws GitClientProtocolException {
+            throws GitClientException {
         try {
             GitClientValidation.requireObjectId(
                     line.substring("shallow ".length()), "objectId");
@@ -438,7 +455,7 @@ final class GitBlockingClientWire {
 
     private GitPktLine readPacket(
             GitClientFailure.Phase phase)
-            throws IOException, GitClientProtocolException {
+            throws IOException {
         try {
             return wire.readPacket();
         } catch (EOFException error) {
@@ -465,7 +482,7 @@ final class GitBlockingClientWire {
 
     private static GitPktLine.Data requireData(
             GitPktLine packet,
-            GitClientFailure.Phase phase) throws GitClientProtocolException {
+            GitClientFailure.Phase phase) throws GitClientException {
         if (packet instanceof GitPktLine.Data data) {
             return data;
         }
@@ -476,7 +493,7 @@ final class GitBlockingClientWire {
     }
 
     private static String text(byte[] payload, GitClientFailure.Phase phase, Charset charset)
-            throws GitClientProtocolException {
+            throws GitClientException {
         String text;
         try {
             text = charset.newDecoder().decode(ByteBuffer.wrap(payload)).toString();
@@ -500,7 +517,7 @@ final class GitBlockingClientWire {
     private static void requireCapability(
             GitRemoteAdvertisement advertisement,
             String capability,
-            GitClientFailure.Phase phase) throws GitClientProtocolException {
+            GitClientFailure.Phase phase) throws GitClientException {
         if (!advertisement.capabilities().contains(capability)) {
             throw protocolFailure(
                     GitClientFailure.Kind.CAPABILITY_MISSING,
@@ -511,7 +528,7 @@ final class GitBlockingClientWire {
 
     private static void rejectServerError(
             String line,
-            GitClientFailure.Phase phase) throws GitClientProtocolException {
+            GitClientFailure.Phase phase) throws GitClientException {
         if (line.startsWith("ERR ")) {
             throw protocolFailure(
                     GitClientFailure.Kind.SERVER_ERROR,
@@ -542,43 +559,43 @@ final class GitBlockingClientWire {
         return cleaned.length() <= 512 ? cleaned : cleaned.substring(0, 512);
     }
 
-    private static GitClientProtocolException malformedAdvertisement() {
+    private static GitClientException malformedAdvertisement() {
         return protocolFailure(
                 GitClientFailure.Kind.MALFORMED_RESPONSE,
                 GitClientFailure.Phase.ADVERTISEMENT,
                 "Malformed remote Git advertisement");
     }
 
-    private static GitClientProtocolException malformedStatus() {
+    private static GitClientException malformedStatus() {
         return protocolFailure(
                 GitClientFailure.Kind.MALFORMED_RESPONSE,
                 GitClientFailure.Phase.REPORT_STATUS,
                 "Malformed receive-pack report status");
     }
 
-    private static GitClientProtocolException protocolFailure(
+    private static GitClientException protocolFailure(
             GitClientFailure.Kind kind,
             GitClientFailure.Phase phase,
             String message) {
         return protocolFailure(kind, phase, message, null);
     }
 
-    private static GitClientProtocolException protocolFailure(
+    private static GitClientException protocolFailure(
             GitClientFailure.Kind kind,
             GitClientFailure.Phase phase,
             boolean retryable,
             String message,
             Throwable cause) {
-        return new GitClientProtocolException(new GitClientFailure(
+        return new GitClientException(new GitClientFailure(
                 kind, phase, retryable, message, cause));
     }
 
-    private static GitClientProtocolException protocolFailure(
+    private static GitClientException protocolFailure(
             GitClientFailure.Kind kind,
             GitClientFailure.Phase phase,
             String message,
             Throwable cause) {
-        return new GitClientProtocolException(new GitClientFailure(
+        return new GitClientException(new GitClientFailure(
                 kind, phase, false, message, cause));
     }
 
@@ -600,7 +617,7 @@ final class GitBlockingClientWire {
         private final boolean sideBand;
         private GitPktLine first;
         private long total;
-        private GitClientProtocolException failure;
+        private GitClientException failure;
 
         private PackInput(GitPktLine first, GitUploadPackRequest<?> request, long maximumBytes) {
             this.first = first;
@@ -621,13 +638,13 @@ final class GitBlockingClientWire {
                     total += bytes.remaining();
                 }
                 return bytes;
-            } catch (GitClientProtocolException error) {
+            } catch (GitClientException error) {
                 failure = error;
-                throw new IOException(error);
+                throw error;
             }
         }
 
-        private ByteBuffer readPayload() throws IOException, GitClientProtocolException {
+        private ByteBuffer readPayload() throws IOException {
             while (true) {
                 GitPktLine packet = first;
                 first = null;

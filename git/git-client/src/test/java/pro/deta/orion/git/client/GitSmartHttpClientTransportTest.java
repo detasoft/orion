@@ -65,9 +65,8 @@ class GitSmartHttpClientTransportTest {
             GitSmartHttpClientTransport transport = transport(true);
 
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitUploadPackClient(transport).fetch(
-                            server.repositoryUri(),
-                            GitClientOptions.defaults(),
+                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                            .fetch(
                             GitUploadPackRequest.of(
                                     repository.commitId(),
                                     input -> {
@@ -84,9 +83,8 @@ class GitSmartHttpClientTransportTest {
                             "refs/heads/delete-me")),
                     output -> { });
             GitClientResult<GitReceivePackResult> push =
-                    new GitReceivePackClient(transport).push(
-                            server.repositoryUri(),
-                            GitClientOptions.defaults(),
+                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                            .push(
                             delete);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
@@ -136,9 +134,8 @@ class GitSmartHttpClientTransportTest {
                     new GitCredentials(GitCredentialKind.TOKEN, "", "secret".toCharArray()), Set.of(), true);
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitUploadPackClient(transport).fetch(
-                            server.repositoryUri(),
-                            GitClientOptions.defaults(),
+                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                            .fetch(
                             GitUploadPackRequest.of(
                                     OLD_ID,
                                     input -> input.newInputStream().transferTo(pack)));
@@ -159,9 +156,8 @@ class GitSmartHttpClientTransportTest {
                         output.write("push".getBytes(StandardCharsets.US_ASCII));
                     });
             GitClientResult<GitReceivePackResult> push =
-                    new GitReceivePackClient(transport).push(
-                            server.repositoryUri(),
-                            GitClientOptions.defaults(),
+                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                            .push(
                             pushRequest);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
@@ -189,8 +185,9 @@ class GitSmartHttpClientTransportTest {
             respond(exchange, 500, "text/plain", new byte[0]);
         })) {
             GitClientResult<GitRemoteAdvertisement> result =
-                    new GitUploadPackClient(transport(true)).discover(
-                            server.repositoryUri(), GitClientOptions.defaults());
+                    new GitClientRepository(
+                            server.repositoryUri(), transport(true), GitClientOptions.defaults())
+                            .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(posts).hasValue(0);
@@ -216,8 +213,8 @@ class GitSmartHttpClientTransportTest {
                     true);
 
             GitClientResult<GitRemoteAdvertisement> result =
-                    new GitUploadPackClient(transport).discover(
-                            server.repositoryUri(), GitClientOptions.defaults());
+                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                            .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(authorization.get()).isEqualTo("Bearer secret");
@@ -230,8 +227,9 @@ class GitSmartHttpClientTransportTest {
                 respond(exchange, 401, "text/plain",
                         "denied".getBytes(StandardCharsets.UTF_8)))) {
             GitClientResult<GitRemoteAdvertisement> result =
-                    new GitUploadPackClient(transport(true)).discover(
-                            server.repositoryUri(), GitClientOptions.defaults());
+                    new GitClientRepository(
+                            server.repositoryUri(), transport(true), GitClientOptions.defaults())
+                            .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(failure(result).kind())
                     .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
@@ -247,8 +245,9 @@ class GitSmartHttpClientTransportTest {
             exchange.close();
         })) {
             GitClientResult<GitRemoteAdvertisement> result =
-                    new GitUploadPackClient(transport(true)).discover(
-                            server.repositoryUri(), GitClientOptions.defaults());
+                    new GitClientRepository(
+                            server.repositoryUri(), transport(true), GitClientOptions.defaults())
+                            .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(failure(result).kind())
                     .isEqualTo(GitClientFailure.Kind.SERVER_ERROR);
@@ -279,8 +278,8 @@ class GitSmartHttpClientTransportTest {
             long started = System.nanoTime();
             GitClientResult<GitRemoteAdvertisement> result;
             try {
-                result = new GitUploadPackClient(transport(true)).discover(
-                        server.repositoryUri(), options);
+                result = new GitClientRepository(server.repositoryUri(), transport(true), options)
+                        .discover(GitClientService.UPLOAD_PACK);
 
                 assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.TIMEOUT);
                 assertThat(Duration.ofNanos(System.nanoTime() - started))
@@ -309,8 +308,8 @@ class GitSmartHttpClientTransportTest {
                     GitClientOptions.defaults().operationTimeout(), 1);
             long started = System.nanoTime();
             GitClientResult<GitRemoteAdvertisement> result =
-                    new GitUploadPackClient(transport(true)).discover(
-                            server.repositoryUri(), options);
+                    new GitClientRepository(server.repositoryUri(), transport(true), options)
+                            .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(Duration.ofNanos(System.nanoTime() - started))
@@ -324,9 +323,9 @@ class GitSmartHttpClientTransportTest {
                 HttpClient.newHttpClient(), GitCredentials.none(), true);
 
         GitClientResult<GitRemoteAdvertisement> result =
-                new GitUploadPackClient(transport).discover(
-                        URI.create("http://127.0.0.1/repository.git"),
-                        GitClientOptions.defaults());
+                new GitClientRepository(
+                        URI.create("http://127.0.0.1/repository.git"), transport, GitClientOptions.defaults())
+                        .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
@@ -408,8 +407,9 @@ class GitSmartHttpClientTransportTest {
                     Duration.ofSeconds(2), Duration.ofSeconds(10), 1);
             long started = System.nanoTime();
             try {
-                GitClientResult<GitUploadPackResult<Long>> result = new GitUploadPackClient(transport).fetch(
-                        server.repositoryUri(), options,
+                GitClientResult<GitUploadPackResult<Long>> result = new GitClientRepository(
+                        server.repositoryUri(), transport, options)
+                        .fetch(
                         GitUploadPackRequest.of(OLD_ID,
                                 input -> input.newInputStream().transferTo(java.io.OutputStream.nullOutputStream())));
 

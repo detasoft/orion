@@ -8,18 +8,22 @@ import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook;
 import pro.deta.orion.git.nativestorage.receive.NativeGitReceivePack;
 import pro.deta.orion.git.parser.v2.GitPackWriter;
 import pro.deta.orion.git.parser.v2.GitReader;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
+import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
+import pro.deta.orion.git.parser.v2.fetch.FetchPlan;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
@@ -29,32 +33,41 @@ import pro.deta.orion.git.parser.v2.storage.local.LocalGitStorage;
 import pro.deta.orion.git.parser.v2.storage.memory.InMemoryStorage;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.net.io.BufferedByteInputV2;
+import pro.deta.orion.net.io.BufferedByteOutput;
+import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.function.Function;
 
 /**
  * Native Git objects and ref publication. File operations use the selected revision.
  * Ref changes are dispatched asynchronously while the event manager is running. Bootstrap changes are
  * observed through the initial configuration load before runtime event processing starts.
  */
-public class NativeGitRepository implements GitFileApi, AutoCloseable {
+public class NativeGitRepository implements GitRepository, GitFileApi, AutoCloseable {
     private final RepositoryId id;
     private final GitStorageApi storage;
     private final GitIndexApi index;
@@ -179,6 +192,204 @@ public class NativeGitRepository implements GitFileApi, AutoCloseable {
             });
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
+        }
+    }
+
+    @Override
+    public void fetch(Fetch selection) throws IOException {
+        refresh();
+        Map<String, String> advertised = refs();
+        Set<ObjectId> wants = new LinkedHashSet<>(selection.wants(advertised));
+        if (wants.isEmpty()) return;
+        for (ObjectId want : wants) {
+            if (!advertised.containsValue(want.toHex())) throw new IOException("Unadvertised object requested");
+        }
+        Set<ObjectId> haves = new LinkedHashSet<>(selection.haves());
+        transfer(out -> writePack(wants, haves, Optional.empty(), out), selection::ingest);
+    }
+
+    public Map<String, String> fetch(GitRepository peer, RefId source, RefId target) throws IOException {
+        return fetch(peer, name -> source.value().equals(name) ? target.value() : null);
+    }
+
+    public Map<String, String> fetch(GitRepository peer, Function<String, String> target) throws IOException {
+        Map<String, String> before = refs();
+        Map<String, String> selected = new LinkedHashMap<>();
+        List<RefUpdate> updates = new ArrayList<>();
+        Set<ObjectId> wants = new LinkedHashSet<>();
+        try (GitPackWriter pack = newPack()) {
+            peer.fetch(new Fetch() {
+                @Override
+                public List<ObjectId> wants(Map<String, String> advertised) throws IOException {
+                    for (Map.Entry<String, String> entry : advertised.entrySet()) {
+                        String local = target.apply(entry.getKey());
+                        if (local == null) continue;
+                        selected.put(entry.getKey(), entry.getValue());
+                        String old = before.get(local);
+                        if (entry.getValue().equals(old)) continue;
+                        ObjectId tip = new ObjectId(entry.getValue());
+                        updates.add(new RefUpdate(new RefId(local), Optional.ofNullable(old).map(ObjectId::new),
+                                Optional.of(tip)));
+                        if (!complete(tip)) wants.add(tip);
+                    }
+                    return List.copyOf(wants);
+                }
+
+                @Override
+                public List<ObjectId> haves() {
+                    Set<ObjectId> ids = new LinkedHashSet<>();
+                    for (String id : before.values()) ids.add(new ObjectId(id));
+                    return List.copyOf(ids);
+                }
+
+                @Override
+                public void ingest(BufferedByteInputV2 input) throws IOException {
+                    pack.ingest(input);
+                }
+            });
+            if (!wants.isEmpty()) pack.publish();
+        }
+        for (ObjectId tip : wants) {
+            if (!complete(tip)) throw new IncompleteFetchException(null);
+        }
+        if (!updates.isEmpty()) {
+            for (RefUpdateResult result : updateRefs(updates, true)) {
+                if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
+                    throw new GitRefConflictException(result.update(), findRef(result.update().ref()));
+                }
+                if (result.status() != RefUpdateResult.Status.APPLIED) {
+                    throw new IOException("Cannot update fetched ref");
+                }
+            }
+        }
+        return Map.copyOf(selected);
+    }
+
+    private boolean complete(ObjectId tip) throws IncompleteFetchException {
+        try {
+            return hasCompleteObjectClosure(tip);
+        } catch (UncheckedIOException failure) {
+            throw new IncompleteFetchException(failure.getCause());
+        }
+    }
+
+    public static final class IncompleteFetchException extends IOException {
+        private IncompleteFetchException(IOException cause) {
+            super("Incomplete fetched object graph", cause);
+        }
+    }
+
+    public PushResult push(GitRepository peer, List<RefUpdate> updates, boolean atomic) throws IOException {
+        return push(peer, Optional.empty(), updates, atomic);
+    }
+
+    public PushResult push(GitRepository peer, Optional<PackChecksum> received,
+            List<RefUpdate> updates, boolean atomic) throws IOException {
+        return push(peer, received, ignored -> updates, atomic);
+    }
+
+    public PushResult push(GitRepository peer, UpdateSelection selection, boolean atomic) throws IOException {
+        return push(peer, Optional.empty(), selection, atomic);
+    }
+
+    private PushResult push(GitRepository peer, Optional<PackChecksum> received,
+            UpdateSelection selection, boolean atomic) throws IOException {
+        Set<ObjectId> wants = new LinkedHashSet<>();
+        Set<ObjectId> haves = new LinkedHashSet<>();
+        return peer.push(advertised -> {
+            List<RefUpdate> updates = selection.select(advertised);
+            for (RefUpdate update : updates) {
+                update.newId().ifPresent(wants::add);
+                update.expectedOld().ifPresent(haves::add);
+            }
+            return updates;
+        }, atomic, output -> {
+            if (!wants.isEmpty()) writePack(wants, haves, received, output);
+        });
+    }
+
+    @Override
+    public PushResult push(UpdateSelection selection, boolean atomic, PackSource source) throws IOException {
+        refresh();
+        Map<String, String> advertised = refs();
+        List<RefUpdate> updates = List.copyOf(selection.select(advertised));
+        if (updates.isEmpty()) return new PushResult(advertised, "ok", List.of());
+        Optional<PushResult> early = PushResult.preflight(advertised, updates);
+        if (early.isPresent()) return early.get();
+        Optional<PackChecksum> received = Optional.empty();
+        for (RefUpdate update : updates) {
+            if (update.newId().isEmpty()) continue;
+            try (GitPackWriter pack = newPack()) {
+                transfer(source, pack::ingest);
+                received = Optional.of(pack.publish().packChecksum());
+            }
+            break;
+        }
+        Optional<PackChecksum> checksum = received;
+        List<RefUpdateResult> results = NativeGitReceivePack.complete(name(), this, updates, atomic,
+                GitNativeRepositoryAccessHook.ALLOW_ALL, valid -> publishReceivedPack(checksum, valid, atomic));
+        return new PushResult(advertised, "ok", results);
+    }
+
+    private void writePack(Set<ObjectId> wants, Set<ObjectId> haves, Optional<PackChecksum> received,
+            BufferedByteOutput output) throws IOException {
+        try (GitReader reader = openReader()) {
+            Set<ObjectId> local = new LinkedHashSet<>();
+            for (ObjectId have : haves) {
+                if (reader.read(have, (type, size, base, source) -> true).isPresent()) local.add(have);
+            }
+            haves = local;
+            if (received.isPresent()) {
+                Set<ObjectId> required = reader.graph().reachableObjects(wants, false);
+                required.removeAll(reader.graph().reachableObjects(haves, true));
+                for (PackMetadata pack : reader.packs(received.get())) {
+                    if (reader.objectIds(pack).containsAll(required)) {
+                        reader.writePack(pack, output);
+                        output.flush();
+                        return;
+                    }
+                }
+            }
+            FetchPlan plan = new FetchPlan(wants, Map.of(), haves, Set.of(), OptionalInt.empty(),
+                    OptionalLong.empty(), Set.of(), Optional.empty(), new GitCapabilities(), Set.of());
+            reader.writePack(plan, output);
+            output.flush();
+        }
+    }
+
+    @FunctionalInterface
+    private interface PackSink {
+        void ingest(BufferedByteInputV2 input) throws IOException;
+    }
+
+    private static void transfer(PackSource source, PackSink sink) throws IOException {
+        PipedInputStream pipe = new PipedInputStream(65536);
+        PipedOutputStream output = new PipedOutputStream(pipe);
+        FutureTask<Void> send = new FutureTask<>(() -> {
+            try (output) {
+                source.write(new OutputStreamBufferedByteOutput(output));
+            }
+            return null;
+        });
+        Thread.startVirtualThread(send);
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(pipe)) {
+            try {
+                sink.ingest(input);
+            } catch (java.io.EOFException truncated) {
+                // A failed producer also closes the pipe. Report its cause when available.
+                pipe.close();
+                send.get();
+                throw truncated;
+            }
+            if (input.buffer() != null) throw new IOException("Unexpected bytes after pack");
+            send.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException(interrupted);
+        } catch (ExecutionException failure) {
+            throw new IOException("Cannot send pack", failure.getCause());
+        } finally {
+            send.cancel(true);
         }
     }
 

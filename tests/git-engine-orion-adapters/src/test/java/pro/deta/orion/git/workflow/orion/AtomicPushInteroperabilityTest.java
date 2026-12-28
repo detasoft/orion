@@ -8,7 +8,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitReceivePackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
@@ -70,19 +70,20 @@ class AtomicPushInteroperabilityTest {
                 case SSH -> new GitSshClientTransport(ssh, GitCredentials.none());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
-            GitReceivePackClient client = new GitReceivePackClient(transport);
             String first = commit(source, "first");
             source.updateRef(LEFT, first);
             source.updateRef(RIGHT, first);
             String second = commit(source, "second");
             String third = commit(source, "third");
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
+            GitClientRepository client = new GitClientRepository(URI.create(remote.uri()),
+                    transport, GitClientOptions.defaults());
             source.addRemote("origin", remote);
             source.pushRefs("origin", MAIN + ":" + MAIN, LEFT + ":" + LEFT, RIGHT + ":" + RIGHT);
             RepositorySnapshot initial = server.snapshot(remote);
             assertThat(initial.refs()).isEqualTo(Map.of(MAIN, third, LEFT, first, RIGHT, first));
 
-            GitReceivePackResult created = push(client, remote, true,
+            GitReceivePackResult created = push(client, true,
                     new GitReceivePackRequest.Command(ZERO, first, "refs/heads/created"),
                     new GitReceivePackRequest.Command(ZERO, first, TAG));
             assertThat(created.accepted()).isTrue();
@@ -90,13 +91,13 @@ class AtomicPushInteroperabilityTest {
             assertThat(withCreatedRefs.refs()).isEqualTo(Map.of(MAIN, third, LEFT, first, RIGHT, first,
                     "refs/heads/created", first, TAG, first));
             assertThat(withCreatedRefs.commits()).isEqualTo(initial.commits());
-            GitReceivePackResult deleted = push(client, remote, true,
+            GitReceivePackResult deleted = push(client, true,
                     new GitReceivePackRequest.Command(first, ZERO, "refs/heads/created"),
                     new GitReceivePackRequest.Command(first, ZERO, TAG));
             assertThat(deleted.accepted()).isTrue();
             assertThat(initial.difference(server.snapshot(remote))).isNull();
 
-            GitReceivePackResult accepted = push(client, remote, true,
+            GitReceivePackResult accepted = push(client, true,
                     new GitReceivePackRequest.Command(first, second, LEFT),
                     new GitReceivePackRequest.Command(first, second, RIGHT));
             assertThat(accepted.advertisement().capabilities()).contains("atomic");
@@ -107,7 +108,7 @@ class AtomicPushInteroperabilityTest {
 
             GitReceivePackRequest.Command valid = new GitReceivePackRequest.Command(second, third, LEFT);
             GitReceivePackRequest.Command stale = new GitReceivePackRequest.Command(first, third, RIGHT);
-            GitReceivePackResult rejected = push(client, remote, true, valid, stale);
+            GitReceivePackResult rejected = push(client, true, valid, stale);
             assertThat(rejected.unpackStatus()).isEqualTo("ok");
             assertThat(rejected.accepted()).isFalse();
             assertThat(rejected.refs()).extracting(GitReceivePackResult.RefStatus::refName)
@@ -115,7 +116,7 @@ class AtomicPushInteroperabilityTest {
             assertThat(rejected.refs()).allSatisfy(ref -> assertThat(ref.accepted()).isFalse());
             assertThat(beforeFailure.difference(server.snapshot(remote))).isNull();
 
-            GitReceivePackResult partial = push(client, remote, false, valid, stale);
+            GitReceivePackResult partial = push(client, false, valid, stale);
             assertThat(partial.refs()).filteredOn(ref -> ref.refName().equals(LEFT))
                     .singleElement().satisfies(ref -> assertThat(ref.accepted()).isTrue());
             assertThat(partial.refs()).filteredOn(ref -> ref.refName().equals(RIGHT))
@@ -133,14 +134,13 @@ class AtomicPushInteroperabilityTest {
         return source.head();
     }
 
-    private static GitReceivePackResult push(GitReceivePackClient client, GitRemoteRepository remote,
+    private static GitReceivePackResult push(GitClientRepository client,
             boolean atomic, GitReceivePackRequest.Command... commands) {
         GitReceivePackRequest request = new GitReceivePackRequest(List.of(commands), output -> {
             try (PackWriter pack = new PackWriter(output, 0)) {
                 pack.finish();
             }
         }, atomic);
-        return OrionGitClient.requireSuccess(client.push(URI.create(remote.uri()),
-                GitClientOptions.defaults(), request), "atomic receive-pack");
+        return OrionGitClient.requireSuccess(client.push(request), "atomic receive-pack");
     }
 }

@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitClientRepository;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import java.util.IdentityHashMap;
 import java.util.Collections;
 import pro.deta.orion.decision.Decisionable;
@@ -28,6 +30,10 @@ final class BootstrapGitTransportFactory {
 
     BootstrapGitTransportFactory(GitAuthorizer authorizer) {
         this(authorizer, null, null, null);
+    }
+
+    GitRepository peer(GitUrl location, GitClientTransport transport) {
+        return new GitClientRepository(location.remoteUri(), transport, OPTIONS);
     }
 
     GitAuthorizer authorizer() {

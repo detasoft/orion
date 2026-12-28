@@ -7,7 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitReceivePackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitTcpClientTransport;
@@ -51,6 +51,8 @@ class NonFastForwardPushInteroperabilityTest {
             source.updateRef(MAIN, first);
             String unrelated = commit(replacement, "unrelated");
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
+            GitClientRepository client = new GitClientRepository(URI.create(remote.uri()),
+                    new GitTcpClientTransport(), GitClientOptions.defaults());
             source.addRemote("origin", remote);
             source.pushRefs("origin", MAIN + ":" + MAIN, NEXT + ":" + NEXT);
             replacement.addRemote("origin", remote);
@@ -61,16 +63,15 @@ class NonFastForwardPushInteroperabilityTest {
             assertThat(initial.commits().get(next).parents()).containsExactly(first);
             assertThat(initial.commits().get(unrelated).parents()).isEmpty();
 
-            GitReceivePackClient client = new GitReceivePackClient(new GitTcpClientTransport());
             denyNonFastForwards(remote, true);
-            GitReceivePackResult fastForward = push(client, remote, first, next);
+            GitReceivePackResult fastForward = push(client, first, next);
             assertThat(fastForward.accepted()).isTrue();
             RepositorySnapshot beforeRejection = server.snapshot(remote);
             RepositorySnapshot expected = RepositorySnapshot.of(initial.headSymref(),
                     Map.of(MAIN, next, NEXT, next, REPLACEMENT, unrelated), initial.commits());
             assertThat(expected.difference(beforeRejection)).isNull();
 
-            GitReceivePackResult rejected = push(client, remote, next, unrelated);
+            GitReceivePackResult rejected = push(client, next, unrelated);
             assertThat(rejected.unpackStatus()).isEqualTo("ok");
             assertThat(rejected.accepted()).isFalse();
             assertThat(rejected.refs()).singleElement().satisfies(ref -> {
@@ -81,7 +82,7 @@ class NonFastForwardPushInteroperabilityTest {
             assertThat(beforeRejection.difference(server.snapshot(remote))).isNull();
 
             denyNonFastForwards(remote, false);
-            GitReceivePackResult accepted = push(client, remote, next, unrelated);
+            GitReceivePackResult accepted = push(client, next, unrelated);
             assertThat(accepted.accepted()).isTrue();
             RepositorySnapshot replaced = RepositorySnapshot.of(initial.headSymref(),
                     Map.of(MAIN, unrelated, NEXT, next, REPLACEMENT, unrelated), initial.commits());
@@ -104,7 +105,7 @@ class NonFastForwardPushInteroperabilityTest {
         }
     }
 
-    private static GitReceivePackResult push(GitReceivePackClient client, GitRemoteRepository remote,
+    private static GitReceivePackResult push(GitClientRepository client,
             String oldId, String newId) {
         GitReceivePackRequest request = new GitReceivePackRequest(
                 List.of(new GitReceivePackRequest.Command(oldId, newId, MAIN)), output -> {
@@ -112,7 +113,6 @@ class NonFastForwardPushInteroperabilityTest {
                         pack.finish();
                     }
                 });
-        return OrionGitClient.requireSuccess(client.push(URI.create(remote.uri()),
-                GitClientOptions.defaults(), request), "receive-pack");
+        return OrionGitClient.requireSuccess(client.push(request), "receive-pack");
     }
 }

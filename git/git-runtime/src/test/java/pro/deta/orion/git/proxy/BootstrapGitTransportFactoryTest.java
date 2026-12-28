@@ -6,7 +6,7 @@ import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientResult;
-import pro.deta.orion.git.client.GitUploadPackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 
@@ -76,7 +76,8 @@ class BootstrapGitTransportFactoryTest {
             IOException failure = new IOException("operation failed");
             BootstrapGitTransportFactory.TransportOperation<Void> operation = (selected, transport) -> {
                 retained.set(transport);
-                assertThat(new GitUploadPackClient(transport).discover(uri, GitClientOptions.defaults()))
+                assertThat(new GitClientRepository(uri, transport, GitClientOptions.defaults())
+                        .discover(GitClientService.UPLOAD_PACK))
                         .isInstanceOf(GitClientResult.Failed.class);
                 if (failOperation) {
                     throw failure;
@@ -163,9 +164,8 @@ class BootstrapGitTransportFactoryTest {
 
             GitClientResult<GitRemoteAdvertisement> result = factory.withTransport(
                     location,
-                    (selected, transport) -> new GitUploadPackClient(transport).discover(
-                            location.remoteUri(),
-                            GitClientOptions.defaults()));
+                    (selected, transport) -> new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
+                        .discover(GitClientService.UPLOAD_PACK));
 
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(authorization).hasValue(expected);

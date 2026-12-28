@@ -87,7 +87,7 @@ final class GitBlockingClientExecutor {
                         "Git operation was cancelled before the session opened");
             }
             result = new GitClientResult.Success<>(operation.run(session));
-        } catch (GitClientProtocolException error) {
+        } catch (GitClientException error) {
             result = new GitClientResult.Failed<>(error.failure());
         } catch (GitClientTransportException error) {
             result = failed(
@@ -206,6 +206,6 @@ final class GitBlockingClientExecutor {
     @FunctionalInterface
     interface Operation<T> {
         T run(GitClientTransportSession session)
-                throws IOException, GitClientProtocolException;
+                throws IOException;
     }
 }

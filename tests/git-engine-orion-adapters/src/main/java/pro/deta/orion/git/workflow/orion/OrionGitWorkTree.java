@@ -6,15 +6,13 @@ import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
 import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectInserter;
-import pro.deta.orion.git.client.GitReceivePackRequest;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
-import pro.deta.orion.git.client.GitUploadPackRequest;
+import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitReader;
-import pro.deta.orion.git.parser.v2.GitPackWriter;
 import pro.deta.orion.git.nativestorage.GitRef;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.capability.GitCapabilities;
 import pro.deta.orion.git.parser.v2.data.FileMode;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -226,46 +224,32 @@ final class OrionGitWorkTree implements GitWorkTree {
     }
 
     private GitOperationResult pushRefsResult(String remoteName, String... refSpecs) throws Exception {
-        GitRemoteRepository remote = remote(remoteName);
-        GitRemoteAdvertisement advertisement = OrionGitClient.requireSuccess(
-                client.receivePack().discover(client.uri(remote), client.options()),
-                "receive-pack discovery");
-        List<GitReceivePackRequest.Command> commands = new ArrayList<>();
-        Set<ObjectId> wants = new LinkedHashSet<>();
-        for (String refSpec : refSpecs) {
-            RefSpec parsed = RefSpec.parse(refSpec);
-            boolean delete = parsed.source().isEmpty();
-            String newId = delete ? NULL_ID : resolve(parsed.source());
-            String oldId = advertisement.findRef(parsed.destination())
-                    .map(GitRemoteAdvertisement.Ref::objectId)
-                    .orElse(null);
-            if (!delete && !parsed.force() && !isFastForward(parsed.destination(), oldId, newId)) {
-                return GitOperationResult.nonFastForward(
-                        "Orion push rejected a non-fast-forward update for " + parsed.destination());
+        if (refSpecs.length == 0) throw new IllegalArgumentException("Missing push refspec");
+        GitRepository peer = client.repository(remote(remoteName));
+        GitRepository.PushResult result = repository.push(peer, advertised -> {
+            List<RefUpdate> updates = new ArrayList<>();
+            for (String refSpec : refSpecs) {
+                RefSpec parsed = RefSpec.parse(refSpec);
+                String destination = parsed.destination();
+                String oldId = advertised.get(destination);
+                boolean delete = parsed.source().isEmpty();
+                String newId = delete ? NULL_ID : resolve(parsed.source());
+                if (!delete && !parsed.force() && !isFastForward(destination, oldId, newId)) {
+                    return List.of();
+                }
+                updates.add(RefUpdate.fromWire(destination, oldId == null ? NULL_ID : oldId, newId));
             }
-            commands.add(new GitReceivePackRequest.Command(
-                    oldId == null ? NULL_ID : oldId,
-                    newId,
-                    parsed.destination()));
-            if (!delete) {
-                wants.add(new ObjectId(newId));
+            return updates;
+        }, false);
+        if (result.refs().isEmpty()) {
+            return GitOperationResult.nonFastForward(
+                    "Orion push rejected a non-fast-forward update for " + String.join(", ", refSpecs));
+        }
+        for (RefUpdateResult ref : result.refs()) {
+            if (ref.status() != RefUpdateResult.Status.APPLIED) {
+                return GitOperationResult.rejected("Orion push rejected " + ref.update().ref() + ": " + ref.status());
             }
         }
-        GitReceivePackRequest request = new GitReceivePackRequest(
-                commands,
-                output -> {
-                    if (wants.isEmpty()) {
-                        return;
-                    }
-                    FetchPlan plan = new FetchPlan(wants, Map.of(), Set.of(), Set.of(), OptionalInt.empty(),
-                            OptionalLong.empty(), Set.of(), Optional.empty(), new GitCapabilities(), Set.of());
-                    try (GitReader reader = repository.openReader()) {
-                        reader.writePack(plan, output);
-                    }
-                });
-        OrionGitClient.requireAccepted(OrionGitClient.requireSuccess(
-                client.receivePack().push(client.uri(remote), client.options(), request),
-                "receive-pack"));
         return GitOperationResult.accepted();
     }
 
@@ -295,7 +279,7 @@ final class OrionGitWorkTree implements GitWorkTree {
     public Map<String, String> advertisedRefs(String remoteName) {
         GitRemoteRepository remote = remote(remoteName);
         GitRemoteAdvertisement advertisement = OrionGitClient.requireSuccess(
-                client.uploadPack().discover(client.uri(remote), client.options()), "upload-pack discovery");
+                client.repository(remote).discover(GitClientService.UPLOAD_PACK), "upload-pack discovery");
         Map<String, String> refs = new LinkedHashMap<>();
         for (GitRemoteAdvertisement.Ref ref : advertisement.refs()) {
             refs.put(ref.name(), ref.objectId());
@@ -363,40 +347,15 @@ final class OrionGitWorkTree implements GitWorkTree {
     }
 
     boolean fetchBranch(String remoteName, String branch) throws Exception {
-        GitRemoteRepository remote = remote(remoteName);
-        GitRemoteAdvertisement advertisement = OrionGitClient.requireSuccess(
-                client.uploadPack().discover(client.uri(remote), client.options()),
-                "upload-pack discovery");
-        if (advertisement.refs().isEmpty()) {
-            return false;
-        }
         String remoteRef = "refs/heads/" + branch;
-        String wantedId = advertisement.findRef(remoteRef)
-                .map(GitRemoteAdvertisement.Ref::objectId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Remote Git ref is missing: " + remoteRef));
-        Set<ObjectId> haves = new LinkedHashSet<>();
-        for (String objectId : repository.refs().values()) {
-            haves.add(new ObjectId(objectId));
-        }
-        try (GitPackWriter pack = repository.newPack()) {
-            GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
-                    List.of(wantedId),
-                    haves.stream().map(ObjectId::toHex).toList(),
-                    pack::ingest,
-                    ignored -> { });
-            OrionGitClient.requireSuccess(
-                    client.uploadPack().fetch(client.uri(remote), client.options(), request),
-                    "upload-pack");
-            pack.publish();
-            String localTrackingRef = trackingRef(remoteName, branch);
-            String oldId = repository.refs().getOrDefault(localTrackingRef, NULL_ID);
-            List<RefUpdateResult> results = repository.updateRefs(
-                    List.of(RefUpdate.fromWire(localTrackingRef, oldId, wantedId)), true);
-            if (results.getFirst().status() != RefUpdateResult.Status.APPLIED) {
-                throw new IllegalStateException("Orion fetch ref update was stale: " + localTrackingRef);
-            }
-        }
+        String tracking = trackingRef(remoteName, branch);
+        boolean[] advertised = {false};
+        Map<String, String> fetched = repository.fetch(client.repository(remote(remoteName)), name -> {
+            advertised[0] = true;
+            return remoteRef.equals(name) ? tracking : null;
+        });
+        if (!advertised[0]) return false;
+        if (fetched.isEmpty()) throw new IllegalStateException("Remote Git ref is missing: " + remoteRef);
         return true;
     }
 

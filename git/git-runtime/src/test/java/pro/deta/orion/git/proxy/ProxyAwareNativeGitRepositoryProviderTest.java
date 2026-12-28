@@ -1,6 +1,5 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRef;
@@ -269,7 +268,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> {
                     if (failure.get() != null) {
-                        new NativeBootstrapGitFetcher().fetch(location, (service, uri, options) -> {
+                        GitRepositoryFetchTest.fetch(location, (service, uri, options) -> {
                             throw new GitClientTransportException(
                                     failure.get().kind(), failure.get().retryable(), failure.get().message());
                         }, repository);
@@ -309,10 +308,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 (location, transport, repository) -> { },
                 (location, transport, repository, received, updates, atomic) -> {
                     ByteArrayOutputStream exported = new ByteArrayOutputStream();
-                    try (GitReader reader = repository.openReader()) {
-                        reader.writePack(reader.packs(received.orElseThrow()).getFirst(),
-                                new OutputStreamBufferedByteOutput(exported));
-                    }
+                    received.write(new OutputStreamBufferedByteOutput(exported));
                     forwarded.add(exported.toByteArray());
                     return Collections.nCopies(updates.size(), true);
                 });

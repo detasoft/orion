@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportException;
@@ -85,14 +86,21 @@ class GitHubRemoteProfileTest {
                 secrets,
                 configurer -> {
                     captured.set(configurer);
-                    return new UnusedTransport();
+                    return (service, uri, options) -> {
+                        assertThat(uri).isEqualTo(URI.create("https://github.com/acme/project.git"));
+                        throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
+                                false, "test authentication");
+                    };
                 });
 
-        try (GitRemoteConnection connection = profile.open(remote(
+        try (GitRemoteGateway connection = profile.open(remote(
                 RemoteProvider.GITHUB,
                 "https://github.com/acme/project.git"))) {
-            assertThat(connection.uri())
-                    .isEqualTo(URI.create("https://github.com/acme/project.git"));
+            assertThatThrownBy(connection::listHeads)
+                    .isInstanceOfSatisfying(GitRemoteException.class, failure -> {
+                        assertThat(failure.clientKind()).contains(GitClientFailure.Kind.AUTHENTICATION_FAILED);
+                        assertThat(failure.retryable()).isFalse();
+                    });
             assertThat(resolutions).hasValue(1);
             assertThat(captured.get().kind()).isEqualTo(GitCredentialKind.PASSWORD);
             assertThat(captured.get().username()).isEqualTo("x-access-token");
@@ -132,13 +140,13 @@ class GitHubRemoteProfileTest {
             return new UnusedTransport();
         });
         RepositoryRemote remote = remote(RemoteProvider.GITHUB, "https://github.com/acme/project.git");
-        try (GitRemoteConnection first = profile.open(remote)) {
+        try (GitRemoteGateway first = profile.open(remote)) {
             assertThat(captured.get().copyCharacters()).isEqualTo("fine-grained-token".toCharArray());
         }
 
         current.set(secrets.replace(current.get(), ConfigurationScope.repository(REPOSITORY),
                 "github-token", "rotated-token".toCharArray()));
-        try (GitRemoteConnection second = profile.open(remote)) {
+        try (GitRemoteGateway second = profile.open(remote)) {
             assertThat(captured.get().copyCharacters()).isEqualTo("rotated-token".toCharArray());
         }
         assertThat(resolutions).hasValue(2);

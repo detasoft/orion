@@ -92,8 +92,9 @@ class GitRemoteClientTransportTest {
         server.start();
         try (GitCredentials credentials = new GitCredentials(kind, username, secret.toCharArray())) {
             GitClientTransport transport = new GitRemoteClientTransport(null, credentials, Set.of(), true);
-            GitClientResult<GitRemoteAdvertisement> result = new GitUploadPackClient(transport)
-                    .discover(uri(server), GitClientOptions.defaults());
+            GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
+                    uri(server), transport, GitClientOptions.defaults())
+                    .discover(GitClientService.UPLOAD_PACK);
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure().kind())
                     .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);

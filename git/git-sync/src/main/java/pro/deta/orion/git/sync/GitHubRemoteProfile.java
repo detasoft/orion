@@ -5,9 +5,8 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitReceivePackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitRemoteClientTransport;
-import pro.deta.orion.git.client.GitUploadPackClient;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.RemoteProvider;
 import pro.deta.orion.schema.orion.v2.RepositoryAddress;
@@ -42,7 +41,7 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
     }
 
     @Override
-    public GitRemoteConnection open(RepositoryRemote remote) {
+    public GitRemoteGateway open(RepositoryRemote remote) {
         RepositoryRemote checked = requireGitHubRemote(remote);
         char[] characters = credentials.resolve(repository, checked.credential());
         GitCredentials credential;
@@ -56,12 +55,8 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
         }
         try {
             GitClientTransport transport = transports.create(credential);
-            return new GitRemoteConnection(
-                    checked.uri(),
-                    GitClientOptions.defaults(),
-                    new GitUploadPackClient(transport),
-                    new GitReceivePackClient(transport),
-                    credential::close);
+            return new SmartHttpGitRemoteGateway(
+                    new GitClientRepository(checked.uri(), transport, GitClientOptions.defaults()), credential);
         } catch (RuntimeException error) {
             credential.close();
             throw error;

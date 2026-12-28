@@ -10,8 +10,8 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
-import pro.deta.orion.git.client.GitReceivePackClient;
-import pro.deta.orion.git.client.GitUploadPackClient;
+import pro.deta.orion.git.client.GitClientRepository;
+import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
@@ -151,9 +151,9 @@ class SmartHttpGitRemoteGatewayClosureTest {
                 input.close();
             }
         };
-        return new SmartHttpGitRemoteGateway(new GitRemoteConnection(URI.create("git://upstream/repository"),
-                GitClientOptions.defaults(), new GitUploadPackClient(transport),
-                new GitReceivePackClient(transport), () -> { }));
+        GitClientRepository peer = new GitClientRepository(
+                URI.create("git://upstream/repository"), transport, GitClientOptions.defaults());
+        return new SmartHttpGitRemoteGateway(peer, GitCredentials.none());
     }
 
     private record Entry(GitObjectType type, byte[] content) {

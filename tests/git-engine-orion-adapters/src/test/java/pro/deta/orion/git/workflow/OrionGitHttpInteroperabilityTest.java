@@ -4,6 +4,7 @@ import java.util.Map;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -27,16 +28,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientResult;
 import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitUploadPackClient;
-import pro.deta.orion.git.client.GitUploadPackRequest;
-import pro.deta.orion.git.client.GitUploadPackResult;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
@@ -198,17 +195,13 @@ class OrionGitHttpInteroperabilityTest {
 
     private void fetchWithOrion(URI remote, String commit, String content) throws Exception {
         try (HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build()) {
-            GitUploadPackClient client = new GitUploadPackClient(
-                    new GitSmartHttpClientTransport(http, GitCredentials.none(), true));
-            assertThat(client.discover(remote, GitClientOptions.defaults())).isInstanceOf(GitClientResult.Success.class);
+            GitClientRepository client = new GitClientRepository(remote,
+                    new GitSmartHttpClientTransport(http, GitCredentials.none(), true), GitClientOptions.defaults());
             try (GitStorage storage = GitStorage.file(
                         Files.createTempDirectory(directory, "received-"), testRuntime.events());
                  NativeGitRepository received = storage.create(RepositoryName.parse("copy")).valueOrFailure("copy")) {
-                GitClientResult<GitUploadPackResult<PackMetadata>> result = client.fetch(
-                        remote, GitClientOptions.defaults(),
-                        GitUploadPackRequest.of(commit, received::ingestAndPublish));
-                assertThat(result).isInstanceOf(GitClientResult.Success.class);
-                received.updateRef(RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit));
+                RefId main = new RefId("refs/heads/main");
+                assertThat(received.fetch(client, main, main)).containsEntry(main.value(), commit);
                 assertThat(
                                 new String(
                                         received.ref("main").read(

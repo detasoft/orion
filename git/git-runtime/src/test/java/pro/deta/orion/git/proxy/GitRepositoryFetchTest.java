@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -46,7 +48,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
-class NativeBootstrapGitFetcherTest {
+class GitRepositoryFetchTest {
+    static void fetch(GitUrl location, GitClientTransport transport, NativeGitRepository repository) {
+        ProxyNativeGitRepository.fetch(location,
+                new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults()), repository);
+    }
+
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
@@ -61,10 +68,9 @@ class NativeBootstrapGitFetcherTest {
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
                 .valueOrFailure("create proxy");
-        NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
 
         try {
-            fetcher.fetch(location, new GitFileClientTransport(), repository);
+            fetch(location, new GitFileClientTransport(), repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -75,7 +81,7 @@ class NativeBootstrapGitFetcherTest {
             upstream.git().commit().setMessage("second").setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
-            fetcher.fetch(location, new GitFileClientTransport(), repository);
+            fetch(location, new GitFileClientTransport(), repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -94,7 +100,7 @@ class NativeBootstrapGitFetcherTest {
                 .valueOrFailure("create proxy");
 
         assertThatThrownBy(() -> {
-            new NativeBootstrapGitFetcher().fetch(
+            fetch(
                     location,
                     new GitFileClientTransport(),
                     repository);
@@ -111,7 +117,6 @@ class NativeBootstrapGitFetcherTest {
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
                 .valueOrFailure("create proxy");
-        NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         String firstId = upstream.git().getRepository().resolve("refs/heads/main").name();
         try {
             Files.writeString(upstream.worktree().resolve("orion.xml"), "second");
@@ -119,7 +124,7 @@ class NativeBootstrapGitFetcherTest {
             upstream.git().commit().setMessage("second")
                     .setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
-            fetcher.fetch(location, new GitFileClientTransport(), repository);
+            fetch(location, new GitFileClientTransport(), repository);
 
             upstream.git().reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD)
                     .setRef(firstId).call();
@@ -130,7 +135,7 @@ class NativeBootstrapGitFetcherTest {
                 assertThat(connections.incrementAndGet()).as("only discover; no pack download").isEqualTo(1);
                 return new GitFileClientTransport().open(service, uri, options);
             };
-            fetcher.fetch(location, discoveryOnly, repository);
+            fetch(location, discoveryOnly, repository);
 
             assertThat(repository.refs()).containsEntry(location.refName(), firstId);
             assertThat(
@@ -177,13 +182,12 @@ class NativeBootstrapGitFetcherTest {
         }
         GitClientTransport transport = packTransport(tip, bytes.toByteArray());
         GitUrl location = location(tempDir.resolve("upstream.git"));
-        NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         if (includeBlob && mode.equals("100664")) {
-            fetcher.fetch(location, transport, repository);
+            fetch(location, transport, repository);
             assertThat(repository.refs()).containsEntry(location.refName(), tip.toHex());
             assertThat(repository.readObject(blob).orElseThrow().data()).isEqualTo(content);
         } else {
-            assertThatThrownBy(() -> fetcher.fetch(location, transport, repository))
+            assertThatThrownBy(() -> fetch(location, transport, repository))
                     .isInstanceOf(BootstrapGitProxyException.class)
                     .hasMessage("Remote Git bootstrap failed during complete object validation");
             assertThat(repository.refs()).isEmpty();
@@ -224,7 +228,7 @@ class NativeBootstrapGitFetcherTest {
         }
         GitClientTransport transport = packTransport(commit, bytes.toByteArray());
 
-        assertThatThrownBy(() -> new NativeBootstrapGitFetcher().fetch(
+        assertThatThrownBy(() -> fetch(
                 location(tempDir.resolve("upstream.git")), transport, repository))
                 .isInstanceOf(BootstrapGitProxyException.class)
                 .hasMessage("Remote Git bootstrap failed during complete object validation");
@@ -233,7 +237,7 @@ class NativeBootstrapGitFetcherTest {
     }
 
     @Test
-    void rejectsDamagedDownloadedPacksWithoutPublishingObjectsOrRefs() throws Exception {
+    void failedDownloadsDoNotPublishObjectsOrRefs() throws Exception {
         FileTestSupport.Prepared prepared;
         try (NativeGitRepository source = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse("source")).valueOrFailure("source")) {
@@ -247,12 +251,14 @@ class NativeBootstrapGitFetcherTest {
         byte[] corrupt = valid.clone();
         corrupt[corrupt.length - 1] ^= 1;
         ObjectId commit = prepared.refUpdates().getFirst().newId().orElseThrow();
-        for (byte[] invalid : new byte[][]{
-                Arrays.copyOf(valid, valid.length - 1), corrupt, Arrays.copyOf(valid, valid.length + 1)}) {
+        for (GitClientTransport transport : List.of(
+                packTransport(commit, Arrays.copyOf(valid, valid.length - 1)),
+                packTransport(commit, corrupt),
+                packTransport(commit, Arrays.copyOf(valid, valid.length + 1)),
+                packTransport(commit, valid, true))) {
             try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse("proxy")).valueOrFailure("proxy")) {
-                GitClientTransport transport = packTransport(commit, invalid);
-                assertThatThrownBy(() -> new NativeBootstrapGitFetcher().fetch(
+                assertThatThrownBy(() -> fetch(
                         location(tempDir.resolve("upstream.git")), transport, repository))
                         .isInstanceOf(BootstrapGitProxyException.class);
                 assertThat(repository.refs()).isEmpty();
@@ -293,7 +299,7 @@ class NativeBootstrapGitFetcherTest {
         String concurrent = before.get("refs/heads/incoming");
         AtomicInteger connections = new AtomicInteger();
         GitClientTransport transport = (service, uri, options) -> {
-            if (connections.incrementAndGet() == 2) {
+            if (connections.incrementAndGet() == 1) {
                 repository.updateRefs(List.of(RefUpdate.fromWire(
                         location.refName(), before.get(location.refName()), concurrent)), true);
             }
@@ -301,7 +307,7 @@ class NativeBootstrapGitFetcherTest {
         };
 
         try {
-            assertThatThrownBy(() -> new NativeBootstrapGitFetcher().fetch(location, transport, repository))
+            assertThatThrownBy(() -> fetch(location, transport, repository))
                     .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure ->
                             assertThat(failure.status())
                                     .isEqualTo(GitProxyConfiguration.SyncStatus.CONFLICT));
@@ -313,6 +319,11 @@ class NativeBootstrapGitFetcherTest {
     }
 
     private static GitClientTransport packTransport(ObjectId commit, byte[] pack) throws IOException {
+        return packTransport(commit, pack, false);
+    }
+
+    private static GitClientTransport packTransport(ObjectId commit, byte[] pack, boolean failClose)
+            throws IOException {
         ByteArrayOutputStream response = new ByteArrayOutputStream();
         BufferedByteOutput output = new OutputStreamBufferedByteOutput(response);
         new GitPktLine.Data((commit.toHex() + " refs/heads/main\n")
@@ -343,6 +354,7 @@ class NativeBootstrapGitFetcherTest {
             @Override
             public void close() throws IOException {
                 input.close();
+                if (failClose) throw new IOException("Failed to close after successful download");
             }
         };
     }

@@ -8,5 +8,5 @@ interface BootstrapGitFetcher {
     void fetch(
             GitUrl location,
             GitClientTransport transport,
-            NativeGitRepository repository) throws Exception;
+            NativeGitRepository repository) throws java.io.IOException;
 }

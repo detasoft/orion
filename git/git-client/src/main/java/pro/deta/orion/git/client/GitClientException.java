@@ -1,14 +1,16 @@
 package pro.deta.orion.git.client;
 
-final class GitClientProtocolException extends Exception {
+import java.io.IOException;
+
+public final class GitClientException extends IOException {
     private final GitClientFailure failure;
 
-    GitClientProtocolException(GitClientFailure failure) {
+    GitClientException(GitClientFailure failure) {
         super(failure.message(), failure.cause());
         this.failure = failure;
     }
 
-    GitClientFailure failure() {
+    public GitClientFailure failure() {
         return failure;
     }
 }

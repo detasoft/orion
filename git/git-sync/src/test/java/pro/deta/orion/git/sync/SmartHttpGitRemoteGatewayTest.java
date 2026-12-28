@@ -15,9 +15,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitReceivePackClient;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitTcpClientTransport;
-import pro.deta.orion.git.client.GitUploadPackClient;
+import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -213,13 +213,9 @@ class SmartHttpGitRemoteGatewayTest {
 
     private static SmartHttpGitRemoteGateway gateway(GitRemoteRepository remote) {
         GitTcpClientTransport transport = new GitTcpClientTransport();
-        GitRemoteConnection connection = new GitRemoteConnection(
-                URI.create(remote.uri()),
-                GitClientOptions.defaults(),
-                new GitUploadPackClient(transport),
-                new GitReceivePackClient(transport),
-                () -> { });
-        return new SmartHttpGitRemoteGateway(connection);
+        GitClientRepository peer = new GitClientRepository(
+                URI.create(remote.uri()), transport, GitClientOptions.defaults());
+        return new SmartHttpGitRemoteGateway(peer, GitCredentials.none());
     }
 
     private NativeGitRepository nativeRepository(Path directory) throws Exception {

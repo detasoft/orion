@@ -73,7 +73,7 @@ class PackVersionInteroperabilityTest {
                     new GitReceivePackRequest.Command("0".repeat(40), source.head(), "refs/heads/main")),
                     output -> output.write(pack));
             OrionGitClient.requireAccepted(OrionGitClient.requireSuccess(
-                    sender.receivePack().push(sender.uri(remote), sender.options(), request), "pack v3 push"));
+                    sender.repository(remote).push(request), "pack v3 push"));
             assertThat(expected.difference(server.snapshot(remote))).isNull();
             try (GitWorkTree clone = consumer.clone(remote, directory.resolve("clone"))) {
                 assertThat(expected.difference(clone.snapshot())).isNull();

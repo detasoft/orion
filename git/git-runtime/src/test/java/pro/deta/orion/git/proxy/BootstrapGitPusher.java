@@ -3,10 +3,9 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.id.PackChecksum;
+import pro.deta.orion.git.parser.v2.GitRepository;
 
 import java.util.List;
-import java.util.Optional;
 
 @FunctionalInterface
 interface BootstrapGitPusher {
@@ -14,7 +13,7 @@ interface BootstrapGitPusher {
             GitUrl location,
             GitClientTransport transport,
             NativeGitRepository repository,
-            Optional<PackChecksum> received,
+            GitRepository.PackSource received,
             List<RefUpdate> updates,
-            boolean atomic) throws Exception;
+            boolean atomic) throws java.io.IOException;
 }

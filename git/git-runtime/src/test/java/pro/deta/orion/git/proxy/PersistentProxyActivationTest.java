@@ -28,7 +28,8 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitUploadPackClient;
+import pro.deta.orion.git.client.GitClientRepository;
+import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -374,10 +375,12 @@ class PersistentProxyActivationTest {
                         if (location.remoteUri().equals(unavailable.get())) {
                             throw new IllegalStateException("Upstream unavailable");
                         }
-                        new GitUploadPackClient(transport).discover(location.remoteUri(), GitClientOptions.defaults());
+                        new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
+                        .discover(GitClientService.UPLOAD_PACK);
                     },
                     (location, transport, repository, received, updates, atomic) -> {
-                        new GitUploadPackClient(transport).discover(location.remoteUri(), GitClientOptions.defaults());
+                        new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
+                        .discover(GitClientService.UPLOAD_PACK);
                         return java.util.Collections.nCopies(updates.size(), true);
                     });
         }

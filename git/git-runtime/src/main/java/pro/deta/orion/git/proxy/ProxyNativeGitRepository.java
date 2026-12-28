@@ -1,5 +1,10 @@
 package pro.deta.orion.git.proxy;
 
+import java.io.IOException;
+import pro.deta.orion.git.client.GitClientException;
+import pro.deta.orion.git.parser.v2.GitRepository;
+import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.trace.TraceOperation;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -23,8 +28,6 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
     private final GitUrl location;
     private final NativeGitRepository repository;
     private final BootstrapGitTransportFactory transportFactory;
-    private final NativeBootstrapGitFetcher fetcher;
-    private final NativeBootstrapGitPusher pusher;
     private volatile AtomicReference<SyncObservation> observation =
             new AtomicReference<>(new SyncObservation(SyncStatus.NOT_CHECKED, null));
     private volatile boolean available = true;
@@ -33,20 +36,16 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
             String name,
             GitUrl location,
             NativeGitRepository repository,
-            BootstrapGitTransportFactory transportFactory,
-            NativeBootstrapGitFetcher fetcher,
-            NativeBootstrapGitPusher pusher) {
+            BootstrapGitTransportFactory transportFactory) {
         super(name, repository);
         this.location = Objects.requireNonNull(location, "location");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.transportFactory = Objects.requireNonNull(transportFactory, "transportFactory");
-        this.fetcher = Objects.requireNonNull(fetcher, "fetcher");
-        this.pusher = Objects.requireNonNull(pusher, "pusher");
     }
 
     ProxyNativeGitRepository named(String name) {
         ProxyNativeGitRepository result = new ProxyNativeGitRepository(
-                name, location, repository, transportFactory, fetcher, pusher);
+                name, location, repository, transportFactory);
         result.observation = observation;
         return result;
     }
@@ -93,7 +92,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
             requireAvailable();
             try {
                 transportFactory.withTransport(location, (selected, transport) -> {
-                    fetcher.fetch(selected, transport, repository);
+                    fetch(selected, transportFactory.peer(selected, transport), repository);
                     return null;
                 });
                 observed(SyncStatus.SUCCESS);
@@ -107,6 +106,23 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         }
     }
 
+    static void fetch(GitUrl location, GitRepository peer, NativeGitRepository repository) {
+        RefId ref = new RefId(location.refName());
+        try {
+            if (repository.fetch(peer, ref, ref).isEmpty() && repository.refs().containsKey(ref.value())) {
+                throw new BootstrapGitProxyException("required ref lookup");
+            }
+        } catch (GitClientException failure) {
+            throw new BootstrapGitProxyException("upstream discovery", failure.failure());
+        } catch (GitRefConflictException conflict) {
+            throw new BootstrapGitProxyException("local ref publication", SyncStatus.CONFLICT);
+        } catch (IncompleteFetchException failure) {
+            throw new BootstrapGitProxyException("complete object validation", failure);
+        } catch (IOException failure) {
+            throw new BootstrapGitProxyException("upstream synchronization", failure);
+        }
+    }
+
     @Override
     @TraceOperation
     public List<RefUpdateResult> publishReceivedPack(
@@ -117,7 +133,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
             requireAvailable();
             try {
                 List<RefUpdateResult> results = publishUpdates(received, updates, atomic);
-                observed(hasConflict(results) ? SyncStatus.CONFLICT : SyncStatus.SUCCESS);
+                observed(status(results));
                 return results;
             } catch (BootstrapGitProxyException error) {
                 observed(error.status());
@@ -163,64 +179,59 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         Objects.requireNonNull(updates, "updates");
         refresh();
         List<RefUpdateResult> preview = repository.previewRefUpdates(updates, atomic);
-        if (atomic && hasConflict(preview)) {
-            return preview;
-        }
-        List<RefUpdate> candidates = new ArrayList<>();
-        List<Integer> candidateIndexes = new ArrayList<>();
-        for (int index = 0; index < updates.size(); index++) {
-            if (preview.get(index).status() == RefUpdateResult.Status.APPLIED) {
-                validateClosure(updates.get(index));
-                candidates.add(updates.get(index));
-                candidateIndexes.add(index);
-            }
-        }
-        if (candidates.isEmpty()) {
-            return preview;
-        }
-        List<Boolean> accepted = push(received, candidates, atomic);
-        if (accepted.size() != candidates.size()) {
-            throw new BootstrapGitProxyException("upstream ref publication");
-        }
-        if (atomic && accepted.contains(false)) {
-            return stale(updates);
-        }
-        List<RefUpdate> localUpdates = new ArrayList<>();
-        List<Integer> localIndexes = new ArrayList<>();
-        List<RefUpdateResult> results = new ArrayList<>(preview);
-        for (int index = 0; index < candidates.size(); index++) {
-            int originalIndex = candidateIndexes.get(index);
-            if (accepted.get(index)) {
-                localUpdates.add(candidates.get(index));
-                localIndexes.add(originalIndex);
-            } else {
-                results.set(originalIndex, new RefUpdateResult(updates.get(originalIndex),
-                        RefUpdateResult.Status.EXPECTED_OLD_MISMATCH, Optional.empty()));
-            }
-        }
-        List<RefUpdateResult> localResults = repository.updateRefs(
-                localUpdates,
-                atomic);
-        for (int index = 0; index < localResults.size(); index++) {
-            results.set(localIndexes.get(index), localResults.get(index));
-        }
-        return List.copyOf(results);
-    }
-
-    @TraceOperation
-    private List<Boolean> push(
-            Optional<PackChecksum> received,
-            @TraceOperation List<RefUpdate> updates,
-            @TraceOperation boolean atomic) {
+        List<RefUpdate> candidates = applied(preview);
+        if (candidates.isEmpty()) return preview;
+        for (RefUpdate update : candidates) validateClosure(update);
+        PushResult push;
         try {
-            return transportFactory.withTransport(
-                    location,
-                    (selected, transport) -> pusher.push(selected, transport, repository, received, updates, atomic));
+            push = transportFactory.withTransport(location, (selected, transport) -> {
+                try {
+                    return repository.push(transportFactory.peer(selected, transport), received, candidates, atomic);
+                } catch (GitClientException failure) {
+                    throw new BootstrapGitProxyException("upstream ref publication", failure.failure());
+                }
+            });
         } catch (BootstrapGitProxyException error) {
             throw error;
         } catch (Exception error) {
             throw new BootstrapGitProxyException("upstream ref publication", error);
         }
+        if (push.refs().size() != candidates.size()) {
+            throw new BootstrapGitProxyException("upstream ref publication");
+        }
+        List<RefUpdate> accepted = applied(push.refs());
+        if (atomic && accepted.size() != candidates.size()) {
+            return merge(preview, abort(push.refs()));
+        }
+        List<RefUpdateResult> local = accepted.isEmpty() ? List.of() : repository.updateRefs(accepted, atomic);
+        return merge(preview, merge(push.refs(), local));
+    }
+
+    private static List<RefUpdate> applied(List<RefUpdateResult> results) {
+        List<RefUpdate> updates = new ArrayList<>();
+        for (RefUpdateResult result : results) {
+            if (result.status() == RefUpdateResult.Status.APPLIED) updates.add(result.update());
+        }
+        return updates;
+    }
+
+    private static List<RefUpdateResult> merge(List<RefUpdateResult> results, List<RefUpdateResult> applied) {
+        List<RefUpdateResult> merged = new ArrayList<>(results.size());
+        int index = 0;
+        for (RefUpdateResult result : results) {
+            merged.add(result.status() == RefUpdateResult.Status.APPLIED ? applied.get(index++) : result);
+        }
+        return List.copyOf(merged);
+    }
+
+    private static List<RefUpdateResult> abort(List<RefUpdateResult> results) {
+        List<RefUpdateResult> aborted = new ArrayList<>();
+        for (RefUpdateResult result : results) {
+            aborted.add(result.status() == RefUpdateResult.Status.APPLIED
+                    ? new RefUpdateResult(result.update(), RefUpdateResult.Status.ATOMIC_ABORTED, Optional.empty())
+                    : result);
+        }
+        return aborted;
     }
 
     private void validateClosure(
@@ -239,20 +250,12 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         }
     }
 
-    private static List<RefUpdateResult> stale(List<RefUpdate> updates) {
-        List<RefUpdateResult> results = new ArrayList<>(updates.size());
-        for (RefUpdate update : updates) {
-            results.add(new RefUpdateResult(update, RefUpdateResult.Status.EXPECTED_OLD_MISMATCH, Optional.empty()));
-        }
-        return List.copyOf(results);
-    }
-    private static boolean hasConflict(List<RefUpdateResult> results) {
+    private static SyncStatus status(List<RefUpdateResult> results) {
+        SyncStatus status = SyncStatus.SUCCESS;
         for (RefUpdateResult result : results) {
-            if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-                return true;
-            }
+            if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) return SyncStatus.CONFLICT;
+            if (result.status() != RefUpdateResult.Status.APPLIED) status = SyncStatus.UNAVAILABLE;
         }
-        return false;
+        return status;
     }
-
 }

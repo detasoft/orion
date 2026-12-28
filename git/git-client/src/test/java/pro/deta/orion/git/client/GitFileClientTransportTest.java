@@ -75,8 +75,9 @@ class GitFileClientTransportTest {
             }
         }
 
-        GitClientResult<GitRemoteAdvertisement> result = new GitUploadPackClient(
-                new GitFileClientTransport()).discover(bare.toUri(), GitClientOptions.defaults());
+        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
+                bare.toUri(), new GitFileClientTransport(), GitClientOptions.defaults())
+                .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Success.class);
         assertThat(((GitClientResult.Success<GitRemoteAdvertisement>) result).value().refs())
@@ -88,8 +89,9 @@ class GitFileClientTransportTest {
     void reportsUnavailableRepositoryWithoutEchoingItsPath() {
         Path missing = tempDir.resolve("secret-named-missing.git");
 
-        GitClientResult<GitRemoteAdvertisement> result = new GitUploadPackClient(
-                new GitFileClientTransport()).discover(missing.toUri(), GitClientOptions.defaults());
+        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
+                missing.toUri(), new GitFileClientTransport(), GitClientOptions.defaults())
+                .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Failed.class);
         GitClientFailure failure = ((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure();
@@ -103,8 +105,9 @@ class GitFileClientTransportTest {
         GitRemoteClientTransport transport = new GitRemoteClientTransport(
                 null, GitCredentials.none(), Set.of(), false);
 
-        GitClientResult<GitRemoteAdvertisement> result = new GitUploadPackClient(transport)
-                .discover(bare.toUri(), GitClientOptions.defaults());
+        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
+                bare.toUri(), transport, GitClientOptions.defaults())
+                .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Success.class);
     }

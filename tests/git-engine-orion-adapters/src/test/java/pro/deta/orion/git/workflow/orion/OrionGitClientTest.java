@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.client.GitClientFailure;
+import pro.deta.orion.git.client.GitClientException;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.git.workflow.GitClients;
@@ -123,9 +125,8 @@ class OrionGitClientTest {
         assertThatThrownBy(() -> OrionGitEngines.client().clone(
                 "git://127.0.0.1:1/missing.git",
                 directory.resolve("clone")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Orion upload-pack discovery failed")
-                .hasMessageContaining("TRANSPORT_UNAVAILABLE");
+                .isInstanceOfSatisfying(GitClientException.class, error ->
+                        assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE));
     }
 
     @Test
@@ -136,9 +137,8 @@ class OrionGitClientTest {
                     directory.resolve("missing.git"), "git://127.0.0.1:1/missing.git"));
 
             assertThatThrownBy(() -> workTree.pushResult("origin", "main"))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("Orion receive-pack discovery failed")
-                    .hasMessageContaining("TRANSPORT_UNAVAILABLE");
+                    .isInstanceOfSatisfying(GitClientException.class, error ->
+                            assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE));
         }
     }
 

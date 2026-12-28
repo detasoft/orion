@@ -43,8 +43,6 @@ public final class GitRepositoryFactory implements AutoCloseable {
     private final Path baseDir;
     private final Map<String, String> environment;
     private final BootstrapSecretResolver secrets;
-    private final NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
-    private final NativeBootstrapGitPusher pusher = new NativeBootstrapGitPusher();
 
     public GitRepositoryFactory(Path baseDir, OrionEventManager events, Map<String, String> environment) {
         this(GitStorage.file(baseDir, events), environment, baseDir);
@@ -281,7 +279,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
     ProxyNativeGitRepository create(String name, GitUrl location,
             BootstrapGitTransportFactory transportFactory) {
         NativeGitRepository cache = initialize(name);
-        return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
+        return new ProxyNativeGitRepository(name, location, cache, transportFactory);
     }
 
     private NativeGitRepository initialize(String name) {

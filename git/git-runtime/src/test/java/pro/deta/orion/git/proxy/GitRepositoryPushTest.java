@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -8,37 +10,34 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientTransportException;
 import pro.deta.orion.git.client.GitFileClientTransport;
-import pro.deta.orion.git.client.GitReceivePackResult;
-import pro.deta.orion.git.client.GitRemoteAdvertisement;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.FileMode;
-import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 
+import pro.deta.orion.test.integration.git.FileTestSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.*;
-import pro.deta.orion.test.integration.git.FileTestSupport;
 
-class NativeBootstrapGitPusherTest {
+class GitRepositoryPushTest {
     @org.junit.jupiter.api.extension.RegisterExtension
     final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
             new pro.deta.orion.test.util.OrionTestRuntime();
-
-    private static final String NULL_ID = "0".repeat(40);
 
     @TempDir
     private Path tempDir;
@@ -48,8 +47,7 @@ class NativeBootstrapGitPusherTest {
         Upstream upstream = upstream("success", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
-        fetcher.fetch(location, new GitFileClientTransport(), repository);
+        GitRepositoryFetchTest.fetch(location, new GitFileClientTransport(), repository);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("orion.xml").write("from proxy".getBytes());
@@ -58,9 +56,7 @@ class NativeBootstrapGitPusherTest {
             return null;
         });
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(GitAuthorizer.none()),
-                fetcher,
-                new NativeBootstrapGitPusher());
+                new BootstrapGitTransportFactory(GitAuthorizer.none()));
 
         List<RefUpdateResult> results = proxy.publishReceivedPack(
                 ingest(repository, update),
@@ -91,7 +87,7 @@ class NativeBootstrapGitPusherTest {
         Upstream upstream = upstream("conflict", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        new NativeBootstrapGitFetcher().fetch(location, new GitFileClientTransport(), repository);
+        GitRepositoryFetchTest.fetch(location, new GitFileClientTransport(), repository);
         String localOldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
@@ -105,18 +101,9 @@ class NativeBootstrapGitPusherTest {
                 .setAuthor("Test", "test@example.invalid").call();
         upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
-        List<Boolean> accepted = new NativeBootstrapGitPusher().push(
-                location,
-                new GitFileClientTransport(),
-                repository,
-                received,
-                update.refUpdates(),
-                true);
-
-        assertThat(accepted).containsExactly(false);
-        var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(GitAuthorizer.none()),
-                mock(NativeBootstrapGitFetcher.class), new NativeBootstrapGitPusher());
+        ProxyNativeGitRepository proxy = spy(new ProxyNativeGitRepository(repository.name(), location,
+                repository, new BootstrapGitTransportFactory(GitAuthorizer.none())));
+        doNothing().when(proxy).refresh();
         assertThat(proxy.publishReceivedPack(received, update.refUpdates(), true)).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
         assertThat(proxy.syncObservation().status()).isEqualTo(CONFLICT);
@@ -134,15 +121,14 @@ class NativeBootstrapGitPusherTest {
             fileAccess.entry("orion.xml").write(new byte[]{1});
             return null;
         });
-        var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(GitAuthorizer.none()),
-                mock(NativeBootstrapGitFetcher.class),
-                mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
-                        (selected, transport, target, received, updates, atomic) ->
-                                new NativeBootstrapGitPusher().push(selected, (service, uri, options) -> {
-                                    throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                                            false, "upstream-secret-response");
-                                }, target, received, updates, atomic))));
+        BootstrapGitTransportFactory factory = spy(new BootstrapGitTransportFactory(GitAuthorizer.none()));
+        doReturn(new GitClientRepository(location.remoteUri(), (service, uri, options) -> {
+            throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
+                    false, "upstream-secret-response");
+        }, GitClientOptions.defaults())).when(factory).peer(any(), any());
+        ProxyNativeGitRepository proxy = spy(new ProxyNativeGitRepository(repository.name(), location,
+                repository, factory));
+        doNothing().when(proxy).refresh();
 
         assertThatThrownBy(() -> proxy.publishReceivedPack(ingest(repository, update), update.refUpdates(), true))
                 .hasMessageNotContaining("upstream-secret-response")
@@ -150,29 +136,6 @@ class NativeBootstrapGitPusherTest {
                 .cause().hasMessage("upstream-secret-response");
         assertThat(proxy.syncObservation().status()).isEqualTo(AUTHENTICATION_FAILED);
         assertThat(proxy.syncObservation().observedAt()).isNotNull();
-    }
-
-    @Test
-    void mapsReceiveStatusesToRequestedRefOrder() {
-        List<RefUpdate> updates = List.of(
-                RefUpdate.fromWire("refs/heads/first", NULL_ID, "1".repeat(40)),
-                RefUpdate.fromWire("refs/heads/second", NULL_ID, "2".repeat(40)));
-        GitReceivePackResult result = new GitReceivePackResult(
-                new GitRemoteAdvertisement(Set.of(), List.of()),
-                "ok",
-                List.of(
-                        new GitReceivePackResult.RefStatus("refs/heads/second", false, "stale"),
-                        new GitReceivePackResult.RefStatus("refs/heads/first", true, "")));
-
-        assertThat(NativeBootstrapGitPusher.accepted(updates, result))
-                .containsExactly(true, false);
-    }
-
-    @Test
-    void requiresAtomicCapabilityOnlyForMultipleRefUpdates() {
-        assertThat(NativeBootstrapGitPusher.requestAtomic(1, true)).isFalse();
-        assertThat(NativeBootstrapGitPusher.requestAtomic(2, true)).isTrue();
-        assertThat(NativeBootstrapGitPusher.requestAtomic(2, false)).isFalse();
     }
 
     private NativeGitRepository repository(GitUrl location) {

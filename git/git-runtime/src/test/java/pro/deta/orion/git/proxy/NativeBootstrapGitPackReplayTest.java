@@ -1,5 +1,8 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
+import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.GitReader;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -116,8 +119,9 @@ class NativeBootstrapGitPackReplayTest {
                     List<RefUpdate> updates = List.of(RefUpdate.fromWire(
                             REF, upstreamHasBase ? baseId.toHex() : ZERO, targetId.toHex()));
 
-                    assertThat(new NativeBootstrapGitPusher().push(location(bare), recordingTransport(sent),
-                            repository, received, updates, true)).containsExactly(true);
+                    assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
+                            recordingTransport(sent), GitClientOptions.defaults()), received, updates, true).refs())
+                    .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
 
                     byte[] forwarded = packFrom(sent.toByteArray());
                     assertThat(forwarded).isEqualTo(completed);
@@ -151,10 +155,10 @@ class NativeBootstrapGitPackReplayTest {
         Path bare = directory.resolve("missing-objects.git");
 
         try (Git upstream = Git.init().setDirectory(bare.toFile()).setBare(true).call()) {
-            assertThat(new NativeBootstrapGitPusher().push(location(bare), new GitFileClientTransport(),
-                    repository, received,
-                    List.of(RefUpdate.fromWire("refs/heads/main", ZERO, commit)), true))
-                    .containsExactly(true);
+            assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
+                            new GitFileClientTransport(), GitClientOptions.defaults()), received,
+                    List.of(RefUpdate.fromWire("refs/heads/main", ZERO, commit)), true).refs())
+                    .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
             assertThat(upstream.getRepository().resolve("refs/heads/main").name()).isEqualTo(commit);
         }
     }
