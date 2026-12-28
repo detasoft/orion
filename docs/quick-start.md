@@ -42,7 +42,6 @@ baseDir = "env:ORION_ROOT"
 location = "local:orion"
 ref = "refs/heads/main"
 path = "orion.xml"
-createDefaultIfMissing = true
 
 [bootstrap.keyMaterial]
 location = "local:orion"
@@ -76,6 +75,9 @@ configuration repository and protected key store, starts HTTP on port 8000
 and SSH on port 8022, and prints a one-time `ROOT PASSWORD`. Save the
 key-material password separately. You need it on every start. The generated
 root password is used only for the enrollment below.
+
+On subsequent starts, omit `--create-if-missing`. Orion then requires both
+`orion.xml` and the key store to exist.
 
 ## 3. Enroll a root SSH key
 
@@ -198,7 +200,7 @@ the [backup and restore guide](key-material-backup-and-restore.md).
 
 ## Verification scope
 
-The TOML and launch commands above passed a first start and a restart
+An earlier version of this walkthrough passed a first start and a restart
 on Linux ARM64 in Docker using the archive built from `b1e7f788`.
 SSH enrollment was verified in the earlier installation run.
 On the same build, a private GitHub upstream was cloned, pushed and

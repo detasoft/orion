@@ -207,7 +207,7 @@ class BootstrapContextTest {
         GitRepositories backend = repositoryWith(configuration, Map.of(
                 "orion.xml", xml(), "material.p12", materialBytes(configuration)));
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            OrionComponent component = runtimeComponent(configuration, context);
+            OrionComponent component = runtimeComponent(configuration, context, false);
             assertThat(component.nativeGitRepositoryProvider()).isSameAs(context.repositoryProvider());
             assertThat(component.s3Transport()).isSameAs(context.s3Transport());
         }
@@ -233,7 +233,6 @@ class BootstrapContextTest {
 
         Upstream upstream = upstream("configuration", Map.of("orion.xml", xml()));
         configuration.getBootstrap().getConfiguration().setLocation("git+" + upstream.bare().toUri());
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         try (Git ignored = upstream.git();
              BootstrapContext context = openContext(configuration, ENVIRONMENT)) {
             OrionKeyMaterial keys = context.keyMaterial();
@@ -321,6 +320,9 @@ class BootstrapContextTest {
         BootstrapConfiguration configuration = configuration();
         List<byte[]> publicKeys = new ArrayList<>();
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, true)) {
+            context.configurationStorage().save(context.configurationStorage().load().revision(),
+                    OrionDocumentCodec.read(new ByteArrayInputStream(xml())),
+                    new ChangeMetadata(UserEmail.EMPTY, "initial ACL"));
             for (KeyPair pair : context.sshHostKeys(List.of()).loadKeys(null)) {
                 publicKeys.add(pair.getPublic().getEncoded());
             }
@@ -762,12 +764,12 @@ class BootstrapContextTest {
         assertThatThrownBy(() -> openContext(configuration, ENVIRONMENT))
                 .isInstanceOf(IllegalStateException.class)
                 .rootCause()
-                .hasMessage("Bootstrap source ref is unavailable: material");
+                .hasMessageContaining("Cannot open Git repository");
 
         try (BootstrapContext initialized = openContext(configuration, ENVIRONMENT, true)) {
             keyId = initialized.keyMaterial().signingKey().alias();
             signature = initialized.keyMaterial().sign(initialized.keyMaterial().signingKey(), payload);
-            OrionComponent component = runtimeComponent(configuration, initialized);
+            OrionComponent component = runtimeComponent(configuration, initialized, true);
             try {
                 assertThat(component.orionApplicationLifecycle().runApplication()).isEqualTo(RUNNING);
             } finally {
@@ -780,7 +782,7 @@ class BootstrapContextTest {
             assertThat(restarted.keyMaterial().signingKey().alias()).isEqualTo(keyId);
             assertThat(restarted.keyMaterial().verify(restarted.keyMaterial().signingKey(),
                     payload, signature)).isTrue();
-            OrionComponent component = runtimeComponent(configuration, restarted);
+            OrionComponent component = runtimeComponent(configuration, restarted, false);
             try {
                 assertThat(component.orionApplicationLifecycle().runApplication()).isEqualTo(RUNNING);
             } finally {
@@ -849,7 +851,9 @@ class BootstrapContextTest {
         try (GitRepositories backend = repositoryWith(configuration,
                 Map.of("material.p12", materialBytes(configuration)))) {
             VcRevision firstRevision;
-            try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
+            assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT, borrow(backend)));
+            assertThat(directory).doesNotExist();
+            try (BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend), true)) {
                 assertThat(context.repositoryProvider().isRegistered(RepositoryName.BOOTSTRAP_CONFIG)).isTrue();
                 OrionVersionedConfigurationStorage storage = context.configurationStorage();
                 storage.save(
@@ -916,9 +920,8 @@ class BootstrapContextTest {
     @Test
     void openingMissingLocalConfigurationDoesNotCreateItsRepository() {
         BootstrapConfiguration configuration = configuration();
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
 
-        assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT, true));
+        assertBootstrapFailure(() -> openContext(configuration, ENVIRONMENT));
         try (GitStorage storage = GitStorage.file(
                 new ConfigurationContext(configuration).getFileGitStoragePath(), testRuntime.unstartedEvents())) {
             assertThat(storage.exists(RepositoryName.parse("orion"))).isFalse();
@@ -930,7 +933,6 @@ class BootstrapContextTest {
         BootstrapConfiguration configuration = configuration();
         configuration.getBootstrap().getConfiguration().setLocation(
                 tempDir.resolve("configuration-root").toUri().toString());
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
 
         assertBootstrapFailure(() -> openContext(
                 configuration,
@@ -952,7 +954,6 @@ class BootstrapContextTest {
         configuration.getBootstrap().setBaseDir(baseDirectory.toString());
         configuration.getBootstrap().getConfiguration().setLocation(location);
         configuration.getBootstrap().getConfiguration().setPath("./orion.xml");
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         GitRepositories backend = repositoryWith(
                 configuration,
                 Map.of("material.p12", materialBytes(configuration)));
@@ -986,11 +987,10 @@ class BootstrapContextTest {
         }
         configuration.getBootstrap().getConfiguration().setLocation(root.toString());
         configuration.getBootstrap().getConfiguration().setPath("config/orion.xml");
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
         GitRepositories backend = repositoryWith(
                 configuration, Map.of("material.p12", materialBytes(configuration)));
         assertBootstrapFailure(() -> {
-            try (BootstrapContext ignored = openContext(configuration, ENVIRONMENT, backend)) {
+            try (BootstrapContext ignored = openContext(configuration, ENVIRONMENT, backend, true)) {
                 // Successful bootstrap must fail the assertion, while still closing its resources.
             }
         });
@@ -1092,7 +1092,7 @@ class BootstrapContextTest {
             BootstrapConfiguration next = configuration();
             next.getBootstrap().getKeyMaterial().getServerSigning()
                     .setActive(new SigningKeyReferenceConfig("server-signing-v2", 1));
-            assertThatThrownBy(() -> BootstrapContext.open(next, ENVIRONMENT, false, events))
+            assertThatThrownBy(() -> BootstrapContext.open(next, ENVIRONMENT, true, events))
                     .rootCause().hasMessageContaining("server-signing-v2");
             assertThat(subscriptions).isEqualTo(before);
         }
@@ -1220,7 +1220,7 @@ class BootstrapContextTest {
         configuration.getBootstrap().getKeyMaterial().setLocation("git+" + upstream.bare().toUri());
         try (var ignored = upstream.git();
              BootstrapContext context = openContext(configuration, ENVIRONMENT)) {
-            var component = runtimeComponent(configuration, context);
+            var component = runtimeComponent(configuration, context, false);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication())
@@ -1247,9 +1247,8 @@ class BootstrapContextTest {
         NativeGitRepository repository = backend.find("orion").valueOrFailure("configuration repository");
 
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, backend)) {
-            OrionComponent component = runtimeComponent(configuration, context);
+            OrionComponent component = runtimeComponent(configuration, context, false);
             String approvedCommit = repository.refs().get("refs/heads/main");
-            configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
             switch (change) {
                 case "invalid-xml" ->
                         {
@@ -1322,7 +1321,7 @@ class BootstrapContextTest {
                 repository.ref("refs/heads/main").update(fileAccess.baseRevision(), commit);
             }
 
-            OrionComponent component = runtimeComponent(configuration, context);
+            OrionComponent component = runtimeComponent(configuration, context, false);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
@@ -1360,7 +1359,7 @@ class BootstrapContextTest {
                     .find(RepositoryName.BOOTSTRAP_CONFIG).valueOrFailure("config").repositoryId().name();
             NativeGitRepository source = context.repositoryProvider().find("bootstrap-config")
                     .valueOrFailure("remote configuration source");
-            OrionComponent component = runtimeComponent(configuration, context);
+            OrionComponent component = runtimeComponent(configuration, context, false);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
@@ -1432,7 +1431,7 @@ class BootstrapContextTest {
         try (var ignored = upstream == null ? null : upstream.git();
              BootstrapContext context = openContext(configuration, ENVIRONMENT, true)) {
             VcRevision before = context.configurationStorage().load().revision();
-            var component = runtimeComponent(configuration, context);
+            var component = runtimeComponent(configuration, context, true);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication())
@@ -1464,7 +1463,7 @@ class BootstrapContextTest {
         configuration.getBootstrap().getConfiguration().setLocation(directory.toString());
         seedMaterial(configuration);
         try (BootstrapContext context = openContext(configuration, ENVIRONMENT, true)) {
-            var component = runtimeComponent(configuration, context);
+            var component = runtimeComponent(configuration, context, true);
             var lifecycle = component.orionApplicationLifecycle();
             try {
                 assertThat(lifecycle.runApplication())
@@ -1494,9 +1493,11 @@ class BootstrapContextTest {
     }
 
     private OrionComponent runtimeComponent(
-            BootstrapConfiguration configuration, BootstrapContext context) throws Exception {
+            BootstrapConfiguration configuration, BootstrapContext context, boolean createIfMissing)
+            throws Exception {
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .createIfMissing(createIfMissing)
                 .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(context.keyMaterial())

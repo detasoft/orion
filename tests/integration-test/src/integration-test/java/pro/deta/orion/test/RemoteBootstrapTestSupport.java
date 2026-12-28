@@ -60,8 +60,16 @@ final class RemoteBootstrapTestSupport {
     static OrionComponent runtimeComponent(
             BootstrapConfiguration configuration, BootstrapContext context,
             pro.deta.orion.event.OrionEventManager events) throws java.io.IOException, java.security.GeneralSecurityException {
+        return runtimeComponent(configuration, context, events, false);
+    }
+
+    static OrionComponent runtimeComponent(
+            BootstrapConfiguration configuration, BootstrapContext context,
+            pro.deta.orion.event.OrionEventManager events, boolean createIfMissing)
+            throws java.io.IOException, java.security.GeneralSecurityException {
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .createIfMissing(createIfMissing)
                 .configurationStorage(context.configurationStorage())
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(context.keyMaterial())

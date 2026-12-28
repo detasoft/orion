@@ -56,7 +56,6 @@ import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.schema.acl.Role;
 import pro.deta.orion.schema.acl.User;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.config.ConfigurationChanged;
@@ -499,14 +498,13 @@ class OrionAccessControlServiceImplTest {
         InMemoryStorage storage =
                 new InMemoryStorage(snapshot(
                         OrionDocument.withAccessControl(new AccessControl()), Optional.empty()));
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
         OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service =
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(false),
                         testServerIdentity().selectSigningKeys(SIGNING),
-                        configuration,
+                        true,
                         editor);
         try {
             storage.loadUnavailable = true;
@@ -1375,15 +1373,13 @@ class OrionAccessControlServiceImplTest {
     void createsDefaultOrganizationOnlyForNewConfigurationAndPreservesItOnRestart(boolean resetRoot)
             throws Exception {
         InMemoryStorage storage = new InMemoryStorage(null);
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
         OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service =
                 new OrionAccessControlServiceImpl(
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(resetRoot),
                         testServerIdentity().selectSigningKeys(SIGNING),
-                        configuration,
+                        true,
                         editor);
         try {
             editor.onStart();
@@ -1401,7 +1397,7 @@ class OrionAccessControlServiceImplTest {
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
                             testServerIdentity().selectSigningKeys(SIGNING),
-                            configuration,
+                            true,
                             editor);
             try {
                 editor.onStart();
@@ -1425,12 +1421,10 @@ class OrionAccessControlServiceImplTest {
     @Test
     void rootResetAcceptsANewerActivatedRevisionThatPreservesTheGeneratedPassword() {
         InMemoryStorage storage = new InMemoryStorage(null);
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
         OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(), new RootPasswordReset(false),
-                testServerIdentity().selectSigningKeys(SIGNING), configuration, editor);
+                testServerIdentity().selectSigningKeys(SIGNING), true, editor);
         storage.afterSave = () -> {
             OrionDocument document = storage.snapshot.result().valueOrFailure("saved configuration");
             AccessControl accessControl = document.system().accessControl();
@@ -1478,8 +1472,6 @@ class OrionAccessControlServiceImplTest {
             OrionDocumentRevision initial, RootPasswordReset rootPasswordReset) {
         FailingReloadStorage storage = new FailingReloadStorage(initial);
         storage.failSave = true;
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
         OrionTestRuntime runtime = new OrionTestRuntime();
         OrionEventManager events = runtime.events();
         OrionConfigurationEditor editor = new OrionConfigurationEditor(
@@ -1489,7 +1481,7 @@ class OrionAccessControlServiceImplTest {
                         new OrionPasswordHashingService(),
                         rootPasswordReset,
                         testServerIdentity().selectSigningKeys(SIGNING),
-                        configuration,
+                        true,
                         editor);
         ByteArrayOutputStream processOutput = new ByteArrayOutputStream();
         PrintStream originalOut = System.out;
@@ -1514,13 +1506,11 @@ class OrionAccessControlServiceImplTest {
             throws Exception {
         Path destination = directory.resolve("root.pass");
         InMemoryStorage storage = new InMemoryStorage(null);
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
         OrionConfigurationEditor editor =
                 new OrionConfigurationEditor(storage, testMaterial(), storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(
                 new OrionPasswordHashingService(), new RootPasswordReset(false, destination),
-                testServerIdentity().selectSigningKeys(SIGNING), configuration, editor);
+                testServerIdentity().selectSigningKeys(SIGNING), true, editor);
         ByteArrayOutputStream processOutput = new ByteArrayOutputStream();
         PrintStream originalOut = System.out;
         try (PrintStream output = new PrintStream(processOutput, true, StandardCharsets.UTF_8)) {
@@ -1607,11 +1597,10 @@ class OrionAccessControlServiceImplTest {
             OrionPasswordHashingService hashing, OrionKeyMaterial material) {
         InMemoryStorage storage = new InMemoryStorage(
                 new OrionDocumentRevision(Result.of(document), new VcRevision.Stored("version-one")));
-        BootstrapConfiguration configuration = new BootstrapConfiguration();
         OrionConfigurationEditor editor =
                 new OrionConfigurationEditor(storage, material, storage.events);
         OrionAccessControlServiceImpl service = new OrionAccessControlServiceImpl(hashing,
-                new RootPasswordReset(false), identity.selectSigningKeys(SIGNING), configuration, editor);
+                new RootPasswordReset(false), identity.selectSigningKeys(SIGNING), true, editor);
         storage.runtime.own(editor::onStop);
         storage.runtime.own(service::onStop);
         try {

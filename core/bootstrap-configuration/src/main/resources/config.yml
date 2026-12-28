@@ -7,7 +7,6 @@ bootstrap:
     location: local:orion
     ref: refs/heads/main
     path: orion.xml
-    createDefaultIfMissing: true
   keyMaterial:
     location: local:orion
     ref: refs/heads/main

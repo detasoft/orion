@@ -120,7 +120,6 @@ class BootstrapProxyEndpointIT {
                 config -> config.getTransport().getSsh().setEnabled(true));
         var target = RuntimeHttpTestSupport.httpOnlyConfiguration(tempDir.resolve("target"),
                 config -> config.getTransport().getSsh().setEnabled(true));
-        target.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         target.getBootstrap().getKeyMaterial().setPassword("env:" + PASSWORD_ENV);
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);

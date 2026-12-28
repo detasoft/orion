@@ -573,9 +573,11 @@ configuration Git repository. Use `local:orion` for the internal repository or
 a filesystem path for an external Git repository. Relative paths resolve
 against the bootstrap base directory.
 
-When `createDefaultIfMissing` is enabled, a missing or empty directory is initialized
-as a bare Git repository. Existing repositories retain their history. A nonempty
-ordinary directory is rejected rather than importing or overwriting its files.
+By default, Orion requires both `orion.xml` and key material. Pass `--create-if-missing`
+to `run`, `start` or `restart` to initialize missing inputs. Remove `createDefaultIfMissing`
+from existing YAML and TOML configurations. With the flag, Orion initializes a missing
+or empty configuration directory as a bare Git repository. Existing repositories retain
+their history. Orion rejects nonempty directories that are not Git repositories.
 The configured `ref` and `paths` select the ACL revision and documents; saves create
 commits and atomically update the ref, with revision checks for concurrent changes.
 Prefer bare repositories for writable ACL sources; Git's normal restrictions on

@@ -102,9 +102,9 @@ export ORION_KEY_MATERIAL_PASSWORD='choose-a-local-development-password'
 make init-server
 ```
 
-`init-server` starts the server with `--create-if-missing`. Use it to initialize a
-new installation, not to replace missing keys in an existing installation. Keep
-the password for subsequent starts and follow the
+`init-server` starts the server with `--create-if-missing` to initialize missing
+`orion.xml` and key material. Use it for a new installation. Keep the password
+for subsequent starts and follow the
 [key-material backup guide](docs/key-material-backup-and-restore.md).
 
 Gradle prints the paths to the owner-only `server.log` and `server.err.log` files.

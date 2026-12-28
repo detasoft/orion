@@ -64,7 +64,7 @@ public final class BootstrapContext implements AutoCloseable {
             openedFactory = new GitRepositoryFactory(storage, environment,
                     ConfigurationContext.baseDirectory(configuration, environment));
             factory = openedFactory;
-            xml = ConfigurationBootstrap.open(configuration, factory, repositories);
+            xml = ConfigurationBootstrap.open(configuration, factory, repositories, createIfMissing);
             keyMaterial = KeyMaterialBootstrap.open(configuration, environment, factory, repositories,
                     createIfMissing, events);
             configurationStorage = xml;

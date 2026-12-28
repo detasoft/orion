@@ -11,7 +11,6 @@ import pro.deta.orion.keymaterial.*;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.auth.DefaultAccessControl;
-import pro.deta.orion.bootstrap.config.*;
 import pro.deta.orion.schema.orion.*;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.transport.git.ConfiguredStorageManagement;
@@ -45,7 +44,7 @@ final class StorageManagementFixture {
         User admin = new User("admin", "", "", "", List.of(), List.of(), root.grants());
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(
                 new AccessControl(List.of(root, admin), List.of(), List.of())), orgs);
-        TestConfiguration configuration = new TestConfiguration(events, new BootstrapConfiguration(), material);
+        TestConfiguration configuration = new TestConfiguration(events, material);
         configuration.publish(document, Optional.of("v1"));
         return configuration;
     }

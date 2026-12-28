@@ -27,7 +27,6 @@ import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.schema.acl.AccessControl;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.util.VcRevision;
@@ -50,8 +49,7 @@ class AcmeConfigurationTest {
                 modification.generateKey("other-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 3072);
                 modification.commit(VcChangeDescription.EMPTY);
             }
-            BootstrapConfiguration bootstrap = new BootstrapConfiguration();
-            TestConfiguration desired = new TestConfiguration(events, bootstrap,
+            TestConfiguration desired = new TestConfiguration(events,
                     owner);
             desired.publish(initial, Optional.of("r1"));
             ConfigurationSecrets secrets = new ConfigurationSecrets(
@@ -72,7 +70,7 @@ class AcmeConfigurationTest {
     @ValueSource(longs = {0, 1})
     void enablesExistingShorthandDirectoryWithoutReplacingItsAccountKeyReference(long version) throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            TestConfiguration desired = new TestConfiguration(events, new BootstrapConfiguration(), owner);
+            TestConfiguration desired = new TestConfiguration(events, owner);
             OrionAcmeConfiguration acme = new OrionAcmeConfiguration(false,
                     URI.create("acme://letsencrypt.org/staging"), "admin@example.test", List.of("example.test"),
                     null, Optional.of(new KeyMaterialId("account", version)),
@@ -115,8 +113,7 @@ class AcmeConfigurationTest {
         OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
         OrionDocument saved;
         try (OrionKeyMaterial owner = owner(store)) {
-            BootstrapConfiguration bootstrap = new BootstrapConfiguration();
-            TestConfiguration desired = new TestConfiguration(events, bootstrap, owner);
+            TestConfiguration desired = new TestConfiguration(events, owner);
             desired.publish(initial, Optional.of("r1"));
             ConfigurationSecrets secrets = new ConfigurationSecrets(
                     () -> desired.editor().current().result()
@@ -148,7 +145,7 @@ class AcmeConfigurationTest {
     @Test
     void replacingEabDoesNotOverwriteACredentialsSecretUsedByAnS3Connection() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            TestConfiguration desired = new TestConfiguration(events, new BootstrapConfiguration(), owner);
+            TestConfiguration desired = new TestConfiguration(events, owner);
             desired.publish(OrionDocument.withAccessControl(new AccessControl()), Optional.of("r1"));
             ConfigurationSecrets secrets = new ConfigurationSecrets(
                     () -> desired.editor().current().result()
@@ -177,7 +174,7 @@ class AcmeConfigurationTest {
     @Test
     void rejectsIncompleteEabAndAllowsLetsEncryptWithoutIt() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            TestConfiguration desired = new TestConfiguration(events, new BootstrapConfiguration(), owner);
+            TestConfiguration desired = new TestConfiguration(events, owner);
             OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
             desired.publish(initial, Optional.of("r1"));
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(),

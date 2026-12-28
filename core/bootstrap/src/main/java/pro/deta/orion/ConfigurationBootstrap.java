@@ -16,9 +16,9 @@ public final class ConfigurationBootstrap {
     }
 
     public static BlobOrionConfigurationStorage open(BootstrapConfiguration configuration,
-            GitRepositoryFactory factory, GitRepositories repositories) {
+            GitRepositoryFactory factory, GitRepositories repositories, boolean createIfMissing) {
         BootstrapConfigurationSourceConfig source = configuration.getBootstrap().getConfiguration();
-        Optional<GitFile> gitFile = source.isCreateDefaultIfMissing()
+        Optional<GitFile> gitFile = createIfMissing
                 ? factory.initializeBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories)
                 : factory.openBootstrap(GitRepositoryFactory.CONFIGURATION_SOURCE, source, repositories);
         return storage(gitFile.orElseThrow(

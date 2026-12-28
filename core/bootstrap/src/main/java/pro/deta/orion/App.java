@@ -88,6 +88,7 @@ public class App {
                 KeyPairProvider sshHostKeys = bootstrap.sshHostKeys(sshHostKeyAliases(configuration));
                 OrionComponent orionComponent = DaggerOrionComponent.builder()
                         .bootstrapConfiguration(configuration)
+                        .createIfMissing(options.createIfMissing())
                         .rootPasswordReset(options.rootPasswordReset())
                         .keyMaterial(bootstrap.keyMaterial())
                         .sshHostKeyProvider(sshHostKeys)

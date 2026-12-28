@@ -8,7 +8,6 @@ threadPoolSize = 10
 location = "local:orion"
 ref = "refs/heads/main"
 path = "orion.xml"
-createDefaultIfMissing = true
 
 [bootstrap.keyMaterial]
 location = "local:orion"

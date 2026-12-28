@@ -73,7 +73,6 @@ class S3BootstrapRestartIT {
             Map<String, String> environment = Map.of(
                     PASSWORD_ENV, "bootstrap-test-password", "S3_BOOTSTRAP_SECRET", s3.secretAccessKey());
             BootstrapConfiguration configuration = configuration(s3, tempDir);
-            configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
             InMemoryBlobStorage materialStore = new InMemoryBlobStorage(
                             materialBytes(configuration, environment), false, testRuntime.events());
             byte[] payload = "preseeded S3 server identity".getBytes(StandardCharsets.UTF_8);
@@ -175,12 +174,11 @@ class S3BootstrapRestartIT {
 
             Path firstRoot = Files.createDirectory(tempDir.resolve("first"));
             BootstrapConfiguration first = configuration(s3, firstRoot);
-            first.getBootstrap().getConfiguration().setCreateDefaultIfMissing(true);
             pro.deta.orion.event.OrionEventManager bootstrapEvents2 =
                     new pro.deta.orion.event.OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(first, environment,
                     true, bootstrapEvents2)) {
-                OrionComponent component = runtimeComponent(first, bootstrap, bootstrapEvents2);
+                OrionComponent component = runtimeComponent(first, bootstrap, bootstrapEvents2, true);
                 OrionApplicationLifecycle lifecycle = component.orionApplicationLifecycle();
                 try {
                     assertThat(lifecycle.runApplication()).isEqualTo(RUNNING);
@@ -230,7 +228,6 @@ class S3BootstrapRestartIT {
             Path freshRoot = Files.createDirectory(tempDir.resolve("restarted"));
             assertThat(freshRoot).isEmptyDirectory();
             BootstrapConfiguration restarted = configuration(s3, freshRoot);
-            restarted.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
             pro.deta.orion.event.OrionEventManager bootstrapEvents3 =
                     new pro.deta.orion.event.OrionEventManager();
             try (BootstrapContext bootstrap = BootstrapContext.open(restarted, environment,

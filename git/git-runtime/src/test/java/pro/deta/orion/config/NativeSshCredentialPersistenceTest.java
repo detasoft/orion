@@ -16,7 +16,6 @@ import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.acl.AccessControlAccess;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.internal.ChangeMetadata;
 import java.io.ByteArrayOutputStream;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -137,7 +136,7 @@ class NativeSshCredentialPersistenceTest {
                 new OrionPasswordHashingService(),
                 new RootPasswordReset(false),
                 new OrionKeyMaterial().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
-                new BootstrapConfiguration(),
+                true,
                 editor);
     }
 }

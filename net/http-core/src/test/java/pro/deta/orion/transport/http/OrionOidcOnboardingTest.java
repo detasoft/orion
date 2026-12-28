@@ -1495,7 +1495,7 @@ class OrionOidcOnboardingTest {
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
                             material.selectSigningKeys(List.of(descriptor)),
-                            new pro.deta.orion.bootstrap.config.BootstrapConfiguration(),
+                            true,
                             editor);
             editor.onStart();
             acl.onStart();

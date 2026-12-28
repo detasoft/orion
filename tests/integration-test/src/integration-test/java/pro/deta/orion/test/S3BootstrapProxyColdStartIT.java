@@ -73,7 +73,6 @@ class S3BootstrapProxyColdStartIT {
             configuration.getStorage().setEndpoint(s3.endpoint());
             configuration.getStorage().setAuth(Map.of("accessKeyId", s3.accessKeyId(),
                     "secretAccessKey", "env:S3_BOOTSTRAP_SECRET"));
-            configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
             configuration.getBootstrap().getConfiguration().setRef(REF);
             configuration.getBootstrap().getConfiguration().setPath(CONFIGURATION_PATH);
             configuration.getBootstrap().getKeyMaterial().setRef(REF);

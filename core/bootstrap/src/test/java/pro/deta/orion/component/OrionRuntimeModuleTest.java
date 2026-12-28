@@ -277,7 +277,8 @@ class OrionRuntimeModuleTest {
         testRuntime.own(repositories);
         OrionComponent component = DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
-                .configurationStorage(ConfigurationBootstrap.open(configuration, factory, repositories))
+                .createIfMissing(true)
+                .configurationStorage(ConfigurationBootstrap.open(configuration, factory, repositories, true))
                 .rootPasswordReset(new RootPasswordReset(false))
                 .keyMaterial(new OrionKeyMaterial().selectSigningKeys(
                         KeyMaterialBootstrap.signingKeys(configuration.getBootstrap().getKeyMaterial())))
@@ -390,7 +391,8 @@ class OrionRuntimeModuleTest {
                 ConfigurationContext.baseDirectory(configuration, Map.of()));
         testRuntime.own(factory);
         testRuntime.own(repositories);
-        BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(configuration, factory, repositories);
+        BlobOrionConfigurationStorage storage =
+                ConfigurationBootstrap.open(configuration, factory, repositories, true);
         testRuntime.own(storage);
         return storage;
     }

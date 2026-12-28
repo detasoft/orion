@@ -1,8 +1,8 @@
 package pro.deta.orion.acl;
 
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.config.*;
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.internal.UserEmail;
@@ -68,7 +68,7 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
     private final OrionPasswordHashingService orionPasswordHashingService;
     private final RootPasswordReset rootPasswordReset;
     private final OrionConfigurationEditor editor;
-    private final boolean createDefaultIfMissing;
+    private final boolean createIfMissing;
     private final JwtAccessTokenService jwtAccessTokenService;
     private final AtomicReference<char[]> plainRootToken = new AtomicReference<>();
 
@@ -77,12 +77,11 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
             OrionPasswordHashingService orionPasswordHashingService,
             RootPasswordReset rootPasswordReset,
             OrionKeyMaterial keyMaterial,
-            BootstrapConfiguration bootstrapConfiguration,
+            @Named("createIfMissing") boolean createIfMissing,
             OrionConfigurationEditor editor) {
         this.orionPasswordHashingService = orionPasswordHashingService;
         this.rootPasswordReset = rootPasswordReset;
-        this.createDefaultIfMissing = bootstrapConfiguration.getBootstrap().getConfiguration()
-                .isCreateDefaultIfMissing();
+        this.createIfMissing = createIfMissing;
         this.editor = editor;
         this.jwtAccessTokenService = new JwtAccessTokenService(keyMaterial);
     }
@@ -109,7 +108,7 @@ public class OrionAccessControlServiceImpl implements OrionAccessControlService,
                     if (failure.code() != Result.FailureCode.NOT_FOUND) {
                         throw new IllegalStateException("Cannot load configuration", failure.throwable());
                     }
-                    if (!createDefaultIfMissing) {
+                    if (!createIfMissing) {
                         throw new IllegalStateException(
                                 "ACL not found and default ACL creation is disabled.");
                     }

@@ -177,7 +177,7 @@ class AppOptionsTest {
     }
 
     @Test
-    void createsMissingMaterialOnlyWhenRequestedAndForwardsServiceFlag() {
+    void requestsBootstrapCreationOnlyWhenSpecifiedAndForwardsServiceFlag() {
         assertFalse(AppOptions.parse(new String[]{"run"}).createIfMissing());
         for (String[] arguments : java.util.List.of(
                 new String[]{"--create-if-missing"},
@@ -297,6 +297,7 @@ class AppOptionsTest {
         assertTrue(usage.contains("verify"));
         assertTrue(usage.contains("--reset-root-pass"));
         assertTrue(usage.contains("--create-if-missing"));
+        assertTrue(usage.contains("Create missing orion.xml and key material."));
         assertTrue(usage.contains("--root-pass-file"));
         assertFalse(usage.contains("Usage: orion verify [options]"));
     }
@@ -338,11 +339,11 @@ class AppOptionsTest {
     }
 
     @Test
-    void rejectsDuplicateOrUnsupportedMaterialCreationFlag() {
+    void rejectsDuplicateOrUnsupportedBootstrapCreationFlag() {
         IllegalArgumentException duplicate = assertThrows(
                 IllegalArgumentException.class,
                 () -> AppOptions.parse(new String[]{"--create-if-missing", "--create-if-missing"}));
-        assertEquals("Key material creation is already requested", duplicate.getMessage());
+        assertEquals("Duplicate --create-if-missing option", duplicate.getMessage());
         for (String command : java.util.List.of("stop", "status", "verify")) {
             assertThrows(IllegalArgumentException.class,
                     () -> AppOptions.parse(new String[]{command, "--create-if-missing"}, Map.of()));

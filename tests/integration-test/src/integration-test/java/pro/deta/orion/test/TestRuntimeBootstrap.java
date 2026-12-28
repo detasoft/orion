@@ -101,6 +101,7 @@ final class TestRuntimeBootstrap {
                 configuration.getBootstrap().getConfiguration(), repositories).orElseThrow();
         return DaggerOrionComponent.builder()
                 .bootstrapConfiguration(configuration)
+                .createIfMissing(true)
                 .configurationStorage(ConfigurationBootstrap.storage(file))
                 .rootPasswordReset(rootPasswordReset)
                 .keyMaterial(material.selectSigningKeys(

@@ -57,6 +57,7 @@ public interface OrionComponent {
     interface Builder {
         OrionComponent build();
         @BindsInstance Builder bootstrapConfiguration(BootstrapConfiguration configuration);
+        @BindsInstance Builder createIfMissing(@Named("createIfMissing") boolean createIfMissing);
         @BindsInstance Builder rootPasswordReset(RootPasswordReset rootPasswordReset);
         @BindsInstance Builder configurationStorage(OrionVersionedConfigurationStorage storage);
         @BindsInstance Builder keyMaterial(OrionKeyMaterial material);

@@ -53,7 +53,6 @@ class OrionConfigurationBootstrapShapeTest {
                     location: git+https://config.example/orion.git
                     ref: refs/heads/configuration
                     path: acl/orion.xml
-                    createDefaultIfMissing: false
                     auth:
                       credentialKind: token
                       credential: env:ORION_CONFIG_TOKEN
@@ -109,7 +108,6 @@ class OrionConfigurationBootstrapShapeTest {
                 "refs/heads/configuration",
                 configuration.getBootstrap().getConfiguration().selectedRef());
         assertEquals("acl/orion.xml", configuration.getBootstrap().getConfiguration().getPath());
-        assertFalse(configuration.getBootstrap().getConfiguration().isCreateDefaultIfMissing());
         assertEquals(
                 "env:ORION_CONFIG_TOKEN",
                 configuration.getBootstrap().getConfiguration().getAuth().get("credential"));

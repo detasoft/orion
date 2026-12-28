@@ -789,7 +789,7 @@ class OrionAdminProxyMutationTest {
                             new OrionPasswordHashingService(),
                             new RootPasswordReset(false),
                             material.selectSigningKeys(List.of(signing)),
-                            new pro.deta.orion.bootstrap.config.BootstrapConfiguration(),
+                            true,
                             editor);
             editor.onStart();
             acl.onStart();

@@ -61,7 +61,6 @@ class RuntimeHttpAdminRemoteGitSshAclIT {
     @Test
     void postAccessControlUpdatesRemoteGitSshStorageAndSurvivesRestart() throws Exception {
         var configuration = RuntimeHttpTestSupport.httpOnlyConfiguration(tempDir.resolve("target"));
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         configuration.getBootstrap().getKeyMaterial().setPassword("env:" + PASSWORD_ENV);
         var environment = Map.of(PASSWORD_ENV, "bootstrap-test-password");
         byte[] material = materialBytes(configuration, environment);

@@ -111,7 +111,6 @@ class NativeGitOrionConfigurationStorageTest {
         BootstrapConfigurationSourceConfig configuration = config();
         configuration.setLocation("local:team%2Frepo");
         configuration.setRef("configuration");
-        configuration.setCreateDefaultIfMissing(false);
         GitFile configurationFile = factory.openBootstrap(
                 GitRepositoryFactory.CONFIGURATION_SOURCE, configuration, repositories).orElseThrow();
         assertThat(repositories.find("bootstrap-config").valueOrFailure("configuration").repositoryId().name())

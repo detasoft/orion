@@ -71,8 +71,8 @@ material not yet present must not be activated.
 
 1. Restore the selected material bytes first, without generating replacement
    keys. Preserve the store's protected file permissions or remote access policy.
-   Do not pass `--create-if-missing` during recovery: it is only for deliberate
-   first-time provisioning.
+   Omit `--create-if-missing` during recovery so a missing `orion.xml` or key
+   store stops startup before Orion can generate replacements.
 2. Restore the matching bootstrap configuration and pinned `orion.xml` snapshot.
    Validate the pair in an isolated runtime using the same password source and
    without `--create-if-missing`. Check the selected signing identity, retained

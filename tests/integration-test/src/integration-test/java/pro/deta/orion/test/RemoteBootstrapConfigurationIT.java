@@ -65,7 +65,6 @@ class RemoteBootstrapConfigurationIT {
             config.getTransport().getSsh().setEnabled(true);
             config.getTransport().getGit().setEnabled(true);
         });
-        target.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         target.getBootstrap().getKeyMaterial().setPassword("env:" + PASSWORD_ENV);
 
         try (var upstream = RuntimeHttpTestSupport.start(upstreamConfiguration)) {
@@ -197,7 +196,6 @@ class RemoteBootstrapConfigurationIT {
         var materialUpstream = RuntimeHttpTestSupport.httpOnlyConfiguration(
                 tempDir.resolve("material-upstream"), config -> config.getTransport().getSsh().setEnabled(true));
         var target = RuntimeHttpTestSupport.httpOnlyConfiguration(tempDir.resolve("target"));
-        target.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         target.getBootstrap().getKeyMaterial().setPassword("env:" + PASSWORD_ENV);
         try (var configurationServer = RuntimeHttpTestSupport.start(configurationUpstream);
              var materialServer = RuntimeHttpTestSupport.start(materialUpstream)) {
@@ -375,7 +373,7 @@ class RemoteBootstrapConfigurationIT {
                         "baseDir", bootstrap.getBaseDir(),
                         "configuration", Map.of(
                                 "location", acl.getLocation(), "ref", acl.getRef(), "path", acl.getPath(),
-                                "auth", acl.getAuth(), "createDefaultIfMissing", false),
+                                "auth", acl.getAuth()),
                         "keyMaterial", Map.of(
                                 "location", material.getLocation(), "ref", material.getRef(),
                                 "path", material.getPath(), "auth", material.getAuth(),

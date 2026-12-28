@@ -4,7 +4,6 @@ import lombok.Data;
 
 @Data
 public class BootstrapConfigurationSourceConfig extends BootstrapSourceConfig {
-    private boolean createDefaultIfMissing = true;
     private String branch;
 
     public BootstrapConfigurationSourceConfig() {

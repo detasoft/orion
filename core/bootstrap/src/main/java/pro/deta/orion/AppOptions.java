@@ -82,7 +82,7 @@ record AppOptions(
                 Options for run, start, and restart:
                   -c, --config <location>  Read configuration from a file path or classpath:// resource.
                   --reset-root-pass        Generate and persist a new privileged root password.
-                  --create-if-missing      Create key material on first start only when explicitly requested.
+                  --create-if-missing      Create missing orion.xml and key material.
                   --root-pass-file <path>  Write the generated root password to an owner-only file
                                            instead of printing it.
                   --base-dir <path>        Override the bootstrap data directory.
@@ -142,7 +142,7 @@ record AppOptions(
                 }
                 case "--create-if-missing" -> {
                     if (createIfMissing) {
-                        throw new IllegalArgumentException("Key material creation is already requested");
+                        throw new IllegalArgumentException("Duplicate --create-if-missing option");
                     }
                     createIfMissing = true;
                 }

@@ -42,7 +42,6 @@ import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.schema.acl.AccessControl;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,8 +62,7 @@ class AcmeCertificateSettingsTest {
                 modification.commit(VcChangeDescription.EMPTY);
             }
             KeyMaterialId reference = new KeyMaterialId("existing-account", 1);
-            BootstrapConfiguration bootstrap = new BootstrapConfiguration();
-            TestConfiguration desired = new TestConfiguration(events, bootstrap,
+            TestConfiguration desired = new TestConfiguration(events,
                     owner);
             desired.publish(OrionDocument.withAccessControl(new AccessControl()), Optional.of("r1"));
             ConfigurationSecrets secrets = new ConfigurationSecrets(
@@ -141,8 +139,7 @@ class AcmeCertificateSettingsTest {
     @Test
     void savesThroughTheConfigurationRepositoryAndRejectsStaleRevisions() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            BootstrapConfiguration bootstrap = new BootstrapConfiguration();
-            TestConfiguration desired = new TestConfiguration(events, bootstrap,
+            TestConfiguration desired = new TestConfiguration(events,
                     owner);
             desired.publish(OrionDocument.withAccessControl(new AccessControl()), Optional.of("r1"));
             ConfigurationSecrets secrets = new ConfigurationSecrets(

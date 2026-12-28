@@ -572,7 +572,7 @@ class AcmeCertificateServiceTest {
                     configured.serverIssuerTrustAnchor(), configured.clientAuthentication(), List.of(), configured.acme());
             OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                     Optional.of(latest), List.of(), List.of(), List.of(), List.of(), List.of()), List.of());
-            TestConfiguration desired = new TestConfiguration(events, bootstrap(), owner);
+            TestConfiguration desired = new TestConfiguration(events, owner);
             desired.publish(document, Optional.of("first"));
             AcmeCertificateService reader = new AcmeCertificateService(desired.editor(), owner, null, null, events.executor());
             assertThat(reader.savedCertificate().orElseThrow().certificateChain()).containsExactly(first);
@@ -605,7 +605,7 @@ class AcmeCertificateServiceTest {
                     desired.editor(), owner, new RecordingIssuer(false), null, events.executor());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
-            TestConfiguration listener = latest ? new TestConfiguration(events, bootstrap, owner) : desired;
+            TestConfiguration listener = latest ? new TestConfiguration(events, owner) : desired;
             if (latest) {
                 OrionHttpsConfiguration unpinned = new OrionHttpsConfiguration(true, https.address(), availablePort,
                         https.publicUrl(), Optional.of(new KeyMaterialId(https.identity().orElseThrow().alias(), 0)),

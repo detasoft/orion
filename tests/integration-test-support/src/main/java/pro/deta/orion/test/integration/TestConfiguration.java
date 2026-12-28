@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.List;
 import pro.deta.orion.acl.OrionAccessControlServiceImpl;
 import pro.deta.orion.acl.RootPasswordReset;
-import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.config.ConfigurationChanged;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionConfigurationConcurrentUpdateException;
@@ -39,16 +38,16 @@ public final class TestConfiguration implements AutoCloseable {
     private final OrionKeyMaterial material;
 
     public TestConfiguration(OrionTestRuntime events) {
-        this(events, new BootstrapConfiguration(), defaultMaterial(events));
+        this(events, defaultMaterial(events));
     }
 
-    public TestConfiguration(OrionTestRuntime events, BootstrapConfiguration bootstrap, OrionKeyMaterial material) {
+    public TestConfiguration(OrionTestRuntime events, OrionKeyMaterial material) {
         this.events = events;
         this.material = material;
         editor = new OrionConfigurationEditor(storage, material, events.events());
         material.selectSigningKeys(List.of(new KeyMaterialId("signing", 1)));
         acl = new OrionAccessControlServiceImpl(new OrionPasswordHashingService(), new RootPasswordReset(false),
-                material, bootstrap, editor);
+                material, true, editor);
         events.own(this);
         editor.onStart();
         acl.onStart();

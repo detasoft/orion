@@ -138,7 +138,6 @@ class BootstrapProxyTransportIT {
         BootstrapConfiguration configuration = RuntimeHttpTestSupport.httpOnlyConfiguration(
                 tempDir.resolve("proxy"));
         configuration.getBootstrap().getKeyMaterial().setPassword("env:" + PASSWORD_ENV);
-        configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
 
         var upstream = RuntimeHttpTestSupport.start(upstreamConfiguration);
         boolean stopped = false;

@@ -28,7 +28,6 @@ import pro.deta.orion.schema.acl.Grant;
 import pro.deta.orion.schema.acl.GrantExpression;
 import pro.deta.orion.schema.acl.GrantKey;
 import pro.deta.orion.schema.acl.User;
-import pro.deta.orion.bootstrap.config.*;
 import pro.deta.orion.schema.orion.v2.*;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Result;
@@ -84,7 +83,7 @@ class ConfiguredStorageManagementTest {
                         new OrionPasswordHashingService(),
                         new RootPasswordReset(false),
                         new OrionKeyMaterial().selectSigningKeys(List.of(new KeyMaterialId("signing", 1))),
-                        new BootstrapConfiguration(),
+                        true,
                         editor);
         editor.onStart();
         acl.onStart();
