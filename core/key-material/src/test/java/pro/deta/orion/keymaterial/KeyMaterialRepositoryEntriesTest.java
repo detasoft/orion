@@ -73,8 +73,8 @@ class KeyMaterialRepositoryEntriesTest {
         CountDownLatch releasePreparation = new CountDownLatch(1);
         KeyMaterialStorageCertificateFactory factory = new KeyMaterialStorageCertificateFactory() {
             @Override
-            public X509Certificate create(String alias, String purpose, KeyPair keyPair)
-                    throws GeneralSecurityException {
+            X509Certificate create(String alias, String purpose, KeyMaterialAlgorithm algorithm,
+                    KeyPair keyPair) throws GeneralSecurityException {
                 preparationStarted.countDown();
                 try {
                     if (!releasePreparation.await(10, TimeUnit.SECONDS)) {
@@ -84,7 +84,7 @@ class KeyMaterialRepositoryEntriesTest {
                     Thread.currentThread().interrupt();
                     throw new GeneralSecurityException("Preparation interrupted", interrupted);
                 }
-                return super.create(alias, purpose, keyPair);
+                return super.create(alias, purpose, algorithm, keyPair);
             }
         };
         try (KeyMaterialOptions options = options();

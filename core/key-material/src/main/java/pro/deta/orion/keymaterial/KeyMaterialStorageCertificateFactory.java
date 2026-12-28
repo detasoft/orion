@@ -24,18 +24,18 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
-import java.util.Locale;
 
-public class KeyMaterialStorageCertificateFactory {
+/** Issues the self-signed certificate that PKCS12 needs to store a private key without an issued chain. */
+class KeyMaterialStorageCertificateFactory {
     private final Clock clock;
     private final Duration validity;
     private final SecureRandom secureRandom;
 
-    public KeyMaterialStorageCertificateFactory() {
+    KeyMaterialStorageCertificateFactory() {
         this(Clock.systemUTC(), KeyMaterialConstants.DEFAULT_STORAGE_CERTIFICATE_VALIDITY);
     }
 
-    public KeyMaterialStorageCertificateFactory(Clock clock, Duration validity) {
+    KeyMaterialStorageCertificateFactory(Clock clock, Duration validity) {
         this(clock, validity, new SecureRandom());
     }
 
@@ -54,7 +54,8 @@ public class KeyMaterialStorageCertificateFactory {
         this.secureRandom = secureRandom;
     }
 
-    public X509Certificate create(String alias, String purpose, KeyPair keyPair) throws GeneralSecurityException {
+    X509Certificate create(String alias, String purpose, KeyMaterialAlgorithm algorithm, KeyPair keyPair)
+            throws GeneralSecurityException {
         if (alias == null || alias.isBlank()) {
             throw new IllegalArgumentException("Key material alias must not be empty");
         }
@@ -77,7 +78,7 @@ public class KeyMaterialStorageCertificateFactory {
         try {
             builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
             builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
-            ContentSigner signer = new JcaContentSignerBuilder(signatureAlgorithm(keyPair))
+            ContentSigner signer = new JcaContentSignerBuilder(algorithm.requireSignatureAlgorithm())
                     .build(keyPair.getPrivate());
             X509Certificate certificate = new JcaX509CertificateConverter()
                     .getCertificate(builder.build(signer));
@@ -102,21 +103,5 @@ public class KeyMaterialStorageCertificateFactory {
 
     private BigInteger serialNumber() {
         return new BigInteger(KeyMaterialConstants.STORAGE_CERTIFICATE_SERIAL_BITS, secureRandom).add(BigInteger.ONE);
-    }
-
-    private static String signatureAlgorithm(KeyPair keyPair) {
-        String algorithm = keyPair.getPrivate().getAlgorithm().toUpperCase(Locale.ROOT);
-        if (algorithm.contains(KeyMaterialConstants.RSA_ALGORITHM)) {
-            return KeyMaterialConstants.SHA256_WITH_RSA_SIGNATURE;
-        }
-        if (algorithm.equals(KeyMaterialConstants.EC_ALGORITHM)
-                || algorithm.contains(KeyMaterialConstants.ECDSA_ALGORITHM_FRAGMENT)) {
-            return KeyMaterialConstants.SHA256_WITH_ECDSA_SIGNATURE;
-        }
-        if (algorithm.contains(KeyMaterialConstants.ED25519_ALGORITHM)
-                || algorithm.contains(KeyMaterialConstants.EDDSA_ALGORITHM_FRAGMENT)) {
-            return KeyMaterialConstants.ED25519_ALGORITHM;
-        }
-        throw new IllegalArgumentException("Unsupported storage certificate key algorithm: " + keyPair.getPrivate().getAlgorithm());
     }
 }

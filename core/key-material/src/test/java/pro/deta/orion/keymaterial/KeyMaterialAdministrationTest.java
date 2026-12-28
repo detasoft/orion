@@ -61,6 +61,16 @@ class KeyMaterialAdministrationTest {
     }
 
     @Test
+    void rejectsAnInvalidCombinationWhenTheDraftIsCreated() throws Exception {
+        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events));
+             KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
+            assertThatThrownBy(() -> modification.material("cipher",
+                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.RSA))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("AES");
+        }
+    }
+
+    @Test
     void generatesAndPersistsSeparateAccountAndTlsKeys() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         byte[] publicKey;
