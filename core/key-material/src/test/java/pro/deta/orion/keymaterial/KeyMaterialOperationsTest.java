@@ -492,7 +492,7 @@ class KeyMaterialOperationsTest {
     @Test
     void sealsConfigurationEnvelopeAcrossMaterialReload() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        KeyMaterialId cipher = new KeyMaterialId("configuration-v1", 1);
+        KeyMaterialId cipher = new KeyMaterialId("Configuration-v1", 1);
         ConfigurationSecretContext context = new ConfigurationSecretContext("github-token", "access-token");
         byte[] plaintext = "database-password".getBytes(StandardCharsets.UTF_8);
         ConfigurationSecretEnvelopeCodec codec = new ConfigurationSecretEnvelopeCodec();
@@ -519,6 +519,10 @@ class KeyMaterialOperationsTest {
             assertThat(envelope.ciphertext()).isNotEqualTo(plaintext);
             assertThat(reloaded.open(cipher, envelope, context))
                     .isEqualTo(plaintext);
+            KeyMaterialId lowerCase = new KeyMaterialId("configuration-v1", cipher.version());
+            assertSecretFailure(
+                    () -> reloaded.open(lowerCase, envelope, context),
+                    ConfigurationSecretException.Reason.MATERIAL_MISMATCH);
         }
     }
 
