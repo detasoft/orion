@@ -456,13 +456,13 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
                 requireOpen();
                 if (isAccepted(target)) {
                     bytes = codec.encode(keyStore);
-                    return new KeyMaterialOperation(this, sourceRevision, codec.decode(bytes), sourceMissing);
+                    return new KeyMaterialOperation(this, sourceRevision, codec.decode(bytes));
                 }
             }
             try (BlobStorageOperations operation = source.open(target)) {
                 bytes = readAvailableBytes(operation);
                 KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation.revision(), snapshot, bytes == null);
+                return new KeyMaterialOperation(this, operation.revision(), snapshot);
             }
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
@@ -471,6 +471,14 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         } finally {
             if (bytes != null) Arrays.fill(bytes, (byte) 0);
         }
+    }
+
+    /** Starts the store when the accepted revision has no file; a file without keys is not missing. */
+    public synchronized Optional<KeyMaterialOperation> openIfMissing()
+            throws IOException, GeneralSecurityException {
+        requireOpen();
+        if (!sourceMissing) return Optional.empty();
+        return Optional.of(new KeyMaterialOperation(this, sourceRevision, codec.create()));
     }
 
     /** Latest and the accepted revision start from a copy of the accepted store, not from the source. */

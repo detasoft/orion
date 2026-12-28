@@ -16,6 +16,7 @@ import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.util.VcModificationException;
 
+import java.security.GeneralSecurityException;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.Date;
@@ -352,8 +353,9 @@ class GitBlobStorageTest {
         GitBlobStorage source = fixture.store();
         VcRevision.Stored base = new VcRevision.Stored(fixture.repository().refs().get(REF));
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
-             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
-                     source, new KeyMaterialCodec(options), testRuntime.events()))) {
+             KeyMaterialRepository keys = new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), testRuntime.events());
+             OrionKeyMaterial material = OrionKeyMaterial.open(keys)) {
             assertThat(material.revision()).isEqualTo(base.value());
             NativeGitRepository repository = fixture.repository();
             GitRef branch = repository.ref(REF);
@@ -367,9 +369,8 @@ class GitBlobStorageTest {
             assertThat(current).isNotEqualTo(base);
             assertThat(material.revision()).isEqualTo(base.value());
             KeyMaterialId signing = new KeyMaterialId("signing", 1);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
+            try (KeyMaterialOperation modification = keys.openIfMissing().orElseThrow()) {
                 assertThat(modification.revision()).isEqualTo(base);
-                assertThat(modification.sourceMissing()).isTrue();
                 modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
                         KeyMaterialAlgorithm.RSA).generate(2048);
                 modification.commit(VcChangeDescription.EMPTY);
@@ -377,11 +378,40 @@ class GitBlobStorageTest {
             try (KeyMaterialOperation saved = material.open(new VcRevision.Latest())) {
                 assertThat(saved.revision()).isEqualTo(new VcRevision.Stored(material.revision())).isNotEqualTo(base);
                 assertThat(source.isCurrent(saved.revision())).isTrue();
-                assertThat(saved.sourceMissing()).isFalse();
             }
+            assertThat(keys.openIfMissing()).isEmpty();
             assertThat(material.contains(signing)).isTrue();
             assertThat(readGit(fixture.repository(), "orion.xml"))
                     .isEqualTo(bytes("updated configuration"));
+        }
+    }
+
+    @Test
+    void doesNotStartTheStoreAgainWhenTheFileOfADeletedKeyDisappears() throws Exception {
+        Fixture fixture = fixture(Map.of("orion.xml", bytes("configuration")));
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
+             KeyMaterialRepository keys = new KeyMaterialRepository(
+                     fixture.store(), new KeyMaterialCodec(options), testRuntime.events())) {
+            try (KeyMaterialOperation modification = keys.openIfMissing().orElseThrow()) {
+                modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA).generate(2048);
+                modification.delete("signing");
+                modification.commit(VcChangeDescription.EMPTY);
+            }
+            String accepted = keys.revision();
+            GitRef branch = fixture.repository().ref(REF);
+            VcRevision.Stored removed;
+            try (GitFileAccess files = branch.open()) {
+                files.entry(MATERIAL_PATH).delete();
+                removed = files.commit(VcChangeDescription.EMPTY);
+                branch.update(files.baseRevision(), removed);
+            }
+            testRuntime.awaitEvents();
+
+            assertThatThrownBy(() -> keys.reload(removed.value())).isInstanceOf(GeneralSecurityException.class)
+                    .hasMessageContaining("history was replaced or removed");
+            assertThat(keys.revision()).isEqualTo(accepted);
+            assertThat(keys.openIfMissing()).isEmpty();
         }
     }
 

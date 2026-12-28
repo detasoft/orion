@@ -4,7 +4,6 @@ import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.util.VcRevision;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.git.fileapi.GitFile;
@@ -67,18 +66,22 @@ public final class KeyMaterialBootstrap {
                     ? new GitBlobStorage(gitSource.orElseThrow())
                     : resolver.resolveSource(resolveAgainstBaseDirectory(
                             material.getLocation(), baseDirectory, "location"), events);
-            OrionKeyMaterial keys = OrionKeyMaterial.open(
-                    new KeyMaterialRepository(store, new KeyMaterialCodec(options), events));
-            try (KeyMaterialOperation modification = keys.open(new VcRevision.Latest())) {
-                if (modification.sourceMissing()) {
-                    if (!createIfMissing) {
-                        throw new GeneralSecurityException(
-                                "Key material store is missing and creation was not requested");
+            KeyMaterialRepository repository = new KeyMaterialRepository(
+                    store, new KeyMaterialCodec(options), events);
+            OrionKeyMaterial keys = OrionKeyMaterial.open(repository);
+            try {
+                Optional<KeyMaterialOperation> creation = repository.openIfMissing();
+                if (creation.isPresent()) {
+                    try (KeyMaterialOperation modification = creation.orElseThrow()) {
+                        if (!createIfMissing) {
+                            throw new GeneralSecurityException(
+                                    "Key material store is missing and creation was not requested");
+                        }
+                        modification.material(signingAlias,
+                                Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
+                                .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                        modification.commit(VcChangeDescription.EMPTY);
                     }
-                    modification.material(signingAlias,
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                    modification.commit(VcChangeDescription.EMPTY);
                 }
                 KeyMaterialId activeKey = keys.resolve(new KeyMaterialId(signingAlias, 0));
                 keys.require(activeKey, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);

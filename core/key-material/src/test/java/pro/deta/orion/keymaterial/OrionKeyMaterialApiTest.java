@@ -425,7 +425,6 @@ class OrionKeyMaterialApiTest {
             modification.material(("ssh"), Set.of((KeyMaterialPurpose.SSH_HOST)), KeyMaterialAlgorithm.RSA)
                     .generate(2048);
 
-            assertThat(modification.sourceMissing()).isFalse();
             assertThat(material.revision()).isEqualTo("1");
             assertThat(modification.revision()).isEqualTo(new VcRevision.Stored("1"));
             assertThat(material.contains(SIGNING)).isFalse();
