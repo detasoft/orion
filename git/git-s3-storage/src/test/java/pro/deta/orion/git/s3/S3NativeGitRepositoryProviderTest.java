@@ -37,6 +37,21 @@ class S3NativeGitRepositoryProviderTest {
     Path directory;
 
     @Test
+    void createConflictLeavesRepositoryUnopenedUntilExplicitLookup() throws Exception {
+        try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
+             GitProjectConfiguration first = provider(wire);
+             GitProjectConfiguration second = provider(wire)) {
+            assertThat(second.exists("repo")).isFalse();
+            first.create("repo").valueOrFailure("first create");
+            assertThat(second.create("repo")).isInstanceOfSatisfying(Result.Failure.class,
+                    failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+            assertThat(second.repositories().registeredNames()).isEmpty();
+            second.find("repo").valueOrFailure("explicit lookup");
+            assertThat(second.repositories().registeredNames()).containsExactly("repo");
+        }
+    }
+
+    @Test
     void freshProvidersRejectCorruptMetadataWithoutReusingAnOpenRepository() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire();
              GitProjectConfiguration retained = provider(wire)) {

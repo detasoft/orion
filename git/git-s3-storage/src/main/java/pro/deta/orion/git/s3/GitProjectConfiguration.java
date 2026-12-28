@@ -119,12 +119,8 @@ public class GitProjectConfiguration implements AutoCloseable {
         if (storage == null) {
             return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Unknown repository: " + canonical);
         }
-        Result<NativeGitRepository> result = factory.create(parsed, storage);
-        if (result instanceof Result.Failure<?> failure
-                && failure.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
-            open(canonical, storage);
-        }
-        return result.onSuccess(repository -> repositories.register(canonical, repository));
+        return factory.create(parsed, storage)
+                .onSuccess(repository -> repositories.register(canonical, repository));
     }
 
     private Result<NativeGitRepository> open(String name, GitStorage storage) {
