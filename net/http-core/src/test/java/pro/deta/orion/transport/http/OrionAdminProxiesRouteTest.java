@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
@@ -94,7 +95,8 @@ class OrionAdminProxiesRouteTest {
 
     @Test
     void readsTheCurrentConfigurationAndKeepsAliasesSeparateFromOrdinaryRepositories() throws Exception {
-        backend.register("team/repository", factory.createBacking("team/repository", storage).valueOrFailure("repository"));
+        backend.register("team/repository", factory.create(
+                RepositoryName.parse("team/repository"), storage).valueOrFailure("repository"));
         desired.publish(document(List.of()), Optional.empty());
         assertThat(mapper.readTree(get(context(grant(GrantKey.ADMIN))).body.toString())
                 .get("aliases").isEmpty()).isTrue();

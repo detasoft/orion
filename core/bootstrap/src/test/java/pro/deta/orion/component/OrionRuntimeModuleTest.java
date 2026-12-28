@@ -41,6 +41,7 @@ import pro.deta.orion.schema.acl.User;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.schema.orion.v2.ConfigurationScope;
 import pro.deta.orion.schema.orion.PrincipalAddress;
+import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.schema.orion.OrionDocumentCodec;
 
@@ -270,7 +271,8 @@ class OrionRuntimeModuleTest {
         OrionEventManager events = testRuntime.unstartedEvents();
         GitStorage backend = GitStorage.inMemory(events);
         GitRepositories repositories = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv(),
+                ConfigurationContext.baseDirectory(configuration, System.getenv()));
         testRuntime.own(factory);
         testRuntime.own(repositories);
         OrionComponent component = DaggerOrionComponent.builder()
@@ -385,7 +387,8 @@ class OrionRuntimeModuleTest {
             BootstrapConfiguration configuration,
             GitRepositories repositories) {
         GitStorage backend = GitStorage.inMemory(testRuntime.events());
-        GitRepositoryFactory factory = new GitRepositoryFactory(backend, Map.of());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, Map.of(),
+                ConfigurationContext.baseDirectory(configuration, Map.of()));
         testRuntime.own(factory);
         testRuntime.own(repositories);
         BlobOrionConfigurationStorage storage = ConfigurationBootstrap.open(

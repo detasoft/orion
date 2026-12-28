@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** A remote Git repository backed by a local cache and the native Git client. */
 final class ProxyNativeGitRepository extends NativeGitRepository {
 
-    private final BootstrapGitLocation location;
+    private final GitRemote location;
     private final NativeGitRepository repository;
     private final BootstrapGitTransportFactory transportFactory;
     private final NativeBootstrapGitFetcher fetcher;
@@ -31,7 +31,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
 
     ProxyNativeGitRepository(
             String name,
-            BootstrapGitLocation location,
+            GitRemote location,
             NativeGitRepository repository,
             BootstrapGitTransportFactory transportFactory,
             NativeBootstrapGitFetcher fetcher,
@@ -70,7 +70,11 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         return observation.get();
     }
 
-    BootstrapGitLocation location() {
+    GitAuthorizer authorizer() {
+        return transportFactory.authorizer();
+    }
+
+    GitRemote location() {
         return location;
     }
 

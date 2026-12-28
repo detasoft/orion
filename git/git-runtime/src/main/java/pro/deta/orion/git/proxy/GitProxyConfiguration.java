@@ -146,17 +146,17 @@ public final class GitProxyConfiguration {
                     throw new IllegalArgumentException("Configuration requires a bootstrap proxy");
                 }
             } else {
-                BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, system);
+                GitRemote location = GitRemote.persistent(binding, system);
                 String cache = location.proxyName();
                 repository = prepared.get(cache);
                 if (repository == null || connectionChanged(binding, previous, system)) {
-                    GitAuthorizer authorizer = GitAuthorizerFactory.create(location,
-                            () -> secrets.resolveSystem(document, location.credentialReference()));
+                    GitAuthorizer authorizer = GitAuthorizerFactory.persistent(binding, system,
+                            () -> secrets.resolveSystem(document, binding.secret(system).orElseThrow()));
                     ProxySshConnection ssh = binding.source() instanceof GitProxyBinding.Ssh
                             ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
                     BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
                             authorizer, ssh, connectionFailures, hostKeyDecisions);
-                    repository = factory.proxy(cache, location, transport);
+                    repository = factory.create(cache, location, transport);
                     refresh(repository);
                 }
                 routes.put(cache, repository);

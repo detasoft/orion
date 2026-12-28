@@ -51,7 +51,8 @@ class NativeGitRepositoryProviderTest {
         GitStorage storage = GitStorage.file(directory, testRuntime.events());
         GitRepositories repositories = new GitRepositories();
         try (storage; GitRepositoryFactory factory = new GitRepositoryFactory(storage, Map.of())) {
-            NativeGitRepository local = factory.createBacking("team/repo", storage).valueOrFailure("create");
+            NativeGitRepository local = factory.create(
+                    RepositoryName.parse("team/repo"), storage).valueOrFailure("create");
             assertThat(repositories.registered("team/repo")).isEmpty();
             repositories.register(RepositoryName.BOOTSTRAP_CONFIG, local);
             assertThat(repositories.registeredNames()).isEmpty();
@@ -258,7 +259,8 @@ class NativeGitRepositoryProviderTest {
             assertThat(provider.open("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.NOT_FOUND));
             assertThat(creates).hasValue(0);
-            assertThat(provider.createBacking("bootstrap", backing)).isInstanceOfSatisfying(Result.Failure.class,
+            assertThat(provider.create(
+                    RepositoryName.parse("bootstrap"), backing)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
             assertThat(creates).hasValue(1);
             assertThat(opens).hasValue(1);

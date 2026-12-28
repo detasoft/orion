@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.util.VcChangeDescription;
@@ -44,7 +45,8 @@ final class RemoteBootstrapTestSupport {
 
     static NativeGitRepository registerInputs(RuntimeHttpTestSupport.StartedOrion upstream) {
         GitRepositoryFactory factory = upstream.component().gitProjects().factory();
-        NativeGitRepository repository = factory.createBacking("bootstrap-inputs", factory.defaultStorage())
+        NativeGitRepository repository = factory.create(
+                RepositoryName.parse("bootstrap-inputs"), factory.defaultStorage())
                 .valueOrFailure("create bootstrap inputs");
         upstream.repositoryProvider().register(repository.name(), repository);
         return repository;

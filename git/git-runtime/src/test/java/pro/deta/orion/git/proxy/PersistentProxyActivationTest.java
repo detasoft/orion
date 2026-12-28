@@ -211,7 +211,7 @@ class PersistentProxyActivationTest {
 
             provider.repositories.find(name).valueOrFailure("YAML source after failed activation");
             assertThat(fixture.authorization.getLast()).isEqualTo("Bearer external-token");
-            String failedCache = BootstrapGitLocation.persistent(unavailable, fixture.current.get().system()).proxyName();
+            String failedCache = GitRemote.persistent(unavailable, fixture.current.get().system()).proxyName();
             assertThat(provider.repositories.find(failedCache)).isInstanceOf(Result.Failure.class);
             assertThat(provider.repositories.isPublicRepositoryName(failedCache)).isFalse();
             assertThat(provider.repositories.registeredNames()).isEmpty();
@@ -395,7 +395,7 @@ class PersistentProxyActivationTest {
             OrionDocument document = secrets.createSystem(current.get(), "material-credential",
                     "stored-token".toCharArray());
             GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("material"),
-                    new GitProxyBinding.Direct(BootstrapGitLocation.parse(source()).remoteUri(),
+                    new GitProxyBinding.Direct(GitRemote.parse(source()).remoteUri(),
                             GitCredentialKind.TOKEN, Optional.of("material-credential"), Optional.empty()), "main");
             current.set(withProxies(document, List.of(binding)));
         }

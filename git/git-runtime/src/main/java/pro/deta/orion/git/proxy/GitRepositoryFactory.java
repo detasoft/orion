@@ -14,6 +14,7 @@ import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -62,22 +63,41 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     public Result<NativeGitRepository> open(String url) {
-        return operation(() -> local(url, false));
+        return operation(() -> local(repositoryUri(url), false));
     }
 
     public Result<NativeGitRepository> create(String url, GitAuthorizer authorizer) {
         Objects.requireNonNull(authorizer, "authorizer");
         return operation(() -> {
-            if (url.startsWith("local:")) return local(url, true);
-            BootstrapGitLocation location = BootstrapGitLocation.proxy(url, authorizer.knownHosts());
-            BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(authorizer, null, null, null);
-            return new Result.Success<>(proxy(location.proxyName(), location, transport));
+            URI uri = repositoryUri(url);
+            if ("local".equalsIgnoreCase(uri.getScheme())) return local(uri, true);
+            if (!"proxy".equalsIgnoreCase(uri.getScheme())) {
+                throw new IllegalArgumentException("Unsupported repository URL scheme");
+            }
+            GitRemote remote = GitRemote.proxy(uri);
+            boolean ssh = "ssh".equals(remote.remoteUri().getScheme());
+            if (ssh && authorizer.knownHosts().isEmpty()) {
+                throw new IllegalArgumentException("SSH requires a trusted host key");
+            }
+            if (!ssh && !authorizer.knownHosts().isEmpty()) {
+                throw new IllegalArgumentException("Remote Git trusted host keys require SSH");
+            }
+            return new Result.Success<>(create(remote.proxyName(), remote,
+                    new BootstrapGitTransportFactory(authorizer)));
         });
     }
 
-    private Result<NativeGitRepository> local(String url, boolean create) {
-        if (!url.startsWith("local:")) throw new IllegalArgumentException("Expected a local: repository URL");
-        String path = expandPath(url.substring("local:".length()));
+    private static URI repositoryUri(String url) {
+        // Placeholders are part of the local path, not URI syntax.
+        return GitRemote.parseUri(url.replace("${", "$%7B").replace("}", "%7D"));
+    }
+
+    private Result<NativeGitRepository> local(URI uri, boolean create) {
+        if (!"local".equalsIgnoreCase(uri.getScheme()) || uri.getRawAuthority() != null
+                || uri.getRawFragment() != null || uri.getRawSchemeSpecificPart().contains("?")) {
+            throw new IllegalArgumentException("Expected a local repository path");
+        }
+        String path = expandPath(uri.isOpaque() ? uri.getSchemeSpecificPart() : uri.getPath());
         if (path.isBlank()) throw new IllegalArgumentException("Missing local repository path");
         Path directory = baseDir.resolve(path).normalize();
         return resolve(directory, create, () -> create
@@ -109,8 +129,8 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return operation(() -> resolve(RepositoryName.parse(name), storage, false));
     }
 
-    public Result<NativeGitRepository> createBacking(String name, GitStorage storage) {
-        return operation(() -> resolve(RepositoryName.parse(name), storage, true));
+    public Result<NativeGitRepository> create(RepositoryName name, GitStorage storage) {
+        return operation(() -> resolve(name, storage, true));
     }
 
     public boolean backingExists(String name, GitStorage storage) {
@@ -143,19 +163,19 @@ public final class GitRepositoryFactory implements AutoCloseable {
             default -> throw new IllegalArgumentException("Unknown bootstrap source: " + id);
         };
         Objects.requireNonNull(source, "source");
-        String location = Objects.requireNonNull(source.getLocation(), "location");
-        String path = repositoryPath(source.getPath());
-        BootstrapGitLocation remote = BootstrapGitLocation.resolve(
-                CONFIGURATION_SOURCE.equals(id), source, allowMissing);
-        if (remote == null && !location.startsWith("local:")) {
+        URI location = GitRemote.parseUri(source.getLocation());
+        GitRemote remote = GitRemote.resolve(
+                CONFIGURATION_SOURCE.equals(id), source, allowMissing, baseDir, location);
+        if (remote == null && !"local".equalsIgnoreCase(location.getScheme())) {
             source.selectedRef();
             return Optional.empty();
         }
 
+        String path = repositoryPath(source.getPath());
         NativeGitRepository previous = repositories.registered(alias).orElse(null);
         NativeGitRepository repository;
         if (remote == null) {
-            RepositoryName local = RepositoryName.parse(location.substring("local:".length()));
+            RepositoryName local = RepositoryName.parse(location.getRawSchemeSpecificPart());
             if (local.isReserved()) {
                 throw new IllegalArgumentException("Local bootstrap requires a native repository");
             }
@@ -166,10 +186,11 @@ public final class GitRepositoryFactory implements AutoCloseable {
                     : open(local.value(), defaultStorage)
                             .valueOrFailure("Cannot open Git repository");
         } else {
-            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote, repositories);
+            GitAuthorizer authorizer = GitAuthorizerFactory.bootstrap(remote, source, secrets);
+            ProxyNativeGitRepository proxy = existingProxy(id, previous, remote, authorizer, repositories);
             if (proxy == null) {
-                String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : remote.proxyName();
-                proxy = proxy(cache, remote, bootstrapTransport(secrets, repositories, id));
+                String cache = CONFIGURATION_SOURCE.equals(id) ? "bootstrap" : remote.yamlProxyName();
+                proxy = create(cache, remote, bootstrapTransport(authorizer, repositories, id));
             }
             repository = previous == null ? proxy.named(alias) : proxy;
         }
@@ -188,12 +209,12 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     private static ProxyNativeGitRepository existingProxy(
-            String id, NativeGitRepository previous, BootstrapGitLocation remote,
-            GitRepositories repositories) {
+            String id, NativeGitRepository previous, GitRemote remote,
+            GitAuthorizer authorizer, GitRepositories repositories) {
         ProxyNativeGitRepository proxy = null;
         if (previous != null) {
             if (!(previous instanceof ProxyNativeGitRepository existing)
-                    || !existing.location().proxyName().equals(remote.proxyName())) {
+                    || !existing.location().equals(remote)) {
                 throw new IllegalStateException("Bootstrap source binding conflicts");
             }
             proxy = existing;
@@ -201,19 +222,19 @@ public final class GitRepositoryFactory implements AutoCloseable {
             NativeGitRepository configuration = repositories.registered(
                     RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
             if (configuration instanceof ProxyNativeGitRepository shared
-                    && shared.location().proxyName().equals(remote.proxyName())) {
+                    && shared.location().equals(remote)) {
                 proxy = shared;
             }
         }
-        if (proxy != null && !proxy.location().isBindingCompatibleWith(remote)) {
+        if (proxy != null && !proxy.authorizer().equals(authorizer)) {
             throw new IllegalStateException("Bootstrap proxy binding configuration conflicts");
         }
         return proxy;
     }
 
     private static BootstrapGitTransportFactory bootstrapTransport(
-            BootstrapSecretResolver secrets, GitRepositories repositories, String id) {
-        return new BootstrapGitTransportFactory(secrets, location -> {
+            GitAuthorizer authorizer, GitRepositories repositories, String id) {
+        return new BootstrapGitTransportFactory(authorizer, location -> {
             if (MATERIAL_SOURCE.equals(id)) return List.of("keyMaterial");
             NativeGitRepository material = repositories.registered(
                     RepositoryName.BOOTSTRAP_MATERIAL_SET).orElse(null);
@@ -239,7 +260,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         }
     }
 
-    ProxyNativeGitRepository proxy(String name, BootstrapGitLocation location,
+    ProxyNativeGitRepository create(String name, GitRemote location,
             BootstrapGitTransportFactory transportFactory) {
         NativeGitRepository cache = initialize(name);
         return new ProxyNativeGitRepository(name, location, cache, transportFactory, fetcher, pusher);
@@ -249,7 +270,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         Result<NativeGitRepository> result = open(name, defaultStorage);
         if (result instanceof Result.Failure<NativeGitRepository> missing
                 && missing.code() == Result.FailureCode.NOT_FOUND) {
-            result = createBacking(name, defaultStorage);
+            result = create(RepositoryName.parse(name), defaultStorage);
             if (result instanceof Result.Failure<NativeGitRepository> raced
                     && raced.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
                 result = open(name, defaultStorage);

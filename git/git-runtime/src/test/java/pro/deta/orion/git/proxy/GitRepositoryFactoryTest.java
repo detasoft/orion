@@ -49,6 +49,18 @@ class GitRepositoryFactoryTest {
     }
 
     @Test
+    void decodesLocalUrisAndKeepsEnvironmentValuesLiteral(@TempDir Path root) {
+        Map<String, String> environment = Map.of("TEAM", "a b#%20");
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, environment)) {
+            NativeGitRepository created = factory.create("LOCAL:${env:TEAM}/app", GitAuthorizer.none())
+                    .valueOrFailure("create");
+            assertThat(factory.open("local:a%20b%23%2520/app").valueOrFailure("open")).isSameAs(created);
+            assertThatThrownBy(() -> factory.open("local://host/app")).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> factory.open("local:app?query")).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void rejectsAnUnknownEnvironmentVariable(@TempDir Path root) {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of())) {
             assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none()))

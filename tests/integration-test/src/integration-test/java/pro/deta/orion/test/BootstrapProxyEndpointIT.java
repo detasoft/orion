@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -183,7 +184,7 @@ class BootstrapProxyEndpointIT {
                                 ? component.httpTransport().boundHttpPort() : component.sshTransport().boundPort();
                         GitRepositoryFactory factory = bootstrap.gitRepositoryFactory();
                         NativeGitRepository modifiedRepository = (launch == 0
-                                ? factory.createBacking("ordinary", factory.defaultStorage())
+                                ? factory.create(RepositoryName.parse("ordinary"), factory.defaultStorage())
                                 : factory.open("ordinary", factory.defaultStorage()))
                                 .valueOrFailure("ordinary repository");
                         bootstrap.repositoryProvider().register("ordinary", modifiedRepository);

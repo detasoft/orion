@@ -31,27 +31,33 @@ import java.util.function.Function;
 final class BootstrapGitTransportFactory {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
-    private final Function<BootstrapGitLocation, GitAuthorizer> authorizers;
+    private final GitAuthorizer authorizer;
     private final ProxySshConnection ssh;
-    private final Function<BootstrapGitLocation, List<String>> bootstrapSections;
+    private final Function<GitRemote, List<String>> bootstrapSections;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
-    private final Map<BootstrapGitLocation, Set<String>> acceptedKeys = new ConcurrentHashMap<>();
+    private final Map<GitRemote, Set<String>> acceptedKeys = new ConcurrentHashMap<>();
 
-    BootstrapGitTransportFactory(BootstrapSecretResolver secretResolver,
-            Function<BootstrapGitLocation, List<String>> bootstrapSections) {
-        this.bootstrapSections = Objects.requireNonNull(bootstrapSections, "bootstrap sections");
+    BootstrapGitTransportFactory(GitAuthorizer authorizer) {
+        this(authorizer, null, null, null);
+    }
+
+    BootstrapGitTransportFactory(GitAuthorizer authorizer, Function<GitRemote, List<String>> bootstrapSections) {
+        this.authorizer = Objects.requireNonNull(authorizer);
+        this.bootstrapSections = Objects.requireNonNull(bootstrapSections);
         connectionFailures = null;
         hostKeyDecisions = null;
-        Objects.requireNonNull(secretResolver, "secretResolver");
         ssh = null;
-        authorizers = location -> GitAuthorizerFactory.bootstrap(location, secretResolver);
+    }
+
+    GitAuthorizer authorizer() {
+        return authorizer;
     }
 
     BootstrapGitTransportFactory(GitAuthorizer authorizer, ProxySshConnection ssh,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        this.authorizers = ignored -> authorizer;
+        this.authorizer = Objects.requireNonNull(authorizer);
         this.ssh = ssh;
         this.connectionFailures = connectionFailures;
         this.hostKeyDecisions = hostKeyDecisions;
@@ -59,13 +65,13 @@ final class BootstrapGitTransportFactory {
     }
 
     <T> T withTransport(
-            BootstrapGitLocation location,
+            GitRemote location,
             TransportOperation<T> operation) throws Exception {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(operation, "operation");
         GitTransportScheme scheme = GitTransportScheme.from(location.remoteUri());
         boolean http = scheme == GitTransportScheme.HTTP || scheme == GitTransportScheme.HTTPS;
-        GitCredentials credentials = authorizers.apply(location).authorize();
+        GitCredentials credentials = authorizer.authorize();
         try (credentials;
              HttpClient client = http ? HttpClient.newBuilder()
                      .connectTimeout(OPTIONS.connectTimeout())
@@ -75,7 +81,7 @@ final class BootstrapGitTransportFactory {
                         (session, address, key) -> verifyBootstrapKey(location, key), credentials));
             }
             return operation.run(location, new GitRemoteClientTransport(
-                    client, credentials, location.knownHosts(), scheme == GitTransportScheme.HTTP));
+                    client, credentials, authorizer.knownHosts(), scheme == GitTransportScheme.HTTP));
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;
@@ -94,19 +100,19 @@ final class BootstrapGitTransportFactory {
         }
     }
 
-    Set<String> knownHosts(BootstrapGitLocation location) {
-        Set<String> keys = new TreeSet<>(location.knownHosts());
+    Set<String> knownHosts(GitRemote location) {
+        Set<String> keys = new TreeSet<>(authorizer.knownHosts());
         keys.addAll(acceptedKeys.getOrDefault(location, Set.of()));
         return Set.copyOf(keys);
     }
 
-    private boolean verifyBootstrapKey(BootstrapGitLocation location, PublicKey serverKey) {
+    private boolean verifyBootstrapKey(GitRemote location, PublicKey serverKey) {
         String key = PublicKeyEntry.toString(serverKey);
-        if (location.knownHosts().contains(key)) return true;
+        if (authorizer.knownHosts().contains(key)) return true;
         List<String> sections = bootstrapSections.apply(location);
         if (sections.isEmpty()) return false;
         Set<String> observed = acceptedKeys.getOrDefault(location, Set.of());
-        boolean accept = location.knownHosts().isEmpty() && (observed.isEmpty() || observed.contains(key));
+        boolean accept = authorizer.knownHosts().isEmpty() && (observed.isEmpty() || observed.contains(key));
         if (accept) {
             acceptedKeys.computeIfAbsent(location, ignored -> ConcurrentHashMap.newKeySet()).add(key);
         }
@@ -128,6 +134,6 @@ final class BootstrapGitTransportFactory {
 
     @FunctionalInterface
     interface TransportOperation<T> {
-        T run(BootstrapGitLocation location, GitClientTransport transport) throws Exception;
+        T run(GitRemote location, GitClientTransport transport) throws Exception;
     }
 }

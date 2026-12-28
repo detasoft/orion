@@ -31,7 +31,7 @@ public interface GitAuthorizer {
     }
 
     static GitAuthorizer none() {
-        return GitCredentials::none;
+        return GitAuthorizerFactory.NONE;
     }
 
     GitCredentials authorize() throws Exception;

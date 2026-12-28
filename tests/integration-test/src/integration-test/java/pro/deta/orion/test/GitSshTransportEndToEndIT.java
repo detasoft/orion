@@ -1774,7 +1774,7 @@ class GitSshTransportEndToEndIT {
 
         private void createRepository(String name) {
             repositories.register(name,
-                    factory.createBacking(name, factory.defaultStorage()).valueOrFailure(name));
+                    factory.create(RepositoryName.parse(name), factory.defaultStorage()).valueOrFailure(name));
         }
 
         private boolean repositoryExists(String repository) {

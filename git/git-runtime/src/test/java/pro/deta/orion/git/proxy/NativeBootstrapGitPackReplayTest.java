@@ -211,12 +211,12 @@ class NativeBootstrapGitPackReplayTest {
         throw new AssertionError("No pack was sent");
     }
 
-    private static BootstrapGitLocation location(Path bare) {
+    private static GitRemote location(Path bare) {
         BootstrapSourceConfig source = new BootstrapSourceConfig();
         source.setLocation("git+" + bare.toUri());
         source.setRef("refs/heads/main");
         source.setPath("config.txt");
-        return BootstrapGitLocation.parse(source);
+        return GitRemote.parse(source);
     }
 
 }

@@ -216,9 +216,9 @@ class BootstrapContextTest {
     @Test
     void plainFilesLeaveTheProjectRegistryEmptyEvenWhenAGitRepositoryExists() throws Exception {
         BootstrapConfiguration configuration = configuration();
-        configuration.getBootstrap().getConfiguration().setLocation("localfile:orion.xml");
+        configuration.getBootstrap().getConfiguration().setLocation("localfile:orion%20config.xml");
         configuration.getBootstrap().getKeyMaterial().setLocation("file:material.p12");
-        makeOwnerOnly(Files.write(tempDir.resolve("orion.xml"), xml()));
+        makeOwnerOnly(Files.write(tempDir.resolve("orion config.xml"), xml()));
         makeOwnerOnly(Files.write(tempDir.resolve("material.p12"), materialBytes(configuration)));
         try (GitRepositories backend = repositoryWith(configuration, Map.of("other", bytes("hidden")));
              BootstrapContext context = openContext(configuration, ENVIRONMENT, borrow(backend))) {
@@ -925,15 +925,19 @@ class BootstrapContextTest {
                 GitStorage.inMemory(testRuntime.unstartedEvents())));
     }
 
-    @Test
-    void publishesTheValidatedDirectConfigurationRoot() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "configuration,configuration",
+            "file:configuration,configuration",
+            "file:configuration%20root,configuration root"})
+    void publishesTheValidatedDirectConfigurationRoot(String location, String directory) throws Exception {
         BootstrapConfiguration configuration = configuration();
         Path baseDirectory = tempDir.toRealPath().resolve("runtime");
-        Path configurationRoot = baseDirectory.resolve("configuration");
+        Path configurationRoot = baseDirectory.resolve(directory);
         Files.createDirectories(configurationRoot);
         seedExternalConfiguration(configurationRoot, xml());
         configuration.getBootstrap().setBaseDir(baseDirectory.toString());
-        configuration.getBootstrap().getConfiguration().setLocation("configuration");
+        configuration.getBootstrap().getConfiguration().setLocation(location);
         configuration.getBootstrap().getConfiguration().setPath("./orion.xml");
         configuration.getBootstrap().getConfiguration().setCreateDefaultIfMissing(false);
         GitRepositories backend = repositoryWith(

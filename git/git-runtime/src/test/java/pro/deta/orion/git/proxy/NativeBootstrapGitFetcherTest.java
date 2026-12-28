@@ -58,7 +58,7 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void fetchesAndRefreshesSelectedRefIntoNativeRepository() throws Exception {
         Upstream upstream = upstream("first");
-        BootstrapGitLocation location = location(upstream.bare());
+        GitRemote location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
@@ -88,7 +88,7 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void missingUpstreamFailsWithoutDisclosingItsPath() {
         Path missing = tempDir.resolve("credential-looking-upstream.git");
-        BootstrapGitLocation location = location(missing);
+        GitRemote location = location(missing);
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
 
@@ -106,7 +106,7 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void rewindsSelectedRefToObjectAlreadyPresentWithoutPackData() throws Exception {
         Upstream upstream = upstream("first");
-        BootstrapGitLocation location = location(upstream.bare());
+        GitRemote location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
@@ -174,7 +174,7 @@ class NativeBootstrapGitFetcherTest {
             writer.finish();
         }
         GitClientTransport transport = packTransport(tip, bytes.toByteArray());
-        BootstrapGitLocation location = location(tempDir.resolve("upstream.git"));
+        GitRemote location = location(tempDir.resolve("upstream.git"));
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         if (includeBlob && mode.equals("100664")) {
             fetcher.fetch(location, transport, repository);
@@ -266,7 +266,7 @@ class NativeBootstrapGitFetcherTest {
     @Test
     void reportsConcurrentLocalRefPublicationAsAConflictWithoutChangingRefs() throws Exception {
         Upstream upstream = upstream("remote");
-        BootstrapGitLocation location = location(upstream.bare());
+        GitRemote location = location(upstream.bare());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse("proxy")).valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, "refs/heads/main");
@@ -362,12 +362,12 @@ class NativeBootstrapGitFetcherTest {
         return new Upstream(git, worktree, bare);
     }
 
-    private static BootstrapGitLocation location(Path upstream) {
+    private static GitRemote location(Path upstream) {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation("git+" + upstream.toUri() + "?ref=main");
         config.setPath("orion.xml");
         config.setAuth(Map.of());
-        return BootstrapGitLocation.parse(config);
+        return GitRemote.parse(config);
     }
 
     private record Upstream(Git git, Path worktree, Path bare) {

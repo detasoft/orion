@@ -996,7 +996,8 @@ class InternalConfigurationRepositoryLifecycleIT {
                 pro.deta.orion.git.nativestorage.GitStorage.file(
                         new ConfigurationContext(configuration).getFileGitStoragePath(), events);
         GitRepositories repositories = new GitRepositories();
-        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv());
+        GitRepositoryFactory factory = new GitRepositoryFactory(backend, System.getenv(),
+                ConfigurationContext.baseDirectory(configuration, System.getenv()));
         testRuntime.own(factory);
         testRuntime.own(repositories);
         return DaggerOrionComponent.builder()

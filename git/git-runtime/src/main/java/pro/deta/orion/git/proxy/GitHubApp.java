@@ -21,8 +21,9 @@ import java.util.Base64;
 import java.util.Locale;
 
 /** GitHub.com installation credentials for a single Git operation. */
-record GitHubApp(long appId, long installationId, String privateKey) {
-    static final String USERNAME = "x-access-token";
+record GitHubApp(long appId, long installationId, String privateKey,
+        BootstrapSecretResolver secrets) implements GitAuthorizer {
+    private static final String USERNAME = "x-access-token";
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
@@ -32,17 +33,18 @@ record GitHubApp(long appId, long installationId, String privateKey) {
         }
     }
 
-    GitAuthorizer authorizer(BootstrapSecretResolver secrets) {
-        return () -> authorize(secrets, URI.create("https://api.github.com"));
+    @Override
+    public GitCredentials authorize() throws Exception {
+        return authorize(URI.create("https://api.github.com"));
     }
 
-    GitCredentials authorize(BootstrapSecretResolver secrets, URI api)
+    GitCredentials authorize(URI api)
             throws IOException, GeneralSecurityException, InterruptedException {
         URI endpoint = api.resolve("/app/installations/" + installationId + "/access_tokens");
         HttpRequest request = HttpRequest.newBuilder(endpoint)
                 .timeout(OPTIONS.readTimeout())
                 .header("Accept", "application/vnd.github+json")
-                .header("Authorization", "Bearer " + jwt(secrets))
+                .header("Authorization", "Bearer " + jwt())
                 .POST(HttpRequest.BodyPublishers.noBody()).build();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(OPTIONS.connectTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER).build()) {
@@ -77,7 +79,7 @@ record GitHubApp(long appId, long installationId, String privateKey) {
         }
     }
 
-    private String jwt(BootstrapSecretResolver secrets) throws GeneralSecurityException {
+    private String jwt() throws GeneralSecurityException {
         long now = Instant.now().getEpochSecond();
         String claims = String.format(Locale.ROOT, "{\"iat\":%d,\"exp\":%d,\"iss\":\"%d\"}",
                 now - 60, now + 540, appId);

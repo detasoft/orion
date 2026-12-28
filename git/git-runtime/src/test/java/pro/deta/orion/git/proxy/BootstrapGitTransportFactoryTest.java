@@ -27,11 +27,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BootstrapGitTransportFactoryTest {
     @Test
     void requiresTheGitHubAppKeyBeforeOpeningTheTransport() {
-        BootstrapGitLocation location = location("git+https://github.com/example/repository.git",
+        BootstrapSourceConfig source = location("git+https://github.com/example/repository.git",
                 Map.of("type", "github-app", "appId", "42", "installationId", "123",
                         "privateKey", "env:APP_KEY"));
-        BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                new BootstrapSecretResolver(Map.of()), ignored -> java.util.List.of());
+        GitRemote location = GitRemote.parse(source);
+        BootstrapGitTransportFactory factory = transportFactory(location, source,
+                Map.of());
 
         assertThatThrownBy(() -> factory.withTransport(location, (selected, transport) -> {
             throw new AssertionError("The transport must not open without a key");
@@ -66,10 +67,11 @@ class BootstrapGitTransportFactoryTest {
         server.start();
         try {
             URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/repository.git");
-            BootstrapGitLocation location = httpLocation(
+            BootstrapSourceConfig source = httpLocation(
                     uri, "password", Map.of("credentialUsername", "orion"));
-            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                    new BootstrapSecretResolver(Map.of("GIT_CREDENTIAL", "password")), ignored -> java.util.List.of());
+            GitRemote location = GitRemote.parse(source);
+            BootstrapGitTransportFactory factory = transportFactory(location, source,
+                    Map.of("GIT_CREDENTIAL", "password"));
             AtomicReference<GitClientTransport> retained = new AtomicReference<>();
             IOException failure = new IOException("operation failed");
             BootstrapGitTransportFactory.TransportOperation<Void> operation = (selected, transport) -> {
@@ -119,19 +121,21 @@ class BootstrapGitTransportFactoryTest {
     void carriesMultipleConfiguredKeysWithoutReadingAFilesystemTrustStore() throws Exception {
         String first = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB";
         String second = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC";
-        BootstrapGitLocation location = sshLocation("password", "env:SSH_PASSWORD",
+        BootstrapSourceConfig source = sshLocation("password", "env:SSH_PASSWORD",
                 first + "\n" + second + "\n" + first);
-        BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                new BootstrapSecretResolver(Map.of("SSH_PASSWORD", "password-value")), ignored -> java.util.List.of());
+        GitRemote location = GitRemote.parse(source);
+        BootstrapGitTransportFactory factory = transportFactory(location, source,
+                Map.of("SSH_PASSWORD", "password-value"));
         factory.withTransport(location, (selected, transport) -> {
-            assertThat(selected.knownHosts()).containsExactlyInAnyOrder(first, second);
+            assertThat(factory.knownHosts(selected)).containsExactlyInAnyOrder(first, second);
             return null;
         });
     }
 
     @Test
     void rejectsMalformedConfiguredKeys() {
-        assertThatThrownBy(() -> sshLocation("password", "env:SSH_PASSWORD", "ssh-ed25519 invalid!"))
+        BootstrapSourceConfig source = sshLocation("password", "env:SSH_PASSWORD", "ssh-ed25519 invalid!");
+        assertThatThrownBy(() -> transportFactory(GitRemote.parse(source), source, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("host key");
     }
 
@@ -154,9 +158,10 @@ class BootstrapGitTransportFactoryTest {
             URI uri = URI.create("http://127.0.0.1:"
                     + server.getAddress().getPort()
                     + "/repository.git");
-            BootstrapGitLocation location = httpLocation(uri, credentialKind, extraAuth);
-            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                    new BootstrapSecretResolver(Map.of("GIT_CREDENTIAL", credential)), ignored -> java.util.List.of());
+            BootstrapSourceConfig source = httpLocation(uri, credentialKind, extraAuth);
+            GitRemote location = GitRemote.parse(source);
+            BootstrapGitTransportFactory factory = transportFactory(location, source,
+                    Map.of("GIT_CREDENTIAL", credential));
 
             GitClientResult<GitRemoteAdvertisement> result = factory.withTransport(
                     location,
@@ -171,7 +176,13 @@ class BootstrapGitTransportFactoryTest {
         }
     }
 
-    private static BootstrapGitLocation httpLocation(
+    private static BootstrapGitTransportFactory transportFactory(GitRemote remote, BootstrapSourceConfig source,
+            Map<String, String> environment) {
+        return new BootstrapGitTransportFactory(GitAuthorizerFactory.bootstrap(
+                remote, source, new BootstrapSecretResolver(environment)));
+    }
+
+    private static BootstrapSourceConfig httpLocation(
             URI remote,
             String credentialKind,
             Map<String, String> extraAuth) {
@@ -182,7 +193,7 @@ class BootstrapGitTransportFactoryTest {
         return location("git+" + remote + "?ref=main", auth);
     }
 
-    private static BootstrapGitLocation sshLocation(
+    private static BootstrapSourceConfig sshLocation(
             String credentialKind,
             String credential,
             String knownHosts) {
@@ -194,14 +205,14 @@ class BootstrapGitTransportFactoryTest {
                         "knownHosts", knownHosts));
     }
 
-    private static BootstrapGitLocation location(
+    private static BootstrapSourceConfig location(
             String remote,
             Map<String, String> auth) {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation(remote);
         config.setPath("orion.xml");
         config.setAuth(auth);
-        return BootstrapGitLocation.parse(config);
+        return config;
     }
 
 }

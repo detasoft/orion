@@ -22,7 +22,7 @@ final class NativeBootstrapGitFetcher {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
     void fetch(
-            BootstrapGitLocation location,
+            GitRemote location,
             GitClientTransport transport,
             NativeGitRepository repository) {
         Objects.requireNonNull(location, "location");
@@ -82,7 +82,7 @@ final class NativeBootstrapGitFetcher {
 
     private static void fetchPack(
             GitUploadPackClient client,
-            BootstrapGitLocation location,
+            GitRemote location,
             NativeGitRepository repository,
             String oldId,
             String newId) {

@@ -110,7 +110,8 @@ public class GitProjectConfiguration implements AutoCloseable {
     }
 
     public synchronized Result<NativeGitRepository> create(String name) {
-        String canonical = RepositoryName.parse(name).value();
+        RepositoryName parsed = RepositoryName.parse(name);
+        String canonical = parsed.value();
         if (repositories.isRegistered(canonical)) {
             return new Result.Failure<>(Result.FailureCode.FILE_ALREADY_EXISTS, "Already registered: " + canonical);
         }
@@ -118,7 +119,7 @@ public class GitProjectConfiguration implements AutoCloseable {
         if (storage == null) {
             return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Unknown repository: " + canonical);
         }
-        Result<NativeGitRepository> result = factory.createBacking(canonical, storage);
+        Result<NativeGitRepository> result = factory.create(parsed, storage);
         if (result instanceof Result.Failure<?> failure
                 && failure.code() == Result.FailureCode.FILE_ALREADY_EXISTS) {
             open(canonical, storage);

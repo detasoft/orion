@@ -48,7 +48,7 @@ class NativeBootstrapGitPusherTest {
     @Test
     void runtimeProxyPushesNativeCommitToFileUpstream() throws Exception {
         Upstream upstream = upstream("success", "first");
-        BootstrapGitLocation location = location(upstream.bare());
+        GitRemote location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
         NativeBootstrapGitFetcher fetcher = new NativeBootstrapGitFetcher();
         fetcher.fetch(location, new GitFileClientTransport(), repository);
@@ -60,7 +60,7 @@ class NativeBootstrapGitPusherTest {
             return null;
         });
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
+                new BootstrapGitTransportFactory(GitAuthorizer.none()),
                 fetcher,
                 new NativeBootstrapGitPusher());
 
@@ -91,7 +91,7 @@ class NativeBootstrapGitPusherTest {
     @Test
     void upstreamRejectsStaleExpectedObjectWithoutAdvancingProxyRef() throws Exception {
         Upstream upstream = upstream("conflict", "first");
-        BootstrapGitLocation location = location(upstream.bare());
+        GitRemote location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
         new NativeBootstrapGitFetcher().fetch(location, new GitFileClientTransport(), repository);
         String localOldId = repository.refs().get(location.refName());
@@ -117,7 +117,7 @@ class NativeBootstrapGitPusherTest {
 
         assertThat(accepted).containsExactly(false);
         var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
+                new BootstrapGitTransportFactory(GitAuthorizer.none()),
                 mock(NativeBootstrapGitFetcher.class), new NativeBootstrapGitPusher());
         assertThat(proxy.publishReceivedPack(received, update.refUpdates(), true)).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
@@ -129,7 +129,7 @@ class NativeBootstrapGitPusherTest {
 
     @Test
     void runtimeRecordsNativePushAuthenticationFailureAndPreservesItsCause() throws Exception {
-        BootstrapGitLocation location = location(tempDir.resolve("upstream.git"));
+        GitRemote location = location(tempDir.resolve("upstream.git"));
         NativeGitRepository repository = repository(location);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "update", VcChangeAuthor.EMPTY, fileAccess -> {
@@ -137,7 +137,7 @@ class NativeBootstrapGitPusherTest {
             return null;
         });
         var proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
+                new BootstrapGitTransportFactory(GitAuthorizer.none()),
                 mock(NativeBootstrapGitFetcher.class),
                 mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
                         (selected, transport, target, received, updates, atomic) ->
@@ -177,7 +177,7 @@ class NativeBootstrapGitPusherTest {
         assertThat(NativeBootstrapGitPusher.requestAtomic(2, false)).isFalse();
     }
 
-    private NativeGitRepository repository(BootstrapGitLocation location) {
+    private NativeGitRepository repository(GitRemote location) {
         return GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
     }
@@ -209,12 +209,12 @@ class NativeBootstrapGitPusherTest {
         }
     }
 
-    private static BootstrapGitLocation location(Path upstream) {
+    private static GitRemote location(Path upstream) {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation("git+" + upstream.toUri() + "?ref=main");
         config.setPath("orion.xml");
         config.setAuth(Map.of());
-        return BootstrapGitLocation.parse(config);
+        return GitRemote.parse(config);
     }
 
     private record Upstream(Git git, Path worktree, Path bare) {

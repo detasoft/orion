@@ -6,7 +6,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 @FunctionalInterface
 interface BootstrapGitFetcher {
     void fetch(
-            BootstrapGitLocation location,
+            GitRemote location,
             GitClientTransport transport,
             NativeGitRepository repository) throws Exception;
 }

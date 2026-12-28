@@ -11,7 +11,7 @@ import java.util.Optional;
 @FunctionalInterface
 interface BootstrapGitPusher {
     List<Boolean> push(
-            BootstrapGitLocation location,
+            GitRemote location,
             GitClientTransport transport,
             NativeGitRepository repository,
             Optional<PackChecksum> received,

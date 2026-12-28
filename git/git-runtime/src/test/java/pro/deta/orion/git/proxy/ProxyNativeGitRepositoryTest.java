@@ -22,6 +22,7 @@ import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
+import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.PrincipalAddress;
@@ -48,7 +49,7 @@ class ProxyNativeGitRepositoryTest {
 
     @Test
     void rejectedUpstreamCasDoesNotAdvanceLocalRef() throws Exception {
-        BootstrapGitLocation location = fileLocation();
+        GitRemote location = fileLocation();
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, location.refName());
@@ -68,7 +69,7 @@ class ProxyNativeGitRepositoryTest {
         });
         AtomicInteger refreshes = new AtomicInteger();
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(new BootstrapSecretResolver(Map.of()), ignored -> List.of()),
+                new BootstrapGitTransportFactory(GitAuthorizer.none()),
                 mock(NativeBootstrapGitFetcher.class, ProxyFixture.fetching(
                         (loc, transport, target) -> refreshes.incrementAndGet())),
                 mock(NativeBootstrapGitPusher.class, ProxyFixture.pushing(
@@ -91,14 +92,14 @@ class ProxyNativeGitRepositoryTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void fetchAndPushFailuresReachTheSameDecisionHandlerWithoutChangingRefs(boolean failFetch) throws Exception {
-        BootstrapGitLocation source = fileLocation();
+        GitRemote source = fileLocation();
         GitProxyBinding binding = new GitProxyBinding(new RemoteAlias("upstream"),
-                new GitProxyBinding.Direct(source.remoteUri(), source.credentialKind(), Optional.empty(),
+                new GitProxyBinding.Direct(source.remoteUri(), GitCredentialKind.NONE, Optional.empty(),
                         Optional.empty()), source.refName());
         OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                 Optional.empty(), List.of(), List.of(binding), List.of(),
                 List.of(), List.of()), List.of());
-        BootstrapGitLocation location = BootstrapGitLocation.persistent(binding, document.system());
+        GitRemote location = GitRemote.persistent(binding, document.system());
         NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse(location.proxyName())).valueOrFailure("create proxy");
         FileTestSupport.initialize(repository, location.refName());
@@ -150,12 +151,12 @@ class ProxyNativeGitRepositoryTest {
         }
     }
 
-    private static BootstrapGitLocation fileLocation() {
+    private static GitRemote fileLocation() {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation("git+file:///upstream.git?ref=main");
         config.setPath("orion.xml");
         config.setAuth(Map.of());
-        return BootstrapGitLocation.parse(config);
+        return GitRemote.parse(config);
     }
 
     private static Optional<PackChecksum> ingest(

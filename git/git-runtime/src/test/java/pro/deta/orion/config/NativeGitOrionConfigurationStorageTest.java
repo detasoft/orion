@@ -97,7 +97,7 @@ class NativeGitOrionConfigurationStorageTest {
         GitRepositoryFactory factory = new GitRepositoryFactory(backing, java.util.Map.of());
         testRuntime.own(factory);
         testRuntime.own(repositories);
-        NativeGitRepository selected = factory.createBacking("team/repo", backing)
+        NativeGitRepository selected = factory.create(RepositoryName.parse("team/repo"), backing)
                 .valueOrFailure("selected repository");
         repositories.register("team/repo", selected);
         String ref = "refs/heads/configuration";

@@ -33,7 +33,7 @@ final class NativeBootstrapGitPusher {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
     List<Boolean> push(
-            BootstrapGitLocation location,
+            GitRemote location,
             GitClientTransport transport,
             NativeGitRepository repository,
             Optional<PackChecksum> received,

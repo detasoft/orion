@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 
@@ -55,7 +56,8 @@ class PlaywrightTransportTest {
 
             {
                 GitRepositoryFactory factory = orion.component().gitProjects().factory();
-                NativeGitRepository modifiedRepository = factory.createBacking("transport-check", factory.defaultStorage())
+                NativeGitRepository modifiedRepository = factory.create(
+                        RepositoryName.parse("transport-check"), factory.defaultStorage())
                         .valueOrFailure("test Git repository");
                 orion.repositoryProvider().register("transport-check", modifiedRepository);
                 FileTestSupport.initialize(modifiedRepository, "refs/heads/main");
