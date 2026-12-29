@@ -7,8 +7,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.keymaterial.KeySpec;
-import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
-import pro.deta.orion.keymaterial.TlsClientAuthentication;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -39,7 +37,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,11 +86,8 @@ class BlobOrionConfigurationStorageTest {
                 editor.onStart();
                 CertUtils.PrivateKeyWithCerts next = CertUtils.generateSelfSignedCertificate();
                 KeyPair pair = new KeyPair(next.getX509Certificates()[0].getPublicKey(), next.getPrivateKey());
-                TlsMaterialConfiguration tls = new TlsMaterialConfiguration(first, Optional.empty(),
-                        List.of(), TlsClientAuthentication.DISABLED);
-                KeyMaterialId rotated = material.certificateIdentity(tls)
-                        .rotate(pair, List.of(next.getX509Certificates()), Optional.empty())
-                        .configuration().identity();
+                KeyMaterialId rotated = material.rotate(first, pair, KeySpec.builder()
+                        .chain(List.of(next.getX509Certificates())).buildChain());
                 assertThat(rotated).isEqualTo(new KeyMaterialId("web", 2));
                 assertThat(editor.current().result().valueOrFailure("configured")
                         .system().https().orElseThrow().identity()).contains(new KeyMaterialId("web", pinned ? 1 : 0));

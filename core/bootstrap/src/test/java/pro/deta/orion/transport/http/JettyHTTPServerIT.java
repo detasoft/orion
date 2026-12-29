@@ -71,8 +71,6 @@ import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
-import pro.deta.orion.keymaterial.TlsClientAuthentication;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.bootstrap.config.HttpTransportConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -330,6 +328,28 @@ class JettyHTTPServerIT {
                 }
             } finally {
                 server.onStop();
+            }
+        }
+    }
+
+    @Test
+    void rejectsDuplicateClientRootsAfterResolvingLatest() throws Exception {
+        try (MaterialFixture material = material(testRuntime)) {
+            KeyMaterialId latest = new KeyMaterialId(CLIENT_ROOT.alias(), 0);
+            TestConfiguration desired = new TestConfiguration(testRuntime, material.owner());
+            OrionHttpsConfiguration https = new OrionHttpsConfiguration(true, "localhost",
+                    NetworkUtils.findAvailablePort(), null, Optional.of(SHARED_MATERIAL.identityId()),
+                    Optional.of(SERVER_ROOT), OrionHttpsConfiguration.ClientAuthentication.REQUIRED,
+                    List.of(latest, CLIENT_ROOT), Optional.empty());
+            desired.publish(new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
+                    Optional.of(https), List.of(), List.of(), List.of(), List.of(), List.of()), List.of()),
+                    Optional.of("test-revision"));
+            JettyHTTPServer server = server(httpConfiguration(false), desired, material.owner(), new OkRoute());
+            try {
+                assertThatThrownBy(server::onStart)
+                        .hasRootCauseMessage("TLS client trust anchors must not contain duplicates");
+            } finally {
+                if (server.isRunning()) server.onStop();
             }
         }
     }
@@ -1062,19 +1082,15 @@ class JettyHTTPServerIT {
                 owner.generate("https-identity-v1", KeySpec.of(
                         Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
                 KeyPair identityKey = owner.read(IDENTITY).keyPair();
-                TlsMaterialConfiguration clientProvisioning = new TlsMaterialConfiguration(
-                        IDENTITY, Optional.of(CLIENT_ROOT), List.of(), TlsClientAuthentication.DISABLED);
-                owner.certificateIdentity(clientProvisioning).installCertificateChain(
-                        List.of(TestCertificateChain.leaf("localhost", identityKey, clientRoot)),
-                        Optional.of(clientRoot.certificate()));
+                owner.saveTrustAnchor(CLIENT_ROOT, clientRoot.certificate());
+                KeyMaterialId clientId = owner.installCertificateChain(IDENTITY, KeySpec.builder()
+                        .chain(List.of(TestCertificateChain.leaf("localhost", identityKey, clientRoot)))
+                        .issuer(Optional.of(CLIENT_ROOT)).buildChain());
                 X509Certificate serverCertificate = TestCertificateChain.leaf(
                         "localhost", identityKey, serverRoot);
-                TlsMaterialConfiguration serverProvisioning = new TlsMaterialConfiguration(
-                        IDENTITY, Optional.of(SERVER_ROOT), List.of(), TlsClientAuthentication.DISABLED);
-                KeyMaterialId identityId = owner.certificateIdentity(serverProvisioning)
-                        .installCertificateChain(
-                                List.of(serverCertificate), Optional.of(serverRoot.certificate()))
-                        .configuration().identity();
+                owner.saveTrustAnchor(SERVER_ROOT, serverRoot.certificate());
+                KeyMaterialId identityId = owner.installCertificateChain(clientId, KeySpec.builder()
+                        .chain(List.of(serverCertificate)).issuer(Optional.of(SERVER_ROOT)).buildChain());
                 KeyPair trustedClientKey = TestCertificateChain.keyPair();
                 KeyPair serverIssuerClientKey = TestCertificateChain.keyPair();
                 return new SharedMaterial(
@@ -1434,9 +1450,7 @@ class JettyHTTPServerIT {
             KeyPair serverIssuerClientKey,
             X509Certificate serverIssuerClientCertificate) implements AutoCloseable {
         X509Certificate serverRootCertificate() throws java.security.GeneralSecurityException {
-            return owner.certificateIdentity(new pro.deta.orion.keymaterial.TlsMaterialConfiguration(
-                    owner.read(SHARED_MATERIAL.identityId()).id(), Optional.of(SERVER_ROOT), List.of(),
-                    pro.deta.orion.keymaterial.TlsClientAuthentication.DISABLED)).issuerTrustAnchor().orElseThrow();
+            return owner.read(SERVER_ROOT).trustedCertificate();
         }
 
         @Override

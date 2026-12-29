@@ -280,9 +280,26 @@ public class OrionKeyMaterial implements AutoCloseable {
         return ((KeyStore.SecretKeyEntry) entry.content()).getSecretKey();
     }
 
-    public SSLContext createTlsContext(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
+    public KeyMaterialId saveTrustAnchor(KeyMaterialId id, X509Certificate certificate)
+            throws IOException, GeneralSecurityException {
+        return write(change -> change.trustAnchor(id, certificate));
+    }
+
+    public KeyMaterialId installCertificateChain(KeyMaterialId id, KeySpec.Chain chain)
+            throws IOException, GeneralSecurityException {
+        return write(change -> change.installCertificateChain(id, chain.certificates(), chain.issuer()));
+    }
+
+    public KeyMaterialId rotate(KeyMaterialId expected, KeyPair pair, KeySpec.Chain chain)
+            throws IOException, GeneralSecurityException {
+        return write(change -> change.rotateCertificateChain(
+                expected, pair, chain.certificates(), chain.issuer()));
+    }
+
+    public SSLContext createTlsContext(KeyMaterialId identity, Optional<KeyMaterialId> issuer,
+            List<KeyMaterialId> clientTrustAnchors) throws GeneralSecurityException {
         requireAvailable();
-        return certificateIdentity(configuration).createContext();
+        return CertificateIdentity.createContext(this, identity, issuer, clientTrustAnchors);
     }
 
     private void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {
@@ -472,34 +489,6 @@ public class OrionKeyMaterial implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (repository != null) repository.close();
-    }
-
-    public CertificateIdentity certificateIdentity(TlsMaterialConfiguration configuration)
-            throws GeneralSecurityException {
-        requireTlsPurposes(configuration);
-        return new CertificateIdentity(this, configuration);
-    }
-
-    void requireTlsPurposes(TlsMaterialConfiguration configuration) throws GeneralSecurityException {
-        if (configuration == null) {
-            throw new IllegalArgumentException("TLS material configuration must not be null");
-        }
-        requireAvailable();
-        KeyMaterialId identity = configuration.identity();
-        if (contains(identity.alias(), Set.of())) requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
-        if (configuration.serverIssuerTrustAnchor().isPresent()) {
-            KeyMaterialId root = configuration.serverIssuerTrustAnchor().orElseThrow();
-            if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
-        }
-        for (KeyMaterialId root : configuration.clientTrustAnchors()) {
-            if (contains(root.alias(), Set.of())) requirePurpose(root, KeyMaterialPurpose.TRUST_ANCHOR);
-        }
-    }
-
-    private void requirePurpose(KeyMaterialId id, KeyMaterialPurpose purpose) throws GeneralSecurityException {
-        if (!read(id).purposes().contains(purpose)) {
-            throw new GeneralSecurityException("Key material purpose does not match: " + id);
-        }
     }
 
     private void requireAvailable() {

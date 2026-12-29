@@ -209,11 +209,7 @@ class KeyMaterialOperationsTest {
             X509Certificate leaf = TestCertificateChain.leaf(
                     "localhost", service.read(tls).keyPair(), authority);
             tls = installCertificateChain(service, tls, List.of(leaf), Optional.empty(), Optional.empty());
-            SSLContext context = service.certificateIdentity(new TlsMaterialConfiguration(
-                    tls,
-                    Optional.empty(),
-                    List.of(),
-                    TlsClientAuthentication.DISABLED)).createContext();
+            SSLContext context = service.createTlsContext(tls, Optional.empty(), List.of());
             KeyPair sshHostKey = service.read(ssh).keyPair();
             byte[] payload = "certificate-body".getBytes(StandardCharsets.UTF_8);
             byte[] signature = service.sign(ca, payload);
@@ -286,8 +282,7 @@ class KeyMaterialOperationsTest {
             KeyMaterialId signing = new KeyMaterialId("signing-v1", 1);
             generateKey(service, signing, Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
 
-            assertThatThrownBy(() -> service.certificateIdentity(new TlsMaterialConfiguration(
-                    signing, Optional.empty(), List.of(), TlsClientAuthentication.DISABLED)))
+            assertThatThrownBy(() -> service.createTlsContext(signing, Optional.empty(), List.of()))
                     .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("purpose");
         }
@@ -300,37 +295,35 @@ class KeyMaterialOperationsTest {
         KeyMaterialId rootDescriptor = new KeyMaterialId("public-root-v1", 1);
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
         TestCertificateChain.Authority intermediate = TestCertificateChain.intermediate("Intermediate", root);
+        KeyMaterialId installed;
 
         try (OrionKeyMaterial service = OrionKeyMaterial.open(new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-
-            CertificateIdentity certificate = service.certificateIdentity(new TlsMaterialConfiguration(identity,
-                    Optional.of(rootDescriptor), List.of(), TlsClientAuthentication.DISABLED));
-            generateKey(service, identity, Set.of((KeyMaterialPurpose.TLS_IDENTITY)), (KeyMaterialAlgorithm.RSA), 2048);
+            generateKey(service, identity, Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA,
+                    2048);
             KeyPair domainKey = service.read(identity).keyPair();
             X509Certificate leaf = TestCertificateChain.leaf("orion.example", domainKey, intermediate);
 
-            certificate = certificate.installCertificateChain(
-                    List.of(leaf, intermediate.certificate()),
-                    Optional.of(root.certificate()));
+            installed = installCertificateChain(service, identity, List.of(leaf, intermediate.certificate()),
+                    Optional.of(rootDescriptor), Optional.of(root.certificate()));
 
-            assertThat(revision(store)).isEqualTo("3");
-            assertThat(certificate.certificateChain()).containsExactly(leaf, intermediate.certificate());
-            assertThat(certificate.issuerTrustAnchor()).contains(root.certificate());
+            assertThat(revision(store)).isEqualTo("4");
+            assertThat(service.read(installed).certificateChain()).containsExactly(leaf,
+                    intermediate.certificate());
+            assertThat(service.read(rootDescriptor).trustedCertificate()).isEqualTo(root.certificate());
         }
 
         try (OrionKeyMaterial service = OrionKeyMaterial.open(new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-            CertificateIdentity certificate = service.certificateIdentity(new TlsMaterialConfiguration(
-                    service.read(new KeyMaterialId(identity.alias(), 2)).id(),
-                    Optional.of(rootDescriptor), List.of(), TlsClientAuthentication.DISABLED));
-            assertThat(certificate.certificateChain()).hasSize(2);
-            assertThat(certificate.issuerTrustAnchor()).contains(root.certificate());
-            assertThat(certificate.createContext().getProtocol()).isEqualTo("TLS");
+            assertThat(service.read(installed).certificateChain()).hasSize(2);
+            assertThat(service.read(rootDescriptor).trustedCertificate()).isEqualTo(root.certificate());
+            assertThat(service.createTlsContext(installed, Optional.of(rootDescriptor),
+                    List.of()).getProtocol())
+                    .isEqualTo("TLS");
         }
     }
 
@@ -338,7 +331,6 @@ class KeyMaterialOperationsTest {
     void rejectsInvalidCertificateChainsBeforeSaving() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         KeyMaterialId identity = new KeyMaterialId("https-identity-v1", 1);
-        KeyMaterialId rootDescriptor = new KeyMaterialId("public-root-v1", 1);
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
         TestCertificateChain.Authority otherRoot = TestCertificateChain.root("Other Root");
         TestCertificateChain.Authority intermediate = TestCertificateChain.intermediate("Intermediate", root);
@@ -346,37 +338,37 @@ class KeyMaterialOperationsTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-
-            CertificateIdentity certificate = service.certificateIdentity(new TlsMaterialConfiguration(identity,
-                    Optional.of(rootDescriptor), List.of(), TlsClientAuthentication.DISABLED));
-            generateKey(service, identity, Set.of((KeyMaterialPurpose.TLS_IDENTITY)), (KeyMaterialAlgorithm.RSA), 2048);
+            generateKey(service, identity, Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA,
+                    2048);
+            Optional<KeyMaterialId> rootId = Optional.of(
+                    service.saveTrustAnchor(new KeyMaterialId("public-root-v1", 1), root.certificate()));
+            Optional<KeyMaterialId> otherId = Optional.of(
+                    service.saveTrustAnchor(new KeyMaterialId("other-root-v1", 1), otherRoot.certificate()));
             KeyPair domainKey = service.read(identity).keyPair();
             KeyPair otherKey = KeyPairGenerator.getInstance("RSA").generateKeyPair();
             X509Certificate validLeaf = TestCertificateChain.leaf("orion.example", domainKey, intermediate);
             X509Certificate wrongLeaf = TestCertificateChain.leaf("other.example", otherKey, intermediate);
             TestCertificateChain.Authority unrelatedIntermediate =
                     TestCertificateChain.intermediate("Unrelated", otherRoot);
+            String saved = revision(store);
 
-            assertThatThrownBy(() -> certificate.installCertificateChain(
-                    List.of(wrongLeaf, intermediate.certificate()), Optional.of(root.certificate())))
+            assertThatThrownBy(() -> service.installCertificateChain(identity,
+                    chain(List.of(wrongLeaf, intermediate.certificate()), rootId)))
                     .hasMessageContaining("public key");
-            assertThatThrownBy(() -> certificate.installCertificateChain(
-                    List.of(validLeaf, unrelatedIntermediate.certificate()),
-                    Optional.of(otherRoot.certificate())))
+            assertThatThrownBy(() -> service.installCertificateChain(identity,
+                    chain(List.of(validLeaf, unrelatedIntermediate.certificate()), otherId)))
                     .hasMessageContaining("signature");
-            assertThatThrownBy(() -> certificate.installCertificateChain(
-                    List.of(validLeaf, intermediate.certificate()), Optional.of(otherRoot.certificate())))
+            assertThatThrownBy(() -> service.installCertificateChain(identity,
+                    chain(List.of(validLeaf, intermediate.certificate()), otherId)))
                     .hasMessageContaining("issuer root");
-            assertThatThrownBy(() -> certificate.installCertificateChain(
-                    List.of(validLeaf, intermediate.certificate(), root.certificate()),
-                    Optional.of(root.certificate())))
+            assertThatThrownBy(() -> service.installCertificateChain(identity,
+                    chain(List.of(validLeaf, intermediate.certificate(), root.certificate()), rootId)))
                     .hasMessageContaining("must not include")
                     .hasMessageContaining("root");
-            assertThatThrownBy(() -> certificate.installCertificateChain(
-                    List.of(nonX509Certificate(), intermediate.certificate()),
-                    Optional.of(root.certificate())))
+            assertThatThrownBy(() -> service.installCertificateChain(identity,
+                    chain(List.of(nonX509Certificate(), intermediate.certificate()), rootId)))
                     .hasMessageContaining("X.509");
-            assertThat(revision(store)).isEqualTo("2");
+            assertThat(revision(store)).isEqualTo(saved);
         }
     }
 
@@ -405,47 +397,28 @@ class KeyMaterialOperationsTest {
             setTrustedCertificate(service, serverRoot, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, serverAuthority.certificate());
             setTrustedCertificate(service, clientRoot, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, clientAuthority.certificate());
 
-            CertificateIdentity disabled = service.certificateIdentity(new TlsMaterialConfiguration(
-                    installedIdentity,
-                    Optional.of(serverRoot),
-                    List.of(),
-                    TlsClientAuthentication.DISABLED));
-            CertificateIdentity wanted = service.certificateIdentity(new TlsMaterialConfiguration(
-                    installedIdentity,
-                    Optional.of(serverRoot),
-                    List.of(clientRoot),
-                    TlsClientAuthentication.WANT));
-            CertificateIdentity required = service.certificateIdentity(new TlsMaterialConfiguration(
-                    installedIdentity,
-                    Optional.of(serverRoot),
-                    List.of(clientRoot),
-                    TlsClientAuthentication.REQUIRED));
+            SSLContext disabled = service.createTlsContext(installedIdentity, Optional.of(serverRoot),
+                    List.of());
+            SSLContext trusting = service.createTlsContext(installedIdentity, Optional.of(serverRoot),
+                    List.of(clientRoot));
             SSLContext trustedClient = clientContext(
                     serverAuthority.certificate(), trustedClientKey, trustedClientCertificate);
             SSLContext issuerSignedClient = clientContext(
                     serverAuthority.certificate(), issuerSignedClientKey, issuerSignedClientCertificate);
 
-            assertThat(required.clientAuthentication()).isEqualTo(TlsClientAuthentication.REQUIRED);
-            assertThat(required.issuerTrustAnchor()).contains(serverAuthority.certificate());
-            assertThat(handshake(disabled, issuerSignedClient)).isEqualTo(new HandshakeResult(true, false));
-            assertThat(handshake(wanted, trustedClient)).isEqualTo(new HandshakeResult(true, true));
-            assertThat(handshake(required, trustedClient)).isEqualTo(new HandshakeResult(true, true));
-            assertThat(handshake(required, issuerSignedClient).successful()).isFalse();
-
-            CertificateIdentity sharedRootRoles = service.certificateIdentity(new TlsMaterialConfiguration(
-                    installedIdentity,
-                    Optional.of(serverRoot),
-                    List.of(clientRoot, serverRoot),
-                    TlsClientAuthentication.REQUIRED));
-            assertThat(handshake(sharedRootRoles, issuerSignedClient))
+            assertThat(handshake(disabled, ClientAuthentication.DISABLED, issuerSignedClient))
+                    .isEqualTo(new HandshakeResult(true, false));
+            assertThat(handshake(trusting, ClientAuthentication.WANT, trustedClient))
                     .isEqualTo(new HandshakeResult(true, true));
-            assertThatThrownBy(() -> service.certificateIdentity(new TlsMaterialConfiguration(
-                    installedIdentity,
-                    Optional.of(serverRoot),
-                    List.of(),
-                    TlsClientAuthentication.REQUIRED)))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("client trust");
+            assertThat(handshake(trusting, ClientAuthentication.REQUIRED, trustedClient))
+                    .isEqualTo(new HandshakeResult(true, true));
+            assertThat(handshake(trusting, ClientAuthentication.REQUIRED,
+                    issuerSignedClient).successful()).isFalse();
+
+            SSLContext sharedRootRoles = service.createTlsContext(installedIdentity, Optional.of(serverRoot),
+                    List.of(clientRoot, serverRoot));
+            assertThat(handshake(sharedRootRoles, ClientAuthentication.REQUIRED, issuerSignedClient))
+                    .isEqualTo(new HandshakeResult(true, true));
         }
     }
 
@@ -469,11 +442,11 @@ class KeyMaterialOperationsTest {
             SSLContext secondClient = signedClient(server, second);
             SSLContext untrustedClient = signedClient(server, server);
             for (List<KeyMaterialId> roots : List.of(List.of(oldRoot, newRoot), List.of(newRoot, oldRoot))) {
-                CertificateIdentity tls = material.certificateIdentity(new TlsMaterialConfiguration(
-                        installed, Optional.empty(), roots, TlsClientAuthentication.REQUIRED));
-                assertThat(handshake(tls, firstClient)).isEqualTo(new HandshakeResult(true, true));
-                assertThat(handshake(tls, secondClient)).isEqualTo(new HandshakeResult(true, true));
-                assertThat(handshake(tls, untrustedClient).successful()).isFalse();
+                SSLContext tls = material.createTlsContext(installed, Optional.empty(), roots);
+                ClientAuthentication required = ClientAuthentication.REQUIRED;
+                assertThat(handshake(tls, required, firstClient)).isEqualTo(new HandshakeResult(true, true));
+                assertThat(handshake(tls, required, secondClient)).isEqualTo(new HandshakeResult(true, true));
+                assertThat(handshake(tls, required, untrustedClient).successful()).isFalse();
             }
         }
     }
@@ -620,17 +593,17 @@ class KeyMaterialOperationsTest {
     private static KeyMaterialId installCertificateChain(OrionKeyMaterial material,
             KeyMaterialId identity, List<X509Certificate> chain, Optional<KeyMaterialId> issuer,
             Optional<X509Certificate> root) throws Exception {
-        KeyMaterialId id = material.write(change -> {
-            Optional<KeyMaterialId> signer = issuer;
-            if (root.isPresent()) signer = Optional.of(change.trustAnchor(issuer.orElseThrow(),
-                    root.orElseThrow()));
-            KeyMaterialId installed = change.installCertificateChain(identity, chain, signer);
-            KeyMaterialEntry pending = change.read(installed);
-            assertThat(pending.id()).isEqualTo(installed);
-            assertThat(pending.certificateChain()).containsExactlyElementsOf(chain);
-            return installed;
-        });
-        return material.read(id).id();
+        Optional<KeyMaterialId> signer = issuer;
+        if (root.isPresent()) signer = Optional.of(material.saveTrustAnchor(issuer.orElseThrow(),
+                root.orElseThrow()));
+        KeyMaterialId installed = material.installCertificateChain(identity, chain(chain, signer));
+        assertThat(material.read(installed).certificateChain()).containsExactlyElementsOf(chain);
+        return installed;
+    }
+
+    private static KeySpec.Chain chain(List<? extends java.security.cert.Certificate> certificates,
+            Optional<KeyMaterialId> issuer) throws GeneralSecurityException {
+        return KeySpec.builder().chain(certificates).issuer(issuer).buildChain();
     }
 
     private static void generateKeys(OrionKeyMaterial service, KeyMaterialId first,
@@ -791,15 +764,17 @@ class KeyMaterialOperationsTest {
         return context;
     }
 
+    private enum ClientAuthentication { DISABLED, WANT, REQUIRED }
+
     private static HandshakeResult handshake(
-            CertificateIdentity certificate,
+            SSLContext serverContext,
+            ClientAuthentication clientAuthentication,
             SSLContext clientContext) throws Exception {
-        try (SSLServerSocket serverSocket = (SSLServerSocket) certificate
-                .createContext()
+        try (SSLServerSocket serverSocket = (SSLServerSocket) serverContext
                 .getServerSocketFactory()
                 .createServerSocket(0);
                 var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            configureClientAuthentication(serverSocket, certificate.clientAuthentication());
+            configureClientAuthentication(serverSocket, clientAuthentication);
             Future<ServerHandshakeResult> server = executor.submit(() -> acceptHandshake(serverSocket));
             boolean clientSucceeded = clientHandshake(clientContext, serverSocket.getLocalPort());
             ServerHandshakeResult serverResult;
@@ -816,7 +791,7 @@ class KeyMaterialOperationsTest {
 
     private static void configureClientAuthentication(
             SSLServerSocket socket,
-            TlsClientAuthentication clientAuthentication) {
+            ClientAuthentication clientAuthentication) {
         switch (clientAuthentication) {
             case DISABLED -> {
                 socket.setNeedClientAuth(false);

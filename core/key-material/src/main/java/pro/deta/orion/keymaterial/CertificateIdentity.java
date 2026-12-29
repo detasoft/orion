@@ -5,7 +5,6 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.security.KeyPair;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -15,98 +14,36 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Selected certificate identity shared by issuance and TLS, with its issuer and client trust settings. */
-public final class CertificateIdentity {
-    private final OrionKeyMaterial material;
-    private final TlsMaterialConfiguration configuration;
+/** Certificate validation and TLS context construction for key material. */
+final class CertificateIdentity {
+    private CertificateIdentity() {}
 
-    CertificateIdentity(OrionKeyMaterial material, TlsMaterialConfiguration configuration) {
-        this.material = material;
-        this.configuration = configuration;
-    }
-
-    public List<X509Certificate> certificateChain() throws GeneralSecurityException {
-        return material.read(configuration.identity()).certificateChain();
-    }
-
-    public Optional<List<X509Certificate>> issuedCertificateChain() throws GeneralSecurityException {
-        if (!material.contains(configuration.identity())) return Optional.empty();
-        return material.read(configuration.identity()).issuedCertificateChain();
-    }
-
-    public Optional<X509Certificate> issuerTrustAnchor() throws GeneralSecurityException {
-        if (configuration.serverIssuerTrustAnchor().isEmpty()) return Optional.empty();
-        return Optional.of(material.read(configuration.serverIssuerTrustAnchor().orElseThrow())
-                .trustedCertificate());
-    }
-
-    public TlsClientAuthentication clientAuthentication() {
-        return configuration.clientAuthentication();
-    }
-
-    public TlsMaterialConfiguration configuration() {
-        return configuration;
-    }
-
-    /** Installs a chain issued for the current key pair; the root and the chain are saved in one write. */
-    public CertificateIdentity installCertificateChain(List<? extends Certificate> certificateChain,
-            Optional<X509Certificate> issuerTrustAnchor) throws IOException, GeneralSecurityException {
-        List<X509Certificate> chain = requireX509Chain(certificateChain);
-        Optional<X509Certificate> root = requireIssuerCertificate(
-                configuration.serverIssuerTrustAnchor(), issuerTrustAnchor);
-        return material.write(change -> {
-            Optional<KeyMaterialId> issuer = saveRoot(change, root);
-            return installed(change.installCertificateChain(configuration.identity(), chain, issuer), issuer);
-        });
-    }
-
-    /** Saves the next version of the identity: a new key pair with the chain issued for it, in one write. */
-    public CertificateIdentity rotate(KeyPair keyPair, List<? extends Certificate> certificateChain,
-            Optional<X509Certificate> issuerTrustAnchor) throws IOException, GeneralSecurityException {
-        List<X509Certificate> chain = requireX509Chain(certificateChain);
-        Optional<X509Certificate> root = requireIssuerCertificate(
-                configuration.serverIssuerTrustAnchor(), issuerTrustAnchor);
-        return material.write(change -> {
-            Optional<KeyMaterialId> issuer = saveRoot(change, root);
-            return installed(change.rotateCertificateChain(configuration.identity(), keyPair, chain, issuer),
-                    issuer);
-        });
-    }
-
-    private Optional<KeyMaterialId> saveRoot(KeyMaterialChange change, Optional<X509Certificate> root)
+    static SSLContext createContext(OrionKeyMaterial material, KeyMaterialId id,
+            Optional<KeyMaterialId> issuer, List<KeyMaterialId> clientTrustAnchors)
             throws GeneralSecurityException {
-        Optional<KeyMaterialId> issuer = configuration.serverIssuerTrustAnchor();
-        if (root.isEmpty()) return issuer;
-        return Optional.of(change.trustAnchor(issuer.orElseThrow(), root.orElseThrow()));
-    }
-
-    private CertificateIdentity installed(KeyMaterialId identity, Optional<KeyMaterialId> issuer) {
-        return new CertificateIdentity(material, new TlsMaterialConfiguration(identity, issuer,
-                configuration.clientTrustAnchors(), configuration.clientAuthentication()));
-    }
-
-    public SSLContext createContext() throws GeneralSecurityException {
-        material.requireTlsPurposes(configuration);
-        KeyMaterialEntry identity = material.read(configuration.identity());
+        KeyMaterialEntry identity = material.read(id);
+        requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
+        Optional<X509Certificate> root = Optional.empty();
+        if (issuer.isPresent()) root = Optional.of(trustAnchor(material, issuer.orElseThrow()));
         List<X509Certificate> chain = identity.certificateChain();
         if (chain.size() == 1 && isStorageCertificate(chain.getFirst())) {
             throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
         }
-        validateCertificateChain(chain, identity.publicKey(), issuerTrustAnchor());
+        validateCertificateChain(chain, identity.publicKey(), root);
         char[] password = UUID.randomUUID().toString().toCharArray();
         try {
             KeyStore keyStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
             keyStore.load(null, password);
-            keyStore.setKeyEntry(configuration.identity().alias(), identity.keyPair().getPrivate(), password,
+            keyStore.setKeyEntry(id.alias(), identity.keyPair().getPrivate(), password,
                     chain.toArray(Certificate[]::new));
             KeyManagerFactory factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             factory.init(keyStore, password);
             KeyStore trustStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
             trustStore.load(null, password);
-            for (KeyMaterialId trustedCertificate : configuration.clientTrustAnchors()) {
+            for (KeyMaterialId trustedCertificate : clientTrustAnchors) {
                 trustStore.setCertificateEntry(
                         trustedCertificate.alias() + "@" + trustedCertificate.version(),
-                        material.read(trustedCertificate).trustedCertificate());
+                        trustAnchor(material, trustedCertificate));
             }
             TrustManagerFactory trustFactory = TrustManagerFactory.getInstance(
                     TrustManagerFactory.getDefaultAlgorithm());
@@ -143,17 +80,18 @@ public final class CertificateIdentity {
         return List.copyOf(certificates);
     }
 
-    static Optional<X509Certificate> requireIssuerCertificate(
-            Optional<KeyMaterialId> descriptor,
-            Optional<X509Certificate> certificate) throws GeneralSecurityException {
-        if (certificate == null) {
-            throw new IllegalArgumentException("Issuer trust anchor optional must not be null");
+    private static X509Certificate trustAnchor(OrionKeyMaterial material, KeyMaterialId id)
+            throws GeneralSecurityException {
+        KeyMaterialEntry entry = material.read(id);
+        requirePurpose(entry, KeyMaterialPurpose.TRUST_ANCHOR);
+        return entry.trustedCertificate();
+    }
+
+    private static void requirePurpose(KeyMaterialEntry entry, KeyMaterialPurpose purpose)
+            throws GeneralSecurityException {
+        if (!entry.purposes().contains(purpose)) {
+            throw new GeneralSecurityException("Key material purpose does not match: " + entry.id());
         }
-        if (descriptor.isPresent() != certificate.isPresent()) {
-            throw new IllegalArgumentException(
-                    "Issuer trust anchor descriptor and certificate must be configured together");
-        }
-        return certificate;
     }
 
     static void validateCertificateChain(

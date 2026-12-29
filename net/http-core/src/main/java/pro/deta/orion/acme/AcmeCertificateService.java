@@ -43,8 +43,6 @@ import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyRequest;
 import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.TlsClientAuthentication;
-import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter.ServiceLifecycle;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -299,16 +297,12 @@ public class AcmeCertificateService implements ServiceLifecycle {
             throw new AcmeCertificateIssueException("Certificate issuance cancelled or ACME settings changed");
         }
         try {
-            CertificateMaterial certificates = certificateMaterial(settings.material(), issued.certificateChain());
-            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(settings.material().identity(),
-                    settings.material().issuerTrustAnchor(), List.of(), TlsClientAuthentication.DISABLED);
-            TlsMaterialConfiguration saved = keyMaterial.certificateIdentity(tls)
-                    .installCertificateChain(certificates.chain(), certificates.issuerTrustAnchor())
-                    .configuration();
-            OrionHttpsConfiguration activated = activateCertificate(
-                    settings, saved.identity(), saved.serverIssuerTrustAnchor());
+            KeySpec.Chain certificates = certificateMaterial(settings.material(), issued.certificateChain());
+            KeyMaterialId identity = keyMaterial.installCertificateChain(
+                    settings.material().identity(), certificates);
+            OrionHttpsConfiguration activated = activateCertificate(settings, identity, certificates.issuer());
             renewalAttempt = new RenewalAttempt(Optional.of(activated), now, now, "");
-            return new IssuedAcmeCertificate(issued.domains(), certificates.chain());
+            return new IssuedAcmeCertificate(issued.domains(), certificates.certificates());
         } catch (IOException | UncheckedIOException | GeneralSecurityException failure) {
             throw new AcmeCertificateIssueException("Cannot store issued ACME certificate", failure);
         }
@@ -482,22 +476,17 @@ public class AcmeCertificateService implements ServiceLifecycle {
         }
     }
 
-    private CertificateMaterial certificateMaterial(
-            Material configuration,
-            List<X509Certificate> issuedChain) throws GeneralSecurityException {
+    private KeySpec.Chain certificateMaterial(Material configuration, List<X509Certificate> issuedChain)
+            throws IOException, GeneralSecurityException {
         List<X509Certificate> chain = new ArrayList<>(issuedChain);
-        Optional<X509Certificate> issuer = Optional.empty();
+        Optional<KeyMaterialId> issuer = configuration.issuerTrustAnchor();
         if (chain.size() > 1 && isTrustAnchor(chain.getLast())) {
-            issuer = Optional.of(chain.removeLast());
+            X509Certificate root = chain.removeLast();
+            if (issuer.isPresent()) {
+                issuer = Optional.of(keyMaterial.saveTrustAnchor(issuer.orElseThrow(), root));
+            }
         }
-        if (configuration.issuerTrustAnchor().isPresent() && issuer.isEmpty()) {
-            issuer = Optional.of(keyMaterial.read(configuration.issuerTrustAnchor().orElseThrow())
-                    .trustedCertificate());
-        }
-        if (configuration.issuerTrustAnchor().isEmpty()) {
-            issuer = Optional.empty();
-        }
-        return new CertificateMaterial(List.copyOf(chain), issuer);
+        return KeySpec.builder().chain(chain).issuer(issuer).buildChain();
     }
 
     private IssueSettings settingsFrom(IssueRequest request) {
@@ -714,11 +703,6 @@ public class AcmeCertificateService implements ServiceLifecycle {
             OrionDocument snapshot,
             String eabKeyId,
             String eabSecret) {
-    }
-
-    private record CertificateMaterial(
-            List<X509Certificate> chain,
-            Optional<X509Certificate> issuerTrustAnchor) {
     }
 
     private record Material(

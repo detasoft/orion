@@ -108,27 +108,24 @@ class OrionKeyMaterialTest {
         OrionKeyMaterial material = openWithKey(store, signing);
         KeyMaterialId account = new KeyMaterialId("acme-account-v1", 1);
         KeyMaterialId identity = new KeyMaterialId("https-v1", 1);
-        TlsMaterialConfiguration tls = new TlsMaterialConfiguration(
-                identity, Optional.empty(), List.of(), TlsClientAuthentication.DISABLED);
 
         byte[] payload = new byte[]{1};
         byte[] signature = material.sign(signing, payload);
         generateKeys(material, account, identity);
-        CertificateIdentity certificate = material.certificateIdentity(tls);
-        assertThatThrownBy(certificate::createContext)
+        assertThatThrownBy(() -> material.createTlsContext(identity, Optional.empty(), List.of()))
                 .hasMessageContaining("issued certificate chain");
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
         TestCertificateChain.Authority intermediate = TestCertificateChain.intermediate("Intermediate", root);
-        CertificateIdentity installed = material.certificateIdentity(tls).installCertificateChain(
-                List.of(TestCertificateChain.leaf("orion.example",
-                        material.read(identity).keyPair(), intermediate)),
-                Optional.empty());
+        KeyMaterialId installed = material.installCertificateChain(identity, chain(List.of(
+                TestCertificateChain.leaf("orion.example", material.read(identity).keyPair(), intermediate))));
 
         int sourceReadsAfterSave = store.readCalls;
         assertThat(material.verify(signing, payload, signature)).isTrue();
-        assertThat(installed.issuedCertificateChain().orElseThrow()).hasSize(1);
-        assertThat(installed.createContext().getProtocol()).isEqualTo("TLS");
-        assertThatThrownBy(certificate::createContext).hasMessageContaining("issued certificate chain");
+        assertThat(material.read(installed).issuedCertificateChain().orElseThrow()).hasSize(1);
+        assertThat(material.createTlsContext(installed, Optional.empty(), List.of()).getProtocol())
+                .isEqualTo("TLS");
+        assertThatThrownBy(() -> material.createTlsContext(identity, Optional.empty(), List.of()))
+                .hasMessageContaining("issued certificate chain");
         assertThat(store.readCalls).isEqualTo(sourceReadsAfterSave);
         KeyMaterialId staleAccount = new KeyMaterialId(account.alias(), 2);
         assertThatThrownBy(() -> material.read(staleAccount))
@@ -136,7 +133,7 @@ class OrionKeyMaterialTest {
 
         material.close();
         material.close();
-        assertThatThrownBy(certificate::createContext)
+        assertThatThrownBy(() -> material.createTlsContext(installed, Optional.empty(), List.of()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
         assertThatThrownBy(() -> generateKeys(material, account, identity))
                 .isInstanceOf(IllegalStateException.class)
@@ -275,29 +272,29 @@ class OrionKeyMaterialTest {
     void closesGeneratedKeysAfterFailedSaveAndReopensOnlyDurableMaterial(boolean committed) throws Exception {
         FailingStore store = new FailingStore(committed);
         KeyMaterialId signing = new KeyMaterialId("server-signing-v1", 1);
-        TlsMaterialConfiguration configuration = tlsConfiguration();
+        KeyMaterialId identity = TLS_IDENTITY;
         KeyMaterialId account = new KeyMaterialId("account-v1", 1);
         String afterFailure;
         try (OrionKeyMaterial material = openWithKey(store, signing)) {
             String before = revision(store);
             store.fail = true;
-            assertThatThrownBy(() -> generateKeys(material, account, configuration.identity()))
+            assertThatThrownBy(() -> generateKeys(material, account, identity))
                     .isInstanceOf(java.io.IOException.class).hasMessage("Material save failed");
             afterFailure = revision(store);
             assertThat(afterFailure.equals(before)).isEqualTo(!committed);
             store.fail = false;
-            assertThatThrownBy(() -> generateKeys(material, account, configuration.identity()))
+            assertThatThrownBy(() -> generateKeys(material, account, identity))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
-            assertThatThrownBy(() -> material.certificateIdentity(configuration).issuedCertificateChain())
+            assertThatThrownBy(() -> material.read(identity))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
         }
         try (OrionKeyMaterial reopened = OrionKeyMaterial.open(new KeyMaterialRepository(
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-            generateKeys(reopened, account, configuration.identity());
+            generateKeys(reopened, account, identity);
             assertThat(reopened.read(account).keyPair().getPrivate()).isNotNull();
-            assertThat(reopened.read(configuration.identity()).keyPair().getPrivate()).isNotNull();
+            assertThat(reopened.read(identity).keyPair().getPrivate()).isNotNull();
             assertThat(revision(store).equals(afterFailure)).isEqualTo(committed);
         }
     }
@@ -308,29 +305,28 @@ class OrionKeyMaterialTest {
             throws Exception {
         FailingStore store = new FailingStore(committed);
         KeyMaterialId signing = new KeyMaterialId("server-signing-v1", 1);
-        TlsMaterialConfiguration configuration = tlsConfiguration();
+        KeyMaterialId identity = TLS_IDENTITY;
         KeyMaterialId account = new KeyMaterialId("account-v1", 1);
         X509Certificate expected;
         try (OrionKeyMaterial material = openWithKey(store, signing)) {
-            generateKeys(material, account, configuration.identity());
+            generateKeys(material, account, identity);
             TestCertificateChain.Authority issuer = TestCertificateChain.root("Certificate issuer");
             X509Certificate original = TestCertificateChain.leaf(
-                    "original.example", material.read(configuration.identity()).keyPair(), issuer);
+                    "original.example", material.read(identity).keyPair(), issuer);
             X509Certificate replacement = TestCertificateChain.leaf(
-                    "replacement.example", material.read(configuration.identity()).keyPair(), issuer);
-            CertificateIdentity installed = material.certificateIdentity(configuration).installCertificateChain(
-                    List.of(original), Optional.empty());
-            assertThatThrownBy(() -> installed.installCertificateChain(List.of(), Optional.empty()))
+                    "replacement.example", material.read(identity).keyPair(), issuer);
+            KeyMaterialId installed = material.installCertificateChain(identity, chain(List.of(original)));
+            assertThatThrownBy(() -> material.installCertificateChain(installed, chain(List.of())))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThat(installed.issuedCertificateChain().orElseThrow())
+            assertThat(material.read(installed).issuedCertificateChain().orElseThrow())
                     .containsExactly(original);
             store.fail = true;
-            assertThatThrownBy(() -> installed.installCertificateChain(List.of(replacement), Optional.empty()))
+            assertThatThrownBy(() -> material.installCertificateChain(installed, chain(List.of(replacement))))
                     .isInstanceOf(java.io.IOException.class).hasMessage("Material save failed");
             store.fail = false;
-            assertThatThrownBy(() -> installed.issuedCertificateChain())
+            assertThatThrownBy(() -> material.read(installed))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
-            assertThatThrownBy(() -> installed.installCertificateChain(List.of(replacement), Optional.empty()))
+            assertThatThrownBy(() -> material.installCertificateChain(installed, chain(List.of(replacement))))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
             expected = committed ? replacement : original;
         }
@@ -339,21 +335,16 @@ class OrionKeyMaterialTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-            KeyMaterialId identity = configuration.identity();
-            TlsMaterialConfiguration saved =
-                    new TlsMaterialConfiguration(new KeyMaterialId(identity.alias(), committed ? 3 : 2),
-                    configuration.serverIssuerTrustAnchor(), configuration.clientTrustAnchors(),
-                    configuration.clientAuthentication());
-            assertThat(reopened.certificateIdentity(saved).issuedCertificateChain().orElseThrow())
-                    .containsExactly(expected);
+            KeyMaterialId saved = new KeyMaterialId(identity.alias(), committed ? 3 : 2);
+            assertThat(reopened.read(saved).issuedCertificateChain().orElseThrow()).containsExactly(expected);
             assertThat(revision(store)).isEqualTo(durableVersion);
         }
     }
 
-    private static TlsMaterialConfiguration tlsConfiguration() {
-        return new TlsMaterialConfiguration(
-                new KeyMaterialId("https-v1", 1),
-                Optional.empty(), List.of(), TlsClientAuthentication.DISABLED);
+    private static final KeyMaterialId TLS_IDENTITY = new KeyMaterialId("https-v1", 1);
+
+    private static KeySpec.Chain chain(List<X509Certificate> certificates) throws GeneralSecurityException {
+        return KeySpec.builder().chain(certificates).buildChain();
     }
 
     private static void generateKeys(OrionKeyMaterial material, KeyMaterialId first,

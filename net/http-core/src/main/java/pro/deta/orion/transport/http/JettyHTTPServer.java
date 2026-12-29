@@ -23,19 +23,18 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.TlsClientAuthentication;
-import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
 import pro.deta.orion.bootstrap.config.HttpTransportConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter;
 import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
+import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration.ClientAuthentication;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.security.GeneralSecurityException;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.SSLContext;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -149,10 +148,10 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
             OrionDocumentRevision snapshot = editor.current();
             Optional<OrionHttpsConfiguration> configured = httpsConfiguration(snapshot);
             if (configured.isEmpty() || !configured.orElseThrow().enabled()) return;
-            TlsMaterialConfiguration selected = current.snapshot() != snapshot
+            TlsSelection selected = current.snapshot() != snapshot
                     ? tlsMaterial(configured.orElseThrow())
                     : activated == null || activated.snapshot() != snapshot ? current.material()
-                    : new TlsMaterialConfiguration(activated.identity(),
+                    : new TlsSelection(activated.identity(),
                             activated.issuer().or(current.material()::serverIssuerTrustAnchor),
                             current.material().clientTrustAnchors(), current.material().clientAuthentication());
             List<X509Certificate> chain = keyMaterial.read(selected.identity()).certificateChain();
@@ -162,23 +161,23 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
                 certificateActivationError = "";
                 return;
             }
-            SSLContext replacement = keyMaterial.createTlsContext(selected);
+            SSLContext replacement = selected.createContext(keyMaterial);
             SSLContext previous = current.factory().getSslContext();
             try {
                 current.factory().reload(factory -> {
                     current.factory().setWantClientAuth(
-                            selected.clientAuthentication() == TlsClientAuthentication.WANT);
+                            selected.clientAuthentication() == ClientAuthentication.WANT);
                     current.factory().setNeedClientAuth(
-                            selected.clientAuthentication() == TlsClientAuthentication.REQUIRED);
+                            selected.clientAuthentication() == ClientAuthentication.REQUIRED);
                     factory.setSslContext(replacement);
                 });
             } catch (Exception failure) {
                 try {
                     current.factory().reload(factory -> {
                         current.factory().setWantClientAuth(
-                                current.material().clientAuthentication() == TlsClientAuthentication.WANT);
+                                current.material().clientAuthentication() == ClientAuthentication.WANT);
                         current.factory().setNeedClientAuth(
-                                current.material().clientAuthentication() == TlsClientAuthentication.REQUIRED);
+                                current.material().clientAuthentication() == ClientAuthentication.REQUIRED);
                         factory.setSslContext(previous);
                     });
                 } catch (Exception rollbackFailure) {
@@ -203,7 +202,15 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
         return editor.current().equals(snapshot);
     }
 
-    private record ActiveTls(OrionDocumentRevision snapshot, TlsMaterialConfiguration material, SslContextFactory.Server factory,
+    private record TlsSelection(KeyMaterialId identity, Optional<KeyMaterialId> serverIssuerTrustAnchor,
+                                List<KeyMaterialId> clientTrustAnchors,
+                                ClientAuthentication clientAuthentication) {
+        SSLContext createContext(OrionKeyMaterial keys) throws GeneralSecurityException {
+            return keys.createTlsContext(identity, serverIssuerTrustAnchor, clientTrustAnchors);
+        }
+    }
+
+    private record ActiveTls(OrionDocumentRevision snapshot, TlsSelection material, SslContextFactory.Server factory,
                              List<X509Certificate> chain) {}
 
     private Server getNewServer() {
@@ -256,15 +263,15 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
             return;
         }
         OrionHttpsConfiguration https = configured.orElseThrow();
-        TlsMaterialConfiguration material = tlsMaterial(https);
+        TlsSelection material = tlsMaterial(https);
         SslContextFactory.Server sslContextFactory = new SslContextFactory.Server();
         List<X509Certificate> chain = keyMaterial.read(material.identity()).certificateChain();
-        sslContextFactory.setSslContext(keyMaterial.createTlsContext(material));
+        sslContextFactory.setSslContext(material.createContext(keyMaterial));
         activeTls = new ActiveTls(snapshot, material, sslContextFactory, List.copyOf(chain));
         sslContextFactory.setWantClientAuth(
-                material.clientAuthentication() == TlsClientAuthentication.WANT);
+                material.clientAuthentication() == ClientAuthentication.WANT);
         sslContextFactory.setNeedClientAuth(
-                material.clientAuthentication() == TlsClientAuthentication.REQUIRED);
+                material.clientAuthentication() == ClientAuthentication.REQUIRED);
 
         HttpConfiguration httpConfiguration = new HttpConfiguration();
         HttpConnectionFactory http1 = new HttpConnectionFactory(httpConfiguration);
@@ -371,11 +378,14 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
         return snapshot.result().valueOrFailure("Cannot read configuration document").system().https();
     }
 
-    private TlsMaterialConfiguration tlsMaterial(OrionHttpsConfiguration https) throws GeneralSecurityException {
+    private TlsSelection tlsMaterial(OrionHttpsConfiguration https) throws GeneralSecurityException {
         KeyMaterialId identity = https.identity().map(keyMaterial::resolve).orElseThrow(
                 () -> new IllegalStateException("Enabled HTTPS requires identity material"));
         keyMaterial.require(identity, Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA);
         List<KeyMaterialId> roots = https.clientTrustAnchors().stream().map(keyMaterial::resolve).toList();
+        if (new HashSet<>(roots).size() != roots.size()) {
+            throw new IllegalArgumentException("TLS client trust anchors must not contain duplicates");
+        }
         for (KeyMaterialId root : roots) {
             keyMaterial.require(root, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA);
         }
@@ -384,7 +394,6 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
             keyMaterial.require(issuer.orElseThrow(),
                     Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA);
         }
-        return new TlsMaterialConfiguration(identity, issuer, roots,
-                TlsClientAuthentication.valueOf(https.clientAuthentication().name()));
+        return new TlsSelection(identity, issuer, roots, https.clientAuthentication());
     }
 }

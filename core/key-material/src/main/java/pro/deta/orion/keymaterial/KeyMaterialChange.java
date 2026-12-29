@@ -133,7 +133,7 @@ final class KeyMaterialChange {
             Optional<KeyMaterialId> issuer) throws GeneralSecurityException {
         KeyMaterialEntry current = requireLatest(expected);
         requireChainHolder(current);
-        if (keyPair == null || keyPair.getPublic() == null) {
+        if (keyPair == null || keyPair.getPublic() == null || keyPair.getPrivate() == null) {
             throw new IllegalArgumentException("Key pair must include public and private keys");
         }
         CertificateIdentity.validateCertificateChain(chain, keyPair.getPublic(), issuerCertificate(issuer));
@@ -145,9 +145,17 @@ final class KeyMaterialChange {
                 prepareCertificateChain(expected.alias(), descriptor, keyPair, chain)));
     }
 
-    /** Stores a trust anchor as the next version of its alias, or as version 1 of a new one. */
+    /** Reuses an unchanged root, including a previous write followed by a failed chain installation. */
     KeyMaterialId trustAnchor(KeyMaterialId id, X509Certificate certificate) throws GeneralSecurityException {
-        if (view.known(id.alias())) return rotate(id, certificate);
+        if (view.known(id.alias())) {
+            if (read(id).trustedCertificate().equals(certificate)) return id;
+            Entry latest = view.find(id.alias()).orElseThrow();
+            if (latest.version() != id.version()
+                    && repository.describe(latest).trustedCertificate().equals(certificate)) {
+                return new KeyMaterialId(id.alias(), latest.version());
+            }
+            return rotate(id, certificate);
+        }
         if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
         return add(id.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
                 KeyMaterialAlgorithm.fromKeyAlgorithm(certificate.getPublicKey().getAlgorithm()), certificate);

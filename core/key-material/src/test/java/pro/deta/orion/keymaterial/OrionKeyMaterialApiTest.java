@@ -73,15 +73,21 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void checksTlsPurposesAgainWhenAnIdentityTakenBeforeItsKeyCreatesAContext() throws Exception {
+    void keySpecBuilderRefusesToMixAChainWithGenerationParameters() {
+        assertThatThrownBy(() -> KeySpec.builder().size(2048).buildChain())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Cannot mix");
+        assertThatThrownBy(() -> KeySpec.builder().issuer(Optional.of(ROOT)).build())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("buildChain");
+    }
+
+    @Test
+    void refusesATlsContextForAKeyWithoutTheTlsPurpose() throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
                      new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
-            CertificateIdentity identity = keys.certificateIdentity(new TlsMaterialConfiguration(
-                    SIGNING, Optional.empty(), List.of(), TlsClientAuthentication.DISABLED));
             keys.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
                     KeyMaterialAlgorithm.EC, 0));
-            assertThatThrownBy(identity::createContext)
+            assertThatThrownBy(() -> keys.createTlsContext(SIGNING, Optional.empty(), List.of()))
                     .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("purpose does not match");
         }
@@ -278,11 +284,10 @@ class OrionKeyMaterialApiTest {
     void enforcesEntryKindsAtOperationsUsingTheCommonDescriptor() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         TestCertificateChain.Authority root = TestCertificateChain.root("Operation root");
-        KeyMaterialId trustedIdentity = new KeyMaterialId("root", 1);
         try (OrionKeyMaterial material = open(store)) {
             assertThatThrownBy(() -> KeySpec.of(Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                    KeyMaterialAlgorithm.RSA, 2048))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
+                    KeyMaterialAlgorithm.RSA,
+                    2048)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
             assertThatThrownBy(() -> material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
                     KeyMaterialAlgorithm.RSA, root.keyPair()))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
@@ -290,7 +295,8 @@ class OrionKeyMaterialApiTest {
                     KeyMaterialAlgorithm.RSA, root.certificate()))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("TRUST_ANCHOR");
             material.generate("https", KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                    KeyMaterialAlgorithm.RSA, 2048));
+                    KeyMaterialAlgorithm.RSA,
+                    2048));
             material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
                     root.certificate());
             KeyMaterialEntry rootEntry = material.read(ROOT);
@@ -298,15 +304,17 @@ class OrionKeyMaterialApiTest {
             KeyMaterialEntry identityEntry = material.read(IDENTITY);
             assertThatThrownBy(identityEntry::trustedCertificate)
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("Trusted certificate");
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(trustedIdentity,
-                    Optional.empty(), List.of(), TlsClientAuthentication.DISABLED)))
-                    .isInstanceOf(GeneralSecurityException.class);
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
-                    Optional.of(IDENTITY), List.of(), TlsClientAuthentication.DISABLED)))
-                    .isInstanceOf(GeneralSecurityException.class);
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
-                    Optional.empty(), List.of(IDENTITY), TlsClientAuthentication.REQUIRED)))
-                    .isInstanceOf(GeneralSecurityException.class);
+            KeyMaterialId issued = material.installCertificateChain(IDENTITY, chain(
+                    List.of(TestCertificateChain.leaf("example.test", identityEntry.keyPair(), root)),
+                    Optional.of(ROOT)));
+            assertThatThrownBy(() -> material.createTlsContext(ROOT, Optional.empty(), List.of()))
+                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("purpose");
+            assertThatThrownBy(() -> material.createTlsContext(issued, Optional.of(issued), List.of()))
+                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("purpose");
+            assertThatThrownBy(() -> material.createTlsContext(issued, Optional.empty(), List.of(issued)))
+                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("purpose");
+            assertThat(material.createTlsContext(issued, Optional.of(ROOT), List.of(ROOT)).getProtocol())
+                    .isEqualTo("TLS");
         }
     }
 
@@ -344,34 +352,32 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void certificateUpdatesThroughSubsetDescriptorsPreserveEveryStoredPurpose() throws Exception {
+    void certificateUpdatesPreserveEveryStoredPurpose() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         Set<KeyMaterialPurpose> identityPurposes =
                 Set.of(KeyMaterialPurpose.TLS_IDENTITY, KeyMaterialPurpose.SERVER_SIGNING);
         Set<KeyMaterialPurpose> rootPurposes =
                 Set.of(KeyMaterialPurpose.TRUST_ANCHOR, KeyMaterialPurpose.CERTIFICATE_AUTHORITY);
-        KeyMaterialId fullIdentity = new KeyMaterialId(IDENTITY.alias(), IDENTITY.version());
-        KeyMaterialId fullRoot = new KeyMaterialId(ROOT.alias(), ROOT.version());
         TestCertificateChain.Authority root = TestCertificateChain.root("Root");
+        TestCertificateChain.Authority renewed = TestCertificateChain.root("Renewed root");
+        KeyMaterialId identity = new KeyMaterialId(IDENTITY.alias(), 2);
+        KeyMaterialId issuer = new KeyMaterialId(ROOT.alias(), 2);
         try (OrionKeyMaterial material = open(store)) {
             material.generate(IDENTITY.alias(), KeySpec.of(identityPurposes, KeyMaterialAlgorithm.RSA, 2048));
             material.add(ROOT.alias(), rootPurposes, KeyMaterialAlgorithm.RSA, root.certificate());
             X509Certificate leaf =
-                    TestCertificateChain.leaf("example.test", material.read(IDENTITY).keyPair(), root);
-            material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY, Optional.of(ROOT), List.of(),
-                    TlsClientAuthentication.DISABLED)).installCertificateChain(List.of(leaf),
-                    Optional.of(root.certificate()));
+                    TestCertificateChain.leaf("example.test", material.read(IDENTITY).keyPair(), renewed);
+            assertThat(material.saveTrustAnchor(ROOT, renewed.certificate())).isEqualTo(issuer);
+            assertThat(material.installCertificateChain(IDENTITY, chain(List.of(leaf), Optional.of(issuer))))
+                    .isEqualTo(identity);
         }
         try (OrionKeyMaterial material = open(store)) {
-            assertThat(material.read(new KeyMaterialId(fullIdentity.alias(), 2)).purposes())
-                    .isEqualTo(identityPurposes);
-            assertThat(material.read(new KeyMaterialId(fullRoot.alias(),
-                    2)).purposes()).isEqualTo(rootPurposes);
-            assertThat(material.read(fullIdentity).certificateChain()).hasSize(1);
-            assertThat(material.read(fullRoot).trustedCertificate()).isEqualTo(root.certificate());
-            assertThat(material.createTlsContext(new TlsMaterialConfiguration(
-                    material.read(new KeyMaterialId(IDENTITY.alias(), 2)).id(), Optional.of(ROOT),
-                    List.of(fullRoot), TlsClientAuthentication.WANT)).getProtocol()).isEqualTo("TLS");
+            assertThat(material.read(identity).purposes()).isEqualTo(identityPurposes);
+            assertThat(material.read(issuer).purposes()).isEqualTo(rootPurposes);
+            assertThat(material.read(IDENTITY).certificateChain()).hasSize(1);
+            assertThat(material.read(ROOT).trustedCertificate()).isEqualTo(root.certificate());
+            assertThat(material.createTlsContext(identity, Optional.of(issuer), List.of(ROOT)).getProtocol())
+                    .isEqualTo("TLS");
         }
     }
 
@@ -531,7 +537,7 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void installsIdentityAndIssuerTogetherWithoutPublishingInvalidChain() throws Exception {
+    void keepsTheSavedIssuerWhenAChainIsRejectedAndReusesItOnRetry() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
         TestCertificateChain.Authority intermediate = TestCertificateChain.intermediate("Intermediate", root);
@@ -541,37 +547,33 @@ class OrionKeyMaterialApiTest {
                 "other.example", TestCertificateChain.keyPair(), intermediate);
         List<X509Certificate> chain = List.of(leaf, intermediate.certificate());
         TestCertificateChain.Authority previous = TestCertificateChain.root("Previous Root");
+        KeyMaterialId identity = new KeyMaterialId(IDENTITY.alias(), 2);
+        KeyMaterialId issuer = new KeyMaterialId(ROOT.alias(), 2);
         try (OrionKeyMaterial material = open(store)) {
             material.add("https", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, keyPair);
             material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
                     previous.certificate());
-            CertificateIdentity identity = material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
-                    Optional.of(ROOT), List.of(), TlsClientAuthentication.DISABLED));
-            assertThatThrownBy(() -> identity.installCertificateChain(
-                    List.of(wrongLeaf, intermediate.certificate()), Optional.of(root.certificate())))
+            assertThat(material.saveTrustAnchor(ROOT, root.certificate())).isEqualTo(issuer);
+            assertThatThrownBy(() -> material.installCertificateChain(IDENTITY,
+                    chain(List.of(wrongLeaf, intermediate.certificate()), Optional.of(issuer))))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("public key");
-            assertThat(material.revision()).isEqualTo("3");
-            assertThat(material.inventory()).containsExactlyInAnyOrder(IDENTITY, ROOT);
-
-            TlsMaterialConfiguration installed =
-                    identity.installCertificateChain(chain, Optional.of(root.certificate())).configuration();
-            assertThat(installed.identity()).isEqualTo(new KeyMaterialId(IDENTITY.alias(), 2));
-            assertThat(installed.serverIssuerTrustAnchor()).contains(new KeyMaterialId(ROOT.alias(), 2));
             assertThat(material.revision()).isEqualTo("4");
-            assertThat(material.read(installed.identity()).issuedCertificateChain().orElseThrow())
+            assertThat(material.inventory()).containsExactlyInAnyOrder(IDENTITY, issuer);
+
+            assertThat(material.saveTrustAnchor(ROOT, root.certificate())).isEqualTo(issuer);
+            assertThat(material.revision()).isEqualTo("4");
+            assertThat(material.installCertificateChain(IDENTITY, chain(chain, Optional.of(issuer))))
+                    .isEqualTo(identity);
+            assertThat(material.revision()).isEqualTo("5");
+            assertThat(material.read(identity).issuedCertificateChain().orElseThrow())
                     .containsExactlyElementsOf(chain);
         }
 
         try (OrionKeyMaterial reloaded = open(store)) {
-            KeyMaterialId identity = new KeyMaterialId(IDENTITY.alias(), 2);
-            KeyMaterialId issuer = new KeyMaterialId(ROOT.alias(), 2);
             assertThat(reloaded.read(identity).certificateChain()).containsExactlyElementsOf(chain);
             assertThat(reloaded.read(issuer).trustedCertificate()).isEqualTo(root.certificate());
-            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(identity, Optional.of(issuer),
-                    List.of(),
-                    TlsClientAuthentication.DISABLED);
-            assertThat(reloaded.createTlsContext(tls).getSocketFactory().getSupportedCipherSuites())
-                    .isNotEmpty();
+            assertThat(reloaded.createTlsContext(identity, Optional.of(issuer), List.of())
+                    .getSocketFactory().getSupportedCipherSuites()).isNotEmpty();
         }
     }
 
@@ -1017,6 +1019,11 @@ class OrionKeyMaterialApiTest {
     }
 
 
+
+    private static KeySpec.Chain chain(List<X509Certificate> certificates, Optional<KeyMaterialId> issuer)
+            throws GeneralSecurityException {
+        return KeySpec.builder().chain(certificates).issuer(issuer).buildChain();
+    }
 
     private OrionKeyMaterial open(BlobStorage store) throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password())) {

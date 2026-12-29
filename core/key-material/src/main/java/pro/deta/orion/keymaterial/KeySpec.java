@@ -1,12 +1,17 @@
 package pro.deta.orion.keymaterial;
 
+import java.security.GeneralSecurityException;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * What to generate: purposes, algorithm and requested size. A size of zero lets the provider choose,
- * which is valid for EC and Ed25519 keys only.
+ * Builds generation parameters or a certificate chain for an existing key.
+ * Only EC and Ed25519 allow a size of zero to delegate the choice to the provider.
  */
 public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm, int size) {
     public KeySpec {
@@ -40,11 +45,22 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
         return new Builder().purposes(purposes).algorithm(algorithm).size(size);
     }
 
-    /** Collects parameters only; build requires purposes, algorithm and size, with no defaults. */
+    public record Chain(List<X509Certificate> certificates, Optional<KeyMaterialId> issuer) {
+        public Chain {
+            certificates = List.copyOf(certificates);
+            if (certificates.isEmpty()) {
+                throw new IllegalArgumentException("Certificate chain must not be empty");
+            }
+            Objects.requireNonNull(issuer, "issuer");
+        }
+    }
+
     public static final class Builder {
         private final Set<KeyMaterialPurpose> purposes = EnumSet.noneOf(KeyMaterialPurpose.class);
         private KeyMaterialAlgorithm algorithm;
         private Integer size;
+        private List<? extends Certificate> chain;
+        private Optional<KeyMaterialId> issuer = Optional.empty();
 
         private Builder() {
         }
@@ -70,7 +86,27 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
             return this;
         }
 
+        public Builder chain(List<? extends Certificate> value) {
+            chain = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Builder issuer(Optional<KeyMaterialId> value) {
+            issuer = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Chain buildChain() throws GeneralSecurityException {
+            if (!purposes.isEmpty() || algorithm != null || size != null) {
+                throw new IllegalArgumentException("Cannot mix a chain and generation parameters");
+            }
+            return new Chain(CertificateIdentity.requireX509Chain(chain), issuer);
+        }
+
         public KeySpec build() {
+            if (chain != null || issuer.isPresent()) {
+                throw new IllegalArgumentException("Use buildChain for a certificate chain");
+            }
             if (size == null) throw new IllegalArgumentException("Key size is required");
             return new KeySpec(purposes, algorithm, size);
         }

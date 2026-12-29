@@ -9,8 +9,6 @@ import java.security.cert.X509Certificate;
 import pro.deta.orion.test.certificates.TestCertificateChain;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeySpec;
-import pro.deta.orion.keymaterial.TlsClientAuthentication;
-import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
@@ -80,10 +78,9 @@ class OrionAdminKeyMaterialRouteTest {
                     TestCertificateChain.root("Public root");
             X509Certificate leaf = TestCertificateChain.leaf(
                     "orion.test", material.read(identity).keyPair(), root);
-            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(identity,
-                    Optional.of(new KeyMaterialId("root", 1)), List.of(), TlsClientAuthentication.DISABLED);
-            material.certificateIdentity(tls).installCertificateChain(
-                    List.of(leaf), Optional.of(root.certificate()));
+            KeyMaterialId issuer = material.saveTrustAnchor(new KeyMaterialId("root", 1), root.certificate());
+            material.installCertificateChain(identity, KeySpec.builder()
+                    .chain(List.of(leaf)).issuer(Optional.of(issuer)).buildChain());
             List<KeyMaterialInventoryEntry> entries = KeyMaterialInventoryFormatter.format(material);
             KeyMaterialInventoryEntry trusted = entries.getLast();
             assertThat(trusted.publicKeyPem()).contains("BEGIN PUBLIC KEY");

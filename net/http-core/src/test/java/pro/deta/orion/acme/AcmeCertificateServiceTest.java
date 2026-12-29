@@ -124,9 +124,10 @@ class AcmeCertificateServiceTest {
     }
 
     @Test
-    void publishesCertificateAndRootTogetherAndReusesTheKeysAfterReopening() throws Exception {
+    void savesRootBeforeChainAndReusesItWithOrWithoutAnIssuedRoot() throws Exception {
         class ObservingStore extends TestBlobStorage {
             private OrionKeyMaterial material;
+            private int writes;
 
             @Override
             protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
@@ -134,7 +135,7 @@ class AcmeCertificateServiceTest {
                 if (material != null) {
                     try {
                         assertThat(material.read(IDENTITY).issuedCertificateChain()).isEmpty();
-                        assertThat(material.contains(ROOT)).isFalse();
+                        assertThat(material.contains(ROOT)).isEqualTo(++writes == 2);
                     } catch (GeneralSecurityException failure) {
                         throw new IOException(failure);
                     }
@@ -160,7 +161,7 @@ class AcmeCertificateServiceTest {
             assertThat(material.read(new KeyMaterialId(IDENTITY.alias(), 2)).certificateChain())
                     .containsExactlyElementsOf(issued.certificateChain());
             assertThat(material.read(ROOT).trustedCertificate()).isEqualTo(issuer.root.certificate());
-            assertThat(material.revision()).isEqualTo("3");
+            assertThat(material.revision()).isEqualTo("4");
             accountPublic = issuer.lastRequest.accountKeyPair().getPublic().getEncoded();
             identityPublic = issuer.lastRequest.domainKeyPair().getPublic().getEncoded();
             store.material = null;
@@ -173,20 +174,24 @@ class AcmeCertificateServiceTest {
             issue(service, AcmeCertificateService.IssueRequest.EMPTY);
             assertThat(issuer.lastRequest.accountKeyPair().getPublic().getEncoded()).isEqualTo(accountPublic);
             assertThat(issuer.lastRequest.domainKeyPair().getPublic().getEncoded()).isEqualTo(identityPublic);
-            assertThat(reloaded.revision()).isEqualTo("4");
+            assertThat(reloaded.revision()).isEqualTo("5");
+            issuer.omitRoot = false;
+            issue(service, AcmeCertificateService.IssueRequest.EMPTY);
+            assertThat(reloaded.revision()).isEqualTo("6");
+            assertThat(reloaded.resolve(new KeyMaterialId(ROOT.alias(), 0))).isEqualTo(ROOT);
         }
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void failedCertificateWriteRecoversTheChainAndRootAsOneVersion(boolean committed) throws Exception {
+    void failedChainWriteKeepsTheNewRootAndRetryReusesIt(boolean committed) throws Exception {
         class FailingStore extends TestBlobStorage {
-            private boolean fail;
+            private int failAt;
 
             @Override
             protected VcRevision.Stored commitSnapshot(BlobStorageOperations operation,
                     VcChangeDescription description) throws IOException {
-                if (fail) {
+                if (--failAt == 0) {
                     if (committed) super.commitSnapshot(operation, description);
                     throw new IOException("certificate save failed");
                 }
@@ -205,7 +210,7 @@ class AcmeCertificateServiceTest {
             AcmeCertificateService service = new AcmeCertificateService(
                     desired.editor(), material, issuer, null, events.executor(), events.events());
             original = issue(service, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
-            store.fail = true;
+            store.failAt = 2;
             issuer.root = replacementRoot;
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(AcmeCertificateIssueException.class)
@@ -213,16 +218,22 @@ class AcmeCertificateServiceTest {
             assertThatThrownBy(() -> material.read(IDENTITY).certificateChain())
                     .isInstanceOf(IllegalStateException.class);
         }
-        store.fail = false;
         try (OrionKeyMaterial reloaded = owner(store)) {
             X509Certificate expectedRoot =
                     committed ? replacementRoot.certificate() : originalRoot.certificate();
             X509Certificate loaded = reloaded.read(new KeyMaterialId(IDENTITY.alias(), committed ? 3 : 2))
                     .certificateChain().getFirst();
             loaded.verify(expectedRoot.getPublicKey());
-            assertThat(reloaded.read(new KeyMaterialId(ROOT.alias(), committed ? 2 : 1)).trustedCertificate())
-                    .isEqualTo(expectedRoot);
-            assertThat(reloaded.revision()).isEqualTo(committed ? "4" : "3");
+            KeyMaterialId replacement = new KeyMaterialId(ROOT.alias(), 2);
+            assertThat(reloaded.read(replacement).trustedCertificate()).isEqualTo(replacementRoot.certificate());
+            assertThat(reloaded.revision()).isEqualTo(committed ? "6" : "5");
+            if (!committed) {
+                AcmeCertificateService retry = new AcmeCertificateService(
+                        desired.editor(), reloaded, issuer, null, events.executor(), events.events());
+                issue(retry, AcmeCertificateService.IssueRequest.EMPTY);
+                assertThat(reloaded.revision()).isEqualTo("6");
+                assertThat(reloaded.resolve(new KeyMaterialId(ROOT.alias(), 0))).isEqualTo(replacement);
+            }
             if (committed) assertThat(loaded).isNotEqualTo(original);
             else assertThat(loaded).isEqualTo(original);
         }
@@ -375,7 +386,7 @@ class AcmeCertificateServiceTest {
     }
 
     @Test
-    void invalidIssuedChainDoesNotBecomeSavedMaterial() throws Exception {
+    void invalidIssuedChainLeavesOnlyTheSavedRootAndNoIssuedCertificate() throws Exception {
         InMemoryBlobStorage store = events.pkcs12Store("test-password".toCharArray());
         try (OrionKeyMaterial owner = owner(store)) {
             RecordingIssuer issuer = new RecordingIssuer(true);
@@ -388,8 +399,8 @@ class AcmeCertificateServiceTest {
                     .isInstanceOf(AcmeCertificateIssueException.class)
                     .hasMessageContaining("store issued ACME certificate");
             assertThat(service.savedCertificate()).isEmpty();
-            assertThat(owner.contains(ROOT)).isFalse();
-            assertThat(owner.revision()).isEqualTo("2");
+            assertThat(owner.read(ROOT).trustedCertificate()).isEqualTo(issuer.root.certificate());
+            assertThat(owner.revision()).isEqualTo("3");
         }
     }
 
