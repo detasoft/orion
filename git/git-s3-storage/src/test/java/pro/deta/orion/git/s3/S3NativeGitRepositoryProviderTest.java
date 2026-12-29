@@ -1,5 +1,6 @@
 package pro.deta.orion.git.s3;
 
+import pro.deta.orion.bootstrap.config.location.S3Auth;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
@@ -41,9 +42,11 @@ class S3NativeGitRepositoryProviderTest {
     void factorySeparatesStoragePrefixFromRepositoryNameAndReopensExistingData() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire()) {
             String url = "s3://bucket/repos#repo";
-            S3GitCredentials auth = new S3GitCredentials("us-east-1", "test", "secret",
+            S3Auth auth = new S3Auth("us-east-1", "test", "secret",
                     "http://127.0.0.1:" + wire.server.getAddress().getPort());
             try (GitRepositoryFactory factory = new GitRepositoryFactory(testRuntime.events())) {
+                assertThatThrownBy(() -> factory.create("https://bucket/repos#repo", auth))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessage("Expected an S3 repository URL");
                 assertThatThrownBy(() -> factory.create("s3://bucket/repos", auth))
                         .isInstanceOf(IllegalArgumentException.class);
                 NativeGitRepository repo = factory.create(url, auth).valueOrFailure("create");

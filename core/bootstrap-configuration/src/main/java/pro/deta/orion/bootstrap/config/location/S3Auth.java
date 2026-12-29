@@ -18,11 +18,29 @@ import java.util.Set;
  * The one parser for S3 auth maps. Unknown keys are rejected; without any credential key the AWS default chain
  * applies. Secrets must be env: or file: references, and error messages never echo values.
  */
-public record S3Auth(String region, boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials) {
+public record S3Auth(String region, boolean pathStyleAccess, Optional<AwsCredentialsProvider> credentials,
+        String endpoint) {
+    public S3Auth(String region) {
+        this(region, false, Optional.empty(), null);
+    }
+
+    public S3Auth(String region, String accessKey, String secretKey) {
+        this(region, accessKey, secretKey, null);
+    }
+
+    public S3Auth(String region, String accessKey, String secretKey, String endpoint) {
+        this(region, false, Optional.of(
+                StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey))), endpoint);
+    }
+
     private static final Set<String> KEYS =
             Set.of("region", "pathStyleAccess", "accessKeyId", "secretAccessKey", "sessionToken");
 
-    public static S3Auth parse(Map<String, String> auth, Map<String, String> environment) {
+    public boolean supports(URI uri) {
+        return "s3".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+    }
+
+    public static S3Auth parse(Map<String, String> auth, Map<String, String> environment, String endpoint) {
         for (String key : auth.keySet()) {
             if (!KEYS.contains(key)) throw new IllegalArgumentException("Unknown S3 auth key: " + key);
         }
@@ -31,7 +49,7 @@ public record S3Auth(String region, boolean pathStyleAccess, Optional<AwsCredent
             throw new IllegalArgumentException("S3 pathStyleAccess must be true or false");
         }
         return new S3Auth(auth.getOrDefault("region", "us-east-1"), Boolean.parseBoolean(pathStyle),
-                credentials(auth, environment));
+                credentials(auth, environment), endpoint);
     }
 
     private static Optional<AwsCredentialsProvider> credentials(

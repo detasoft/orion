@@ -38,10 +38,10 @@ final class AwsS3ObjectClient implements S3ObjectClient {
     private static S3Client createClient(Map<String, String> parameters) {
         Map<String, String> auth = new HashMap<>(parameters);
         String endpoint = auth.remove("endpoint");
-        S3Auth parsed = S3Auth.parse(auth, System.getenv());
+        S3Auth parsed = S3Auth.parse(auth, System.getenv(), endpoint);
         var builder = S3Client.builder().region(Region.of(parsed.region()));
-        boolean customEndpoint = endpoint != null && !endpoint.isBlank();
-        if (customEndpoint) builder.endpointOverride(URI.create(endpoint));
+        boolean customEndpoint = parsed.endpoint() != null && !parsed.endpoint().isBlank();
+        if (customEndpoint) builder.endpointOverride(URI.create(parsed.endpoint()));
         if (customEndpoint || parsed.pathStyleAccess()) builder.serviceConfiguration(s3Configuration(true));
         builder.credentialsProvider(parsed.credentials().orElseGet(DefaultCredentialsProvider::create));
         return builder.build();

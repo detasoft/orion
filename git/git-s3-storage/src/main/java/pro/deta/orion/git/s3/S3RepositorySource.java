@@ -57,13 +57,13 @@ public final class S3RepositorySource implements GitStorage {
 
     public static S3RepositorySource standalone(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, OrionEventManager events) {
-        return standalone(location, endpoint, S3Auth.parse(auth, environment), events);
+        return standalone(location, S3Auth.parse(auth, environment, endpoint), events);
     }
 
-    static S3RepositorySource standalone(String location, String endpoint, S3Auth auth, OrionEventManager events) {
+    public static S3RepositorySource standalone(String location, S3Auth auth, OrionEventManager events) {
         S3Transport transport = new S3Transport();
         try {
-            return configured(location, endpoint, auth, transport, true, events);
+            return configured(location, auth, transport, true, events);
         } catch (RuntimeException failure) {
             transport.close();
             throw failure;
@@ -72,13 +72,13 @@ public final class S3RepositorySource implements GitStorage {
 
     public static S3RepositorySource shared(String location, String endpoint,
             Map<String, String> auth, Map<String, String> environment, S3Transport transport, OrionEventManager events) {
-        return configured(location, endpoint, S3Auth.parse(auth, environment), transport, false, events);
+        return configured(location, S3Auth.parse(auth, environment, endpoint), transport, false, events);
     }
 
-    private static S3RepositorySource configured(String location, String endpoint,
-            S3Auth parsed, S3Transport transport, boolean ownsTransport, OrionEventManager events) {
+    private static S3RepositorySource configured(String location, S3Auth parsed,
+            S3Transport transport, boolean ownsTransport, OrionEventManager events) {
         Location selected = parseLocation(location);
-        AwsRequestOverrideConfiguration overrides = transport.overrides(endpoint,
+        AwsRequestOverrideConfiguration overrides = transport.overrides(parsed.endpoint(),
                 parsed.region(), parsed.pathStyleAccess(), parsed.credentials());
         return new S3RepositorySource(selected, transport, overrides, ownsTransport, events);
     }

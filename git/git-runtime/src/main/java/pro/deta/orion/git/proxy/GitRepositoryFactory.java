@@ -3,6 +3,8 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.credentials.SshCredentials;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
+import pro.deta.orion.bootstrap.config.location.S3Auth;
+import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
@@ -72,7 +74,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
 
         String fixedCache() { return fixedCache; }
     }
-    private record StorageKey(String location, GitStorageCredentials credentials) {}
+    private record StorageKey(String location, S3Auth credentials) {}
 
     private final ConcurrentMap<StorageKey, GitStorage> stores = new ConcurrentHashMap<>();
     private final Queue<Credentials> owned = new ConcurrentLinkedQueue<>();
@@ -118,22 +120,23 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return operation(() -> local(repositoryUri(url), true));
     }
 
-    public Result<NativeGitRepository> create(String url, GitStorageCredentials credentials) {
+    public Result<NativeGitRepository> create(String url, S3Auth credentials) {
         return stored(url, credentials, true);
     }
 
-    public Result<NativeGitRepository> open(String url, GitStorageCredentials credentials) {
+    public Result<NativeGitRepository> open(String url, S3Auth credentials) {
         return stored(url, credentials, false);
     }
 
-    private Result<NativeGitRepository> stored(String url, GitStorageCredentials credentials, boolean create) {
+    private Result<NativeGitRepository> stored(String url, S3Auth credentials, boolean create) {
         return operation(() -> {
             URI uri = GitUrl.parseUri(url);
+            if (!credentials.supports(uri)) throw new IllegalArgumentException("Expected an S3 repository URL");
             if (uri.getFragment() == null) throw new IllegalArgumentException("Missing repository name");
             RepositoryName name = RepositoryName.parse(uri.getFragment());
             StorageKey key = new StorageKey(url.substring(0, url.indexOf('#')), credentials);
             GitStorage storage = stores.computeIfAbsent(key,
-                    k -> k.credentials().storage(k.location(), defaultStorage.events()));
+                    k -> S3RepositorySource.standalone(k.location(), k.credentials(), defaultStorage.events()));
             return resolve(name, storage, create);
         });
     }
