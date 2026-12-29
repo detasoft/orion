@@ -185,7 +185,7 @@ class S3NativeGitRepositoryProviderTest {
         for (Map<String, String> auth : List.of(
                 Map.of("accessKeyId", "test"), Map.of("secretAccessKey", "env:SECRET"),
                 Map.of("sessionToken", "env:TOKEN"), Map.of("region", " "),
-                Map.of("pathStyleAccess", "maybe"))) {
+                Map.of("pathStyleAccess", "maybe"), Map.of("regoin", "eu-central-1"))) {
             assertThatThrownBy(
                             () ->
                                     S3RepositorySource.standalone(

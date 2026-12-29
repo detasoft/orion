@@ -7,11 +7,14 @@ import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BootstrapConfigurationReaderTest {
     @TempDir
@@ -126,6 +129,18 @@ class BootstrapConfigurationReaderTest {
         assertEquals("us-east-1", client.auth.get("region"));
         assertEquals("orion", client.auth.get("accessKeyId"));
         assertEquals("file:/tmp/orion-secret", client.auth.get("secretAccessKey"));
+    }
+
+    @Test
+    void rejectsMistypedOrIncompleteS3AuthBeforeAnyRequest() {
+        Map<Map<String, String>, String> cases = Map.of(
+                Map.of("regoin", "eu-central-1"), "regoin", Map.of("sessionToken", "env:TOKEN"), "accessKeyId");
+        cases.forEach((auth, reason) -> {
+            Map<String, String> parameters = new HashMap<>(auth);
+            parameters.put("endpoint", "http://127.0.0.1:1");
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> new AwsS3ObjectClient()
+                    .readObject(new S3ConfigurationObject("bucket", "key", parameters))).getMessage().contains(reason));
+        });
     }
 
     private static BootstrapConfigurationReader providerFor(String location, ConfigurationLocationReader reader) {

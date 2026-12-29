@@ -1,9 +1,6 @@
 package pro.deta.orion.bootstrap.config.location;
 
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -15,6 +12,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.net.URI;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,39 +35,15 @@ final class AwsS3ObjectClient implements S3ObjectClient {
         }
     }
 
-    private static S3Client createClient(Map<String, String> auth) {
-        var builder = S3Client.builder()
-                .region(Region.of(auth.getOrDefault("region", "us-east-1")));
-
-        String endpoint = auth.get("endpoint");
-        if (endpoint != null && !endpoint.isBlank()) {
-            builder.endpointOverride(URI.create(endpoint));
-            builder.serviceConfiguration(s3Configuration(true));
-        } else if ("true".equalsIgnoreCase(auth.get("pathStyleAccess"))) {
-            builder.serviceConfiguration(s3Configuration(true));
-        }
-
-        if (auth.containsKey("accessKeyId") || auth.containsKey("secretAccessKey")) {
-            String accessKeyId = auth.get("accessKeyId");
-            if (accessKeyId == null || accessKeyId.isBlank()) {
-                throw new IllegalArgumentException("s3.accessKeyId must not be blank");
-            }
-            String secretAccessKey = ConfigurationLocationSecret.requiredSecret(
-                    "s3.secretAccessKey",
-                    auth.get("secretAccessKey"));
-            if (auth.containsKey("sessionToken")) {
-                String sessionToken = ConfigurationLocationSecret.requiredSecret(
-                        "s3.sessionToken",
-                        auth.get("sessionToken"));
-                builder.credentialsProvider(StaticCredentialsProvider.create(
-                        AwsSessionCredentials.create(accessKeyId, secretAccessKey, sessionToken)));
-            } else {
-                builder.credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(accessKeyId, secretAccessKey)));
-            }
-        } else {
-            builder.credentialsProvider(DefaultCredentialsProvider.create());
-        }
+    private static S3Client createClient(Map<String, String> parameters) {
+        Map<String, String> auth = new HashMap<>(parameters);
+        String endpoint = auth.remove("endpoint");
+        S3Auth parsed = S3Auth.parse(auth, System.getenv());
+        var builder = S3Client.builder().region(Region.of(parsed.region()));
+        boolean customEndpoint = endpoint != null && !endpoint.isBlank();
+        if (customEndpoint) builder.endpointOverride(URI.create(endpoint));
+        if (customEndpoint || parsed.pathStyleAccess()) builder.serviceConfiguration(s3Configuration(true));
+        builder.credentialsProvider(parsed.credentials().orElseGet(DefaultCredentialsProvider::create));
         return builder.build();
     }
 

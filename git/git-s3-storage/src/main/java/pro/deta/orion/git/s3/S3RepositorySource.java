@@ -1,6 +1,7 @@
 package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.bootstrap.config.location.S3Auth;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
@@ -8,10 +9,6 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -22,12 +19,9 @@ import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -81,15 +75,10 @@ public final class S3RepositorySource implements GitStorage {
             Map<String, String> auth, Map<String, String> environment, S3Transport transport,
             boolean ownsTransport, OrionEventManager events) {
         Location selected = parseLocation(location);
-        Objects.requireNonNull(auth, "auth");
-        Objects.requireNonNull(environment, "environment");
-        String pathStyle = auth.getOrDefault("pathStyleAccess", "false");
-        if (!"true".equalsIgnoreCase(pathStyle) && !"false".equalsIgnoreCase(pathStyle)) {
-            throw new IllegalArgumentException("S3 pathStyleAccess must be true or false");
-        }
-        Optional<AwsCredentialsProvider> credentials = credentials(auth, environment);
+        S3Auth parsed = S3Auth.parse(Objects.requireNonNull(auth, "auth"),
+                Objects.requireNonNull(environment, "environment"));
         AwsRequestOverrideConfiguration overrides = transport.overrides(endpoint,
-                auth.getOrDefault("region", "us-east-1"), Boolean.parseBoolean(pathStyle), credentials);
+                parsed.region(), parsed.pathStyleAccess(), parsed.credentials());
         return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides,
                 ownsTransport, events);
     }
@@ -289,43 +278,6 @@ public final class S3RepositorySource implements GitStorage {
         } catch (IllegalArgumentException | NullPointerException failure) {
             throw new IllegalArgumentException("Invalid S3 " + label);
         }
-    }
-
-    private static Optional<AwsCredentialsProvider> credentials(
-            Map<String, String> auth, Map<String, String> environment) {
-        if (!auth.containsKey("accessKeyId") && !auth.containsKey("secretAccessKey")
-                && !auth.containsKey("sessionToken")) {
-            return Optional.empty();
-        }
-        String accessKey = auth.get("accessKeyId");
-        if (accessKey == null || accessKey.isBlank()) {
-            throw new IllegalArgumentException("S3 accessKeyId must not be blank");
-        }
-        String secret = secret(auth.get("secretAccessKey"), environment);
-        return Optional.of(StaticCredentialsProvider.create(auth.containsKey("sessionToken")
-                ? AwsSessionCredentials.create(accessKey, secret, secret(auth.get("sessionToken"), environment))
-                : AwsBasicCredentials.create(accessKey, secret)));
-    }
-
-    private static String secret(String reference, Map<String, String> environment) {
-        String value;
-        if (reference != null && reference.startsWith("env:")) {
-            value = environment.get(reference.substring(4));
-        } else if (reference != null && reference.startsWith("file:")) {
-            try {
-                URI location = uri(reference, "credential file reference");
-                Path path = location.isOpaque() ? Path.of(location.getSchemeSpecificPart()) : Path.of(location);
-                value = Files.readString(path, StandardCharsets.UTF_8).trim();
-            } catch (IOException | IllegalArgumentException failure) {
-                throw new IllegalArgumentException("Cannot read S3 credential file");
-            }
-        } else {
-            throw new IllegalArgumentException("S3 secrets must use env: or file: references");
-        }
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("S3 secret is missing or blank");
-        }
-        return value;
     }
 
     record Location(String bucket, String prefix) {
