@@ -93,6 +93,7 @@ class S3GitDataIT {
             left.apply();
             right.apply();
             assertThat(first.refs()).containsEntry(main.value(), a.toHex()).containsEntry(other.value(), b.toHex());
+            assertThat(first.readObject(b)).isPresent();
             GitIndexAccess stale = first.index().createAccess(List.of(
                     new RefUpdate(main, Optional.of(a), Optional.of(b)),
                     new RefUpdate(other, Optional.of(b), Optional.empty())));
