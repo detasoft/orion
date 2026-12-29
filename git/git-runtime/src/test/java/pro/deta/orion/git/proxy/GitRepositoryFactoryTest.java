@@ -3,6 +3,8 @@ package pro.deta.orion.git.proxy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.client.GitHubGitCredentials;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.Head;
@@ -21,6 +23,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitRepositoryFactoryTest {
     private final OrionEventManager events = new OrionEventManager();
+
+    @Test
+    void createsLocalAndGitHubRepositoriesAndClosesTheToken(@TempDir Path root) {
+        GitHubGitCredentials auth = new GitHubGitCredentials("token".toCharArray());
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(events)) {
+            String url = "local:" + root.resolve("demo");
+            NativeGitRepository local = factory.create(url).valueOrFailure("create");
+            assertThat(factory.open(url).valueOrFailure("open")).isSameAs(local);
+            assertThatThrownBy(() -> factory.create("https://github.com.example/acme/demo.git", auth))
+                    .isInstanceOf(IllegalArgumentException.class);
+            GitRepository peer = factory.create("https://github.com/acme/demo.git", auth)
+                    .valueOrFailure("GitHub");
+            assertThat(peer).isNotNull();
+            assertThat(auth.copyCharacters()).containsExactly("token".toCharArray());
+        }
+        assertThatThrownBy(auth::copyCharacters).isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     void sharesFileProxyCacheAcrossDirectorySpellingsButNotBranches(@TempDir Path root) throws Exception {

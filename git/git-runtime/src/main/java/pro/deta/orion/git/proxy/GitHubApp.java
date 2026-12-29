@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
+import pro.deta.orion.git.client.GitHubGitCredentials;
 
 import java.io.IOException;
 import java.net.URI;
@@ -23,7 +23,6 @@ import java.util.Locale;
 /** GitHub.com installation credentials for a single Git operation. */
 record GitHubApp(long appId, long installationId, String privateKey,
         BootstrapSecretResolver secrets) implements GitAuthorizer {
-    private static final String USERNAME = "x-access-token";
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
@@ -73,7 +72,7 @@ record GitHubApp(long appId, long installationId, String privateKey,
         }
         char[] value = token.textValue().toCharArray();
         try {
-            return new GitCredentials(GitCredentialKind.PASSWORD, USERNAME, value);
+            return new GitHubGitCredentials(value);
         } finally {
             Arrays.fill(value, '\0');
         }

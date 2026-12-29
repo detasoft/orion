@@ -11,7 +11,7 @@ import java.util.Objects;
  * transports clear temporary character copies and borrow key pairs from their owner.
  * URI schemes select transports. The credential kind determines how the transport interprets the secret.
  */
-public final class GitCredentials implements AutoCloseable {
+public sealed class GitCredentials implements AutoCloseable permits GitHubGitCredentials {
     private final GitCredentialKind kind;
     private final String username;
     private final char[] characters;

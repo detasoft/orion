@@ -4,6 +4,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import org.junit.jupiter.api.Test;
 import com.sun.net.httpserver.HttpServer;
 import pro.deta.orion.util.Result;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -35,6 +36,27 @@ class S3NativeGitRepositoryProviderTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void factorySeparatesStoragePrefixFromRepositoryNameAndReopensExistingData() throws Exception {
+        try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire()) {
+            String url = "s3://bucket/repos#repo";
+            S3GitCredentials auth = new S3GitCredentials("us-east-1", "test", "secret",
+                    "http://127.0.0.1:" + wire.server.getAddress().getPort());
+            try (GitRepositoryFactory factory = new GitRepositoryFactory(testRuntime.events())) {
+                assertThatThrownBy(() -> factory.create("s3://bucket/repos", auth))
+                        .isInstanceOf(IllegalArgumentException.class);
+                NativeGitRepository repo = factory.create(url, auth).valueOrFailure("create");
+                assertThat(factory.open(url, auth).valueOrFailure("open")).isSameAs(repo);
+                assertThat(factory.create(url, auth)).isInstanceOfSatisfying(Result.Failure.class,
+                        failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
+            }
+            try (GitProjectConfiguration existing = provider(wire)) {
+                assertThat(existing.find("repo").valueOrFailure("reopen").name())
+                        .isEqualTo("repo");
+            }
+        }
+    }
 
     @Test
     void createConflictLeavesRepositoryUnopenedUntilExplicitLookup() throws Exception {

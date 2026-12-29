@@ -2,7 +2,11 @@ package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitFileClientTransport;
+import pro.deta.orion.git.client.GitHubGitCredentials;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.nativestorage.GitRef;
@@ -21,7 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -61,6 +68,10 @@ public final class GitRepositoryFactory implements AutoCloseable {
 
         String fixedCache() { return fixedCache; }
     }
+    private record StorageKey(String location, GitStorageCredentials credentials) {}
+
+    private final ConcurrentMap<StorageKey, GitStorage> stores = new ConcurrentHashMap<>();
+    private final Set<GitHubGitCredentials> tokens = ConcurrentHashMap.newKeySet();
     private final ConcurrentMap<Object, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
@@ -69,6 +80,10 @@ public final class GitRepositoryFactory implements AutoCloseable {
     private final Path baseDir;
     private final Map<String, String> environment;
     private final BootstrapSecretResolver secrets;
+
+    public GitRepositoryFactory(OrionEventManager events) {
+        this(Path.of(""), events, Map.of());
+    }
 
     public GitRepositoryFactory(Path baseDir, OrionEventManager events, Map<String, String> environment) {
         this(GitStorage.file(baseDir, events), environment, baseDir);
@@ -93,6 +108,41 @@ public final class GitRepositoryFactory implements AutoCloseable {
 
     public Result<NativeGitRepository> open(String url) {
         return operation(() -> local(repositoryUri(url), false));
+    }
+
+    public Result<NativeGitRepository> create(String url) {
+        return operation(() -> local(repositoryUri(url), true));
+    }
+
+    public Result<NativeGitRepository> create(String url, GitStorageCredentials credentials) {
+        return stored(url, credentials, true);
+    }
+
+    public Result<NativeGitRepository> open(String url, GitStorageCredentials credentials) {
+        return stored(url, credentials, false);
+    }
+
+    private Result<NativeGitRepository> stored(String url, GitStorageCredentials credentials, boolean create) {
+        return operation(() -> {
+            URI uri = GitUrl.parseUri(url);
+            if (uri.getFragment() == null) throw new IllegalArgumentException("Missing repository name");
+            RepositoryName name = RepositoryName.parse(uri.getFragment());
+            StorageKey key = new StorageKey(url.substring(0, url.indexOf('#')), credentials);
+            GitStorage storage = stores.computeIfAbsent(key,
+                    k -> k.credentials().storage(k.location(), defaultStorage.events()));
+            return resolve(name, storage, create);
+        });
+    }
+
+    /** Creates a peer without contacting GitHub. The factory takes ownership of the credentials on success. */
+    public Result<GitRepository> create(String url, GitHubGitCredentials credentials) {
+        return operation(() -> {
+            URI uri = GitUrl.parseUri(url);
+            GitHubGitCredentials.requireRepository(uri);
+            GitRepository peer = new GitClientRepository(uri, credentials.transport(), GitClientOptions.defaults());
+            tokens.add(credentials);
+            return new Result.Success<>(peer);
+        });
     }
 
     public Result<NativeGitRepository> create(String url, GitAuthorizer authorizer) {
@@ -370,14 +420,20 @@ public final class GitRepositoryFactory implements AutoCloseable {
             closeOpened();
         } finally {
             opened.clear();
+            stores.clear();
+            tokens.clear();
         }
     }
 
     private void closeOpened() {
         RuntimeException failure = null;
-        for (NativeGitRepository repository : opened.values()) {
+        List<Runnable> cleanup = new ArrayList<>();
+        opened.values().forEach(repository -> cleanup.add(repository::close));
+        stores.values().forEach(storage -> cleanup.add(storage::close));
+        tokens.forEach(token -> cleanup.add(token::close));
+        for (Runnable close : cleanup) {
             try {
-                repository.close();
+                close.run();
             } catch (RuntimeException error) {
                 if (failure == null) failure = error;
                 else if (failure != error) failure.addSuppressed(error);
