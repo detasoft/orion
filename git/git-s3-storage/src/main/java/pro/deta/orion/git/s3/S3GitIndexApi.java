@@ -34,14 +34,17 @@ import java.util.TreeMap;
 
 /**
  * S3 index owner. Pending pack entries are shared across accesses until immutable manifest publication.
- * Published manifests load once per owner; successful local publication updates every access immediately.
+ * Published manifests load once per refs version; a changed refs ETag lists and reads only unknown manifests.
+ * Successful local publication updates every access immediately.
  * Only published entries survive reopening the owner; bytes, manifests and refs have independent durability.
  * The initial HEAD name is stored when refs are absent; reopening reads the stored HEAD.
  */
 final class S3GitIndexApi implements GitIndexApi {
     final S3RepositoryObjects objects;
     private final Map<PackId, Pending> pending = new HashMap<>();
-    private Map<PackId, Manifest> manifests;
+    private final Map<PackId, Manifest> manifests = new LinkedHashMap<>();
+    private volatile Version observed = new Version(null);
+    private Version listed;
     private final Map<ObjectId, List<IndexedObject>> locations = new HashMap<>();
     private final Object lifecycle = new Object();
     private boolean closed;
@@ -151,7 +154,8 @@ final class S3GitIndexApi implements GitIndexApi {
 
     private synchronized void clear() {
         pending.clear();
-        manifests = null;
+        manifests.clear();
+        listed = null;
         locations.clear();
     }
 
@@ -179,8 +183,9 @@ final class S3GitIndexApi implements GitIndexApi {
     }
 
     private void load() throws IOException {
-        if (manifests != null) return;
-        Map<PackId, Manifest> loaded = new LinkedHashMap<>();
+        Version before = observed;
+        if (listed == before) return;
+        Map<PackId, Manifest> added = new LinkedHashMap<>();
         for (String key : objects.list("indexes/")) {
             if (!key.endsWith(".index")) continue;
             PackId id;
@@ -189,11 +194,13 @@ final class S3GitIndexApi implements GitIndexApi {
             } catch (IllegalArgumentException failure) {
                 throw new IOException("Invalid S3 pack index key", failure);
             }
-            loaded.put(id, readManifest(id)
+            if (manifests.containsKey(id) || added.containsKey(id)) continue;
+            added.put(id, readManifest(id)
                     .orElseThrow(() -> new IOException("Missing published S3 pack index")));
         }
-        for (Manifest manifest : loaded.values()) cacheLocations(manifest);
-        manifests = loaded;
+        manifests.putAll(added);
+        for (Manifest manifest : added.values()) cacheLocations(manifest);
+        listed = before;
     }
 
     private void cacheLocations(Manifest manifest) {
@@ -231,6 +238,8 @@ final class S3GitIndexApi implements GitIndexApi {
 
     record Manifest(PackMetadata pack, List<IndexedObject> entries) {}
     record Refs(RefsSnapshot snapshot, String etag) {}
+    // Compared by identity: a new instance marks a refs change that requires the next load to list.
+    private record Version(String etag) {}
 
     private Optional<Manifest> readManifest(PackId id) throws IOException {
         return objects.read(key(id), (stream, length, etag) -> {
@@ -302,6 +311,12 @@ final class S3GitIndexApi implements GitIndexApi {
     }
 
     Refs refs() throws IOException {
+        Refs refs = readRefs();
+        if (!Objects.equals(observed.etag(), refs.etag())) observed = new Version(refs.etag());
+        return refs;
+    }
+
+    private Refs readRefs() throws IOException {
         return objects.read("refs", (stream, length, etag) -> {
             try {
                 DataInputStream input = new DataInputStream(stream);

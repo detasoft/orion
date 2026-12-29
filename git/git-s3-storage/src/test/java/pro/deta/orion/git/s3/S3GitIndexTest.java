@@ -202,6 +202,60 @@ class S3GitIndexTest {
     }
 
     @Test
+    void secondOwnerSeesAPackPublishedByAnotherOwnerOnceRefsChange() throws Exception {
+        try (Wire wire = new Wire(); S3Transport transport = new S3Transport();
+             S3GitIndexApi writer = new S3GitIndexApi(wire.objects(transport), MAIN);
+             S3GitIndexApi reader = new S3GitIndexApi(wire.objects(transport), MAIN)) {
+            IndexedObject object = object(PackId.create());
+            List<IndexedObject> before = reader.withAccess(access -> access.locations(object.objectId()));
+            assertThat(before).isEmpty();
+            GitIndexAccess push = writer.createAccess(List.of(new RefUpdate(MAIN, Optional.empty(),
+                    Optional.of(object.objectId()))), Optional.of(object.packId()));
+            push.addObject(object);
+            push.publishIndex(manifest(object).pack());
+            assertThat(apply(push)).isTrue();
+            int lists = wire.indexLists.get();
+            for (int read = 0; read < 2; read++) {
+                List<IndexedObject> after = reader.withAccess(access -> access.locations(object.objectId()));
+                assertThat(after).containsExactly(object);
+            }
+            assertThat(wire.indexLists).hasValue(lists + 1);
+        }
+    }
+
+    @Test
+    void refsChangedDuringAHeldListTriggerAnotherListWithoutBlockingNewAccesses() throws Exception {
+        try (Wire wire = new Wire(); S3Transport transport = new S3Transport();
+             S3GitIndexApi writer = new S3GitIndexApi(wire.objects(transport), MAIN);
+             S3GitIndexApi reader = new S3GitIndexApi(wire.objects(transport), MAIN);
+             ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            IndexedObject object = object(PackId.create());
+            writer.withAccess(access -> access.packs());
+            wire.listEntered = new CountDownLatch(1);
+            wire.listRelease = new CountDownLatch(1);
+            GitIndexAccess stale = reader.createAccess();
+            Future<List<IndexedObject>> held = executor.submit(() -> stale.locations(object.objectId()));
+            GitIndexAccess fresh;
+            try {
+                assertThat(wire.listEntered.await(5, TimeUnit.SECONDS)).isTrue();
+                wire.listEntered = null;
+                GitIndexAccess push = writer.createAccess(List.of(new RefUpdate(MAIN, Optional.empty(),
+                        Optional.of(object.objectId()))), Optional.of(object.packId()));
+                push.addObject(object);
+                push.publishIndex(manifest(object).pack());
+                assertThat(apply(push)).isTrue();
+                fresh = executor.submit(() -> reader.createAccess()).get(1, TimeUnit.SECONDS);
+            } finally {
+                wire.listRelease.countDown();
+            }
+            assertThat(held.get(5, TimeUnit.SECONDS)).isEmpty();
+            assertThat(fresh.locations(object.objectId())).containsExactly(object);
+            stale.discard();
+            fresh.discard();
+        }
+    }
+
+    @Test
     void publishesIntoEveryAccessOnlyAfterDurablePublication() throws Exception {
         try (Wire wire = new Wire(); S3Transport transport = new S3Transport();
              S3GitIndexApi owner = new S3GitIndexApi(wire.objects(transport), MAIN)) {
