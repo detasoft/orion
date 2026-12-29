@@ -11,6 +11,7 @@ import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
+import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -18,6 +19,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -27,6 +29,29 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 @Timeout(30)
 class S3GitStorageTest {
+    @Test
+    void exportsAdjacentObjectsInOneRangeWithoutReadingGaps() throws Exception {
+        try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire(); S3Transport transport = new S3Transport();
+             S3GitStorageApi owner = new S3GitStorageApi(wire.objects(transport))) {
+            PackId pack = PackId.create();
+            ObjectId base = new ObjectId("a".repeat(40));
+            IndexedObject first = new IndexedObject(pack, base, GitObjectType.BLOB, 1, 0, 2, Optional.empty());
+            IndexedObject second = new IndexedObject(pack, new ObjectId("b".repeat(40)), GitObjectType.BLOB,
+                    5, 2, 3, Optional.of(new IndexedObject.Delta(base, 4)));
+            IndexedObject last = new IndexedObject(pack, new ObjectId("c".repeat(40)), GitObjectType.TREE,
+                    2, 6, 1, Optional.empty());
+            wire.contents.put("/bucket/repo/packs/" + pack + ".data", new byte[]{1, 2, 3, 4, 5, 0, 6});
+            GitStorageAccess storage = owner.createAccess();
+            try {
+                PackMetadata result = PackWriter.metadata(storage, pack, List.of(first, second, last));
+                assertThat(result.packChecksum().toHex()).isEqualTo("cece63e57221297e9c270f8385181b972da2a64a");
+                assertThat(wire.rangeGets).hasValue(2);
+            } finally {
+                storage.discard();
+            }
+        }
+    }
+
     @Test
     void inventoriesOnlyStoredPackObjects() throws Exception {
         try (S3GitIndexTest.Wire wire = new S3GitIndexTest.Wire(); S3Transport transport = new S3Transport();

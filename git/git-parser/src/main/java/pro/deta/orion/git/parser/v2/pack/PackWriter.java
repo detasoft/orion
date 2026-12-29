@@ -9,7 +9,6 @@ import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
-import pro.deta.orion.git.parser.v2.read.GitObjectRead;
 import pro.deta.orion.git.parser.v2.storage.GitStorageAccess;
 import pro.deta.orion.git.parser.v2.storage.shared.PackHandle;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -110,8 +109,48 @@ public final class PackWriter implements AutoCloseable {
     }
 
     public void writeObjects(GitStorageAccess storage, List<IndexedObject> objects) throws IOException {
-        for (IndexedObject object : objects) {
-            GitObjectRead.read(storage, object, this::writeCompressed);
+        int start = 0;
+        while (start < objects.size()) {
+            IndexedObject first = objects.get(start);
+            long end = first.packOffset() + first.compressedSize();
+            int next = start + 1;
+            while (next < objects.size()) {
+                IndexedObject entry = objects.get(next);
+                if (!entry.packId().equals(first.packId()) || entry.packOffset() != end) break;
+                end += entry.compressedSize();
+                next++;
+            }
+            List<IndexedObject> range = objects.subList(start, next);
+            storage.readPack(first.packId(), first.packOffset(), end - first.packOffset(), (length, input) -> {
+                for (IndexedObject entry : range) writeEntry(entry, input);
+                return writtenObjects;
+            });
+            start = next;
+        }
+    }
+
+    private void writeEntry(IndexedObject entry, BufferedByteInputV2 input) throws IOException {
+        requireEntry();
+        try {
+            if (entry.delta().isPresent()) {
+                IndexedObject.Delta delta = entry.delta().orElseThrow();
+                writeHeader(GitObjectType.REF_DELTA, delta.instructionSize(), Optional.of(delta.baseId()));
+            } else {
+                writeHeader(entry.type(), entry.objectSize(), Optional.empty());
+            }
+            long remaining = entry.compressedSize();
+            while (remaining > 0) {
+                ByteBuffer buffer = input.buffer();
+                if (buffer == null) throw new EOFException("Truncated compressed object content");
+                int count = (int) Math.min(remaining, buffer.remaining());
+                write(buffer.slice(buffer.position(), count));
+                buffer.position(buffer.position() + count);
+                remaining -= count;
+            }
+            writtenObjects++;
+        } catch (IOException | RuntimeException | Error error) {
+            failed = true;
+            throw error;
         }
     }
 

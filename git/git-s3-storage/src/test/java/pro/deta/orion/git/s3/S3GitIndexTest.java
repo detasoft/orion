@@ -315,6 +315,7 @@ class S3GitIndexTest {
         final AtomicInteger abortedUploads = new AtomicInteger();
         final List<String> authorizations = new java.util.concurrent.CopyOnWriteArrayList<>();
         final AtomicInteger indexLists = new AtomicInteger();
+        final AtomicInteger rangeGets = new AtomicInteger();
         final AtomicInteger indexGets = new AtomicInteger();
         volatile CountDownLatch listEntered;
         volatile CountDownLatch listRelease;
@@ -430,6 +431,7 @@ class S3GitIndexTest {
             exchange.getResponseHeaders().set("ETag", etags.getOrDefault(key, "\"0\""));
             String range = exchange.getRequestHeaders().getFirst("Range");
             if (range != null) {
+                rangeGets.incrementAndGet();
                 String[] bounds = range.substring("bytes=".length()).split("-");
                 int from = Integer.parseInt(bounds[0]);
                 int to = Integer.parseInt(bounds[1]);
