@@ -495,21 +495,10 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     }
 
     /** Starts the store when the accepted revision has no file; a file without keys is not missing. */
-    public synchronized Optional<KeyMaterialOperation> openIfMissing() throws IOException {
+    public synchronized Optional<KeyMaterialOperation> openIfMissing() {
         requireOpen();
-        VcRevision applied = source.applied();
-        if (applied instanceof VcRevision.Stored stored) {
-            try (BlobStorageOperations operation = source.open(stored)) {
-                byte[] bytes = readAvailableBytes(operation);
-                if (bytes != null) {
-                    Arrays.fill(bytes, (byte) 0);
-                    return Optional.empty();
-                }
-            } catch (UncheckedIOException failure) {
-                throw failure.getCause();
-            }
-        }
-        return Optional.of(new KeyMaterialOperation(this, applied, keyStore));
+        if (source.hasAppliedContent()) return Optional.empty();
+        return Optional.of(new KeyMaterialOperation(this, source.applied(), keyStore));
     }
 
     /** Latest and the accepted revision read the accepted store; it is replaced, never changed in place. */

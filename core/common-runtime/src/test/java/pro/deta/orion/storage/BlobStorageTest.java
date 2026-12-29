@@ -81,6 +81,7 @@ class BlobStorageTest {
         }
 
         assertThat(store.applied()).isEqualTo(accepted);
+        assertThat(store.hasAppliedContent()).isTrue();
         assertThat(store.readBytes((VcRevision.Stored) accepted)).isEqualTo(bytes("accepted"));
         try (BlobStorageOperations stale = store.open((VcRevision.Stored) accepted)) {
             stale.write(bytes("lost"));

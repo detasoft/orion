@@ -30,6 +30,12 @@ public abstract class BlobStorage extends VcResource<BlobStorage.BlobStorageOper
         return applied;
     }
 
+    /** Whether the accepted revision has a blob. */
+    public final synchronized boolean hasAppliedContent() {
+        applied();
+        return appliedContent != null;
+    }
+
     private synchronized void accept(VcRevision revision, BlobStorageOperations content) {
         byte[] bytes;
         try {
