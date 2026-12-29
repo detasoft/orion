@@ -18,12 +18,14 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.fetch.FetchPlan;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitIndexAccess;
 import pro.deta.orion.git.parser.v2.index.GitIndexApi;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
+import pro.deta.orion.git.parser.v2.index.IndexedObject;
 import pro.deta.orion.git.parser.v2.index.PackMetadata;
 import pro.deta.orion.git.parser.v2.index.RefSelection;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
@@ -212,10 +214,51 @@ public class NativeGitRepository implements GitRepository, GitFileApi, AutoClose
         return fetch(peer, name -> source.value().equals(name) ? target.value() : null);
     }
 
+    /**
+     * Creates or fast-forwards a native branch. Returns the upstream tip observed during fetch.
+     * An unchanged branch is not written or rechecked for concurrent movement.
+     */
+    public CommitId pull(GitRepository peer, RefId source, RefId target) throws IOException {
+        if (backing() != this) throw new UnsupportedOperationException("Cannot pull into a Git proxy");
+        source.requireFullName();
+        target.requireFullName();
+        if (!source.value().startsWith("refs/heads/") || !target.value().startsWith("refs/heads/")) {
+            throw new IllegalArgumentException("Pull requires branch refs");
+        }
+        List<RefUpdate> updates = new ArrayList<>();
+        String selected = receive(peer, name -> source.value().equals(name) ? target.value() : null, updates)
+                .get(source.value());
+        if (selected == null) throw new GitOperationException("Missing upstream branch " + source);
+        CommitId tip = new CommitId(selected);
+        if (updates.isEmpty() || updates.getFirst().expectedOld().isEmpty()) {
+            List<IndexedObject> locations = index.withAccess(access -> access.locations(tip));
+            if (locations.isEmpty() || locations.getFirst().type() != GitObjectType.COMMIT) {
+                throw new GitOperationException("Upstream branch does not point to a commit: " + source);
+            }
+            if (updates.isEmpty()) return tip;
+        } else {
+            ObjectId old = updates.getFirst().expectedOld().orElseThrow();
+            try (GitReader reader = openReader()) {
+                if (!reader.graph().isAncestor(old, tip)) {
+                    throw new GitOperationException("Cannot fast-forward " + target);
+                }
+            }
+        }
+        requireSuccess(updateRefs(updates, true));
+        return tip;
+    }
+
     public Map<String, String> fetch(GitRepository peer, Function<String, String> target) throws IOException {
+        List<RefUpdate> updates = new ArrayList<>();
+        Map<String, String> selected = receive(peer, target, updates);
+        if (!updates.isEmpty()) requireSuccess(updateRefs(updates, true));
+        return selected;
+    }
+
+    private Map<String, String> receive(GitRepository peer, Function<String, String> target,
+            List<RefUpdate> updates) throws IOException {
         Map<String, String> before = refs();
         Map<String, String> selected = new LinkedHashMap<>();
-        List<RefUpdate> updates = new ArrayList<>();
         Set<ObjectId> wants = new LinkedHashSet<>();
         try (GitPackWriter pack = newPack()) {
             peer.fetch(new Fetch() {
@@ -252,7 +295,6 @@ public class NativeGitRepository implements GitRepository, GitFileApi, AutoClose
         for (ObjectId tip : wants) {
             if (!complete(tip)) throw new IncompleteFetchException(null);
         }
-        if (!updates.isEmpty()) requireSuccess(updateRefs(updates, true));
         return Map.copyOf(selected);
     }
 

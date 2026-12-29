@@ -8,29 +8,112 @@ import org.junit.jupiter.params.provider.EnumSource;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitFileClientTransport;
+import pro.deta.orion.git.fileapi.GitFile;
+import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitRepository;
+import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
+import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.proxy.GitAuthorizer;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
+import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.VcChangeDescription;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitRepositoryExchangeTest {
     @RegisterExtension
     final OrionTestRuntime runtime = new OrionTestRuntime();
 
     enum Peer { LOCAL, PROXY, CLIENT }
+
+    @Test
+    void pullsOneBranchRepeatedlyWithoutOverwritingLocalHistory(@TempDir Path root) throws Exception {
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
+            NativeGitRepository peer = factory.create("local:origin", GitAuthorizer.none())
+                    .valueOrFailure("peer");
+            NativeGitRepository repo = factory.create("local:copy", GitAuthorizer.none())
+                    .valueOrFailure("copy");
+            RefId source = new RefId("refs/heads/topic");
+            RefId main = new RefId("refs/heads/main");
+            assertThatThrownBy(() -> repo.pull(peer, source, main)).isInstanceOf(GitOperationException.class);
+
+            GitFile upstream = peer.ref("topic").file("data");
+            GitFile copy = repo.ref("main").file("data");
+            CommitId first = upstream.write(null, new byte[]{1}, VcChangeDescription.EMPTY);
+            assertThat(repo.pull(peer, source, main)).isEqualTo(first);
+            assertThat(repo.pull(peer, source, main)).isEqualTo(first);
+            CommitId next = upstream.write(first, new byte[]{2}, VcChangeDescription.EMPTY);
+            assertThat(repo.pull(peer, source, main)).isEqualTo(next);
+            assertThat(copy.read(next)).containsExactly(2);
+
+            CommitId local = copy.write(next, new byte[]{3}, VcChangeDescription.EMPTY);
+            assertThatThrownBy(() -> repo.pull(peer, source, main)).isInstanceOf(GitOperationException.class);
+            CommitId remote = upstream.write(next, new byte[]{4}, VcChangeDescription.EMPTY);
+            assertThatThrownBy(() -> repo.pull(peer, source, main)).isInstanceOf(GitOperationException.class);
+            assertThat(repo.refs()).containsExactlyEntriesOf(Map.of(main.value(), local.toHex()));
+            assertThat(peer.refs()).containsExactlyEntriesOf(Map.of(source.value(), remote.toHex()));
+        }
+    }
+
+    @Test
+    void pullRejectsNonCommitAndProxyDestination(@TempDir Path root) throws Exception {
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
+            NativeGitRepository peer = factory.create("local:origin", GitAuthorizer.none())
+                    .valueOrFailure("peer");
+            NativeGitRepository repo = factory.create("local:copy", GitAuthorizer.none())
+                    .valueOrFailure("copy");
+            RefId main = new RefId("refs/heads/main");
+            assertThatThrownBy(() -> repo.pull(peer, main, new RefId("refs/tags/release")))
+                    .isInstanceOf(IllegalArgumentException.class);
+            ObjectId blob = peer.writeObject(GitObjectType.BLOB, new byte[]{1});
+            RefUpdate create = new RefUpdate(main, Optional.empty(), Optional.of(blob));
+            peer.requireSuccess(List.of(peer.updateRef(create)));
+            assertThatThrownBy(() -> repo.pull(peer, main, main))
+                    .isInstanceOf(GitOperationException.class).hasMessageContaining("commit");
+            assertThat(repo.refs()).isEmpty();
+
+            NativeGitRepository proxy = factory.create("proxy://git+" + root.resolve("missing.git").toUri(),
+                    GitAuthorizer.none()).valueOrFailure("proxy");
+            assertThatThrownBy(() -> proxy.pull(peer, main, main))
+                    .isInstanceOf(UnsupportedOperationException.class);
+        }
+    }
+
+    @Test
+    void pullPreservesABranchCreatedDuringTransfer() throws Exception {
+        RefId main = new RefId("refs/heads/main");
+        try (NativeGitRepository local = NativeGitRepository.createInMemory(
+                RepositoryName.parse("copy"), runtime.events());
+             NativeGitRepository source = NativeGitRepository.createInMemory(
+                     RepositoryName.parse("origin"), runtime.events())) {
+            source.ref("main").file("data").write(null, new byte[]{1}, VcChangeDescription.EMPTY);
+            GitRepository peer = new NativeGitRepository("racing", source) {
+                @Override
+                public void fetch(Fetch selection) throws IOException {
+                    super.fetch(selection);
+                    local.ref("main").file("data").write(null, new byte[]{2}, VcChangeDescription.EMPTY);
+                }
+            };
+            assertThatThrownBy(() -> local.pull(peer, main, main))
+                    .isInstanceOf(GitRefConflictException.class);
+            assertThat(local.ref("main").<byte[], IOException>read(files -> files.entry("data").readBytes()))
+                    .containsExactly(2);
+        }
+    }
 
     @Test
     void selectsPushCommandsFromCurrentUpstreamBeforeCheckingForNoOp(@TempDir Path root) throws Exception {
