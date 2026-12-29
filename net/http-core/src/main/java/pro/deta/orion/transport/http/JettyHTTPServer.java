@@ -58,6 +58,7 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
     private final AtomicReference<Server> jettyServer = new AtomicReference<>();
     @Getter(lombok.AccessLevel.NONE)
     private volatile ActiveTls activeTls;
+    @Getter(lombok.AccessLevel.NONE)
     private final AtomicReference<HttpsCertificateActivated> activatedCertificate = new AtomicReference<>();
     private volatile String certificateActivationError = "";
 
