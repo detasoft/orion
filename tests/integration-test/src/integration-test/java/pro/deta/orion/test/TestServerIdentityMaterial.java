@@ -1,14 +1,8 @@
 package pro.deta.orion.test;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import pro.deta.orion.event.OrionEventManager;
 
@@ -78,11 +72,9 @@ final class TestServerIdentityMaterial implements AutoCloseable {
         try {
             String alias = KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
             if (!material.contains(alias, Set.of())) {
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
-                    modification.material(alias, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate(alias,
+                        KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                                KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS));
             }
             KeyMaterialId active = material.resolve(new KeyMaterialId(alias, 0));
             return new TestServerIdentityMaterial(runtime, material, material.read(active).keyPair());

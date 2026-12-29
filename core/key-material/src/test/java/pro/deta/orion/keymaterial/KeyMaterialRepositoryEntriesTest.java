@@ -2,10 +2,6 @@ package pro.deta.orion.keymaterial;
 
 import pro.deta.orion.keymaterial.KeyMaterialTestRuntime.TestBlobStorage;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
 import static pro.deta.orion.keymaterial.KeyMaterialTestRuntime.read;
 import static pro.deta.orion.keymaterial.KeyMaterialTestRuntime.write;
 import static pro.deta.orion.keymaterial.KeyMaterialTestRuntime.revision;
@@ -60,14 +56,13 @@ class KeyMaterialRepositoryEntriesTest {
         try (KeyMaterialOptions options = options();
              KeyMaterialRepository seed = new KeyMaterialRepository(
                      source, new KeyMaterialCodec(options), runtime.events)) {
-            KeyMaterialOperation modification = seed.open(new VcRevision.Stored(seed.revision()));
-            modification.material(("existing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA))
-                    .generate(2048);
-            modification.material(("cipher"), Set.of((KeyMaterialPurpose.CONFIGURATION_CIPHER)), (KeyMaterialAlgorithm.AES))
-                    .generate(256);
-            modification.material(("root"), Set.of((KeyMaterialPurpose.TRUST_ANCHOR)), (KeyMaterialAlgorithm.RSA))
-                    .trustedCertificate(root);
-            modification.commit(VcChangeDescription.EMPTY);
+            KeyMaterialChange change = seed.change();
+            change.generate(signing.alias(), KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
+            change.generate(cipher.alias(), KeySpec.of(
+                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256));
+            change.add(trust.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, root);
+            change.commit();
             pair = seed.read(signing).keyPair();
         }
 
@@ -95,14 +90,8 @@ class KeyMaterialRepositoryEntriesTest {
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
             KeyMaterialId prepared = new KeyMaterialId("prepared", 1);
             Future<?> preparation = executor.submit(() -> {
-                KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-                try {
-                    modification.material("prepared",
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA).keyPair(pair);
-                    modification.commit(VcChangeDescription.EMPTY);
-                } finally {
-                    modification.close();
-                }
+                OrionKeyMaterial.open(service).add(prepared.alias(),
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, pair);
                 return null;
             });
             try {
@@ -220,13 +209,11 @@ class KeyMaterialRepositoryEntriesTest {
             } else {
                 Files.write(keyStorePath, replacement);
             }
-            try (KeyMaterialOperation modification = service.open(new VcRevision.Latest())) {
-                assertThat(modification.contains("signing")).isTrue();
-                modification.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.RSA).generate(2048);
-                assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                        .isInstanceOf(BlobStorageConflictException.class);
-            }
+            OrionKeyMaterial material = OrionKeyMaterial.open(service);
+            assertThat(material.contains(new KeyMaterialId("signing", 1))).isTrue();
+            assertThatThrownBy(() -> material.generate("other", KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048)))
+                    .isInstanceOf(BlobStorageConflictException.class);
             if (removed) {
                 assertThat(keyStorePath).doesNotExist();
             } else {
@@ -343,19 +330,14 @@ class KeyMaterialRepositoryEntriesTest {
                 new KeyMaterialCodec(options()),
                 runtime.events)) {
             KeyPair keyPair = generateKey(service, identity, Set.of((KeyMaterialPurpose.TLS_IDENTITY)), (KeyMaterialAlgorithm.RSA), 2048);
-            KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-            try {
-                modification.material(("configuration-v1"),
-                        Set.of((KeyMaterialPurpose.CONFIGURATION_CIPHER)), (KeyMaterialAlgorithm.AES))
-                        .generate(256);
-                modification.material(("issuer-v1"), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(issuer.certificate());
-                modification.material(identity)
-                        .certificateChain(List.of(TestCertificateChain.leaf("orion.test", keyPair, issuer)), Optional.of(trust));
-                modification.commit(VcChangeDescription.EMPTY);
-            } finally {
-                modification.close();
-            }
+            KeyMaterialChange change = service.change();
+            change.generate(cipher.alias(), KeySpec.of(
+                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256));
+            change.add(trust.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                    KeyMaterialAlgorithm.RSA, issuer.certificate());
+            change.installCertificateChain(identity,
+                    List.of(TestCertificateChain.leaf("orion.test", keyPair, issuer)), Optional.of(trust));
+            change.commit();
         }
 
         try (KeyMaterialRepository service = new KeyMaterialRepository(
@@ -385,10 +367,9 @@ class KeyMaterialRepositoryEntriesTest {
         KeyMaterialRepository store = new KeyMaterialRepository(
                 new TestBlobStorage(runtime.events), new KeyMaterialCodec(options()), runtime.events);
         try (KeyMaterialRepository service = store) {
-            try (KeyMaterialOperation operation = store.open(new VcRevision.Latest())) {
-                operation.add("mismatched", entry);
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            KeyMaterialChange change = service.change();
+            change.add("mismatched", entry);
+            change.commit();
 
             assertThatThrownBy(() -> service.inventory())
                     .isInstanceOf(GeneralSecurityException.class)
@@ -407,23 +388,14 @@ class KeyMaterialRepositoryEntriesTest {
 
         KeyPair signingKey = generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
         generateKey(service, new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_06_ALIAS, 1), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA), 2048);
-        Certificate[] mismatchedChain =
-                service.read(new KeyMaterialId(KeyMaterialTestConstants.SERVER_SIGNING_2026_06_ALIAS,
-                1)).certificateChain().toArray(Certificate[]::new);
-        KeyMaterialId descriptor = new KeyMaterialId(KeyMaterialTestConstants.BAD_SERVER_SIGNING_ALIAS, 1);
-
-        KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-        try {
-            modification.material(KeyMaterialTestConstants.BAD_SERVER_SIGNING_ALIAS,
-                    Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                    .keyPair(signingKey);
-            assertThatThrownBy(() -> modification.material(
-                    descriptor).certificateChain(List.of(mismatchedChain), Optional.empty()))
-                    .isInstanceOf(Exception.class)
-                    .hasMessageContaining("public key does not match");
-        } finally {
-            modification.close();
-        }
+        X509Certificate other = service.read(new KeyMaterialId(
+                KeyMaterialTestConstants.SERVER_SIGNING_2026_06_ALIAS, 1)).certificateChain().getFirst();
+        KeyMaterialChange change = service.change();
+        KeyMaterialId identity = change.add(KeyMaterialTestConstants.BAD_SERVER_SIGNING_ALIAS,
+                Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, signingKey);
+        assertThatThrownBy(() -> change.installCertificateChain(identity, List.of(other), Optional.empty()))
+                .isInstanceOf(GeneralSecurityException.class)
+                .hasMessageContaining("public key does not match");
     }
 
     @Test
@@ -447,16 +419,11 @@ class KeyMaterialRepositoryEntriesTest {
 
         generateKey(second, new KeyMaterialId(KeyMaterialTestConstants.SSH_HOST_RSA_2026_05_ALIAS, 1), Set.of((KeyMaterialPurpose.SSH_HOST)), (KeyMaterialAlgorithm.RSA), 2048);
 
-        KeyMaterialOperation modification = first.open(new VcRevision.Stored(first.revision()));
-        try {
-            modification.material(("acme-account"), Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), (KeyMaterialAlgorithm.RSA))
-                    .generate(2048);
-            assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(BlobStorageConflictException.class)
-                    .hasMessageContaining("changed before apply");
-        } finally {
-            modification.close();
-        }
+        OrionKeyMaterial material = OrionKeyMaterial.open(first);
+        assertThatThrownBy(() -> material.generate("acme-account", KeySpec.of(
+                Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048)))
+                .isInstanceOf(BlobStorageConflictException.class)
+                .hasMessageContaining("changed before apply");
     }
 
     @Test
@@ -537,27 +504,15 @@ class KeyMaterialRepositoryEntriesTest {
 
     private static KeyPair generateKey(KeyMaterialRepository service, KeyMaterialId descriptor, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm, int keySize) throws Exception {
-        KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-        try {
-            modification.material(descriptor.alias(), purposes, algorithm).generate(keySize);
-            modification.commit(VcChangeDescription.EMPTY);
-            return service.read(descriptor).keyPair();
-        } finally {
-            modification.close();
-        }
+        OrionKeyMaterial.open(service).generate(descriptor.alias(), KeySpec.of(purposes, algorithm, keySize));
+        return service.read(descriptor).keyPair();
     }
 
     private static void trustCertificate(
             KeyMaterialRepository service, KeyMaterialId descriptor, X509Certificate certificate)
             throws Exception {
-        KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-        try {
-            modification.material(descriptor.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                    KeyMaterialAlgorithm.RSA).trustedCertificate(certificate);
-            modification.commit(VcChangeDescription.EMPTY);
-        } finally {
-            modification.close();
-        }
+        OrionKeyMaterial.open(service).add(descriptor.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                KeyMaterialAlgorithm.RSA, certificate);
     }
 
     private static KeyMaterialOptions options() {

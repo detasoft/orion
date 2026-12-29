@@ -1,9 +1,6 @@
 package pro.deta.orion.transport.http;
 
-import pro.deta.orion.util.VcChangeDescription;
-
 import pro.deta.orion.util.VcRevision;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -68,6 +65,7 @@ import pro.deta.orion.agentd.session.SessionManifest;
 import pro.deta.orion.agentd.session.SessionRegistry;
 import pro.deta.orion.agentd.transport.JettyHttp2Transport;
 import pro.deta.orion.storage.InMemoryBlobStorage;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -369,11 +367,8 @@ class JettyHTTPServerIT {
     @Test
     void failsHttpsStartupForStorageOnlyIdentity() throws Exception {
         try (OrionKeyMaterial owner = owner(testRuntime.pkcs12Store("test-password".toCharArray()))) {
-            try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.material(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            owner.generate("https-identity-v1", KeySpec.of(
+                    Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
             JettyHTTPServer server = server(
                     httpConfiguration(false),
                     desiredState(testRuntime, Optional.of(new OrionHttpsConfiguration(true, "localhost",
@@ -1064,11 +1059,8 @@ class JettyHTTPServerIT {
             try (OrionKeyMaterial owner = owner(store)) {
                 TestCertificateChain.Authority serverRoot = TestCertificateChain.root("Server Root");
                 TestCertificateChain.Authority clientRoot = TestCertificateChain.root("Client Root");
-                try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                    modification.material(("https-identity-v1"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                owner.generate("https-identity-v1", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
                 KeyPair identityKey = owner.read(IDENTITY).keyPair();
                 TlsMaterialConfiguration clientProvisioning = new TlsMaterialConfiguration(
                         IDENTITY, Optional.of(CLIENT_ROOT), List.of(), TlsClientAuthentication.DISABLED);
@@ -1077,17 +1069,12 @@ class JettyHTTPServerIT {
                         Optional.of(clientRoot.certificate()));
                 X509Certificate serverCertificate = TestCertificateChain.leaf(
                         "localhost", identityKey, serverRoot);
-                KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()));
-                KeyMaterialId identityId;
-                try {
-                    modification.material(("server-root-v1"), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                            .trustedCertificate(serverRoot.certificate());
-                    identityId = modification.material(IDENTITY).certificateChain(List.of(serverCertificate),
-                            Optional.of(SERVER_ROOT));
-                    modification.commit(VcChangeDescription.EMPTY);
-                } finally {
-                    modification.close();
-                }
+                TlsMaterialConfiguration serverProvisioning = new TlsMaterialConfiguration(
+                        IDENTITY, Optional.of(SERVER_ROOT), List.of(), TlsClientAuthentication.DISABLED);
+                KeyMaterialId identityId = owner.certificateIdentity(serverProvisioning)
+                        .installCertificateChain(
+                                List.of(serverCertificate), Optional.of(serverRoot.certificate()))
+                        .configuration().identity();
                 KeyPair trustedClientKey = TestCertificateChain.keyPair();
                 KeyPair serverIssuerClientKey = TestCertificateChain.keyPair();
                 return new SharedMaterial(
@@ -1110,11 +1097,8 @@ class JettyHTTPServerIT {
                 new OrionEventManager()));
         try {
             if (!material.contains(SIGNING)) {
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material(("server-signing-v1"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate("server-signing-v1", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             }
             return material;
         } catch (Exception failure) {

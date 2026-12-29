@@ -78,11 +78,8 @@ class KeyMaterialToolCompatibilityTest {
                 store,
                 new KeyMaterialCodec(KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password())),
                 runtime.events))) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(alias, java.util.Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate(alias, KeySpec.of(java.util.Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                    KeyMaterialAlgorithm.RSA, 2048));
         }
         return keyStorePath;
     }

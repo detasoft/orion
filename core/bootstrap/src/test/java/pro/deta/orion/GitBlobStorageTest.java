@@ -2,7 +2,6 @@ package pro.deta.orion;
 
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 import pro.deta.orion.storage.BlobStorage;
@@ -69,6 +68,9 @@ import pro.deta.orion.git.nativestorage.RepositoryRefChanged;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
+import pro.deta.orion.test.util.OrionTestRuntime;
+import pro.deta.orion.keymaterial.KeySpec;
+import pro.deta.orion.keymaterial.KeyRequest;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import java.util.Set;
@@ -95,8 +97,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitBlobStorageTest {
     @org.junit.jupiter.api.extension.RegisterExtension
-    final pro.deta.orion.test.util.OrionTestRuntime testRuntime =
-            new pro.deta.orion.test.util.OrionTestRuntime();
+    final OrionTestRuntime testRuntime = new OrionTestRuntime();
 
     private static final String REPOSITORY = "orion";
     private static final String REF = "refs/heads/main";
@@ -256,13 +257,11 @@ class GitBlobStorageTest {
                      new GitBlobStorage(
                              fixture.repository().ref(REF).file("orion.xml")),
                      testRuntime.unstartedEvents())) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.prepare(List.of(
+                    new KeyRequest(account, KeySpec.of(
+                            Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048)),
+                    new KeyRequest(identity, KeySpec.of(
+                            Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048))));
             OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material,
                     testRuntime.events());
             editor.onStart();
@@ -353,9 +352,8 @@ class GitBlobStorageTest {
         GitBlobStorage source = fixture.store();
         VcRevision.Stored base = new VcRevision.Stored(fixture.repository().refs().get(REF));
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
-             KeyMaterialRepository keys = new KeyMaterialRepository(
-                     source, new KeyMaterialCodec(options), testRuntime.events());
-             OrionKeyMaterial material = OrionKeyMaterial.open(keys)) {
+             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), testRuntime.events()))) {
             assertThat(material.revision()).isEqualTo(base.value());
             NativeGitRepository repository = fixture.repository();
             GitRef branch = repository.ref(REF);
@@ -369,17 +367,14 @@ class GitBlobStorageTest {
             assertThat(current).isNotEqualTo(base);
             assertThat(material.revision()).isEqualTo(base.value());
             KeyMaterialId signing = new KeyMaterialId("signing", 1);
-            try (KeyMaterialOperation modification = keys.openIfMissing().orElseThrow()) {
-                assertThat(modification.revision()).isEqualTo(base);
-                modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.RSA).generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            try (KeyMaterialOperation saved = material.open(new VcRevision.Latest())) {
-                assertThat(saved.revision()).isEqualTo(new VcRevision.Stored(material.revision())).isNotEqualTo(base);
-                assertThat(source.isCurrent(saved.revision())).isTrue();
-            }
-            assertThat(keys.openIfMissing()).isEmpty();
+            KeyRequest request = new KeyRequest(signing, KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
+            assertThat(material.initialize(List.of(request))).isTrue();
+            VcRevision.Stored saved = new VcRevision.Stored(material.revision());
+            assertThat(saved).isNotEqualTo(base);
+            assertThat(source.isCurrent(saved)).isTrue();
+            assertThat(material.initialize(List.of(request))).isFalse();
+            assertThat(material.revision()).isEqualTo(saved.value());
             assertThat(material.contains(signing)).isTrue();
             assertThat(readGit(fixture.repository(), "orion.xml"))
                     .isEqualTo(bytes("updated configuration"));
@@ -390,15 +385,13 @@ class GitBlobStorageTest {
     void doesNotStartTheStoreAgainWhenTheFileOfADeletedKeyDisappears() throws Exception {
         Fixture fixture = fixture(Map.of("orion.xml", bytes("configuration")));
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
-             KeyMaterialRepository keys = new KeyMaterialRepository(
-                     fixture.store(), new KeyMaterialCodec(options), testRuntime.events())) {
-            try (KeyMaterialOperation modification = keys.openIfMissing().orElseThrow()) {
-                modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.RSA).generate(2048);
-                modification.delete("signing");
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            String accepted = keys.revision();
+             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     fixture.store(), new KeyMaterialCodec(options), testRuntime.events()))) {
+            KeyRequest request = new KeyRequest(new KeyMaterialId("signing", 1), KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
+            assertThat(material.initialize(List.of(request))).isTrue();
+            material.delete("signing");
+            String accepted = material.revision();
             GitRef branch = fixture.repository().ref(REF);
             VcRevision.Stored removed;
             try (GitFileAccess files = branch.open()) {
@@ -408,10 +401,11 @@ class GitBlobStorageTest {
             }
             testRuntime.awaitEvents();
 
-            assertThatThrownBy(() -> keys.reload(removed.value())).isInstanceOf(GeneralSecurityException.class)
+            assertThatThrownBy(() -> material.reload(removed.value()))
+                    .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("history was replaced or removed");
-            assertThat(keys.revision()).isEqualTo(accepted);
-            assertThat(keys.openIfMissing()).isEmpty();
+            assertThat(material.revision()).isEqualTo(accepted);
+            assertThat(material.initialize(List.of(request))).isFalse();
         }
     }
 
@@ -636,28 +630,19 @@ class GitBlobStorageTest {
                      external,
                      new KeyMaterialCodec(options),
                      testRuntime.unstartedEvents()))) {
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            writer.generate("original", KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             Fixture fixture = fixture(Map.of(MATERIAL_PATH, open(external).readContent()));
             try (OrionKeyMaterial running = OrionKeyMaterial.open(new KeyMaterialRepository(
                     fixture.store(),
                     new KeyMaterialCodec(options),
                     testRuntime.events()))) {
-                try (KeyMaterialOperation modification = running.open(new VcRevision.Stored(running.revision()))) {
-                    modification.material("local", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                running.generate("local", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
                 testRuntime.awaitEvents();
                 String localRevision = running.revision();
-                try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.material("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                writer.generate("added", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
                 {
                     NativeGitRepository targetRepository = fixture.repository();
                     GitRef branch = targetRepository.ref(REF);
@@ -695,20 +680,17 @@ class GitBlobStorageTest {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("test-password".toCharArray());
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
                      external, new KeyMaterialCodec(options), testRuntime.unstartedEvents()))) {
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material("original", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            writer.generate("original", KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             Fixture fixture = fixture(Map.of(MATERIAL_PATH, open(external).readContent()));
             try (OrionKeyMaterial running = OrionKeyMaterial.open(new KeyMaterialRepository(
-                    fixture.store(), new KeyMaterialCodec(options), testRuntime.events()))) {
-                pro.deta.orion.keymaterial.KeyMaterialOperation stale = running.open(new VcRevision.Stored(running.revision()));
-                try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.material("added", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                    fixture.store(), new KeyMaterialCodec(options), testRuntime.events()));
+                 OrionTestRuntime isolated = new OrionTestRuntime();
+                 OrionKeyMaterial stale = OrionKeyMaterial.open(new KeyMaterialRepository(
+                         fixture.store(), new KeyMaterialCodec(options), isolated.events()))) {
+                VcRevision.Stored previous = new VcRevision.Stored(running.revision());
+                writer.generate("added", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
                 {
                     NativeGitRepository targetRepository = fixture.repository();
                     GitRef branch = targetRepository.ref(REF);
@@ -724,7 +706,9 @@ class GitBlobStorageTest {
                 assertThat(running.contains(added)).isTrue();
                 String saved = fixture.repository().refs().get(REF);
                 assertThat(running.revision()).isEqualTo(saved);
-                assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                assertThat(running.read(previous, original).id()).isEqualTo(original);
+                assertThat(stale.revision()).isEqualTo(previous.value());
+                assertThatThrownBy(() -> stale.delete(original))
                         .isInstanceOf(BlobStorageConflictException.class);
 
                 {

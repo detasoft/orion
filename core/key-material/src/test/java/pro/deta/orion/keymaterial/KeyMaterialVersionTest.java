@@ -37,14 +37,10 @@ class KeyMaterialVersionTest {
         KeyMaterialId firstId;
         KeyMaterialId secondId;
         try (OrionKeyMaterial material = open(source)) {
-            KeyMaterialOperation initial = material.open(new VcRevision.Stored(material.revision()));
-            firstId = initial.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                    .trustedCertificate(first);
-            initial.commit(VcChangeDescription.EMPTY);
+            firstId = material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
+                    first);
             String revision = material.revision();
-            KeyMaterialOperation renewal = material.open(new VcRevision.Stored(revision));
-            secondId = renewal.material(root).trustedCertificate(second);
-            renewal.commit(VcChangeDescription.EMPTY);
+            secondId = material.rotate(root, second);
             assertThat(firstId).isEqualTo(new KeyMaterialId("root", 1));
             assertThat(secondId).isEqualTo(new KeyMaterialId("root", 2));
             assertThat(material.revision()).isNotEqualTo(revision);
@@ -55,9 +51,7 @@ class KeyMaterialVersionTest {
         try (OrionKeyMaterial material = open(source)) {
             assertThat(material.read(firstId).trustedCertificate()).isEqualTo(first);
             assertThat(material.read(secondId).trustedCertificate()).isEqualTo(second);
-            KeyMaterialOperation deletion = material.open(new VcRevision.Stored(material.revision()));
-            deletion.delete(root.alias());
-            deletion.commit(VcChangeDescription.EMPTY);
+            material.delete(root.alias());
             assertThatThrownBy(() -> material.read(firstId)).isInstanceOf(GeneralSecurityException.class);
             assertThatThrownBy(() -> material.read(secondId)).isInstanceOf(GeneralSecurityException.class);
         }
@@ -72,20 +66,13 @@ class KeyMaterialVersionTest {
         byte[] oldSignature;
         KeyMaterialId next;
         try (OrionKeyMaterial material = open(source)) {
-            KeyMaterialOperation initial = material.open(new VcRevision.Stored(material.revision()));
-            initial.material("signing",
-                    Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            initial.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            initial.commit(VcChangeDescription.EMPTY);
+            KeySpec spec = KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.RSA, 2048);
+            material.prepare(List.of(new KeyRequest(signing, spec), new KeyRequest(other, spec)));
             oldSignature = material.sign(signing, payload);
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
-            KeyMaterialOperation rotation = material.open(new VcRevision.Stored(material.revision()));
-            KeyMaterialId subset = new KeyMaterialId(signing.alias(), signing.version());
-            next = rotation.material(subset).keyPair(generator.generateKeyPair());
-            rotation.commit(VcChangeDescription.EMPTY);
+            next = material.rotate(signing, generator.generateKeyPair());
             KeyMaterialId active = material.read(next).id();
             assertThat(next).isEqualTo(new KeyMaterialId("signing", 2));
             assertThat(material.read(next).purposes()).isEqualTo(Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST));
@@ -102,16 +89,50 @@ class KeyMaterialVersionTest {
     }
 
     @Test
+    void rotationFillsAMissingSizeAndRefusesAParameterItCannotRepeat() throws Exception {
+        Set<KeyMaterialPurpose> host = Set.of(KeyMaterialPurpose.SSH_HOST);
+        KeyPairGenerator ec = KeyPairGenerator.getInstance("EC");
+        ec.initialize(256);
+        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
+            KeyMaterialId imported = material.add("host", host, KeyMaterialAlgorithm.EC, ec.generateKeyPair());
+            assertThatThrownBy(() -> material.rotate(imported))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("size is unknown");
+            KeyMaterialId rotated = material.rotate(imported, 256);
+            assertThat(KeySpec.builder(material.read(rotated)).build())
+                    .isEqualTo(KeySpec.of(host, KeyMaterialAlgorithm.EC, 256));
+            assertThatThrownBy(() -> material.rotate(rotated,
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.EC, 256)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("use a new alias");
+
+            KeyStore.PrivateKeyEntry current = (KeyStore.PrivateKeyEntry) material.read(rotated).content();
+            Set<KeyStore.Entry.Attribute> attributes = new java.util.HashSet<>();
+            for (KeyStore.Entry.Attribute attribute : current.getAttributes()) {
+                if (!KeyMaterialRepository.DESCRIPTOR_ATTRIBUTE_OID.equals(attribute.getName())) {
+                    attributes.add(attribute);
+                }
+            }
+            attributes.add(new java.security.PKCS12Attribute(KeyMaterialRepository.DESCRIPTOR_ATTRIBUTE_OID,
+                    "SSH_HOST;EC;curve=secp256r1;size=256"));
+            KeyMaterialId curved = material.write(change -> change.add("host", new KeyStore.PrivateKeyEntry(
+                    current.getPrivateKey(), current.getCertificateChain(), attributes)));
+            String revision = material.revision();
+            assertThat(material.read(curved).purposes()).isEqualTo(host);
+            assertThatThrownBy(() -> material.rotate(curved, 256))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("curve");
+            assertThatThrownBy(() -> KeySpec.builder(material.read(curved)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("curve");
+            assertThat(material.revision()).isEqualTo(revision);
+        }
+    }
+
+    @Test
     void deletingAnAliasHidesEveryVersionThatDiffersOnlyByCase() throws Exception {
         try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
-            try (KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-                operation.material("\u03c3", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES).generate(256);
-                KeyMaterialId replaced = operation.material(new KeyMaterialId("\u03c2", 1))
-                        .secretKey(javax.crypto.KeyGenerator.getInstance("AES").generateKey());
-                operation.delete(replaced.alias());
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("\u03c3", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES, 256));
+            KeyMaterialId replaced = material.rotate(new KeyMaterialId("\u03c2", 1),
+                    javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+            material.delete(replaced.alias());
             assertThat(material.inventory()).isEmpty();
         }
     }
@@ -123,20 +144,16 @@ class KeyMaterialVersionTest {
         KeyMaterialId second = new KeyMaterialId("a", 2);
         KeyMaterialId third = new KeyMaterialId("a", 3);
         try (OrionKeyMaterial material = open(source)) {
-            try (KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-                operation.material("a", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES).generate(256);
-                operation.material(first).secretKey(KeyGenerator.getInstance("AES").generateKey());
-                operation.material(second).secretKey(KeyGenerator.getInstance("AES").generateKey());
-                operation.delete(second);
-                operation.commit(VcChangeDescription.EMPTY);
-            }
-            try (KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-                operation.delete(third);
-                assertThat(operation.material(first).secretKey(KeyGenerator.getInstance("AES").generateKey()))
-                        .isEqualTo(new KeyMaterialId("a", 4));
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("a", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES, 256));
+            material.rotate(first, KeyGenerator.getInstance("AES").generateKey());
+            material.rotate(second, KeyGenerator.getInstance("AES").generateKey());
+            material.delete(second);
+            KeyMaterialId rotated = material.write(change -> {
+                change.delete(third);
+                return change.rotate(first, KeyGenerator.getInstance("AES").generateKey());
+            });
+            assertThat(rotated).isEqualTo(new KeyMaterialId("a", 4));
         }
         try (OrionKeyMaterial reloaded = open(source)) {
             assertThat(reloaded.inventory()).containsExactly(new KeyMaterialId("a", 4));
@@ -150,14 +167,15 @@ class KeyMaterialVersionTest {
 
     @Test
     void doesNotGenerateADeletedAliasAgain() throws Exception {
-        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events));
-             KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-            KeyMaterialOperation.Draft cipher = operation.material("a",
-                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES);
-            cipher.generate(256);
-            operation.delete("a");
-            assertThatThrownBy(() -> cipher.generate(256))
-                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("deleted");
+        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
+            assertThatThrownBy(() -> material.write(change -> {
+                change.generate("a", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES, 256));
+                change.delete("a");
+                return change.generate("a", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES, 256));
+            })).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already exists");
+            assertThat(material.inventory()).isEmpty();
         }
     }
 
@@ -165,10 +183,9 @@ class KeyMaterialVersionTest {
     void rejectsADeletionMarkerForAVersionThatWasNeverIssued() throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              KeyMaterialRepository repository = new KeyMaterialRepository(
-                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events);
-             KeyMaterialOperation operation = repository.open(new VcRevision.Latest())) {
-            KeyMaterialId first = operation.material("a", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).generate(256);
+                     new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events)) {
+            KeyMaterialId first = repository.change().generate("a",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256));
             KeyStore snapshot = KeyStore.getInstance("PKCS12");
             snapshot.load(null, null);
             KeyStore.Entry key = new KeyStore.SecretKeyEntry(KeyGenerator.getInstance("AES").generateKey());

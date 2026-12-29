@@ -21,10 +21,10 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -33,7 +33,6 @@ import pro.deta.orion.schema.orion.v2.RemoteAlias;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
-import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 
 import java.nio.file.Path;
@@ -139,15 +138,10 @@ class BootstrapProxyAliasTest {
                      runtime.pkcs12Store("password".toCharArray()), new KeyMaterialCodec(options),
                      runtime.unstartedEvents()))) {
             GitAuthorizer latest = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
-            KeyMaterialId first;
-            KeyMaterialId host;
-            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                first = edit.material("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
-                        KeyMaterialAlgorithm.ED25519).generate(0);
-                host = edit.material("host", Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.ED25519).generate(0);
-                edit.commit(VcChangeDescription.EMPTY);
-            }
+            KeyMaterialId first = material.generate("deploy",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SSH_CLIENT), KeyMaterialAlgorithm.ED25519, 0));
+            KeyMaterialId host = material.generate("host",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.ED25519, 0));
             try (GitCredentials credentials = latest.authorize()) {
                 assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
             }
@@ -157,10 +151,7 @@ class BootstrapProxyAliasTest {
             assertThatThrownBy(wrongPurpose::authorize).isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("SSH_CLIENT");
 
-            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                edit.delete(first);
-                edit.commit(VcChangeDescription.EMPTY);
-            }
+            material.delete(first);
             assertThatThrownBy(latest::authorize).isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("deploy");
         }

@@ -4,11 +4,13 @@ import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import java.security.cert.X509Certificate;
 import pro.deta.orion.test.certificates.TestCertificateChain;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
+import pro.deta.orion.keymaterial.KeySpec;
+import pro.deta.orion.keymaterial.TlsClientAuthentication;
+import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
@@ -31,6 +33,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,15 +49,11 @@ class OrionAdminKeyMaterialRouteTest {
     @Test
     void exposesOnlyPublicInventoryToApplicationAdmins() throws Exception {
         try (OrionKeyMaterial material = open(events.pkcs12Store("test-password".toCharArray()))) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material("acme-identity",
-                        Set.of(KeyMaterialPurpose.TLS_IDENTITY, KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material(material.configurationCipherKey().alias(),
-                        Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
-                        .generate(256);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("acme-identity",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY, KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, 2048));
+            material.generate(material.configurationCipherKey().alias(),
+                    KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256));
             OrionAdminKeyMaterialRoute route = new OrionAdminKeyMaterialRoute(material, new ObjectMapper());
             OrionHttpResponse response = route.doGet(null);
             assertThat(route.definition().authorization()).isEqualTo(APPLICATION_ADMIN);
@@ -75,22 +74,16 @@ class OrionAdminKeyMaterialRouteTest {
     @Test
     void formatsTheSelectedCertificateVersionAsPublicMetadata() throws Exception {
         try (OrionKeyMaterial material = open(events.pkcs12Store("test-password".toCharArray()))) {
-            KeyMaterialId identity = new KeyMaterialId("identity", 1);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            KeyMaterialId identity = material.generate("identity",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
             TestCertificateChain.Authority root =
                     TestCertificateChain.root("Public root");
             X509Certificate leaf = TestCertificateChain.leaf(
                     "orion.test", material.read(identity).keyPair(), root);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(identity).certificateChain(List.of(leaf), java.util.Optional.empty());
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                        KeyMaterialAlgorithm.RSA).trustedCertificate(root.certificate());
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(identity,
+                    Optional.of(new KeyMaterialId("root", 1)), List.of(), TlsClientAuthentication.DISABLED);
+            material.certificateIdentity(tls).installCertificateChain(
+                    List.of(leaf), Optional.of(root.certificate()));
             List<KeyMaterialInventoryEntry> entries = KeyMaterialInventoryFormatter.format(material);
             KeyMaterialInventoryEntry trusted = entries.getLast();
             assertThat(trusted.publicKeyPem()).contains("BEGIN PUBLIC KEY");

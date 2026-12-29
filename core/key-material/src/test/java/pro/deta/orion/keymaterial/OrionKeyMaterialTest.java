@@ -45,13 +45,8 @@ class OrionKeyMaterialTest {
             assertThat(material.inventory()).isEmpty();
             assertThat(material.revision()).isEqualTo("1");
             assertThat(read(store)).isNotEmpty();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material((("server-signing-v1")), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA))
-                        .generate(2048);
-                assertThat(material.contains(signing)).isFalse();
-                assertThat(read(store)).isNotEmpty();
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("server-signing-v1", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
             signature = material.sign(signing, payload);
             assertThat(material.revision()).isEqualTo("2");
         }
@@ -74,16 +69,12 @@ class OrionKeyMaterialTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events)) {
-            KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-            try {
-                modification.material((("server-signing-v1")), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA))
-                        .generate(2048);
-                modification.material((("server-signing-v2")), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), (KeyMaterialAlgorithm.RSA))
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            } finally {
-                modification.close();
-            }
+            KeyMaterialChange change = service.change();
+            change.generate("server-signing-v1", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            change.generate("server-signing-v2", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            change.commit();
         }
         try (OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                 store,
@@ -367,13 +358,12 @@ class OrionKeyMaterialTest {
 
     private static void generateKeys(OrionKeyMaterial material, KeyMaterialId first,
             KeyMaterialId second) throws IOException, GeneralSecurityException {
-        try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-            modification.material(first.alias(), Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.material(second.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.commit(VcChangeDescription.EMPTY);
-        }
+        material.prepare(List.of(
+                new KeyRequest(first, KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
+                        KeyMaterialAlgorithm.RSA, 2048)),
+                new KeyRequest(second, KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                        KeyMaterialAlgorithm.RSA,
+                        2048))));
     }
 
     private final class FailingStore extends TestBlobStorage {
@@ -482,11 +472,8 @@ class OrionKeyMaterialTest {
                 new KeyMaterialCodec(options()),
                 runtime.events));
         try {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(key.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate(key.alias(), KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
             return material;
         } catch (Exception failure) {
             material.close();

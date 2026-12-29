@@ -1,12 +1,8 @@
 package pro.deta.orion.acme;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import java.util.Set;
 
@@ -45,11 +41,8 @@ class AcmeConfigurationTest {
     void switchingExplicitAccountDoesNotReuseSavedEabCredentials() throws Exception {
         OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.material("other-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                        .generate(3072);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            owner.generate("other-account",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 3072));
             TestConfiguration desired = new TestConfiguration(events,
                     owner);
             desired.publish(initial, Optional.of("r1"));
@@ -83,14 +76,10 @@ class AcmeConfigurationTest {
             OrionDocument initial = new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
                     Optional.of(https), List.of(), List.of(), List.of(),
                     List.of(), List.of()), List.of());
-            KeyMaterialId account = new KeyMaterialId("account", 1);
-            try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.material("account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            KeyMaterialId account = owner.generate("account",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048));
+            owner.generate("identity",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
             byte[] accountKey = owner.read(account).keyPair().getPublic().getEncoded();
             desired.publish(initial, Optional.of("r1"));
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(),

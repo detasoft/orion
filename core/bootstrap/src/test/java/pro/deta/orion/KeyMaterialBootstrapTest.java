@@ -1,16 +1,13 @@
 package pro.deta.orion;
 
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
 
-import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.io.ByteArrayOutputStream;
 
@@ -23,6 +20,8 @@ import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import org.junit.jupiter.api.AfterEach;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialId;
+import pro.deta.orion.keymaterial.KeyMaterialConstants;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -109,17 +108,17 @@ class KeyMaterialBootstrapTest {
         BootstrapConfiguration configuration = configuration();
         Map<String, String> environment = Map.of(PASSWORD_ENV, "test-password");
         KeyMaterialId first = new KeyMaterialId(signingAlias(configuration), 1);
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
-        try (OrionKeyMaterial material = openMaterial(configuration, environment, true);
-             KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
-            change.material(first).keyPair(generator.generateKeyPair());
-            change.delete(first);
-            change.commit(VcChangeDescription.EMPTY);
+        try (OrionKeyMaterial material = openMaterial(configuration, environment, true)) {
+            assertThat(KeySpec.builder(material.read(first)).build().size())
+                    .isEqualTo(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+            KeyMaterialId next = material.rotate(first, 3072);
+            assertThat(next).isEqualTo(new KeyMaterialId(first.alias(), 2));
+            material.delete(first);
         }
         try (OrionKeyMaterial material = openMaterial(configuration, environment, false)) {
-            assertThat(material.resolve(new KeyMaterialId(signingAlias(configuration), 0)))
-                    .isEqualTo(new KeyMaterialId("cluster-signing-v2", 2));
+            KeyMaterialId latest = material.resolve(new KeyMaterialId(signingAlias(configuration), 0));
+            assertThat(latest).isEqualTo(new KeyMaterialId("cluster-signing-v2", 2));
+            assertThat(KeySpec.builder(material.read(latest)).build().size()).isEqualTo(3072);
         }
     }
 
@@ -205,11 +204,8 @@ class KeyMaterialBootstrapTest {
                      store,
                      new KeyMaterialCodec(options),
                      events))) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material("other-signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("other-signing", KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
         }
         byte[] before = store.readBytes(new VcRevision.Latest());
         assertThatThrownBy(() -> openMaterial(

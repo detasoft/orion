@@ -10,18 +10,17 @@ import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import pro.deta.orion.util.VcChangeAuthor;
 
 import pro.deta.orion.util.VcChangeDescription;
 import java.util.Set;
-import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 
 import pro.deta.orion.git.nativestorage.GitStorage;
 import com.sun.net.httpserver.HttpServer;
@@ -345,11 +344,8 @@ class PersistentProxyActivationTest {
                         testRuntime.pkcs12Store("password".toCharArray()),
                         new KeyMaterialCodec(options),
                         testRuntime.unstartedEvents()));
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material(signing.alias(), Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate(signing.alias(),
+                        KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             }
             secrets = new ConfigurationSecrets(current::get, material);
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

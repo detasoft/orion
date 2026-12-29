@@ -37,7 +37,6 @@ import pro.deta.orion.command.DefaultCommandDispatcher;
 import pro.deta.orion.command.render.PlainCommandRenderer;
 import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.keymaterial.*;
-import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.bootstrap.config.SshHostKeyReferenceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.lifecycle.state.StateTransitionFailedException;
@@ -146,10 +145,7 @@ class GitSshTransportStateMachineTest {
         service.onStart();
         for (KeyPair expected : List.of(first, second)) {
             if (expected == second) {
-                try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-                    operation.delete("host-0");
-                    operation.commit(VcChangeDescription.EMPTY);
-                }
+                keys.delete("host-0");
             }
             try (SshClient client = client(List.of(UserAuthPublicKeyFactory.INSTANCE));
                  ClientSession session = connect(client, service.boundPort(), "alice")) {
@@ -298,12 +294,8 @@ class GitSshTransportStateMachineTest {
                 new KeyMaterialCodec(KeyMaterialOptions.pkcs12("test-password".toCharArray())),
                 events.unstartedEvents()));
         events.own(keys);
-        try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-            for (int i = 0; i < pairs.length; i++) {
-                operation.material("host-" + i, Set.of(KeyMaterialPurpose.SSH_HOST),
-                        KeyMaterialAlgorithm.RSA).keyPair(pairs[i]);
-            }
-            operation.commit(VcChangeDescription.EMPTY);
+        for (int i = 0; i < pairs.length; i++) {
+            keys.add("host-" + i, Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, pairs[i]);
         }
         return keys;
     }

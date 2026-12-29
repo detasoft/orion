@@ -10,7 +10,6 @@ import pro.deta.orion.util.VcModificationException;
 import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.Subscription;
-import pro.deta.orion.util.VcResource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -45,11 +44,12 @@ import java.util.TreeMap;
  * The addition attribute stores logical aliases, per-alias entry versions and deletion markers.
  * The content source alone supplies the whole-store revision; it is not stored in individual entries.
  */
-public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation> implements AutoCloseable {
+public final class KeyMaterialRepository implements AutoCloseable {
     private static final String LOCAL_KEY_ID_ATTRIBUTE_OID = "1.2.840.113549.1.9.21";
     private static final String ADDITION_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327826429";
     static final String DESCRIPTOR_ATTRIBUTE_OID = "2.25.260349814076539099691640886169327825428";
     private final BlobStorage source;
+    private final OrionEventManager events;
     private final KeyMaterialCodec codec;
     private final KeyMaterialStorageCertificateFactory storageCertificateFactory;
     private Subscription subscription;
@@ -65,7 +65,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
     KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec, OrionEventManager events,
             KeyMaterialStorageCertificateFactory storageCertificateFactory)
             throws IOException, GeneralSecurityException {
-        super(events);
+        this.events = Objects.requireNonNull(events, "events");
         this.source = Objects.requireNonNull(source, "source");
         this.codec = Objects.requireNonNull(codec, "codec");
         this.storageCertificateFactory = Objects.requireNonNull(storageCertificateFactory,
@@ -258,12 +258,7 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         Entry latest = find(alias).orElse(null);
         if (latest == null) return false;
         if (requested.isEmpty()) return true;
-        String[] fields = descriptorFields(alias, latest.entry());
-        try {
-            return parsePurposes(fields[0]).containsAll(requested);
-        } catch (IllegalArgumentException failure) {
-            throw new GeneralSecurityException("Invalid key material purposes: " + alias, failure);
-        }
+        return KeyMaterialDescriptor.read(alias, latest.entry()).purposes().containsAll(requested);
     }
 
     synchronized void validateExisting(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
@@ -295,21 +290,20 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
 
     synchronized KeyMaterialEntry read(KeyMaterialId id) throws GeneralSecurityException {
         requireOpen();
-        KeyMaterialEntry entry = describe(accepted().require(id));
-        return new KeyMaterialEntry(id, entry.purposes(), entry.algorithm(), entry.content());
+        return describe(id, accepted().require(id));
     }
 
     /** Parses the descriptor once and checks that the stored key matches it. */
     KeyMaterialEntry describe(Entry stored) throws GeneralSecurityException {
-        String[] fields = descriptorFields(stored.alias(), stored.entry());
+        return describe(new KeyMaterialId(stored.alias(), stored.version()), stored);
+    }
+
+    private static KeyMaterialEntry describe(KeyMaterialId id, Entry stored) throws GeneralSecurityException {
+        KeyMaterialDescriptor descriptor = KeyMaterialDescriptor.read(stored.alias(), stored.entry());
         try {
-            Set<KeyMaterialPurpose> purposes = parsePurposes(fields[0]);
-            KeyMaterialAlgorithm algorithm = KeyMaterialAlgorithm.valueOf(fields[1]);
-            KeyMaterialEntry.validateMetadata(purposes, algorithm);
-            requireMaterial(stored.alias(), purposes, algorithm);
-            requireEntryType(stored.alias(), stored.entry(), purposes, algorithm);
-            return new KeyMaterialEntry(new KeyMaterialId(stored.alias(), stored.version()),
-                    purposes, algorithm, stored.entry());
+            requireMaterial(stored.alias(), descriptor.purposes(), descriptor.algorithm());
+            requireEntryType(stored.alias(), stored.entry(), descriptor.purposes(), descriptor.algorithm());
+            return new KeyMaterialEntry(id, descriptor, stored.entry());
         } catch (IllegalArgumentException failure) {
             throw new GeneralSecurityException("Invalid key material metadata: " + stored.alias(), failure);
         }
@@ -343,24 +337,6 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
             }
             requireAlgorithm(alias, algorithm, key.getPrivateKey().getAlgorithm());
         }
-    }
-
-    private static String[] descriptorFields(String alias, KeyStore.Entry entry) throws GeneralSecurityException {
-        String metadata = attribute(entry.getAttributes(), DESCRIPTOR_ATTRIBUTE_OID);
-        if (metadata == null) throw new GeneralSecurityException("Typed key material metadata is missing: " + alias);
-        String[] fields = metadata.split(";", -1);
-        if (fields.length != 2) throw metadataFailure(alias, "format");
-        return fields;
-    }
-
-    private static Set<KeyMaterialPurpose> parsePurposes(String encoded) {
-        EnumSet<KeyMaterialPurpose> purposes = EnumSet.noneOf(KeyMaterialPurpose.class);
-        for (String value : encoded.split(",", -1)) {
-            if (!purposes.add(KeyMaterialPurpose.valueOf(value))) {
-                throw new IllegalArgumentException("Duplicate key material purpose");
-            }
-        }
-        return purposes;
     }
 
     private static void requireMetadataField(
@@ -472,38 +448,36 @@ public final class KeyMaterialRepository extends VcResource<KeyMaterialOperation
         return source.applied() instanceof VcRevision.Stored stored ? stored.value() : null;
     }
 
-    @Override
-    protected KeyMaterialOperation createOperation(VcRevision.ReadTarget target) {
-        byte[] bytes = null;
-        try {
-            synchronized (this) {
-                requireOpen();
-                if (isAccepted(target)) return new KeyMaterialOperation(this, source.applied(), keyStore);
-            }
-            try (BlobStorageOperations operation = source.open(target)) {
-                bytes = readAvailableBytes(operation);
-                KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
-                return new KeyMaterialOperation(this, operation.revision(), snapshot);
-            }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        } catch (GeneralSecurityException failure) {
-            throw new IllegalStateException("Cannot decode key material", failure);
-        } finally {
-            if (bytes != null) Arrays.fill(bytes, (byte) 0);
-        }
+    /** Prepares one write on the accepted store; its commit fails if the store moved on meanwhile. */
+    synchronized KeyMaterialChange change() {
+        requireOpen();
+        return new KeyMaterialChange(this, source.applied(), keyStore);
     }
 
     /** Starts the store when the accepted revision has no file; a file without keys is not missing. */
-    public synchronized Optional<KeyMaterialOperation> openIfMissing() {
+    synchronized Optional<KeyMaterialChange> changeIfMissing() {
         requireOpen();
         if (source.hasAppliedContent()) return Optional.empty();
-        return Optional.of(new KeyMaterialOperation(this, source.applied(), keyStore));
+        return Optional.of(new KeyMaterialChange(this, source.applied(), keyStore));
     }
 
-    /** Latest and the accepted revision read the accepted store; it is replaced, never changed in place. */
-    private boolean isAccepted(VcRevision.ReadTarget target) {
-        return target instanceof VcRevision.Latest || source.applied().equals(target);
+    /** Reads one version as stored in the given revision; the accepted store is read without decoding. */
+    KeyMaterialEntry read(VcRevision.ReadTarget target, KeyMaterialId id) throws IOException,
+            GeneralSecurityException {
+        synchronized (this) {
+            requireOpen();
+            if (target instanceof VcRevision.Latest || source.applied().equals(target)) return read(id);
+        }
+        byte[] bytes = null;
+        try (BlobStorageOperations operation = source.open(target)) {
+            bytes = readAvailableBytes(operation);
+            KeyStore snapshot = bytes == null ? codec.create() : codec.decode(bytes);
+            return describe(id, view(snapshot, List.of()).require(id));
+        } catch (UncheckedIOException failure) {
+            throw failure.getCause();
+        } finally {
+            if (bytes != null) Arrays.fill(bytes, (byte) 0);
+        }
     }
 
     /** Appends the additions to the accepted store when it is still at the base revision, then saves it. */

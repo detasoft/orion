@@ -14,16 +14,13 @@ import java.util.Set;
 /** One exact stored material version and its validated metadata and Java content. */
 public final class KeyMaterialEntry {
     private final KeyMaterialId id;
-    private final Set<KeyMaterialPurpose> purposes;
-    private final KeyMaterialAlgorithm algorithm;
+    private final KeyMaterialDescriptor descriptor;
     private final KeyStore.Entry content;
 
-    KeyMaterialEntry(KeyMaterialId id, Set<KeyMaterialPurpose> purposes,
-            KeyMaterialAlgorithm algorithm, KeyStore.Entry content) {
+    KeyMaterialEntry(KeyMaterialId id, KeyMaterialDescriptor descriptor, KeyStore.Entry content) {
         this.id = Objects.requireNonNull(id, "id");
-        validateMetadata(purposes, algorithm);
-        this.purposes = Set.copyOf(purposes);
-        this.algorithm = algorithm;
+        validateMetadata(descriptor.purposes(), descriptor.algorithm());
+        this.descriptor = descriptor;
         this.content = Objects.requireNonNull(content, "content");
     }
 
@@ -32,11 +29,15 @@ public final class KeyMaterialEntry {
     }
 
     public Set<KeyMaterialPurpose> purposes() {
-        return purposes;
+        return descriptor.purposes();
     }
 
     public KeyMaterialAlgorithm algorithm() {
-        return algorithm;
+        return descriptor.algorithm();
+    }
+
+    KeyMaterialDescriptor descriptor() {
+        return descriptor;
     }
 
     KeyStore.Entry content() {

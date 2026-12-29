@@ -2,9 +2,7 @@ package pro.deta.orion.transport.http;
 
 import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.git.nativestorage.GitStorage;
-import pro.deta.orion.util.VcChangeDescription;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.test.certificates.TestCertificateChain;
 
@@ -1451,11 +1449,8 @@ class OrionOidcOnboardingTest {
                         testRuntime.pkcs12Store("password".toCharArray()),
                         new KeyMaterialCodec(options),
                         testRuntime.unstartedEvents()));
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate("signing",
+                        KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             }
             secrets = new ConfigurationSecrets(this::document,
                     material);

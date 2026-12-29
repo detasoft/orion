@@ -1,31 +1,25 @@
 package pro.deta.orion;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
-import pro.deta.orion.util.VcChangeDescription;
-
-
-import pro.deta.orion.git.fileapi.GitBlobStorage;
-import pro.deta.orion.git.fileapi.GitFile;
-
-import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
-import pro.deta.orion.keymaterial.KeyMaterialRepository;
-
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
 import pro.deta.orion.bootstrap.config.KeyMaterialConfig;
 import pro.deta.orion.bootstrap.config.ServerSigningConfig;
 import pro.deta.orion.event.OrionEventManager;
+import pro.deta.orion.git.fileapi.GitBlobStorage;
+import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitRepositories;
-import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
+import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
-import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeyRequest;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
+import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.util.ConfigurationContext;
 import pro.deta.orion.util.ResourceLocation;
 import pro.deta.orion.util.ResourceScheme;
@@ -33,12 +27,13 @@ import pro.deta.orion.util.ResourceScheme;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Resolves KMS bootstrap settings and initializes missing material through a committed operation. */
+/** Resolves KMS bootstrap settings and initializes missing material atomically. */
 public final class KeyMaterialBootstrap {
     private KeyMaterialBootstrap() {
     }
@@ -70,18 +65,13 @@ public final class KeyMaterialBootstrap {
                     store, new KeyMaterialCodec(options), events);
             OrionKeyMaterial keys = OrionKeyMaterial.open(repository);
             try {
-                Optional<KeyMaterialOperation> creation = repository.openIfMissing();
-                if (creation.isPresent()) {
-                    try (KeyMaterialOperation modification = creation.orElseThrow()) {
-                        if (!createIfMissing) {
-                            throw new GeneralSecurityException(
-                                    "Key material store is missing and creation was not requested");
-                        }
-                        modification.material(signingAlias,
-                                Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                                .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                        modification.commit(VcChangeDescription.EMPTY);
-                    }
+                if (createIfMissing) {
+                    KeySpec signing = KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS);
+                    keys.initialize(List.of(new KeyRequest(new KeyMaterialId(signingAlias, 1), signing)));
+                } else if (!store.hasAppliedContent()) {
+                    throw new GeneralSecurityException(
+                            "Key material store is missing and creation was not requested");
                 }
                 KeyMaterialId activeKey = keys.resolve(new KeyMaterialId(signingAlias, 0));
                 keys.require(activeKey, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA);

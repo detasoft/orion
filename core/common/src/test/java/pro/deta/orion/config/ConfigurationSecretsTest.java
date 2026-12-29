@@ -1,11 +1,5 @@
 package pro.deta.orion.config;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -15,10 +9,10 @@ import pro.deta.orion.event.OrionEventManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.ConfigurationSecretContext;
 import pro.deta.orion.keymaterial.ConfigurationSecretEnvelope;
 import pro.deta.orion.keymaterial.ConfigurationSecretEnvelopeCodec;
+import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -162,11 +156,7 @@ class ConfigurationSecretsTest {
     @Test
     void resolvesEachEnvelopeWithItsExactWrappingKeyVersion() throws Exception {
         current.set(secrets.createSystem(current.get(), "github-token", "old-secret".toCharArray()));
-        javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance("AES");
-        generator.init(256);
-        KeyMaterialOperation rotation = keyMaterial.open(new VcRevision.Stored(keyMaterial.revision()));
-        KeyMaterialId next = rotation.material(CIPHER).secretKey(generator.generateKey());
-        rotation.commit(VcChangeDescription.EMPTY);
+        KeyMaterialId next = keyMaterial.rotate(CIPHER, 256);
         assertThat(next.version()).isEqualTo(2);
         assertThat(secrets.resolveSystem("github-token")).isEqualTo("old-secret".toCharArray());
 

@@ -1,11 +1,5 @@
 package pro.deta.orion.transport.http;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
 import java.util.Set;
 
 import jakarta.inject.Inject;
@@ -14,6 +8,7 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 
 import java.io.IOException;
@@ -67,16 +62,10 @@ public final class OrionAdminKeyMaterialRoute extends BaseAdminRoute {
             String alias = input.alias();
             Set<KeyMaterialPurpose> purposes = Set.of(input.purpose());
             char[] privateKeyPem = input.privateKeyPem();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
-                if (modification.contains(alias)) {
-                    throw new IllegalArgumentException("Key material name already exists");
-                }
-                if (privateKeyPem == null || privateKeyPem.length == 0) {
-                    modification.material(alias, purposes, KeyMaterialAlgorithm.RSA).generate(3072);
-                } else {
-                    modification.material(alias, purposes, KeyMaterialAlgorithm.RSA).keyPair(privateKeyPem);
-                }
-                modification.commit(VcChangeDescription.EMPTY);
+            if (privateKeyPem == null || privateKeyPem.length == 0) {
+                material.generate(alias, KeySpec.of(purposes, KeyMaterialAlgorithm.RSA, 3072));
+            } else {
+                material.addRsaPrivateKey(alias, purposes, privateKeyPem);
             }
             return OrionHttpResponse.empty(201).withHeader("Cache-Control", "no-store");
         } catch (IllegalArgumentException | JsonProcessingException invalid) {

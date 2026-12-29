@@ -1,15 +1,13 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
-import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import pro.deta.orion.git.nativestorage.GitStorage;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
@@ -116,11 +114,8 @@ class BootstrapSshTrustTest {
                     new KeyMaterialCodec(options),
                     testRuntime.unstartedEvents()));
             try {
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate("signing",
+                        KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
                 return material;
             } catch (Exception failure) {
                 material.close();

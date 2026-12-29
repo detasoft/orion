@@ -20,8 +20,8 @@ import pro.deta.orion.git.proxy.GitAuthorizer;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
 import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -76,12 +76,9 @@ class BootstrapProxyTransportIT {
              GitRepositoryFactory factory = new GitRepositoryFactory(
                      tempDir.resolve("cache"), new OrionEventManager(), Map.of())) {
             OrionKeyMaterial material = identity.material();
-            KeyMaterialId key;
-            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                key = edit.material("deploy", Set.of(KeyMaterialPurpose.SSH_CLIENT),
-                        KeyMaterialAlgorithm.RSA).generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                edit.commit(VcChangeDescription.EMPTY);
-            }
+            KeyMaterialId key = material.generate("deploy",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SSH_CLIENT),
+                            KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS));
             TestBearerTokens.enrollRootKey(upstream.accessControlService(),
                     upstream.component().configurationEditor(), material.read(key).keyPair());
             NativeGitRepository origin = RemoteBootstrapTestSupport.registerInputs(upstream);

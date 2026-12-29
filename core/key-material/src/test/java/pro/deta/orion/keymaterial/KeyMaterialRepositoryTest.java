@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class KeyMaterialRepositoryTest {
@@ -51,44 +52,22 @@ class KeyMaterialRepositoryTest {
     }
 
     @Test
-    void keepsAdditionsOffTheAcceptedStoreAndReadsTheOperationBase() throws Exception {
-        Set<KeyMaterialPurpose> cipher = Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER);
-        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
-                KeyMaterialRepository repository = new KeyMaterialRepository(
-                        new InMemoryBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events);
-                KeyMaterialOperation stale = repository.open(new VcRevision.Latest())) {
-            try (KeyMaterialOperation published = repository.open(new VcRevision.Latest())) {
-                published.material("published", cipher, KeyMaterialAlgorithm.AES).generate(256);
-                published.commit(VcChangeDescription.EMPTY);
-            }
-            try (KeyMaterialOperation pending = repository.open(new VcRevision.Latest())) {
-                pending.material("pending", cipher, KeyMaterialAlgorithm.AES).generate(256);
-                assertThat(repository.find("pending")).isEmpty();
-            }
-            stale.material("stale", cipher, KeyMaterialAlgorithm.AES).generate(256);
-            assertThat(stale.contains("published")).isFalse();
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
-        }
-    }
-
-    @Test
     void firstCommitPersistsMaterialAndRejectsAnotherCreator() throws Exception {
         InMemoryBlobStorage source = new InMemoryBlobStorage(runtime.events);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
                 KeyMaterialRepository repository = new KeyMaterialRepository(
-                        source, new KeyMaterialCodec(options), runtime.events);
-                KeyMaterialOperation first = repository.openIfMissing().orElseThrow();
-                KeyMaterialOperation stale = repository.open(new VcRevision.Absent())) {
-            assertThat(first.revision()).isEqualTo(new VcRevision.Absent());
-            first.material("first", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
-                    .generate(256);
-            stale.material("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
-                    .generate(256);
-            VcRevision.Stored saved = first.commit(VcChangeDescription.EMPTY);
+                        source, new KeyMaterialCodec(options), runtime.events)) {
+            KeyMaterialChange first = repository.changeIfMissing().orElseThrow();
+            KeyMaterialChange stale = repository.changeIfMissing().orElseThrow();
+            KeySpec cipher = KeySpec.of(
+                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256);
+            assertThat(source.applied()).isEqualTo(new VcRevision.Absent());
+            first.generate("first", cipher);
+            stale.generate("stale", cipher);
+            VcRevision.Stored saved = first.commit();
             assertThat(repository.revision()).isEqualTo(saved.value());
-            assertThat(repository.openIfMissing()).isEmpty();
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+            assertThat(repository.changeIfMissing()).isEmpty();
+            assertThatThrownBy(stale::commit)
                     .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
             try (KeyMaterialRepository reopened = new KeyMaterialRepository(
                     source, new KeyMaterialCodec(options), runtime.events)) {
@@ -106,13 +85,11 @@ class KeyMaterialRepositoryTest {
             try {
                 InMemoryBlobStorage source = new InMemoryBlobStorage(bytes, true, runtime.events);
                 String revision = revision(source);
-                try (OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
-                        source, new KeyMaterialCodec(options), runtime.events))) {
-                    assertThat(material.revision()).isEqualTo(revision);
-                    KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-                    assertThat(modification.revision()).isEqualTo(new VcRevision.Stored(revision));
-                    modification.commit(VcChangeDescription.EMPTY);
-                    assertThat(material.revision()).isEqualTo(revision);
+                try (KeyMaterialRepository repository = new KeyMaterialRepository(
+                        source, new KeyMaterialCodec(options), runtime.events)) {
+                    assertThat(repository.revision()).isEqualTo(revision);
+                    assertThat(repository.change().commit()).isEqualTo(new VcRevision.Stored(revision));
+                    assertThat(repository.revision()).isEqualTo(revision);
                 }
             } finally {
                 Arrays.fill(bytes, (byte) 0);
@@ -130,17 +107,11 @@ class KeyMaterialRepositoryTest {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
                      writerSource, new KeyMaterialCodec(options), runtime.events))) {
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material("first", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            KeySpec signing = KeySpec.of(
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048);
+            writer.generate("first", signing);
             initial = read(writerSource);
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material("second", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            writer.generate("second", signing);
             updated = read(writerSource);
             byte[] nextContent = updated;
             InMemoryBlobStorage readerSource = new TestBlobStorage(runtime.events) {
@@ -174,51 +145,47 @@ class KeyMaterialRepositoryTest {
             if (updated != null) Arrays.fill(updated, (byte) 0);
         }
     }
+
     @Test
-    void openedOperationKeepsItsSnapshotAndRejectsAStaleCommit() throws Exception {
+    void repeatsAnExplicitZeroSizeAfterReopeningPkcs12() throws Exception {
+        TestBlobStorage source = new TestBlobStorage(runtime.events);
+        KeySpec spec = KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.EC, 0);
+        KeyMaterialId first;
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), runtime.events))) {
+            first = keys.generate("host", spec);
+        }
+        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
+             OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
+                     source, new KeyMaterialCodec(options), runtime.events))) {
+            KeyMaterialId next = keys.rotate(first);
+            assertThat(next).isEqualTo(new KeyMaterialId("host", 2));
+            assertThat(KeySpec.builder(keys.read(next)).build()).isEqualTo(spec);
+        }
+    }
+
+    @Test
+    void preparedChangeKeepsItsSnapshotAndRejectsAStaleCommit() throws Exception {
         TestBlobStorage source = new TestBlobStorage(runtime.events);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
                 KeyMaterialRepository repository = new KeyMaterialRepository(
-                        source, new KeyMaterialCodec(options), runtime.events);
-                KeyMaterialOperation reader = repository.open(new VcRevision.Latest());
-                KeyMaterialOperation writer = repository.open(new VcRevision.Latest())) {
-            writer.material("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).generate(256);
-            VcRevision.Stored saved = writer.commit(VcChangeDescription.EMPTY);
+                        source, new KeyMaterialCodec(options), runtime.events)) {
+            KeySpec cipher = KeySpec.of(
+                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES, 256);
+            KeyMaterialChange reader = repository.change();
+            KeyMaterialChange writer = repository.change();
+            writer.generate("saved", cipher);
+            assertThat(writer.contains("saved")).isTrue();
+            assertThat(repository.find("saved")).isEmpty();
+            VcRevision.Stored saved = writer.commit();
             assertThat(reader.contains("saved")).isFalse();
             assertThat(repository.find("saved")).isPresent();
-            reader.material("stale", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).generate(256);
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.commit(VcChangeDescription.EMPTY))
+            reader.generate("stale", cipher);
+            assertThatThrownBy(reader::commit)
                     .isInstanceOf(pro.deta.orion.storage.BlobStorageConflictException.class);
             assertThat(repository.revision()).isEqualTo(saved.value());
             assertThat(repository.find("stale")).isEmpty();
         }
     }
-
-    @Test
-    void changesAfterCommitStayPrivateUntilTheOperationIsClosed() throws Exception {
-        TestBlobStorage source = new TestBlobStorage(runtime.events);
-        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
-                KeyMaterialRepository repository = new KeyMaterialRepository(
-                        source, new KeyMaterialCodec(options), runtime.events)) {
-            byte[] saved;
-            try (KeyMaterialOperation operation = repository.open(new VcRevision.Latest())) {
-                operation.material("saved", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES).generate(256);
-                operation.commit(VcChangeDescription.EMPTY);
-                saved = read(source);
-                assertThat(operation.contains("saved")).isTrue();
-                operation.material("pending", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES).generate(256);
-                assertThat(operation.contains("saved")).isTrue();
-                assertThat(operation.contains("pending")).isTrue();
-                assertThat(repository.find("pending")).isEmpty();
-                assertThat(read(source)).isEqualTo(saved);
-            }
-            assertThat(repository.find("pending")).isEmpty();
-            assertThat(read(source)).isEqualTo(saved);
-        }
-    }
-
 }

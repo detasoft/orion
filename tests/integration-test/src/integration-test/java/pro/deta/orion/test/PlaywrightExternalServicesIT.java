@@ -1,9 +1,5 @@
 package pro.deta.orion.test;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -16,6 +12,7 @@ import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.lifecycle.OrionApplicationLifecycle;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -69,13 +66,10 @@ class PlaywrightExternalServicesIT {
         KeyMaterialId account = new KeyMaterialId("acme-account", 1);
         KeyMaterialId certificateIdentity = new KeyMaterialId("acme-identity", 1);
         try (TestServerIdentityMaterial identity = TestServerIdentityMaterial.open(configuration)) {
-            try (KeyMaterialOperation modification = identity.material().open(new VcRevision.Stored(identity.material().revision()))) {
-                modification.material("acme-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("acme-identity", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            identity.material().generate("acme-account",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 2048));
+            identity.material().generate("acme-identity",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
             runPlaywright(configuration, identity, rootKey, fixtureRoot, caRoot);
         }
         try (TestServerIdentityMaterial reopened = TestServerIdentityMaterial.open(configuration)) {

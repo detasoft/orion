@@ -79,11 +79,8 @@ class OrionKeyMaterialApiTest {
                      new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
             CertificateIdentity identity = keys.certificateIdentity(new TlsMaterialConfiguration(
                     SIGNING, Optional.empty(), List.of(), TlsClientAuthentication.DISABLED));
-            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-                operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.EC).generate(0);
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            keys.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.EC, 0));
             assertThatThrownBy(identity::createContext)
                     .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("purpose does not match");
@@ -95,21 +92,15 @@ class OrionKeyMaterialApiTest {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(
                      new TestBlobStorage(runtime.events), new KeyMaterialCodec(options), runtime.events))) {
-            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-                operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                        KeyMaterialAlgorithm.EC).generate(0);
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            keys.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.EC, 0));
             assertThat(keys.contains(SIGNING)).isTrue();
             assertThat(keys.contains(OTHER)).isFalse();
             assertThatThrownBy(() -> keys.contains(new KeyMaterialId("signing", 2)))
                     .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("version not found");
 
-            try (KeyMaterialOperation operation = keys.open(new VcRevision.Latest())) {
-                operation.delete(SIGNING);
-                operation.commit(VcChangeDescription.EMPTY);
-            }
+            keys.delete(SIGNING);
             assertThat(keys.contains(SIGNING)).isFalse();
         }
     }
@@ -136,11 +127,8 @@ class OrionKeyMaterialApiTest {
                 }
             })) {
                 materialRef.set(material);
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                        KeyMaterialAlgorithm.RSA, 2048));
                 assertThat(material.revision()).isEqualTo("2");
                 assertThat(material.contains(SIGNING)).isTrue();
             }
@@ -163,11 +151,8 @@ class OrionKeyMaterialApiTest {
                 });
                 OrionKeyMaterial writer = open(store.anotherOwner())) {
             readerRef.set(reader);
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            writer.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             reader.reload(revision(store));
             assertThat(reader.contains(SIGNING)).isTrue();
         }
@@ -209,11 +194,8 @@ class OrionKeyMaterialApiTest {
             events.onStart();
             try (OrionKeyMaterial material = open(store, events)) {
                 materialRef.set(material);
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Latest())) {
-                    modification.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                            KeyMaterialAlgorithm.RSA).generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                material.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA, 2048));
                 reload.get().get(2, TimeUnit.SECONDS);
                 events.awaitIdle();
                 assertThat(material.contains(SIGNING)).isTrue();
@@ -251,25 +233,16 @@ class OrionKeyMaterialApiTest {
         List<Set<String>> changes = new java.util.concurrent.CopyOnWriteArrayList<>();
         events.subscribe(KeyMaterialChanged.class, event -> changes.add(event.resources()));
         try (OrionKeyMaterial material = open(store, events)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             assertThat(changes).isEmpty();
             events.onStart();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("other", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             events.awaitIdle();
             assertThat(changes).containsExactly(Set.of(OTHER.alias()));
             events.onStop();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.delete(OTHER);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.delete(OTHER);
             assertThat(changes).containsExactly(Set.of(OTHER.alias()));
             assertThat(material.contains(SIGNING)).isTrue();
             assertThat(material.contains(OTHER)).isFalse();
@@ -285,15 +258,12 @@ class OrionKeyMaterialApiTest {
         KeyMaterialId cipher = new KeyMaterialId("cipher", 1);
         TestCertificateChain.Authority root = TestCertificateChain.root("Inventory root");
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("cipher", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
-                        .generate(256);
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                        KeyMaterialAlgorithm.RSA).trustedCertificate(root.certificate());
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            material.generate("cipher", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES, 256));
+            material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
+                    root.certificate());
         }
         try (OrionKeyMaterial material = open(store)) {
             assertThat(material.inventory()).containsExactlyInAnyOrder(SIGNING, cipher, ROOT);
@@ -310,42 +280,33 @@ class OrionKeyMaterialApiTest {
         TestCertificateChain.Authority root = TestCertificateChain.root("Operation root");
         KeyMaterialId trustedIdentity = new KeyMaterialId("root", 1);
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                assertThatThrownBy(() -> modification.material("root",
-                        Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .generate(2048))
-                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
-                assertThatThrownBy(() -> modification.material("root",
-                        Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .keyPair(root.keyPair()))
-                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
-                assertThatThrownBy(() -> modification.material(("signing"),
-                        Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(root.certificate()))
-                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("TRUST_ANCHOR");
-                modification.material(("https"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                assertThatThrownBy(() -> modification.material(IDENTITY)
-                        .certificateChain(List.of(root.certificate()), Optional.of(IDENTITY)))
-                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("TRUST_ANCHOR");
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                        KeyMaterialAlgorithm.RSA).trustedCertificate(root.certificate());
-                assertThatThrownBy(() -> modification.material(trustedIdentity)
-                        .certificateChain(List.of(root.certificate()), Optional.empty()))
-                        .isInstanceOf(IllegalArgumentException.class);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            assertThatThrownBy(() -> KeySpec.of(Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                    KeyMaterialAlgorithm.RSA, 2048))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
+            assertThatThrownBy(() -> material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                    KeyMaterialAlgorithm.RSA, root.keyPair()))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Trust anchors");
+            assertThatThrownBy(() -> material.add("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, root.certificate()))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("TRUST_ANCHOR");
+            material.generate("https", KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
+                    root.certificate());
             KeyMaterialEntry rootEntry = material.read(ROOT);
             assertThatThrownBy(rootEntry::keyPair).isInstanceOf(GeneralSecurityException.class);
             KeyMaterialEntry identityEntry = material.read(IDENTITY);
             assertThatThrownBy(identityEntry::trustedCertificate)
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("Trusted certificate");
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(trustedIdentity, Optional.empty(),
-                    List.of(), TlsClientAuthentication.DISABLED))).isInstanceOf(GeneralSecurityException.class);
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY, Optional.of(IDENTITY),
-                    List.of(), TlsClientAuthentication.DISABLED))).isInstanceOf(GeneralSecurityException.class);
-            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY, Optional.empty(),
-                    List.of(IDENTITY), TlsClientAuthentication.REQUIRED))).isInstanceOf(GeneralSecurityException.class);
+            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(trustedIdentity,
+                    Optional.empty(), List.of(), TlsClientAuthentication.DISABLED)))
+                    .isInstanceOf(GeneralSecurityException.class);
+            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
+                    Optional.of(IDENTITY), List.of(), TlsClientAuthentication.DISABLED)))
+                    .isInstanceOf(GeneralSecurityException.class);
+            assertThatThrownBy(() -> material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
+                    Optional.empty(), List.of(IDENTITY), TlsClientAuthentication.REQUIRED)))
+                    .isInstanceOf(GeneralSecurityException.class);
         }
     }
 
@@ -360,14 +321,10 @@ class OrionKeyMaterialApiTest {
         KeyMaterialId trusted = new KeyMaterialId("shared-root", 1);
         TestCertificateChain.Authority root = TestCertificateChain.root("Shared root");
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material("shared", signingAndHost, KeyMaterialAlgorithm.RSA).generate(2048);
-                modification.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("shared-root", trustAndCa, KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(root.certificate());
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("shared", KeySpec.of(signingAndHost, KeyMaterialAlgorithm.RSA, 2048));
+            material.generate("other", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            material.add("shared-root", trustAndCa, KeyMaterialAlgorithm.RSA, root.certificate());
         }
         try (OrionKeyMaterial material = open(store)) {
 
@@ -379,10 +336,7 @@ class OrionKeyMaterialApiTest {
             KeyMaterialId signing = new KeyMaterialId("shared", 1);
             byte[] payload = "multi-purpose key".getBytes(StandardCharsets.UTF_8);
             assertThat(material.verify(signing, payload, material.sign(signing, payload))).isTrue();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.delete(signing);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.delete(signing);
             assertThat(material.contains("shared", Set.of())).isFalse();
 
             assertThat(material.inventory()).doesNotContain(shared).hasSize(2);
@@ -400,19 +354,13 @@ class OrionKeyMaterialApiTest {
         KeyMaterialId fullRoot = new KeyMaterialId(ROOT.alias(), ROOT.version());
         TestCertificateChain.Authority root = TestCertificateChain.root("Root");
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(IDENTITY.alias(), identityPurposes, KeyMaterialAlgorithm.RSA).generate(2048);
-                modification.material(ROOT.alias(), rootPurposes, KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(root.certificate());
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate(IDENTITY.alias(), KeySpec.of(identityPurposes, KeyMaterialAlgorithm.RSA, 2048));
+            material.add(ROOT.alias(), rootPurposes, KeyMaterialAlgorithm.RSA, root.certificate());
             X509Certificate leaf =
                     TestCertificateChain.leaf("example.test", material.read(IDENTITY).keyPair(), root);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(ROOT).trustedCertificate(root.certificate());
-                modification.material(IDENTITY).certificateChain(List.of(leaf), Optional.of(ROOT));
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY, Optional.of(ROOT), List.of(),
+                    TlsClientAuthentication.DISABLED)).installCertificateChain(List.of(leaf),
+                    Optional.of(root.certificate()));
         }
         try (OrionKeyMaterial material = open(store)) {
             assertThat(material.read(new KeyMaterialId(fullIdentity.alias(), 2)).purposes())
@@ -435,19 +383,12 @@ class OrionKeyMaterialApiTest {
         byte[] signature;
         byte[] publicKey;
         try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.material(("ssh"), Set.of((KeyMaterialPurpose.SSH_HOST)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-
             assertThat(material.revision()).isEqualTo("1");
-            assertThat(modification.revision()).isEqualTo(new VcRevision.Stored("1"));
-            assertThat(material.contains(SIGNING)).isFalse();
-            assertThat(material.inventory()).isEmpty();
-            assertThat(read(store)).isNotEmpty();
-
-            modification.commit(VcChangeDescription.EMPTY);
+            assertThat(material.prepare(List.of(
+                    new KeyRequest(SIGNING, KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, 2048)),
+                    new KeyRequest(host, KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST),
+                            KeyMaterialAlgorithm.RSA, 2048))))).containsExactly(SIGNING, host);
 
             assertThat(material.revision()).isEqualTo("2");
             assertThat(revision(store)).isEqualTo("2");
@@ -455,8 +396,6 @@ class OrionKeyMaterialApiTest {
             assertThat(material.sshHostKeyPairs(List.of())).hasSize(1);
             signature = material.sign(SIGNING, payload);
             publicKey = material.read(SIGNING).publicKey().getEncoded();
-            modification.close();
-            assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY)).isInstanceOf(IllegalStateException.class);
         }
 
         try (OrionKeyMaterial reloaded = open(store)) {
@@ -475,26 +414,22 @@ class OrionKeyMaterialApiTest {
         events.subscribe(KeyMaterialChanged.class, changes::add);
         events.onStart();
         try (OrionKeyMaterial material = open(store, events)) {
-            KeyMaterialOperation discarded = material.open(new VcRevision.Stored(material.revision()));
-            discarded.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            discarded.close();
-            material.open(new VcRevision.Stored(material.revision())).commit(VcChangeDescription.EMPTY);
+            X509Certificate root = TestCertificateChain.root("Root").certificate();
+            assertThatThrownBy(() -> material.add("root", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, root)).isInstanceOf(IllegalArgumentException.class);
             events.awaitIdle();
             assertThat(changes).isEmpty();
-            X509Certificate root = TestCertificateChain.root("Root").certificate();
 
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(root);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.prepare(List.of(
+                    new KeyRequest(SIGNING, KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, 2048)),
+                    new KeyRequest(OTHER, KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, 2048))));
+            material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, root);
 
             events.awaitIdle();
             assertThat(changes).extracting(KeyMaterialChanged::resources)
-                    .containsExactly(Set.of(SIGNING.alias(), ROOT.alias()));
+                    .containsExactly(Set.of(SIGNING.alias(), OTHER.alias()), Set.of(ROOT.alias()));
         } finally {
             events.onStop();
         }
@@ -511,12 +446,9 @@ class OrionKeyMaterialApiTest {
             cipher = material.configurationCipherKey();
             KeyGenerator generator = KeyGenerator.getInstance("AES");
             generator.init(256);
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            modification.material(
-                    cipher.alias(),
-                    Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).secretKey(generator.generateKey());
-            modification.commit(VcChangeDescription.EMPTY);
+            material.add(cipher.alias(), Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                    KeyMaterialAlgorithm.AES,
+                    generator.generateKey());
             envelope = material.seal(cipher, plaintext, context);
             assertThat(material.revision()).isEqualTo("2");
         }
@@ -540,16 +472,12 @@ class OrionKeyMaterialApiTest {
                 + "\n-----END PRIVATE KEY-----\n").toCharArray();
         char[] rejected = "invalid private key".toCharArray();
         try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            assertThatThrownBy(() -> modification.material(("other"),
-                    Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .keyPair(rejected))
-                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> material.addRsaPrivateKey("other",
+                    Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    rejected)).isInstanceOf(IllegalArgumentException.class);
             assertThat(rejected).containsOnly('\0');
-            modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .keyPair(pem);
+            material.addRsaPrivateKey("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), pem);
             assertThat(pem).containsOnly('\0');
-            modification.commit(VcChangeDescription.EMPTY);
         }
 
         try (OrionKeyMaterial reloaded = open(store)) {
@@ -560,26 +488,24 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void clearsPemInputWhenTheOperationIsAlreadyClosed() throws Exception {
-        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
-            KeyMaterialOperation operation = material.open(new VcRevision.Latest());
-            operation.close();
-            char[] pem = "never parsed".toCharArray();
-            assertThatThrownBy(() -> operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                    KeyMaterialAlgorithm.RSA).keyPair(pem)).isInstanceOf(IllegalStateException.class);
-            assertThat(pem).containsOnly('\0');
-        }
+    void clearsPemInputWhenTheKeyMaterialIsAlreadyClosed() throws Exception {
+        OrionKeyMaterial material = open(new TestBlobStorage(runtime.events));
+        material.close();
+        char[] pem = "never parsed".toCharArray();
+        assertThatThrownBy(() -> material.addRsaPrivateKey("signing",
+                Set.of(KeyMaterialPurpose.SERVER_SIGNING), pem))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(pem).containsOnly('\0');
     }
 
     @Test
-    void fixesThePurposesWhenTheDraftIsCreated() throws Exception {
-        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events));
-             KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
+    void fixesThePurposesWhenTheSpecIsCreated() throws Exception {
+        try (OrionKeyMaterial material = open(new TestBlobStorage(runtime.events))) {
             Set<KeyMaterialPurpose> purposes = java.util.EnumSet.of(KeyMaterialPurpose.CONFIGURATION_CIPHER);
-            KeyMaterialOperation.Draft draft = operation.material("cipher", purposes, KeyMaterialAlgorithm.AES);
+            KeySpec spec = KeySpec.of(purposes, KeyMaterialAlgorithm.AES, 256);
             purposes.clear();
-            KeyMaterialId id = draft.generate(256);
-            assertThat(operation.read(id).purposes()).containsExactly(KeyMaterialPurpose.CONFIGURATION_CIPHER);
+            KeyMaterialId id = material.generate("cipher", spec);
+            assertThat(material.read(id).purposes()).containsExactly(KeyMaterialPurpose.CONFIGURATION_CIPHER);
         }
     }
 
@@ -588,17 +514,16 @@ class OrionKeyMaterialApiTest {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         java.security.PKCS12Attribute note = new java.security.PKCS12Attribute("2.25.1", "operator note");
         java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("EC");
-        try (OrionKeyMaterial material = open(store);
-             KeyMaterialOperation operation = material.open(new VcRevision.Latest())) {
-            operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.EC)
-                    .generate(0);
-            KeyStore.PrivateKeyEntry generated = (KeyStore.PrivateKeyEntry) operation.read(SIGNING).content();
+        try (OrionKeyMaterial material = open(store)) {
+            material.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.EC, 0));
+            KeyStore.PrivateKeyEntry generated = (KeyStore.PrivateKeyEntry) material.read(SIGNING).content();
             Set<KeyStore.Entry.Attribute> attributes = new java.util.HashSet<>(generated.getAttributes());
             attributes.add(note);
-            KeyMaterialId annotated = operation.add("signing", new KeyStore.PrivateKeyEntry(
-                    generated.getPrivateKey(), generated.getCertificateChain(), attributes));
-            operation.material(annotated).keyPair(generator.generateKeyPair());
-            operation.commit(VcChangeDescription.EMPTY);
+            KeyMaterialId annotated = material.write(change -> change.add("signing",
+                    new KeyStore.PrivateKeyEntry(
+                    generated.getPrivateKey(), generated.getCertificateChain(), attributes)));
+            material.rotate(annotated, generator.generateKeyPair());
         }
         try (OrionKeyMaterial reloaded = open(store)) {
             assertThat(reloaded.read(new KeyMaterialId("signing", 3)).content().getAttributes()).contains(note);
@@ -606,7 +531,7 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void installsPendingIdentityAndIssuerTogetherWithoutPublishingInvalidChain() throws Exception {
+    void installsIdentityAndIssuerTogetherWithoutPublishingInvalidChain() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         TestCertificateChain.Authority root = TestCertificateChain.root("Public Root");
         TestCertificateChain.Authority intermediate = TestCertificateChain.intermediate("Intermediate", root);
@@ -615,113 +540,53 @@ class OrionKeyMaterialApiTest {
         X509Certificate wrongLeaf = TestCertificateChain.leaf(
                 "other.example", TestCertificateChain.keyPair(), intermediate);
         List<X509Certificate> chain = List.of(leaf, intermediate.certificate());
+        TestCertificateChain.Authority previous = TestCertificateChain.root("Previous Root");
         try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            modification.material(("https"), Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
-                    .keyPair(keyPair);
-            modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                    .trustedCertificate(root.certificate());
-            assertThatThrownBy(() -> modification.material(
-                    IDENTITY).certificateChain(List.of(wrongLeaf, intermediate.certificate()), Optional.of(ROOT)))
+            material.add("https", Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, keyPair);
+            material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA,
+                    previous.certificate());
+            CertificateIdentity identity = material.certificateIdentity(new TlsMaterialConfiguration(IDENTITY,
+                    Optional.of(ROOT), List.of(), TlsClientAuthentication.DISABLED));
+            assertThatThrownBy(() -> identity.installCertificateChain(
+                    List.of(wrongLeaf, intermediate.certificate()), Optional.of(root.certificate())))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("public key");
-            modification.material(IDENTITY).certificateChain(chain, Optional.of(ROOT));
-            assertThat(material.contains(IDENTITY)).isFalse();
-            assertThat(material.contains(ROOT)).isFalse();
-            modification.commit(VcChangeDescription.EMPTY);
-            assertThat(material.revision()).isEqualTo("2");
-            assertThat(material.read(new KeyMaterialId(IDENTITY.alias(),
-                    2)).issuedCertificateChain().orElseThrow())
+            assertThat(material.revision()).isEqualTo("3");
+            assertThat(material.inventory()).containsExactlyInAnyOrder(IDENTITY, ROOT);
+
+            TlsMaterialConfiguration installed =
+                    identity.installCertificateChain(chain, Optional.of(root.certificate())).configuration();
+            assertThat(installed.identity()).isEqualTo(new KeyMaterialId(IDENTITY.alias(), 2));
+            assertThat(installed.serverIssuerTrustAnchor()).contains(new KeyMaterialId(ROOT.alias(), 2));
+            assertThat(material.revision()).isEqualTo("4");
+            assertThat(material.read(installed.identity()).issuedCertificateChain().orElseThrow())
                     .containsExactlyElementsOf(chain);
         }
 
         try (OrionKeyMaterial reloaded = open(store)) {
-            assertThat(reloaded.read(new KeyMaterialId(IDENTITY.alias(),
-                    2)).certificateChain()).containsExactlyElementsOf(chain);
-            assertThat(reloaded.read(ROOT).trustedCertificate()).isEqualTo(root.certificate());
-            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(
-                    reloaded.read(new KeyMaterialId(IDENTITY.alias(), 2)).id(),
-                    Optional.of(ROOT), List.of(), TlsClientAuthentication.DISABLED);
+            KeyMaterialId identity = new KeyMaterialId(IDENTITY.alias(), 2);
+            KeyMaterialId issuer = new KeyMaterialId(ROOT.alias(), 2);
+            assertThat(reloaded.read(identity).certificateChain()).containsExactlyElementsOf(chain);
+            assertThat(reloaded.read(issuer).trustedCertificate()).isEqualTo(root.certificate());
+            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(identity, Optional.of(issuer),
+                    List.of(),
+                    TlsClientAuthentication.DISABLED);
             assertThat(reloaded.createTlsContext(tls).getSocketFactory().getSupportedCipherSuites())
                     .isNotEmpty();
         }
     }
 
     @Test
-    void discardsChangesAndKeepsTheOwnerUsable() throws Exception {
+    void repeatedGenerationIsRejectedWithoutPublishingANewVersion() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation discarded = material.open(new VcRevision.Stored(material.revision()));
-            discarded.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            discarded.close();
-            discarded.close();
-
-            assertThatThrownBy(() -> discarded.commit(VcChangeDescription.EMPTY)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> discarded.material(("signing"),
-                    Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThat(material.contains(SIGNING)).isFalse();
-            assertThat(material.revision()).isEqualTo("1");
-            assertThat(read(store)).isNotEmpty();
-
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            assertThat(material.contains(OTHER)).isTrue();
-            assertThat(material.contains(SIGNING)).isFalse();
-            assertThat(material.revision()).isEqualTo("2");
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void closeDiscardsChangesEvenWhenPreparationThrows(boolean fail) throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        byte[] before = read(store);
-        try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation operation = material.open(new VcRevision.Latest());
-            org.assertj.core.api.ThrowableAssert.ThrowingCallable prepare = () -> {
-                try (operation) {
-                    operation.material("signing", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                            KeyMaterialAlgorithm.RSA).generate(2048);
-                    if (fail) throw new IOException("preparation failed");
-                }
-            };
-            if (fail) {
-                assertThatThrownBy(prepare).isInstanceOf(IOException.class).hasMessage("preparation failed");
-            } else {
-                org.assertj.core.api.Assertions.assertThatCode(prepare).doesNotThrowAnyException();
-            }
-            assertThatThrownBy(() -> operation.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(IllegalStateException.class);
-            assertThat(material.contains(SIGNING)).isFalse();
-            assertThat(material.revision()).isEqualTo("1");
-            assertThat(read(store)).isEqualTo(before);
-        }
-    }
-
-    @Test
-    void emptyAndRepeatedGenerationDoNotPublishNewVersions() throws Exception {
-        InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial material = open(store)) {
-            material.open(new VcRevision.Stored(material.revision())).commit(VcChangeDescription.EMPTY);
-            assertThat(read(store)).isNotEmpty();
-            assertThat(material.revision()).isEqualTo("1");
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            KeySpec spec = KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
+                    2048);
+            material.generate("signing", spec);
             String beforeRevision = revision(store);
             byte[] beforeBytes = read(store, beforeRevision);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            assertThatThrownBy(() -> material.generate("signing", spec))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already exists");
+            assertThat(material.prepare(List.of(new KeyRequest(SIGNING, spec)))).containsExactly(SIGNING);
             assertThat(material.revision()).isEqualTo("2");
             assertThat(read(store)).isEqualTo(beforeBytes);
             assertThat(revision(store)).isEqualTo(beforeRevision);
@@ -731,13 +596,14 @@ class OrionKeyMaterialApiTest {
     @Test
     void onlyOneConcurrentModificationCanApplyEvenForDifferentAliases() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial material = open(store)) {
-            KeyMaterialOperation first = material.open(new VcRevision.Stored(material.revision()));
-            KeyMaterialOperation second = material.open(new VcRevision.Stored(material.revision()));
-            first.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            second.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
+        KeyMaterialRepository repository = repository(store, runtime.events);
+        try (OrionKeyMaterial material = OrionKeyMaterial.open(repository)) {
+            KeyMaterialChange first = repository.change();
+            KeyMaterialChange second = repository.change();
+            first.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            second.generate("other", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
             CyclicBarrier start = new CyclicBarrier(2);
             try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
                 Future<Boolean> firstApplied = executor.submit(() -> applyTogether(first, start));
@@ -751,10 +617,8 @@ class OrionKeyMaterialApiTest {
             assertThat(material.revision()).isEqualTo("2");
             assertThat(revision(store)).isEqualTo("2");
             assertThat(material.inventory()).hasSize(1);
-            assertThatThrownBy(() -> first.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(BlobStorageConflictException.class);
-            assertThatThrownBy(() -> second.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(BlobStorageConflictException.class);
+            assertThatThrownBy(first::commit).isInstanceOf(BlobStorageConflictException.class);
+            assertThatThrownBy(second::commit).isInstanceOf(BlobStorageConflictException.class);
         }
         try (OrionKeyMaterial reloaded = open(store)) {
             assertThat(reloaded.inventory()).hasSize(1);
@@ -763,23 +627,24 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
-    void rejectsAnOutdatedRevisionBeforeCallingTheModificationOperation() throws Exception {
+    void rejectsAChangeStartedBeforeAnotherWriteAndReadsTheOlderRevision() throws Exception {
         InMemoryBlobStorage source = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial material = open(source)) {
+        KeyMaterialRepository repository = repository(source, runtime.events);
+        try (OrionKeyMaterial material = OrionKeyMaterial.open(repository)) {
             String previous = material.revision();
-            KeyMaterialOperation pending = material.open(new VcRevision.Stored(previous));
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(previous))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            try (KeyMaterialOperation historical = material.open(new VcRevision.Stored(previous))) {
-                assertThat(historical.contains(SIGNING.alias())).isFalse();
-            }
-            assertThatThrownBy(() -> pending.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(BlobStorageConflictException.class);
+            KeyMaterialChange pending = repository.change();
+            pending.generate("other", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            material.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            assertThatThrownBy(() -> material.read(new VcRevision.Stored(previous), SIGNING))
+                    .isInstanceOf(GeneralSecurityException.class);
+            assertThat(material.read(new VcRevision.Stored(material.revision()),
+                    SIGNING).id()).isEqualTo(SIGNING);
+            assertThatThrownBy(pending::commit).isInstanceOf(BlobStorageConflictException.class);
             assertThat(material.revision()).isEqualTo(revision(source)).isNotEqualTo(previous);
             assertThat(material.contains(SIGNING)).isTrue();
+            assertThat(material.contains(OTHER)).isFalse();
         }
     }
 
@@ -799,11 +664,8 @@ class OrionKeyMaterialApiTest {
         try (OrionKeyMaterial material = open(source)) {
             assertThat(revision(source)).isEqualTo("3");
             assertThat(material.revision()).isEqualTo("3");
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             assertThat(material.revision()).isEqualTo("4");
             assertThat(revision(source)).isEqualTo("4");
         }
@@ -828,16 +690,15 @@ class OrionKeyMaterialApiTest {
             }
         };
         try (OrionKeyMaterial material = open(source, events)) {
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
+            KeySpec spec = KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA,
+                    2048);
             if (responseLost) {
-                assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
+                assertThatThrownBy(() -> material.generate("signing", spec))
                         .isInstanceOf(java.io.IOException.class).hasMessage("Write response lost");
                 assertThatThrownBy(material::revision)
                         .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
             } else {
-                modification.commit(VcChangeDescription.EMPTY);
+                material.generate("signing", spec);
                 assertThat(material.revision()).isEqualTo("2");
                 assertThat(material.contains(SIGNING)).isTrue();
             }
@@ -855,19 +716,18 @@ class OrionKeyMaterialApiTest {
     @Test
     void rejectsAnOutdatedOwnerWithoutOverwritingTheStoredWinner() throws Exception {
         TestBlobStorage store = new TestBlobStorage(runtime.events);
-        try (OrionKeyMaterial first = open(store); OrionKeyMaterial second = open(store.anotherOwner())) {
-            KeyMaterialOperation winner = first.open(new VcRevision.Stored(first.revision()));
-            KeyMaterialOperation loser = second.open(new VcRevision.Stored(second.revision()));
-            winner.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            loser.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            winner.commit(VcChangeDescription.EMPTY);
+        KeyMaterialRepository secondRepository = repository(store.anotherOwner(), runtime.events);
+        try (OrionKeyMaterial first = open(store);
+             OrionKeyMaterial second = OrionKeyMaterial.open(secondRepository)) {
+            KeyMaterialChange loser = secondRepository.change();
+            loser.generate("other", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            first.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
             String beforeRevision = revision(store);
             byte[] beforeBytes = read(store, beforeRevision);
 
-            assertThatThrownBy(() -> loser.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(BlobStorageConflictException.class);
+            assertThatThrownBy(loser::commit).isInstanceOf(BlobStorageConflictException.class);
             assertThat(second.contains(OTHER)).isFalse();
             second.reload(beforeRevision);
             assertThat(second.contains(SIGNING)).isTrue();
@@ -889,31 +749,22 @@ class OrionKeyMaterialApiTest {
         X509Certificate replacement = TestCertificateChain.root("Replacement root").certificate();
         byte[] publicKey;
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(original);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            material.add("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA, original);
             publicKey = material.read(SIGNING).publicKey().getEncoded();
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(ROOT).trustedCertificate(replacement);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.rotate(ROOT, replacement);
             assertThat(material.read(new KeyMaterialId(ROOT.alias(),
                     2)).trustedCertificate()).isEqualTo(replacement);
-            assertThat(material.revision()).isEqualTo("3");
-
-            KeyMaterialOperation deletion = material.open(new VcRevision.Stored(material.revision()));
-            deletion.delete(SIGNING.alias());
-            deletion.delete(ROOT.alias());
-            assertThat(material.contains(SIGNING)).isTrue();
-            assertThat(material.read(new KeyMaterialId(ROOT.alias(),
-                    2)).trustedCertificate()).isEqualTo(replacement);
-            deletion.commit(VcChangeDescription.EMPTY);
-
             assertThat(material.revision()).isEqualTo("4");
+
+            material.write(change -> {
+                change.delete(SIGNING.alias());
+                change.delete(ROOT.alias());
+                return null;
+            });
+
+            assertThat(material.revision()).isEqualTo("5");
             assertThat(material.contains(SIGNING)).isFalse();
             assertThat(material.contains(ROOT)).isFalse();
             assertThat(material.inventory()).isEmpty();
@@ -922,7 +773,7 @@ class OrionKeyMaterialApiTest {
                     .isInstanceOf(GeneralSecurityException.class);
         }
         try (OrionKeyMaterial reloaded = open(store)) {
-            assertThat(reloaded.revision()).isEqualTo("4");
+            assertThat(reloaded.revision()).isEqualTo("5");
             assertThat(reloaded.contains(SIGNING)).isFalse();
             assertThat(reloaded.contains(ROOT)).isFalse();
             assertThat(reloaded.inventory()).isEmpty();
@@ -948,22 +799,17 @@ class OrionKeyMaterialApiTest {
     void failedSaveClosesTheOwnerAndReopensOnlyDurableChanges(boolean committed) throws Exception {
         FailingStore store = new FailingStore(committed);
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            modification.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.delete(SIGNING);
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             store.fail = true;
 
-            assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY))
-                    .isInstanceOf(java.io.IOException.class)
-                    .hasMessage("save failed");
+            assertThatThrownBy(() -> material.write(change -> {
+                change.generate("other", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA, 2048));
+                change.delete(SIGNING);
+                return null;
+            })).isInstanceOf(java.io.IOException.class).hasMessage("save failed");
             assertThatThrownBy(() -> material.contains(SIGNING)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> modification.commit(VcChangeDescription.EMPTY)).isInstanceOf(IllegalStateException.class);
         }
         store.fail = false;
         String durableRevision = revision(store);
@@ -984,23 +830,17 @@ class OrionKeyMaterialApiTest {
     void rejectsMetadataMismatchWithoutChangingExistingKeys() throws Exception {
         InMemoryBlobStorage store = new TestBlobStorage(runtime.events);
         try (OrionKeyMaterial material = open(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             String beforeRevision = revision(store);
             byte[] beforeBytes = read(store, beforeRevision);
             KeyMaterialId otherPurpose = new KeyMaterialId("signing", 1);
-            KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-            assertThatThrownBy(() -> modification.material(("signing"),
-                    Set.of((KeyMaterialPurpose.TLS_IDENTITY)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048))
+            assertThatThrownBy(() -> material.prepare(List.of(new KeyRequest(SIGNING,
+                    KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048)))))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("purpose");
             assertThatThrownBy(() -> material.require(otherPurpose,
                     Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA))
                     .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("purpose");
-            modification.commit(VcChangeDescription.EMPTY);
 
             assertThat(material.revision()).isEqualTo("2");
             assertThat(material.contains(SIGNING)).isTrue();
@@ -1018,37 +858,30 @@ class OrionKeyMaterialApiTest {
         OrionEventManager events = new OrionEventManager();
         events.subscribe(KeyMaterialChanged.class, changes::add);
         events.onStart();
-        try (OrionKeyMaterial reader = open(store, events);
+        KeyMaterialRepository readerRepository = repository(store, events);
+        try (OrionKeyMaterial reader = OrionKeyMaterial.open(readerRepository);
              OrionKeyMaterial writer = open(store.anotherOwner())) {
-            try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.material("wrapping", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES)
-                        .generate(256);
-                modification.material("root", Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(root);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            writer.write(change -> {
+                change.generate("signing", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                        KeyMaterialAlgorithm.RSA, 2048));
+                change.generate("wrapping", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES, 256));
+                return change.trustAnchor(ROOT, root);
+            });
             reader.reload(revision(store));
-            KeyMaterialOperation stale = reader.open(new VcRevision.Stored(reader.revision()));
-            stale.material(("stale"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            try {
-                try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.material(("other"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+            KeyMaterialChange stale = readerRepository.change();
+            stale.generate("stale", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                    KeyMaterialAlgorithm.RSA, 2048));
+            {
+                writer.generate("other", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                        KeyMaterialAlgorithm.RSA, 2048));
                 String added = revision(store);
-                try (KeyMaterialOperation modification = writer.open(new VcRevision.Stored(writer.revision()))) {
-                    modification.delete(OTHER);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                writer.delete(OTHER);
                 String deleted = revision(store);
                 reader.reload(added);
                 assertThat(reader.contains(OTHER)).isTrue();
                 assertThat(reader.revision()).isEqualTo("3");
-                assertThatThrownBy(() -> stale.commit(VcChangeDescription.EMPTY))
+                assertThatThrownBy(stale::commit)
                         .isInstanceOf(BlobStorageConflictException.class);
                 reader.reload(deleted);
                 assertThat(reader.contains(OTHER)).isFalse();
@@ -1062,16 +895,9 @@ class OrionKeyMaterialApiTest {
                         .containsExactly(Set.of("signing", "wrapping", "root"), Set.of("other"), Set.of("other"));
                 assertThatThrownBy(() -> reader.reload(added)).isInstanceOf(GeneralSecurityException.class);
                 assertThat(reader.revision()).isEqualTo("4");
-                try (KeyMaterialOperation modification = reader.open(new VcRevision.Stored(reader.revision()))) {
-                    modification.material(
-                            ("after-reload"),
-                            Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
-                            KeyMaterialAlgorithm.RSA).generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                reader.generate("after-reload", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                        KeyMaterialAlgorithm.RSA, 2048));
                 assertThat(reader.revision()).isEqualTo("5");
-            } finally {
-                stale.close();
             }
         } finally {
             events.onStop();
@@ -1085,29 +911,21 @@ class OrionKeyMaterialApiTest {
         OrionEventManager events = new OrionEventManager();
         List<Set<String>> changes = new ArrayList<>();
         try (OrionKeyMaterial reader = open(store, events)) {
-            try (KeyMaterialOperation modification = reader.open(new VcRevision.Stored(reader.revision()))) {
-                modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            reader.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                    KeyMaterialAlgorithm.RSA, 2048));
             byte[] payload = new byte[]{1, 2, 3};
             byte[] signature = reader.sign(SIGNING, payload);
             byte[] replacement;
             InMemoryBlobStorage otherStore = new TestBlobStorage(runtime.events);
             try (OrionKeyMaterial other = open(otherStore)) {
-                try (KeyMaterialOperation modification = other.open(new VcRevision.Stored(other.revision()))) {
-                    modification.material(("signing"), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                            .generate(2048);
-                    modification.commit(VcChangeDescription.EMPTY);
-                }
+                other.generate("signing", KeySpec.of(Set.of((KeyMaterialPurpose.SERVER_SIGNING)),
+                        KeyMaterialAlgorithm.RSA, 2048));
                 replacement = read(otherStore);
             }
             InMemoryBlobStorage recovery = new InMemoryBlobStorage(read(store), false, runtime.events);
-            try (OrionKeyMaterial writer = open(recovery);
-                 KeyMaterialOperation edit = writer.open(new VcRevision.Latest())) {
-                edit.material("wrapping", Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                        KeyMaterialAlgorithm.AES).generate(256);
-                edit.commit(VcChangeDescription.EMPTY);
+            try (OrionKeyMaterial writer = open(recovery)) {
+                writer.generate("wrapping", KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
+                        KeyMaterialAlgorithm.AES, 256));
             }
             events.subscribe(KeyMaterialChanged.class, event -> changes.add(event.resources()));
             events.onStart();
@@ -1117,11 +935,7 @@ class OrionKeyMaterialApiTest {
                     IOException.class, GeneralSecurityException.class);
             assertThat(reader.revision()).isEqualTo("2");
             assertThat(reader.verify(SIGNING, payload, signature)).isTrue();
-            try (KeyMaterialOperation edit = reader.open(new VcRevision.Latest())) {
-                edit.delete(SIGNING);
-                assertThatThrownBy(() -> edit.commit(VcChangeDescription.EMPTY))
-                        .isInstanceOf(BlobStorageConflictException.class);
-            }
+            assertThatThrownBy(() -> reader.delete(SIGNING)).isInstanceOf(BlobStorageConflictException.class);
             assertThat(reader.verify(SIGNING, payload, signature)).isTrue();
             String restored = write(store, revision, read(recovery));
             reader.reload(restored);
@@ -1181,19 +995,21 @@ class OrionKeyMaterialApiTest {
                 .isInstanceOf(IllegalStateException.class).hasMessage("Store cleanup failed");
         assertThatThrownBy(material::revision)
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
-        assertThatThrownBy(() -> material.open(new VcRevision.Stored(material.revision())))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
+        assertThatThrownBy(() -> material.generate("signing",
+                KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                KeyMaterialAlgorithm.RSA,
+                        2048))).isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
         material.close();
         assertThat(closes).hasValue(1);
     }
 
 
 
-    private static boolean applyTogether(KeyMaterialOperation modification, CyclicBarrier start)
+    private static boolean applyTogether(KeyMaterialChange change, CyclicBarrier start)
             throws Exception {
         start.await(10, TimeUnit.SECONDS);
         try {
-            modification.commit(VcChangeDescription.EMPTY);
+            change.commit();
             return true;
         } catch (BlobStorageConflictException conflict) {
             return false;
@@ -1213,11 +1029,13 @@ class OrionKeyMaterialApiTest {
 
     private static OrionKeyMaterial open(BlobStorage store, OrionEventManager events)
             throws Exception {
+        return OrionKeyMaterial.open(repository(store, events));
+    }
+
+    private static KeyMaterialRepository repository(BlobStorage store, OrionEventManager events)
+            throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password())) {
-            return OrionKeyMaterial.open(new KeyMaterialRepository(
-                    store,
-                    new KeyMaterialCodec(options),
-                    events));
+            return new KeyMaterialRepository(store, new KeyMaterialCodec(options), events);
         }
     }
 

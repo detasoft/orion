@@ -1,14 +1,8 @@
 package pro.deta.orion.transport.http;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
-
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import pro.deta.orion.acme.AcmeCertificateService;
 import pro.deta.orion.acme.AcmeCertificateIssuer;
@@ -26,7 +20,6 @@ import java.time.Duration;
 import java.util.concurrent.CopyOnWriteArrayList;
 import pro.deta.orion.util.OrionUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,11 +50,8 @@ class AcmeCertificateSettingsTest {
     @Test
     void selectsStoredAccountKeyPersistsItsReferenceAndReusesItForIssuance() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("password".toCharArray()))) {
-            try (KeyMaterialOperation modification = owner.open(new VcRevision.Stored(owner.revision()))) {
-                modification.material("existing-account", Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                        .generate(3072);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            owner.generate("existing-account",
+                    KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA, 3072));
             KeyMaterialId reference = new KeyMaterialId("existing-account", 1);
             TestConfiguration desired = new TestConfiguration(events,
                     owner);

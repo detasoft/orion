@@ -54,11 +54,9 @@ class KeyMaterialOperationsTest {
                 store,
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
-            KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-            modification.material("shared",
-                    Set.of(KeyMaterialPurpose.SERVER_SIGNING, KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.commit(VcChangeDescription.EMPTY);
+            service.generate("shared", KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING,
+                    KeyMaterialPurpose.SSH_HOST),
+                    KeyMaterialAlgorithm.RSA, 2048));
 
             byte[] payload = new byte[]{1, 2, 3};
             byte[] signature = service.sign(signing, payload);
@@ -271,14 +269,12 @@ class KeyMaterialOperationsTest {
                 new KeyMaterialCodec(options()),
                 runtime.events))) {
             byte[] before = read(store);
-            assertThatThrownBy(() -> {
-                try (KeyMaterialOperation operation = service.open(new VcRevision.Latest())) {
-                    operation.material(account.alias(), Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
-                            KeyMaterialAlgorithm.RSA).generate(2048);
-                    operation.material(identity.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                            KeyMaterialAlgorithm.AES).generate(256);
-                }
-            }).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> service.write(change -> {
+                change.generate(account.alias(), KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
+                        KeyMaterialAlgorithm.RSA, 2048));
+                return change.generate(identity.alias(), KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                        KeyMaterialAlgorithm.AES, 256));
+            })).isInstanceOf(IllegalArgumentException.class);
             assertThat(read(store)).isEqualTo(before);
             assertThat(service.contains(account)).isFalse();
         }
@@ -468,10 +464,7 @@ class KeyMaterialOperationsTest {
             setTrustedCertificate(material, oldRoot, Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
                     KeyMaterialAlgorithm.RSA, first.certificate());
             KeyMaterialId newRoot;
-            try (KeyMaterialOperation edit = material.open(new VcRevision.Stored(material.revision()))) {
-                newRoot = edit.material(oldRoot).trustedCertificate(second.certificate());
-                edit.commit(VcChangeDescription.EMPTY);
-            }
+            newRoot = material.rotate(oldRoot, second.certificate());
             SSLContext firstClient = signedClient(server, first);
             SSLContext secondClient = signedClient(server, second);
             SSLContext untrustedClient = signedClient(server, server);
@@ -615,58 +608,39 @@ class KeyMaterialOperationsTest {
 
     private static KeyPair generateKey(OrionKeyMaterial material, KeyMaterialId descriptor, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm, int keySize) throws Exception {
-        try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-            modification.material(descriptor.alias(), purposes, algorithm).generate(keySize);
-            modification.commit(VcChangeDescription.EMPTY);
-        }
+        material.prepare(List.of(new KeyRequest(descriptor, KeySpec.of(purposes, algorithm, keySize))));
         return material.read(descriptor).keyPair();
     }
 
     private static void setTrustedCertificate(OrionKeyMaterial material, KeyMaterialId descriptor, Set<KeyMaterialPurpose> purposes,
             KeyMaterialAlgorithm algorithm, X509Certificate certificate) throws Exception {
-        try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-            modification.material(descriptor.alias(), purposes, algorithm).trustedCertificate(certificate);
-            modification.commit(VcChangeDescription.EMPTY);
-        }
+        material.add(descriptor.alias(), purposes, algorithm, certificate);
     }
 
     private static KeyMaterialId installCertificateChain(OrionKeyMaterial material,
             KeyMaterialId identity, List<X509Certificate> chain, Optional<KeyMaterialId> issuer,
             Optional<X509Certificate> root) throws Exception {
-        KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()));
-        try {
-            if (root.isPresent()) {
-                KeyMaterialId rootId = issuer.orElseThrow();
-                if (material.contains(rootId.alias(), Set.of())) {
-                    modification.material(rootId).trustedCertificate(root.orElseThrow());
-                } else {
-                    modification.material(rootId.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                            KeyMaterialAlgorithm.RSA).trustedCertificate(root.orElseThrow());
-                }
-            }
-            KeyMaterialId id = modification.material(identity).certificateChain(chain, issuer);
-            KeyMaterialEntry pending = modification.read(id);
-            assertThat(pending.id()).isEqualTo(id);
+        KeyMaterialId id = material.write(change -> {
+            Optional<KeyMaterialId> signer = issuer;
+            if (root.isPresent()) signer = Optional.of(change.trustAnchor(issuer.orElseThrow(),
+                    root.orElseThrow()));
+            KeyMaterialId installed = change.installCertificateChain(identity, chain, signer);
+            KeyMaterialEntry pending = change.read(installed);
+            assertThat(pending.id()).isEqualTo(installed);
             assertThat(pending.certificateChain()).containsExactlyElementsOf(chain);
-            modification.commit(VcChangeDescription.EMPTY);
-            return material.read(id).id();
-        } finally {
-            modification.close();
-        }
+            return installed;
+        });
+        return material.read(id).id();
     }
 
     private static void generateKeys(OrionKeyMaterial service, KeyMaterialId first,
             KeyMaterialId second) throws Exception {
-        KeyMaterialOperation modification = service.open(new VcRevision.Stored(service.revision()));
-        try {
-            modification.material(first.alias(), Set.of(KeyMaterialPurpose.ACME_ACCOUNT), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.material(second.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA)
-                    .generate(2048);
-            modification.commit(VcChangeDescription.EMPTY);
-        } finally {
-            modification.close();
-        }
+        service.prepare(List.of(
+                new KeyRequest(first, KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
+                        KeyMaterialAlgorithm.RSA, 2048)),
+                new KeyRequest(second, KeySpec.of(Set.of(KeyMaterialPurpose.TLS_IDENTITY),
+                        KeyMaterialAlgorithm.RSA,
+                        2048))));
     }
 
     private OrionKeyMaterial service() throws Exception {

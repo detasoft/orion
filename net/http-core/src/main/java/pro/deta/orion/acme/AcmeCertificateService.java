@@ -1,7 +1,5 @@
 package pro.deta.orion.acme;
 
-import pro.deta.orion.util.VcChangeDescription;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -40,16 +38,19 @@ import pro.deta.orion.internal.OrionExecutor;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
+import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeyRequest;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
+import pro.deta.orion.keymaterial.TlsClientAuthentication;
+import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
 import pro.deta.orion.lifecycle.state.ServiceLifecycleStateMachineAdapter.ServiceLifecycle;
 import pro.deta.orion.schema.orion.v2.Connection;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionAcmeConfiguration;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.OrionHttpsConfiguration;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.util.LogScope;
 import pro.deta.orion.util.Result;
 
@@ -299,35 +300,13 @@ public class AcmeCertificateService implements ServiceLifecycle {
         }
         try {
             CertificateMaterial certificates = certificateMaterial(settings.material(), issued.certificateChain());
-            KeyMaterialOperation modification = keyMaterial.open(new VcRevision.Latest());
-            KeyMaterialId identityId;
-            Optional<KeyMaterialId> issuerId = Optional.empty();
-            try {
-                Optional<KeyMaterialId> issuer = settings.material().issuerTrustAnchor();
-                if (issuer.isPresent()) {
-                    KeyMaterialId descriptor = issuer.orElseThrow();
-                    KeyMaterialId savedIssuer;
-                    if (modification.contains(descriptor.alias())) {
-                        savedIssuer = modification.material(descriptor)
-                                .trustedCertificate(certificates.issuerTrustAnchor().orElseThrow());
-                    } else {
-                        if (descriptor.version() != 1) {
-                            throw new GeneralSecurityException("Key material version not found: " + descriptor);
-                        }
-                        savedIssuer = modification.material(descriptor.alias(),
-                                Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                                        .trustedCertificate(certificates.issuerTrustAnchor().orElseThrow());
-                    }
-                    issuerId = Optional.of(savedIssuer);
-                    issuer = Optional.of(savedIssuer);
-                }
-                identityId = modification.material(settings.material().identity())
-                        .certificateChain(certificates.chain(), issuer);
-                modification.commit(VcChangeDescription.EMPTY);
-            } finally {
-                modification.close();
-            }
-            OrionHttpsConfiguration activated = activateCertificate(settings, identityId, issuerId);
+            TlsMaterialConfiguration tls = new TlsMaterialConfiguration(settings.material().identity(),
+                    settings.material().issuerTrustAnchor(), List.of(), TlsClientAuthentication.DISABLED);
+            TlsMaterialConfiguration saved = keyMaterial.certificateIdentity(tls)
+                    .installCertificateChain(certificates.chain(), certificates.issuerTrustAnchor())
+                    .configuration();
+            OrionHttpsConfiguration activated = activateCertificate(
+                    settings, saved.identity(), saved.serverIssuerTrustAnchor());
             renewalAttempt = new RenewalAttempt(Optional.of(activated), now, now, "");
             return new IssuedAcmeCertificate(issued.domains(), certificates.chain());
         } catch (IOException | UncheckedIOException | GeneralSecurityException failure) {
@@ -576,34 +555,26 @@ public class AcmeCertificateService implements ServiceLifecycle {
 
     private void prepareMaterial(Material configuration)
             throws IOException, GeneralSecurityException {
-        try (KeyMaterialOperation modification = keyMaterial.open(new VcRevision.Latest())) {
-            if (configuration.issuerTrustAnchor().isPresent()) {
-                KeyMaterialId issuer = configuration.issuerTrustAnchor().orElseThrow();
-                String alias = issuer.alias();
-                if (alias.equalsIgnoreCase(configuration.account().alias())
-                        || alias.equalsIgnoreCase(configuration.identity().alias())) {
-                    throw new IllegalArgumentException("ACME key and issuer must use different aliases");
-                }
-                if (modification.contains(issuer.alias())) {
-                    modification.require(issuer, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA);
-                } else if (issuer.version() != 1) {
-                    throw new GeneralSecurityException("Key material version not found: " + issuer);
-                }
+        if (configuration.issuerTrustAnchor().isPresent()) {
+            KeyMaterialId issuer = configuration.issuerTrustAnchor().orElseThrow();
+            String alias = issuer.alias();
+            if (alias.equalsIgnoreCase(configuration.account().alias())
+                    || alias.equalsIgnoreCase(configuration.identity().alias())) {
+                throw new IllegalArgumentException("ACME key and issuer must use different aliases");
             }
-            prepareKey(modification, configuration.account(), KeyMaterialPurpose.ACME_ACCOUNT);
-            prepareKey(modification, configuration.identity(), KeyMaterialPurpose.TLS_IDENTITY);
-            modification.commit(VcChangeDescription.EMPTY);
+            if (keyMaterial.contains(alias, Set.of())) {
+                keyMaterial.require(issuer, Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA);
+            } else if (issuer.version() != 1) {
+                throw new GeneralSecurityException("Key material version not found: " + issuer);
+            }
         }
+        keyMaterial.prepare(List.of(
+                request(configuration.account(), KeyMaterialPurpose.ACME_ACCOUNT),
+                request(configuration.identity(), KeyMaterialPurpose.TLS_IDENTITY)));
     }
 
-    private void prepareKey(KeyMaterialOperation modification, KeyMaterialId id, KeyMaterialPurpose purpose)
-            throws GeneralSecurityException {
-        if (modification.contains(id.alias())) {
-            modification.require(id, Set.of(purpose), KeyMaterialAlgorithm.RSA);
-        } else {
-            if (id.version() != 1) throw new GeneralSecurityException("Key material version not found: " + id);
-            modification.material(id.alias(), Set.of(purpose), KeyMaterialAlgorithm.RSA).generate(RSA_KEY_SIZE);
-        }
+    private static KeyRequest request(KeyMaterialId id, KeyMaterialPurpose purpose) {
+        return new KeyRequest(id, KeySpec.of(Set.of(purpose), KeyMaterialAlgorithm.RSA, RSA_KEY_SIZE));
     }
 
     private Material materialFrom(OrionHttpsConfiguration https) {

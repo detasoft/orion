@@ -3,11 +3,9 @@ package pro.deta.orion.test;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
-import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.KeyMaterialBootstrap;
 
@@ -21,7 +19,10 @@ import pro.deta.orion.auth.SshCredentialUpdateResult;
 import pro.deta.orion.component.DaggerOrionComponent;
 import pro.deta.orion.component.OrionComponent;
 import pro.deta.orion.storage.InMemoryBlobStorage;
+import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.BootstrapConfiguration;
@@ -33,6 +34,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -150,15 +152,10 @@ final class RemoteBootstrapTestSupport {
             java.util.Arrays.fill(password, (char) 0);
         try (OrionKeyMaterial material = TestServerIdentityMaterial.openMaterial(
                 configuration, environment, store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material(KeyMaterialBootstrap.signingAlias(
-                        configuration.getBootstrap().getKeyMaterial()),
-                            java.util.Set.of(
-                                    pro.deta.orion.keymaterial.KeyMaterialPurpose.SERVER_SIGNING),
-                            pro.deta.orion.keymaterial.KeyMaterialAlgorithm.RSA)
-                                    .generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            String alias = KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
+            material.generate(alias,
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING),
+                            KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS));
             material.prepareSshHostKeys(List.of());
         }
         return store.readBytes(new VcRevision.Latest());

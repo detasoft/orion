@@ -1,23 +1,18 @@
 package pro.deta.orion.acl;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
-import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
+import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
+import pro.deta.orion.keymaterial.KeyMaterialPurpose;
+import pro.deta.orion.keymaterial.OrionKeyMaterial;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -227,27 +222,21 @@ class JwtAccessTokenServiceTest {
         TestIdentity identity = single("signing");
         JwtAccessTokenService service = service(identity, CLOCK);
         String first = service.issue("alice", 600, null).value();
-        KeyMaterialId secondId = identity.rotate();
+        KeyMaterialId secondId = identity.material.rotate(identity.active);
         String second = service.issue("alice", 600, null).value();
-        identity.rotate();
+        identity.material.rotate(secondId);
         String third = service.issue("alice", 600, null).value();
         assertThat(header(second)).contains("\"kid\":\"signing:2\"");
         assertThat(header(third)).contains("\"kid\":\"signing:3\"");
         assertVerified(service, second, "alice", null);
 
-        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
-            change.delete(secondId);
-            change.commit(VcChangeDescription.EMPTY);
-        }
+        identity.material.delete(secondId);
         assertVerified(service, first, "alice", null);
         assertUnknown(service, second);
         assertVerified(service, third, "alice", null);
         assertThat(header(service.issue("alice", 600, null).value())).contains("\"kid\":\"signing:3\"");
 
-        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
-            change.delete("signing");
-            change.commit(VcChangeDescription.EMPTY);
-        }
+        identity.material.delete("signing");
         assertUnknown(service, first);
         assertUnknown(service, second);
         assertUnknown(service, third);
@@ -297,15 +286,12 @@ class JwtAccessTokenServiceTest {
         TestIdentity identity = single("server:a");
         JwtAccessTokenService original = service(identity, CLOCK);
         String token = signedToken(identity, validPayload(), "Server:A:1");
-        try (KeyMaterialOperation change = identity.material.open(new VcRevision.Latest())) {
-            change.material("other", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                    .keyPair(rsaKeyPair());
-            change.material("ec", Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.EC)
-                    .generate(256);
-            change.material("host", Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA)
-                    .keyPair(rsaKeyPair());
-            change.commit(VcChangeDescription.EMPTY);
-        }
+        identity.material.add("other",
+                Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, rsaKeyPair());
+        identity.material.generate("ec",
+                KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.EC, 256));
+        identity.material.add("host",
+                Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, rsaKeyPair());
         JwtAccessTokenService other = new JwtAccessTokenService(identity.material, "other", CLOCK);
         assertVerified(other, token, "alice", null);
         assertVerified(original, other.issue("alice", 600, null).value(), "alice", null);
@@ -485,19 +471,8 @@ class JwtAccessTokenServiceTest {
                         runtime.events()));
             }
             materials.add(material);
-            try (KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
-                active = change.material(alias, Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA)
-                        .keyPair(rsaKeyPair());
-                change.commit(VcChangeDescription.EMPTY);
-            }
-        }
-
-        private KeyMaterialId rotate() throws Exception {
-            try (KeyMaterialOperation change = material.open(new VcRevision.Latest())) {
-                KeyMaterialId next = change.material(active).keyPair(rsaKeyPair());
-                change.commit(VcChangeDescription.EMPTY);
-                return next;
-            }
+            active = material.generate(alias,
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
         }
 
         private String activeKeyId() {

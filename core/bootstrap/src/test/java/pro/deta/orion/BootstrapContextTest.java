@@ -11,7 +11,6 @@ import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.util.ConfigurationContext;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 
 import pro.deta.orion.git.fileapi.GitBlobStorage;
 
@@ -65,6 +64,8 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.storage.InMemoryBlobStorage;
+import pro.deta.orion.keymaterial.KeySpec;
+import pro.deta.orion.keymaterial.KeyRequest;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
@@ -383,12 +384,7 @@ class BootstrapContextTest {
             assertThat(context.keyMaterial().sshHostKeyPairs(selected)).hasSize(1);
             KeyMaterialId removed = context.keyMaterial().read(
                     new pro.deta.orion.keymaterial.KeyMaterialId("ssh-host-ec-v1", 1)).id();
-            try (KeyMaterialOperation modification =
-                    context.keyMaterial()
-                            .open(new VcRevision.Stored(context.keyMaterial().revision()))) {
-                modification.delete(removed);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            context.keyMaterial().delete(removed);
             assertThatThrownBy(() -> context.keyMaterial().sshHostKeyPairs(selected))
                     .isInstanceOf(GeneralSecurityException.class);
         }
@@ -460,11 +456,8 @@ class BootstrapContextTest {
                              materialStorage(backend),
                              new KeyMaterialCodec(options),
                              testRuntime.unstartedEvents()))) {
-                    try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                        modification.material("server-signing-v2", Set.of(KeyMaterialPurpose.SERVER_SIGNING),
-                                KeyMaterialAlgorithm.RSA).generate(2048);
-                        modification.commit(VcChangeDescription.EMPTY);
-                    }
+                    material.generate("server-signing-v2", KeySpec.of(
+                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
                 }
 
                 try (BootstrapContext activated = openContext(next, ENVIRONMENT, borrow(backend))) {
@@ -1149,11 +1142,9 @@ class BootstrapContextTest {
         KeyMaterialId identity = new KeyMaterialId("identity", 1);
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(password);
              OrionKeyMaterial writer = OrionKeyMaterial.open(new KeyMaterialRepository(
-                     staged, new KeyMaterialCodec(options), testRuntime.events()));
-             KeyMaterialOperation edit = writer.open(new VcRevision.Stored(writer.revision()))) {
-            edit.material(identity.alias(), Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                    KeyMaterialAlgorithm.RSA).generate(2048);
-            edit.commit(VcChangeDescription.EMPTY);
+                     staged, new KeyMaterialCodec(options), testRuntime.events()))) {
+            writer.generate(identity.alias(), KeySpec.of(
+                    Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
         }
         OrionHttpsConfiguration https = new OrionHttpsConfiguration(false, "localhost", 8443, null,
                 Optional.of(identity), Optional.empty(), OrionHttpsConfiguration.ClientAuthentication.DISABLED,
@@ -1579,16 +1570,15 @@ class BootstrapContextTest {
                     ENVIRONMENT.get(PASSWORD_ENV).toCharArray());
                  OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                          store, new KeyMaterialCodec(options), fixtureRuntime.events()))) {
-                try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                    modification.material(KeyMaterialBootstrap.signingAlias(
-                            configuration.getBootstrap().getKeyMaterial()),
-                            Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA).generate(2048);
-                    for (KeyMaterialId descriptor : descriptors) {
-                        modification.material(descriptor.alias(), Set.of(KeyMaterialPurpose.SSH_HOST),
-                                KeyMaterialAlgorithm.RSA).generate(2048);
-                    }
-                    modification.commit(VcChangeDescription.EMPTY);
+                List<KeyRequest> requests = new ArrayList<>();
+                String alias = KeyMaterialBootstrap.signingAlias(configuration.getBootstrap().getKeyMaterial());
+                requests.add(new KeyRequest(new KeyMaterialId(alias, 1), KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048)));
+                for (KeyMaterialId descriptor : descriptors) {
+                    requests.add(new KeyRequest(descriptor, KeySpec.of(
+                            Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, 2048)));
                 }
+                material.prepare(requests);
             }
             return store.readBytes(new VcRevision.Latest());
         }

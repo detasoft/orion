@@ -6,10 +6,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.internal.ChangeMetadata;
+import pro.deta.orion.keymaterial.KeySpec;
+import pro.deta.orion.keymaterial.TlsMaterialConfiguration;
+import pro.deta.orion.keymaterial.TlsClientAuthentication;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -22,6 +24,7 @@ import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.storage.LocalBlobStorage;
 import pro.deta.orion.test.util.OrionTestRuntime;
+import pro.deta.orion.util.CertUtils;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.util.VcModificationException;
@@ -30,11 +33,13 @@ import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
+import java.security.KeyPair;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,19 +82,19 @@ class BlobOrionConfigurationStorageTest {
             InMemoryBlobStorage source = new InMemoryBlobStorage(xml.getBytes(StandardCharsets.UTF_8), false,
                     runtime.events());
             try (BlobOrionConfigurationStorage storage = new BlobOrionConfigurationStorage(source, runtime.events())) {
-                KeyMaterialId first;
-                try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
-                    first = keys.material("web", Set.of(KeyMaterialPurpose.TLS_IDENTITY),
-                            KeyMaterialAlgorithm.RSA).generate(2048);
-                    keys.commit(VcChangeDescription.EMPTY);
-                }
+                KeyMaterialId first = material.generate("web", KeySpec.of(
+                        Set.of(KeyMaterialPurpose.TLS_IDENTITY), KeyMaterialAlgorithm.RSA, 2048));
                 OrionConfigurationEditor editor = new OrionConfigurationEditor(storage, material, runtime.events());
                 runtime.own(editor::onStop);
                 editor.onStart();
-                try (KeyMaterialOperation keys = material.open(new VcRevision.Latest())) {
-                    keys.material(first).keyPair(material.read(first).keyPair());
-                    keys.commit(VcChangeDescription.EMPTY);
-                }
+                CertUtils.PrivateKeyWithCerts next = CertUtils.generateSelfSignedCertificate();
+                KeyPair pair = new KeyPair(next.getX509Certificates()[0].getPublicKey(), next.getPrivateKey());
+                TlsMaterialConfiguration tls = new TlsMaterialConfiguration(first, Optional.empty(),
+                        List.of(), TlsClientAuthentication.DISABLED);
+                KeyMaterialId rotated = material.certificateIdentity(tls)
+                        .rotate(pair, List.of(next.getX509Certificates()), Optional.empty())
+                        .configuration().identity();
+                assertThat(rotated).isEqualTo(new KeyMaterialId("web", 2));
                 assertThat(editor.current().result().valueOrFailure("configured")
                         .system().https().orElseThrow().identity()).contains(new KeyMaterialId("web", pinned ? 1 : 0));
                 OrionConfigurationModification edit = editor.edit(editor.current(), ChangeMetadata.EMPTY);

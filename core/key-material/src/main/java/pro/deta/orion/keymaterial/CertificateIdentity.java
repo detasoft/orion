@@ -1,14 +1,11 @@
 package pro.deta.orion.keymaterial;
 
-import pro.deta.orion.util.VcChangeDescription;
-
-import pro.deta.orion.util.VcRevision;
-
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.security.KeyPair;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
@@ -47,39 +44,45 @@ public final class CertificateIdentity {
         return configuration.clientAuthentication();
     }
 
+    public TlsMaterialConfiguration configuration() {
+        return configuration;
+    }
+
+    /** Installs a chain issued for the current key pair; the root and the chain are saved in one write. */
     public CertificateIdentity installCertificateChain(List<? extends Certificate> certificateChain,
             Optional<X509Certificate> issuerTrustAnchor) throws IOException, GeneralSecurityException {
-        List<X509Certificate> validated = requireX509Chain(certificateChain);
+        List<X509Certificate> chain = requireX509Chain(certificateChain);
         Optional<X509Certificate> root = requireIssuerCertificate(
                 configuration.serverIssuerTrustAnchor(), issuerTrustAnchor);
-        KeyMaterialOperation modification = material.open(new VcRevision.Latest());
-        try {
-            Optional<KeyMaterialId> issuer = configuration.serverIssuerTrustAnchor();
-            if (root.isPresent()) {
-                KeyMaterialId descriptor = issuer.orElseThrow();
-                KeyMaterialId id;
-                if (modification.contains(descriptor.alias())) {
-                    id = modification.material(descriptor).trustedCertificate(root.orElseThrow());
-                } else {
-                    if (descriptor.version() != 1) {
-                        throw new GeneralSecurityException("Key material version not found: " + descriptor);
-                    }
-                    id = modification.material(descriptor.alias(),
-                            java.util.Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
-                            KeyMaterialAlgorithm.fromKeyAlgorithm(root.orElseThrow().getPublicKey().getAlgorithm()))
-                                    .trustedCertificate(root.orElseThrow());
-                }
-                issuer = Optional.of(id);
-            }
-            KeyMaterialId id =
-                    modification.material(configuration.identity()).certificateChain(validated, issuer);
-            modification.commit(VcChangeDescription.EMPTY);
-            return new CertificateIdentity(material,
-                    new TlsMaterialConfiguration(id,
-                    issuer, configuration.clientTrustAnchors(), configuration.clientAuthentication()));
-        } finally {
-            modification.close();
-        }
+        return material.write(change -> {
+            Optional<KeyMaterialId> issuer = saveRoot(change, root);
+            return installed(change.installCertificateChain(configuration.identity(), chain, issuer), issuer);
+        });
+    }
+
+    /** Saves the next version of the identity: a new key pair with the chain issued for it, in one write. */
+    public CertificateIdentity rotate(KeyPair keyPair, List<? extends Certificate> certificateChain,
+            Optional<X509Certificate> issuerTrustAnchor) throws IOException, GeneralSecurityException {
+        List<X509Certificate> chain = requireX509Chain(certificateChain);
+        Optional<X509Certificate> root = requireIssuerCertificate(
+                configuration.serverIssuerTrustAnchor(), issuerTrustAnchor);
+        return material.write(change -> {
+            Optional<KeyMaterialId> issuer = saveRoot(change, root);
+            return installed(change.rotateCertificateChain(configuration.identity(), keyPair, chain, issuer),
+                    issuer);
+        });
+    }
+
+    private Optional<KeyMaterialId> saveRoot(KeyMaterialChange change, Optional<X509Certificate> root)
+            throws GeneralSecurityException {
+        Optional<KeyMaterialId> issuer = configuration.serverIssuerTrustAnchor();
+        if (root.isEmpty()) return issuer;
+        return Optional.of(change.trustAnchor(issuer.orElseThrow(), root.orElseThrow()));
+    }
+
+    private CertificateIdentity installed(KeyMaterialId identity, Optional<KeyMaterialId> issuer) {
+        return new CertificateIdentity(material, new TlsMaterialConfiguration(identity, issuer,
+                configuration.clientTrustAnchors(), configuration.clientAuthentication()));
     }
 
     public SSLContext createContext() throws GeneralSecurityException {

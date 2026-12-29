@@ -1,7 +1,7 @@
 package pro.deta.orion.keymaterial;
 
 import pro.deta.orion.storage.BlobStorageConflictException;
-import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.CheckedFunction;
 import pro.deta.orion.util.VcRevision;
 
 import java.util.Set;
@@ -14,7 +14,6 @@ import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.io.CharArrayReader;
 import java.math.BigInteger;
 import java.security.GeneralSecurityException;
@@ -37,6 +36,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Owns runtime key material and opens isolated read/write operations.
@@ -69,10 +70,131 @@ public class OrionKeyMaterial implements AutoCloseable {
         return repository.revision();
     }
 
-    public KeyMaterialOperation open(VcRevision.ReadTarget revision)
+    /** Generates version 1 of a new alias; an alias with any history is rejected. */
+    public KeyMaterialId generate(String alias, KeySpec spec) throws IOException, GeneralSecurityException {
+        Objects.requireNonNull(spec, "spec");
+        return write(change -> change.generate(alias, spec));
+    }
+
+    /**
+     * Makes every requested key exist in one write: an existing version must have the spec's purposes and
+     * algorithm, the size is used only when a new alias is generated as version 1. Returns the requested ids.
+     */
+    public List<KeyMaterialId> prepare(List<KeyRequest> requests) throws IOException, GeneralSecurityException {
+        List<KeyRequest> required = List.copyOf(requests);
+        return write(change -> {
+            List<KeyMaterialId> ids = new ArrayList<>();
+            for (KeyRequest request : required) ids.add(change.prepare(request));
+            return List.copyOf(ids);
+        });
+    }
+
+    /** Creates the store with the requested keys when it has no file yet; returns whether it wrote one. */
+    public boolean initialize(List<KeyRequest> requests) throws IOException, GeneralSecurityException {
+        requireAvailable();
+        List<KeyRequest> required = List.copyOf(requests);
+        Optional<KeyMaterialChange> creation = repository.changeIfMissing();
+        if (creation.isEmpty()) return false;
+        KeyMaterialChange change = creation.orElseThrow();
+        for (KeyRequest request : required) change.prepare(request);
+        change.commit();
+        return true;
+    }
+
+    /** Imports version 1 of a new alias from a key pair, an AES key or a CA certificate. */
+    public KeyMaterialId add(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
+            KeyPair material) throws IOException, GeneralSecurityException {
+        return write(change -> change.add(alias, purposes, algorithm, material));
+    }
+
+    public KeyMaterialId add(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
+            SecretKey material) throws IOException, GeneralSecurityException {
+        return write(change -> change.add(alias, purposes, algorithm, material));
+    }
+
+    public KeyMaterialId add(String alias, Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm,
+            X509Certificate material) throws IOException, GeneralSecurityException {
+        return write(change -> change.add(alias, purposes, algorithm, material));
+    }
+
+    /** Imports an RSA private key from PEM or JWK text and clears the input whatever the outcome. */
+    public KeyMaterialId addRsaPrivateKey(String alias, Set<KeyMaterialPurpose> purposes, char[] privateKey)
+            throws IOException, GeneralSecurityException {
+        try {
+            if (privateKey == null || privateKey.length == 0) {
+                throw new IllegalArgumentException("Private key input must not be empty");
+            }
+            return write(change -> change.add(alias, purposes, KeyMaterialAlgorithm.RSA,
+                    readRsaPrivateKey(privateKey)));
+        } finally {
+            if (privateKey != null) Arrays.fill(privateKey, '\0');
+        }
+    }
+
+    /** Generates the next version with the stored spec; fails if the spec was not recorded. */
+    public KeyMaterialId rotate(KeyMaterialId expected) throws IOException, GeneralSecurityException {
+        return write(change -> change.rotate(expected, null, OptionalInt.empty()));
+    }
+
+    /** Generates the next version with the stored purposes and algorithm and the given size. */
+    public KeyMaterialId rotate(KeyMaterialId expected, int size) throws IOException, GeneralSecurityException {
+        return write(change -> change.rotate(expected, null, OptionalInt.of(size)));
+    }
+
+    /** Generates the next version from a full spec; the purposes must stay the same. */
+    public KeyMaterialId rotate(KeyMaterialId expected, KeySpec spec) throws IOException,
+            GeneralSecurityException {
+        Objects.requireNonNull(spec, "spec");
+        return write(change -> change.rotate(expected, spec, OptionalInt.empty()));
+    }
+
+    /** Imports the next version; the expected id must be the latest live version of its alias. */
+    public KeyMaterialId rotate(KeyMaterialId expected, KeyPair material) throws IOException,
+            GeneralSecurityException {
+        return write(change -> change.rotate(expected, material));
+    }
+
+    public KeyMaterialId rotate(KeyMaterialId expected, SecretKey material)
+            throws IOException, GeneralSecurityException {
+        return write(change -> change.rotate(expected, material));
+    }
+
+    public KeyMaterialId rotate(KeyMaterialId expected, X509Certificate material)
+            throws IOException, GeneralSecurityException {
+        return write(change -> change.rotate(expected, material));
+    }
+
+    /** Deletes one version; other versions of the alias stay usable. */
+    public void delete(KeyMaterialId id) throws IOException, GeneralSecurityException {
+        write(change -> {
+            change.delete(id);
+            return null;
+        });
+    }
+
+    /** Deletes every live version of the alias. */
+    public void delete(String alias) throws IOException, GeneralSecurityException {
+        write(change -> {
+            change.delete(alias);
+            return null;
+        });
+    }
+
+    /** Reads one version as it is stored in the given revision. */
+    public KeyMaterialEntry read(VcRevision.ReadTarget revision, KeyMaterialId id)
             throws IOException, GeneralSecurityException {
         requireAvailable();
-        return repository.open(revision);
+        return repository.read(revision, id);
+    }
+
+    /** Applies one change to the accepted store and saves it; nothing is saved when it adds nothing. */
+    <T> T write(CheckedFunction<KeyMaterialChange, T, GeneralSecurityException> action)
+            throws IOException, GeneralSecurityException {
+        requireAvailable();
+        KeyMaterialChange change = repository.change();
+        T result = action.apply(change);
+        if (!change.isEmpty()) change.commit();
+        return result;
     }
 
     public KeyMaterialId resolve(KeyMaterialId reference) {
@@ -175,28 +297,24 @@ public class OrionKeyMaterial implements AutoCloseable {
     }
 
     private void addCipherIfAbsent(String alias) throws IOException, GeneralSecurityException {
-        try (KeyMaterialOperation operation = repository.open(new VcRevision.Latest())) {
-            if (operation.contains(alias)) return;
-            operation.material(alias, Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER),
-                    KeyMaterialAlgorithm.AES).generate(256);
-            operation.commit(VcChangeDescription.EMPTY);
+        try {
+            write(change -> change.contains(alias) ? null : change.generate(alias,
+                    KeySpec.of(Set.of(KeyMaterialPurpose.CONFIGURATION_CIPHER), KeyMaterialAlgorithm.AES,
+                            256)));
         } catch (BlobStorageConflictException conflict) {
             if (repository.find(alias).isEmpty()) throw conflict;
-        } catch (UncheckedIOException failure) {
-            throw failure.getCause();
         }
     }
 
     public synchronized void prepareSshHostKeys(List<String> aliases)
             throws IOException, GeneralSecurityException {
         if (!sshHostKeyPairs(aliases).isEmpty()) return;
-        try (KeyMaterialOperation operation = open(new VcRevision.Stored(revision()))) {
-            operation.material("ssh-host-rsa-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                    KeyMaterialAlgorithm.RSA).generate(KeyMaterialConstants.RSA_KEY_SIZE_BITS);
-            operation.material("ssh-host-ec-v1", Set.of(KeyMaterialPurpose.SSH_HOST),
-                    KeyMaterialAlgorithm.EC).generate(KeyMaterialConstants.EC_KEY_SIZE_BITS);
-            operation.commit(VcChangeDescription.EMPTY);
-        }
+        Set<KeyMaterialPurpose> ssh = Set.of(KeyMaterialPurpose.SSH_HOST);
+        prepare(List.of(
+                new KeyRequest(new KeyMaterialId("ssh-host-rsa-v1", 1),
+                        KeySpec.of(ssh, KeyMaterialAlgorithm.RSA, KeyMaterialConstants.RSA_KEY_SIZE_BITS)),
+                new KeyRequest(new KeyMaterialId("ssh-host-ec-v1", 1),
+                        KeySpec.of(ssh, KeyMaterialAlgorithm.EC, KeyMaterialConstants.EC_KEY_SIZE_BITS))));
     }
 
     public List<KeyPair> sshHostKeyPairs(List<String> references) throws GeneralSecurityException {

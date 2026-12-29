@@ -4,11 +4,10 @@ import pro.deta.orion.util.VcChangeDescription;
 
 import pro.deta.orion.util.VcRevision;
 
-import pro.deta.orion.keymaterial.KeyMaterialOperation;
 import java.util.concurrent.atomic.AtomicReference;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
-
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
+import pro.deta.orion.keymaterial.KeySpec;
 
 import pro.deta.orion.test.certificates.TestCertificateChain;
 import pro.deta.orion.event.OrionEventManager;
@@ -45,7 +44,6 @@ import java.util.concurrent.ScheduledFuture;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.storage.InMemoryBlobStorage;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
-import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -241,12 +239,9 @@ class AcmeCertificateServiceTest {
                     try {
                         assertThat(material.contains(ACCOUNT)).isTrue();
                         assertThat(material.contains(IDENTITY)).isTrue();
-                        try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                            modification.material(("other-account"),
-                                    Set.of((KeyMaterialPurpose.ACME_ACCOUNT)), KeyMaterialAlgorithm.RSA)
-                                    .generate(2048);
-                            modification.commit(VcChangeDescription.EMPTY);
-                        }
+                        material.generate("other-account",
+                                KeySpec.of(Set.of(KeyMaterialPurpose.ACME_ACCOUNT),
+                                        KeyMaterialAlgorithm.RSA, 2048));
                     } catch (IOException | GeneralSecurityException failure) {
                         throw new AssertionError(failure);
                     }
@@ -266,11 +261,8 @@ class AcmeCertificateServiceTest {
     void rejectsAnAccountAliasOwnedByAnotherPurposeBeforeContactingTheCa() throws Exception {
         try (OrionKeyMaterial material = owner(events.pkcs12Store("test-password".toCharArray()))) {
             KeyMaterialId signing = new KeyMaterialId((ACCOUNT.alias()), 1);
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                modification.material((ACCOUNT.alias()), Set.of((KeyMaterialPurpose.SERVER_SIGNING)), KeyMaterialAlgorithm.RSA)
-                        .generate(2048);
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.generate(ACCOUNT.alias(),
+                    KeySpec.of(Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, 2048));
             String version = material.revision();
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
@@ -291,12 +283,8 @@ class AcmeCertificateServiceTest {
         RecordingIssuer issuer = new RecordingIssuer(false);
         issuer.root = TestCertificateChain.root("Root");
         try (OrionKeyMaterial material = owner(store)) {
-            try (KeyMaterialOperation modification = material.open(new VcRevision.Stored(material.revision()))) {
-                KeyMaterialId mismatched = new KeyMaterialId(ROOT.alias(), 1);
-                modification.material(ROOT.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR), KeyMaterialAlgorithm.RSA)
-                        .trustedCertificate(issuer.root.certificate());
-                modification.commit(VcChangeDescription.EMPTY);
-            }
+            material.add(ROOT.alias(), Set.of(KeyMaterialPurpose.TRUST_ANCHOR),
+                    KeyMaterialAlgorithm.RSA, issuer.root.certificate());
             AcmeCertificateService service = new AcmeCertificateService(desiredState(false,
                     Optional.of(new KeyMaterialId("issuer-root-v1", 2))).editor(),
                     material, issuer, null, events.executor(), events.events());
