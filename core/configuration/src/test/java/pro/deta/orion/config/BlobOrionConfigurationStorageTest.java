@@ -1,6 +1,7 @@
 package pro.deta.orion.config;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.event.OrionEventManager;
@@ -19,13 +20,16 @@ import pro.deta.orion.schema.orion.OrionDocumentCodec;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.storage.BlobStorage;
 import pro.deta.orion.storage.InMemoryBlobStorage;
+import pro.deta.orion.storage.LocalBlobStorage;
 import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcChangeDescription;
+import pro.deta.orion.util.VcModificationException;
 import pro.deta.orion.util.VcResourceModified;
 import pro.deta.orion.util.VcRevision;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +38,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BlobOrionConfigurationStorageTest {
     @ParameterizedTest
@@ -168,6 +173,42 @@ class BlobOrionConfigurationStorageTest {
 
                 assertThat(editor.current().revision()).isEqualTo(older);
                 assertThat(source.applied()).isEqualTo(older);
+            }
+        }
+    }
+
+    @Test
+    void reportsAWriteFromAReplacedLocalRevisionAsAConflict(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("orion.xml");
+        try (OrionTestRuntime runtime = new OrionTestRuntime()) {
+            LocalBlobStorage source = new LocalBlobStorage(path, runtime.events());
+            try (BlobStorage.BlobStorageOperations created = source.open(new VcRevision.Latest())) {
+                created.write(validXml());
+                created.commit(VcChangeDescription.EMPTY);
+            }
+            try (BlobOrionConfigurationStorage storage =
+                    new BlobOrionConfigurationStorage(source, runtime.events())) {
+                OrionConfigurationEditor editor =
+                        new OrionConfigurationEditor(storage, new OrionKeyMaterial(), runtime.events());
+                runtime.own(editor::onStop);
+                editor.onStart();
+                VcRevision accepted = editor.current().revision();
+                OrionConfigurationModification modification = editor.edit(accepted, ChangeMetadata.EMPTY);
+                LocalBlobStorage other = new LocalBlobStorage(path, runtime.events());
+                VcRevision.Stored replaced;
+                try (BlobStorage.BlobStorageOperations replacement = other.open(new VcRevision.Latest())) {
+                    replacement.write((new String(validXml(), StandardCharsets.UTF_8) + "\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                    replaced = replacement.commit(VcChangeDescription.EMPTY);
+                }
+
+                assertThatThrownBy(modification::apply)
+                        .isInstanceOf(OrionConfigurationConcurrentUpdateException.class)
+                        .cause().isInstanceOfSatisfying(VcModificationException.class, conflict -> {
+                            assertThat(conflict.expectedRevision()).isEqualTo(accepted);
+                            assertThat(conflict.actualRevision()).isEqualTo(replaced);
+                        });
+                assertThat(other.isCurrent(replaced)).isTrue();
             }
         }
     }
