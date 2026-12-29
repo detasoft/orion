@@ -81,6 +81,15 @@ class OrionKeyMaterialApiTest {
     }
 
     @Test
+    void keySpecBuilderRefusesAChainThatIncludesItsRoot() throws Exception {
+        TestCertificateChain.Authority root = TestCertificateChain.root("Builder root");
+        X509Certificate leaf = TestCertificateChain.leaf("leaf", TestCertificateChain.keyPair(), root);
+        assertThatThrownBy(() -> KeySpec.builder().chain(List.of(leaf, root.certificate())).buildChain())
+                .isInstanceOf(GeneralSecurityException.class)
+                .hasMessageContaining("must not include the issuer root");
+    }
+
+    @Test
     void refusesATlsContextForAKeyWithoutTheTlsPurpose() throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12(KeyMaterialTestConstants.password());
              OrionKeyMaterial keys = OrionKeyMaterial.open(new KeyMaterialRepository(

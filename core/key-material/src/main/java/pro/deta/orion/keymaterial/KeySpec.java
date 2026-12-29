@@ -76,10 +76,23 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
                 List<X509Certificate> chain,
                 PublicKey identityPublicKey,
                 Optional<X509Certificate> root) throws GeneralSecurityException {
-            X509Certificate leaf = chain.getFirst();
-            if (!publicKeysMatch(identityPublicKey, leaf.getPublicKey())) {
+            if (!publicKeysMatch(identityPublicKey, chain.getFirst().getPublicKey())) {
                 throw new GeneralSecurityException("Certificate leaf public key does not match TLS identity");
             }
+            requireValidChain(chain);
+            if (root.isPresent()) {
+                X509Certificate issuerRoot = root.orElseThrow();
+                issuerRoot.checkValidity();
+                if (issuerRoot.getBasicConstraints() < 0) {
+                    throw new GeneralSecurityException("Configured issuer root is not a certificate authority");
+                }
+                verifyCertificate(chain.getLast(), issuerRoot, "issuer root");
+                verifyCertificate(issuerRoot, issuerRoot, "issuer root self-signature");
+            }
+        }
+
+        /** Checks what the chain proves on its own: validity now, CA issuers and their signatures, no root. */
+        private static void requireValidChain(List<X509Certificate> chain) throws GeneralSecurityException {
             for (X509Certificate certificate : chain) {
                 certificate.checkValidity();
             }
@@ -95,15 +108,6 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
             }
             for (int index = 0; index + 1 < chain.size(); index++) {
                 verifyCertificate(chain.get(index), chain.get(index + 1), "certificate chain signature");
-            }
-            if (root.isPresent()) {
-                X509Certificate issuerRoot = root.orElseThrow();
-                issuerRoot.checkValidity();
-                if (issuerRoot.getBasicConstraints() < 0) {
-                    throw new GeneralSecurityException("Configured issuer root is not a certificate authority");
-                }
-                verifyCertificate(chain.getLast(), issuerRoot, "issuer root");
-                verifyCertificate(issuerRoot, issuerRoot, "issuer root self-signature");
             }
         }
 
@@ -186,7 +190,9 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
             if (!purposes.isEmpty() || algorithm != null || size != null) {
                 throw new IllegalArgumentException("Cannot mix a chain and generation parameters");
             }
-            return new Chain(Chain.requireX509Chain(chain), issuer);
+            List<X509Certificate> certificates = Chain.requireX509Chain(chain);
+            Chain.requireValidChain(certificates);
+            return new Chain(certificates, issuer);
         }
 
         public KeySpec build() {
