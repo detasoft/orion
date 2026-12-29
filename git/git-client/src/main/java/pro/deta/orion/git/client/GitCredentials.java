@@ -71,7 +71,7 @@ public sealed class GitCredentials implements AutoCloseable permits GitHubGitCre
     }
 
     void validateHttp(URI repositoryUri) throws GitClientTransportException {
-        requireKind(GitCredentialKind.NONE, GitCredentialKind.PASSWORD, GitCredentialKind.TOKEN);
+        validateFor(repositoryUri, GitCredentialKind.NONE, GitCredentialKind.PASSWORD, GitCredentialKind.TOKEN);
         if (kind == GitCredentialKind.PASSWORD
                 && (username.isBlank() || username.indexOf(':') >= 0
                 || username.indexOf('\n') >= 0 || username.indexOf('\r') >= 0)) {
@@ -80,7 +80,7 @@ public sealed class GitCredentials implements AutoCloseable permits GitHubGitCre
         }
     }
 
-    void requireKind(GitCredentialKind... supported) throws GitClientTransportException {
+    void validateFor(URI repositoryUri, GitCredentialKind... supported) throws GitClientTransportException {
         requireOpen();
         for (GitCredentialKind candidate : supported) {
             if (kind == candidate) {

@@ -23,7 +23,7 @@ public interface GitClientTransport {
         Objects.requireNonNull(credentials, "credentials");
         return switch (scheme) {
             case FILE, GIT -> (service, uri, options) -> {
-                credentials.requireKind(GitCredentialKind.NONE);
+                credentials.validateFor(uri, GitCredentialKind.NONE);
                 return (scheme == GitTransportScheme.FILE ? new GitFileClientTransport() : new GitTcpClientTransport())
                         .open(service, uri, options);
             };

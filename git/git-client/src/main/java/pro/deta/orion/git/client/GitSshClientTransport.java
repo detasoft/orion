@@ -82,7 +82,7 @@ public final class GitSshClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         Remote remote = validate(remoteUri);
-        credentials.requireKind(GitCredentialKind.NONE, GitCredentialKind.PASSWORD,
+        credentials.validateFor(remoteUri, GitCredentialKind.NONE, GitCredentialKind.PASSWORD,
                 GitCredentialKind.PRIVATE_KEY);
         Attempt attempt = newAttempt();
         ClientSession session = null;

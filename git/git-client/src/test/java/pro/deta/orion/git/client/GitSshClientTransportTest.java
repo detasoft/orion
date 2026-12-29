@@ -36,6 +36,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitSshClientTransportTest {
     @Test
+    void rejectsGitHubTokenBeforeConnecting() {
+        try (GitCredentials credentials = new GitHubGitCredentials("token".toCharArray())) {
+            GitClientTransport transport = GitClientTransport.forScheme(
+                    GitTransportScheme.SSH, null, credentials, Set.of());
+            URI uri = URI.create("ssh://git@127.0.0.1:1/repository.git");
+            assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
+                    .isInstanceOf(GitClientTransportException.class)
+                    .extracting(error -> ((GitClientTransportException) error).kind())
+                    .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+        }
+    }
+
+    @Test
     void rejectsUnknownServerHostKeyWithVerificationFailure(
             @TempDir Path temporaryDirectory) throws Exception {
         TestRepository repository = createRepository(temporaryDirectory);
