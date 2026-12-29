@@ -115,7 +115,7 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         } catch (GitClientException failure) {
             throw new BootstrapGitProxyException("upstream discovery", failure.failure());
         } catch (GitRefConflictException conflict) {
-            throw new BootstrapGitProxyException("local ref publication", SyncStatus.CONFLICT);
+            throw new BootstrapGitProxyException("local ref publication", SyncStatus.CONFLICT, conflict);
         } catch (IncompleteFetchException failure) {
             throw new BootstrapGitProxyException("complete object validation", failure);
         } catch (IOException failure) {

@@ -216,7 +216,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 Map.of(), (location, transport, repository) -> {
                     visited.add(location.remoteUri().getPath());
                     if (location.remoteUri().getPath().equals("/other.git") && unavailable.get()) {
-                        throw new BootstrapGitProxyException("authentication", AUTHENTICATION_FAILED);
+                        throw new BootstrapGitProxyException("authentication", AUTHENTICATION_FAILED, null);
                     }
                 }, (location, transport, repository, received, updates, atomic) -> List.of());
         OrionDocument initial = proxyDocument("configuration", "file:///upstream.git");

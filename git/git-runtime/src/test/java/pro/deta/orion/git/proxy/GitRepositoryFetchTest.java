@@ -25,6 +25,7 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -308,9 +309,11 @@ class GitRepositoryFetchTest {
 
         try {
             assertThatThrownBy(() -> fetch(location, transport, repository))
-                    .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure ->
-                            assertThat(failure.status())
-                                    .isEqualTo(GitProxyConfiguration.SyncStatus.CONFLICT));
+                    .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure -> {
+                        assertThat(failure.status()).isEqualTo(GitProxyConfiguration.SyncStatus.CONFLICT);
+                        assertThat(failure.getCause()).isInstanceOfSatisfying(GitRefConflictException.class,
+                                conflict -> assertThat(conflict.actual()).contains(new ObjectId(concurrent)));
+                    });
             assertThat(repository.refs()).containsExactlyInAnyOrderEntriesOf(Map.of(
                     "refs/heads/main", concurrent, "refs/heads/incoming", concurrent));
         } finally {
