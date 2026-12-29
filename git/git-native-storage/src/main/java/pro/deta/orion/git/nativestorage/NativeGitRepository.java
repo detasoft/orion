@@ -252,16 +252,7 @@ public class NativeGitRepository implements GitRepository, GitFileApi, AutoClose
         for (ObjectId tip : wants) {
             if (!complete(tip)) throw new IncompleteFetchException(null);
         }
-        if (!updates.isEmpty()) {
-            for (RefUpdateResult result : updateRefs(updates, true)) {
-                if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-                    throw new GitRefConflictException(result.update(), findRef(result.update().ref()));
-                }
-                if (result.status() != RefUpdateResult.Status.APPLIED) {
-                    throw new IOException("Cannot update fetched ref");
-                }
-            }
-        }
+        if (!updates.isEmpty()) requireSuccess(updateRefs(updates, true));
         return Map.copyOf(selected);
     }
 
@@ -390,6 +381,27 @@ public class NativeGitRepository implements GitRepository, GitFileApi, AutoClose
             throw new IOException("Cannot send pack", failure.getCause());
         } finally {
             send.cancel(true);
+        }
+    }
+
+    public void requireSuccess(List<RefUpdateResult> results) throws IOException {
+        for (RefUpdateResult result : results) {
+            if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
+                RefUpdate update = result.update();
+                Optional<ObjectId> actual;
+                try {
+                    actual = findRef(update.ref());
+                } catch (IOException | RuntimeException failure) {
+                    throw new GitRefConflictException(update, failure);
+                }
+                throw new GitRefConflictException(update, actual);
+            }
+        }
+        for (RefUpdateResult result : results) {
+            if (result.status() != RefUpdateResult.Status.APPLIED) {
+                throw new GitOperationException("Cannot update Git ref " + result.update().ref() + ": "
+                        + result.message().orElse(result.status().name()));
+            }
         }
     }
 

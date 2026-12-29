@@ -3,10 +3,8 @@ package pro.deta.orion.git.nativestorage;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.util.CheckedFunction;
 import pro.deta.orion.util.VcRevision;
 
@@ -36,12 +34,9 @@ public final class GitRef {
         return id;
     }
 
-    private Optional<ObjectId> target() throws IOException {
-        return repository.findRef(new RefId(id.value()));
-    }
-
     public Optional<VcRevision.Stored> head() throws IOException {
-        return target().map(value -> new VcRevision.Stored(value.toHex(), Optional.of(id)));
+        return repository.findRef(new RefId(id.value()))
+                .map(value -> new VcRevision.Stored(value.toHex(), Optional.of(id)));
     }
 
     public GitFile file(String path) {
@@ -77,16 +72,6 @@ public final class GitRef {
         Optional<ObjectId> old = expected instanceof VcRevision.Stored stored
                 ? Optional.of(new ObjectId(stored.value())) : Optional.empty();
         RefUpdate update = new RefUpdate(new RefId(id.value()), old, Optional.of(new ObjectId(commit.value())));
-        RefUpdateResult result = repository.updateRef(update);
-        if (result.status() == RefUpdateResult.Status.EXPECTED_OLD_MISMATCH) {
-            Optional<ObjectId> actual;
-            try {
-                actual = target();
-            } catch (IOException | RuntimeException failure) {
-                throw new GitRefConflictException(update, failure);
-            }
-            throw new GitRefConflictException(update, actual);
-        }
-        GitOperationException.requireSuccess(List.of(result));
+        repository.requireSuccess(List.of(repository.updateRef(update)));
     }
 }

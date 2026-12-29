@@ -880,7 +880,7 @@ class GitBlobStorageTest {
                 + "author Test <test@example.invalid> 1 +0000\n"
                 + "committer Test <test@example.invalid> 1 +0000\n\nseed\n";
         ObjectId commit = repository.writeObject(GitObjectType.COMMIT, bytes(text));
-        pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
+        repository.requireSuccess(
                 List.of(repository.updateRef(RefUpdate.fromWire(REF, "0".repeat(40), commit.toHex()))));
     }
 

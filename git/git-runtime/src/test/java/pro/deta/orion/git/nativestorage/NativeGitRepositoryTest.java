@@ -23,14 +23,17 @@ import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.index.memory.InMemoryIndex;
 import pro.deta.orion.git.parser.v2.storage.memory.InMemoryStorage;
 
 import pro.deta.orion.git.parser.v2.data.Head;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -375,6 +378,46 @@ class NativeGitRepositoryTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preservesFetchConflictAcrossAtomicAbortAndFailedLookup(boolean failedLookup) throws Exception {
+        RefId main = new RefId("refs/heads/main");
+        IOException failure = new IOException("index unavailable");
+        try (NativeGitRepository local = new NativeGitRepository(
+                "local", new InMemoryStorage(), new InMemoryIndex(main), testRuntime.events()) {
+            @Override
+            Optional<ObjectId> findRef(RefId ref) throws IOException {
+                if (failedLookup) throw failure;
+                return super.findRef(ref);
+            }
+        }) {
+            ObjectId incoming = local.writeObject(GitObjectType.BLOB, new byte[]{1});
+            ObjectId concurrent = local.writeObject(GitObjectType.BLOB, new byte[]{2});
+            try (NativeGitRepository peer = new NativeGitRepository(
+                    "peer", new InMemoryStorage(), new InMemoryIndex(main), testRuntime.events()) {
+                @Override
+                public void fetch(Fetch selection) throws IOException {
+                    Map<String, String> advertised = new LinkedHashMap<>();
+                    if (!failedLookup) advertised.put("refs/heads/topic", incoming.toHex());
+                    advertised.put(main.value(), incoming.toHex());
+                    assertThat(selection.wants(advertised)).isEmpty();
+                    local.ref(main.value()).createAt(new VcRevision.Stored(concurrent.toHex()));
+                }
+            }) {
+                assertThatThrownBy(() -> local.fetch(peer, name -> name))
+                        .isInstanceOfSatisfying(GitRefConflictException.class, conflict -> {
+                            assertThat(conflict.update().ref()).isEqualTo(main);
+                            if (failedLookup) {
+                                assertThat(conflict.getSuppressed()).containsExactly(failure);
+                            } else {
+                                assertThat(conflict.actual()).contains(concurrent);
+                            }
+                        });
+                assertThat(local.refs()).isEqualTo(Map.of(main.value(), concurrent.toHex()));
+            }
+        }
+    }
+
     @Test
     void validatesClosureAcrossStoredPacksAndRejectsMissingTree() {
         try (NativeGitRepository repository = repository()) {
@@ -500,8 +543,9 @@ class NativeGitRepositoryTest {
 
         assertThat(results).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
-        assertThatThrownBy(() -> GitOperationException.requireSuccess(results))
-                .isInstanceOf(GitRepositoryConcurrentUpdateException.class);
+        assertThatThrownBy(() -> repository.requireSuccess(results))
+                .isInstanceOfSatisfying(GitRefConflictException.class, conflict ->
+                        assertThat(conflict.update()).isEqualTo(update.refUpdates().getFirst()));
 
         assertThat(repository.refs().get("refs/heads/main")).isEqualTo(versionTwo);
         assertThat(
@@ -552,8 +596,9 @@ class NativeGitRepositoryTest {
 
         assertThat(results).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
-        assertThatThrownBy(() -> GitOperationException.requireSuccess(results))
-                .isInstanceOf(GitRepositoryConcurrentUpdateException.class);
+        assertThatThrownBy(() -> second.requireSuccess(results))
+                .isInstanceOfSatisfying(GitRefConflictException.class, conflict ->
+                        assertThat(conflict.update()).isEqualTo(update.refUpdates().getFirst()));
 
         assertThat(second.refs().get("refs/heads/main")).isEqualTo(versionTwo);
         assertThat(

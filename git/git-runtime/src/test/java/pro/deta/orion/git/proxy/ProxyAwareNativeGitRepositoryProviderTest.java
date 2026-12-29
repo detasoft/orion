@@ -321,7 +321,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
             return null;
         });
 
-        GitOperationException.requireSuccess(repository.publishPack(
+        repository.requireSuccess(repository.publishPack(
                 prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
 
         assertThat(forwarded).hasSize(1);
@@ -353,7 +353,7 @@ class ProxyAwareNativeGitRepositoryProviderTest {
         assertThat(pushes).hasValue(0);
         assertThat(repository.refs()).isEqualTo(initialRefs);
 
-        GitOperationException.requireSuccess(repository.publishPack(
+        repository.requireSuccess(repository.publishPack(
                 prepared.pack(), prepared.refUpdates(), true, GitNativeRepositoryAccessHook.ALLOW_ALL));
         assertThat(pushes).hasValue(1);
     }

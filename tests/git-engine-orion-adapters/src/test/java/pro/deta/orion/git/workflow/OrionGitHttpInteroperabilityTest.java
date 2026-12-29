@@ -234,7 +234,7 @@ class OrionGitHttpInteroperabilityTest {
                 repository.writeObject(
                         pro.deta.orion.git.parser.v2.data.GitObjectType.COMMIT,
                         content.getBytes(StandardCharsets.UTF_8));
-        pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
+        repository.requireSuccess(
                 List.of(repository.updateRef(
                         RefUpdate.fromWire("refs/heads/main", "0".repeat(40), commit.toHex()))));
     }

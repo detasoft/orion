@@ -84,7 +84,7 @@ class GitFileBindingTest {
         List<VcRevision> notifications = observe(store);
         CommitId first = seed(repository, REF);
         CommitId second = file.write(first, bytes("second"), METADATA);
-        GitOperationException.requireSuccess(
+        repository.requireSuccess(
                 List.of(repository.updateRef(RefUpdate.fromWire(REF, second.toHex(), "0".repeat(40)))));
         runtime.awaitEvents();
 
@@ -136,7 +136,7 @@ class GitFileBindingTest {
         assertThatThrownBy(() -> file.write(first, bytes("stale"), METADATA))
                 .isInstanceOf(GitRefConflictException.class);
         assertThat(file.revision()).contains(second);
-        GitOperationException.requireSuccess(
+        repository.requireSuccess(
                 List.of(repository.updateRef(RefUpdate.fromWire(REF, second.toHex(), "0".repeat(40)))));
         assertThatThrownBy(() -> file.write(second, bytes("stale after deletion"), METADATA))
                 .isInstanceOfSatisfying(GitRefConflictException.class,
@@ -210,7 +210,7 @@ class GitFileBindingTest {
                 pro.deta.orion.git.parser.v2.data.GitObjectType.COMMIT,
                 bytes("tree " + tree.toHex() + "\nauthor Test <test@example.invalid> 1 +0000\n"
                         + "committer Test <test@example.invalid> 1 +0000\n\nseed\n"));
-        pro.deta.orion.git.nativestorage.GitOperationException.requireSuccess(
+        repository.requireSuccess(
                 List.of(repository.updateRef(RefUpdate.fromWire(ref, "0".repeat(40), commit.toHex()))));
         return new CommitId(commit.toHex());
     }
