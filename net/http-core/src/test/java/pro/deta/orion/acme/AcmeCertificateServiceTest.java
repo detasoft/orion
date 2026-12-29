@@ -60,6 +60,7 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.cert.CertificateExpiredException;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.Instant;
@@ -382,6 +383,22 @@ class AcmeCertificateServiceTest {
                     null, null, List.of("other.example.test"), null, null, null, null));
 
             assertThat(issuer.lastRequest.domains()).containsExactly("other.example.test");
+        }
+    }
+
+    @Test
+    void reportsExpiredIssuedCertificateAsAnAcmeFailure() throws Exception {
+        try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
+            RecordingIssuer issuer = new RecordingIssuer(false);
+            issuer.before = Instant.now().minus(Duration.ofDays(90));
+            issuer.after = Instant.now().minus(Duration.ofDays(1));
+            AcmeCertificateService service = new AcmeCertificateService(
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
+
+            assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
+                    .isInstanceOf(AcmeCertificateIssueException.class)
+                    .hasCauseInstanceOf(CertificateExpiredException.class);
+            assertThat(service.savedCertificate()).isEmpty();
         }
     }
 
