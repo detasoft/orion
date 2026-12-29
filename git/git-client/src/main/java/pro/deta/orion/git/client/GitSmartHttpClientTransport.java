@@ -4,7 +4,6 @@ import io.netty.buffer.ByteBuf;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -78,15 +77,7 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         URI repositoryUri = validate(remoteUri);
-        credentials.requireKind(GitCredentialKind.NONE, GitCredentialKind.PASSWORD,
-                GitCredentialKind.TOKEN);
-        String username = credentials.username();
-        if (credentials.kind() == GitCredentialKind.PASSWORD
-                && (username.isBlank() || username.indexOf(':') >= 0
-                || username.indexOf('\n') >= 0 || username.indexOf('\r') >= 0)) {
-            throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false,
-                    "Invalid Basic authentication username", null);
-        }
+        credentials.validateHttp(repositoryUri);
         requireConnectTimeout(options);
         HttpClient httpClient = client == null ? defaultClient(
                 options.connectTimeout()) : client;

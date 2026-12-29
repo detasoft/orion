@@ -2,6 +2,7 @@ package pro.deta.orion.git.client;
 
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
+import java.net.URI;
 import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Objects;
@@ -66,6 +67,16 @@ public sealed class GitCredentials implements AutoCloseable permits GitHubGitCre
     synchronized void requireOpen() {
         if (closed) {
             throw new IllegalStateException("Git credentials are closed");
+        }
+    }
+
+    void validateHttp(URI repositoryUri) throws GitClientTransportException {
+        requireKind(GitCredentialKind.NONE, GitCredentialKind.PASSWORD, GitCredentialKind.TOKEN);
+        if (kind == GitCredentialKind.PASSWORD
+                && (username.isBlank() || username.indexOf(':') >= 0
+                || username.indexOf('\n') >= 0 || username.indexOf('\r') >= 0)) {
+            throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED, false,
+                    "Invalid Basic authentication username");
         }
     }
 

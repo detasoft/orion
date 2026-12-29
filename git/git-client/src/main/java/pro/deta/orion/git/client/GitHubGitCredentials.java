@@ -19,6 +19,17 @@ public final class GitHubGitCredentials extends GitCredentials {
         }
     }
 
+    @Override
+    void validateHttp(URI repositoryUri) throws GitClientTransportException {
+        super.validateHttp(repositoryUri);
+        try {
+            requireRepository(repositoryUri);
+        } catch (IllegalArgumentException error) {
+            throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED,
+                    false, error.getMessage(), error);
+        }
+    }
+
     public GitClientTransport transport() {
         requireOpen();
         return new GitSmartHttpClientTransport(null, this, false);

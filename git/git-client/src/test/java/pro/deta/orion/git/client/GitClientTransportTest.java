@@ -35,19 +35,36 @@ class GitClientTransportTest {
 
     @Test
     void rejectsPrivateKeyForHttpBeforeSendingARequest() throws Exception {
-        assertRejectedHttpCredentials(GitCredentialKind.PRIVATE_KEY, "",
+        assertRejectedHttpCredentials(new GitCredentials(GitCredentialKind.PRIVATE_KEY, "", "key".toCharArray()),
                 GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+    }
+
+    @Test
+    void rejectsGitHubTokenBeforeSendingAPlainHttpRequest() throws Exception {
+        assertRejectedHttpCredentials(new GitHubGitCredentials("token".toCharArray()),
+                GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+    }
+
+    @Test
+    void restrictsGitHubTokenToGitHubOverHttps() throws Exception {
+        try (GitCredentials credentials = new GitHubGitCredentials("token".toCharArray())) {
+            credentials.validateHttp(URI.create("https://github.com/org/repo.git"));
+            assertThatThrownBy(() -> credentials.validateHttp(URI.create("https://example.org/org/repo.git")))
+                    .isInstanceOf(GitClientTransportException.class)
+                    .extracting(error -> ((GitClientTransportException) error).kind())
+                    .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+        }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "user:name", "user\nname", "user\rname"})
     void rejectsInvalidBasicUsernameBeforeSendingARequest(String username) throws Exception {
-        assertRejectedHttpCredentials(GitCredentialKind.PASSWORD, username,
+        assertRejectedHttpCredentials(new GitCredentials(GitCredentialKind.PASSWORD, username, "pw".toCharArray()),
                 GitClientFailure.Kind.AUTHENTICATION_FAILED);
     }
 
     private static void assertRejectedHttpCredentials(
-            GitCredentialKind kind, String username, GitClientFailure.Kind expected) throws Exception {
+            GitCredentials credentials, GitClientFailure.Kind expected) throws Exception {
         AtomicInteger requests = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/repository.git", exchange -> {
@@ -56,7 +73,7 @@ class GitClientTransportTest {
             exchange.close();
         });
         server.start();
-        try (GitCredentials credentials = new GitCredentials(kind, username, "secret".toCharArray())) {
+        try (credentials) {
             GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null, credentials, Set.of());
             assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
                     uri(server), GitClientOptions.defaults()))
