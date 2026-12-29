@@ -1,5 +1,6 @@
 package pro.deta.orion.git.sync;
 
+import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -17,7 +18,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitTcpClientTransport;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -215,7 +215,7 @@ class SmartHttpGitRemoteGatewayTest {
         GitTcpClientTransport transport = new GitTcpClientTransport();
         GitClientRepository peer = new GitClientRepository(
                 URI.create(remote.uri()), transport, GitClientOptions.defaults());
-        return new SmartHttpGitRemoteGateway(peer, GitCredentials.none());
+        return new SmartHttpGitRemoteGateway(peer, Credentials.none());
     }
 
     private NativeGitRepository nativeRepository(Path directory) throws Exception {

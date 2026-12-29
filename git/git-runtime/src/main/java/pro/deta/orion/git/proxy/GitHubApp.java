@@ -1,10 +1,10 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.GitHubAppCredentials;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitHubAppGitCredentials;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 
 import java.io.IOException;
@@ -22,7 +22,7 @@ import java.util.Locale;
 
 /** GitHub.com installation token source, called once per Git connection. */
 record GitHubApp(long appId, long installationId, String privateKey,
-        BootstrapSecretResolver secrets) implements GitCredentials.Source<char[]> {
+        BootstrapSecretResolver secrets) implements Credentials.Source<char[]> {
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
@@ -32,8 +32,8 @@ record GitHubApp(long appId, long installationId, String privateKey,
         }
     }
 
-    GitHubAppGitCredentials credentials() {
-        return new GitHubAppGitCredentials(this);
+    GitHubAppCredentials credentials() {
+        return new GitHubAppCredentials(this);
     }
 
     @Override

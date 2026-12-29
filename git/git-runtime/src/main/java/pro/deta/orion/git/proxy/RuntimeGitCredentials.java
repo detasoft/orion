@@ -1,52 +1,40 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.HttpCredentials;
+import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.credentials.Credentials.Source;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
-import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitCredentials.Source;
-import pro.deta.orion.git.client.HttpGitCredentials;
-import pro.deta.orion.git.client.SshGitCredentials;
-import pro.deta.orion.keymaterial.KeyMaterialEntry;
-import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialPurpose;
-import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 
 import java.net.URI;
-import java.security.GeneralSecurityException;
-import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /** Git credentials whose secrets are read from Orion sources on every connection. */
 public final class RuntimeGitCredentials {
     private RuntimeGitCredentials() {}
 
-    public static HttpGitCredentials token(Map<String, String> environment, String reference) {
-        return HttpGitCredentials.token(new ReferencedSecret(new BootstrapSecretResolver(environment), reference));
+    public static HttpCredentials token(Map<String, String> environment, String reference) {
+        return HttpCredentials.token(new ReferencedSecret(new BootstrapSecretResolver(environment), reference));
     }
 
-    public static SshGitCredentials sshKey(Map<String, String> environment, String reference, Set<String> knownHosts) {
-        return SshGitCredentials.privateKey(
+    public static SshCredentials sshKey(Map<String, String> environment, String reference, Set<String> knownHosts) {
+        return SshCredentials.privateKey(
                 new ReferencedSecret(new BootstrapSecretResolver(environment), reference), trustedKeys(knownHosts));
     }
 
-    public static SshGitCredentials sshPassword(Map<String, String> environment, String reference,
+    public static SshCredentials sshPassword(Map<String, String> environment, String reference,
             Set<String> knownHosts) {
-        return SshGitCredentials.password(
+        return SshCredentials.password(
                 new ReferencedSecret(new BootstrapSecretResolver(environment), reference), trustedKeys(knownHosts));
     }
 
-    public static SshGitCredentials kms(OrionKeyMaterial material, KeyMaterialId key, Set<String> knownHosts) {
-        return SshGitCredentials.keyPair(new NamedKey(Objects.requireNonNull(material), Objects.requireNonNull(key)),
-                trustedKeys(knownHosts));
-    }
-
-    static GitCredentials bootstrap(GitUrl remote, BootstrapSourceConfig config, BootstrapSecretResolver resolver) {
+    static Credentials bootstrap(GitUrl remote, BootstrapSourceConfig config, BootstrapSecretResolver resolver) {
         URI uri = remote.remoteUri();
         String scheme = uri.getScheme();
         Map<String, String> auth = config.getAuth();
@@ -73,21 +61,21 @@ public final class RuntimeGitCredentials {
         return credentials(kind, scheme, username, secret, knownHosts);
     }
 
-    static GitCredentials persistent(GitProxyBinding binding, OrionDocument.SystemConfiguration system,
+    static Credentials persistent(GitProxyBinding binding, OrionDocument.SystemConfiguration system,
             Source<char[]> secret) {
         return credentials(binding.credentialKind(system), binding.upstream(system).getScheme(),
                 binding.username(system).orElse(""), secret, binding.knownHosts(system));
     }
 
-    private static GitCredentials credentials(GitCredentialKind kind, String scheme, String username,
+    private static Credentials credentials(GitCredentialKind kind, String scheme, String username,
             Source<char[]> secret, Set<String> knownHosts) {
         boolean ssh = "ssh".equals(scheme);
         return switch (kind) {
-            case NONE -> GitCredentials.none();
-            case TOKEN -> HttpGitCredentials.token(secret);
-            case PASSWORD -> ssh ? SshGitCredentials.password(secret, knownHosts)
-                    : HttpGitCredentials.basic(username, secret);
-            case PRIVATE_KEY -> SshGitCredentials.privateKey(secret, knownHosts);
+            case NONE -> Credentials.none();
+            case TOKEN -> HttpCredentials.token(secret);
+            case PASSWORD -> ssh ? SshCredentials.password(secret, knownHosts)
+                    : HttpCredentials.basic(username, secret);
+            case PRIVATE_KEY -> SshCredentials.privateKey(secret, knownHosts);
         };
     }
 
@@ -107,18 +95,7 @@ public final class RuntimeGitCredentials {
         }
     }
 
-    private record NamedKey(OrionKeyMaterial material, KeyMaterialId key) implements Source<KeyPair> {
-        @Override
-        public KeyPair get() throws GeneralSecurityException {
-            KeyMaterialEntry entry = material.read(material.resolve(key));
-            if (!entry.purposes().contains(KeyMaterialPurpose.SSH_CLIENT)) {
-                throw new GeneralSecurityException("Key is not authorized for SSH_CLIENT: " + entry.id());
-            }
-            return entry.keyPair();
-        }
-    }
-
-    private static GitCredentials parseGitHubApp(Map<String, String> auth, BootstrapSecretResolver resolver) {
+    private static Credentials parseGitHubApp(Map<String, String> auth, BootstrapSecretResolver resolver) {
         if (!auth.keySet().equals(Set.of("type", "appId", "installationId", "privateKey"))) {
             throw new IllegalArgumentException("GitHub App requires only type, appId, installationId and privateKey");
         }

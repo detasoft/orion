@@ -1,7 +1,7 @@
 package pro.deta.orion.git.sync;
 
+import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.git.client.GitClientException;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -21,9 +21,9 @@ public final class SmartHttpGitRemoteGateway implements GitRemoteGateway {
     private static final String HEAD_PREFIX = "refs/heads/";
     private static final String TRACKING_PREFIX = "refs/remotes/upstream/";
     private final GitRepository peer;
-    private final GitCredentials credentials;
+    private final Credentials credentials;
 
-    SmartHttpGitRemoteGateway(GitRepository peer, GitCredentials credentials) {
+    SmartHttpGitRemoteGateway(GitRepository peer, Credentials credentials) {
         this.peer = Objects.requireNonNull(peer);
         this.credentials = Objects.requireNonNull(credentials);
     }

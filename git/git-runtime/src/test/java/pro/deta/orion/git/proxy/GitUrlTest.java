@@ -1,10 +1,11 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.HttpCredentials;
+import pro.deta.orion.credentials.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
-import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.net.URI;
 import java.nio.file.Files;
@@ -24,7 +25,7 @@ class GitUrlTest {
         return GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
     }
 
-    private GitCredentials credentials(BootstrapSourceConfig config) {
+    private Credentials credentials(BootstrapSourceConfig config) {
         return RuntimeGitCredentials.bootstrap(parse(config), config, secrets);
     }
 
@@ -86,8 +87,8 @@ class GitUrlTest {
         assertThat(location.remoteUri()).isEqualTo(
                 URI.create("https://example.test/team/orion.git"));
         assertThat(location.refName()).isEqualTo("refs/heads/configuration");
-        try (GitCredentials credentials = credentials(config)) {
-            assertThat(credentials.kind()).isEqualTo(GitCredentialKind.TOKEN);
+        try (Credentials credentials = credentials(config)) {
+            assertThat(credentials).isInstanceOf(HttpCredentials.class);
             credentials.validate(location.remoteUri());
         }
     }
@@ -105,9 +106,9 @@ class GitUrlTest {
     @Test
     void acceptsFileTransportWithoutCredential() throws Exception {
         BootstrapSourceConfig file = config("git+file:///srv/git/config.git", fileAuth());
-        try (GitCredentials credentials = credentials(file)) {
+        try (Credentials credentials = credentials(file)) {
             assertThat(credentials(file)).isEqualTo(credentials);
-            assertThat(credentials.kind()).isEqualTo(GitCredentialKind.NONE);
+            assertThat(credentials).isInstanceOf(Credentials.Anonymous.class);
         }
     }
 
@@ -193,13 +194,13 @@ class GitUrlTest {
     @Test
     void parsesSupportedNetworkCredentialKinds() throws Exception {
         String ssh = "git+ssh://git@example.test/repo.git";
-        try (GitCredentials http = credentials(config("git+http://example.test/repo.git",
+        try (Credentials http = credentials(config("git+http://example.test/repo.git",
                      auth("password", "env:HTTP_PASSWORD", "credentialUsername", "orion")));
-             GitCredentials password = credentials(config(ssh, auth("password", "env:SSH_PASSWORD")));
-             GitCredentials key = credentials(config(ssh, auth("private-key", "env:SSH_KEY")))) {
-            assertThat(http.username()).isEqualTo("orion");
-            assertThat(password.kind()).isEqualTo(GitCredentialKind.PASSWORD);
-            assertThat(key.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
+             Credentials password = credentials(config(ssh, auth("password", "env:SSH_PASSWORD")));
+             Credentials key = credentials(config(ssh, auth("private-key", "env:SSH_KEY")))) {
+            assertThat(http).isInstanceOf(HttpCredentials.class);
+            assertThat(((SshCredentials) password).usesPassword()).isTrue();
+            assertThat(((SshCredentials) key).usesPassword()).isFalse();
         }
     }
 

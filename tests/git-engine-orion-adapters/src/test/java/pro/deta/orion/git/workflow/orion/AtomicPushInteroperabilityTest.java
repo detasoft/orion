@@ -1,5 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
+import pro.deta.orion.credentials.Credentials;
 import org.apache.sshd.client.SshClient;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -7,7 +8,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
@@ -66,8 +66,8 @@ class AtomicPushInteroperabilityTest {
             }
             GitClientTransport transport = switch (scheme) {
                 case GIT -> new GitTcpClientTransport();
-                case HTTP -> new GitSmartHttpClientTransport(null, GitCredentials.none(), true);
-                case SSH -> new GitSshClientTransport(ssh, GitCredentials.none());
+                case HTTP -> new GitSmartHttpClientTransport(null, Credentials.none(), true);
+                case SSH -> new GitSshClientTransport(ssh, Credentials.none());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
             String first = commit(source, "first");

@@ -1,9 +1,9 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.GitHubCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.client.GitHubGitCredentials;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -12,6 +12,7 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -26,7 +27,7 @@ class GitRepositoryFactoryTest {
 
     @Test
     void createsLocalAndGitHubRepositoriesAndClosesTheToken(@TempDir Path root) {
-        GitHubGitCredentials auth = new GitHubGitCredentials("token".toCharArray());
+        GitHubCredentials auth = new GitHubCredentials("token".toCharArray());
         try (GitRepositoryFactory factory = new GitRepositoryFactory(events)) {
             String url = "local:" + root.resolve("demo");
             NativeGitRepository local = factory.create(url).valueOrFailure("create");
@@ -36,9 +37,10 @@ class GitRepositoryFactoryTest {
             GitRepository peer = factory.create("https://github.com/acme/demo.git", auth)
                     .valueOrFailure("GitHub");
             assertThat(peer).isNotNull();
-            assertThat(auth.transport()).isNotNull();
+            auth.validate(URI.create("https://github.com/acme/demo.git"));
         }
-        assertThatThrownBy(auth::transport).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> auth.validate(URI.create("https://github.com/acme/demo.git")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

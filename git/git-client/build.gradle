@@ -1,7 +1,5 @@
 dependencies {
-    api project(':connectors:bc')
-    compileOnly project(':core:common-runtime')
-    testImplementation project(':core:common-runtime')
+    api project(':core:common')
     api project(':git:git-parser')
     api 'org.apache.sshd:sshd-core'
     testImplementation project(':tests:git-engine-test-support')

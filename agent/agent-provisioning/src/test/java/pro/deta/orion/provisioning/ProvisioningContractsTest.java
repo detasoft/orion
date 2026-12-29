@@ -1,5 +1,6 @@
 package pro.deta.orion.provisioning;
 
+import pro.deta.orion.credentials.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.agent.protocol.AgentGeneration;
@@ -29,7 +30,7 @@ class ProvisioningContractsTest {
         SshCredentials credentials = new SshCredentials(client);
 
         assertThat(endpoint.host()).isEqualTo("host.example");
-        assertThat(credentials.keyPair()).isNotSameAs(client);
+        assertThat(credentials.supports(URI.create("ssh://orion@host.example"))).isTrue();
         assertThatThrownBy(() -> new SshEndpoint("host\nname", 22, "orion", host.getPublic()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SshEndpoint("host", 0, "orion", host.getPublic()))

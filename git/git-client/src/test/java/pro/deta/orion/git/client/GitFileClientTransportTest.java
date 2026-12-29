@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.credentials.Credentials;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -101,7 +102,7 @@ class GitFileClientTransportTest {
     @Test
     void remoteTransportDispatchesFileUris() throws Exception {
         Path bare = createRepository("dispatch");
-        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.FILE, null, GitCredentials.none());
+        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none());
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                 bare.toUri(), transport, GitClientOptions.defaults())

@@ -5,5 +5,5 @@ dependencies {
     api project(':core:common-runtime')
     api project(':core:bootstrap-configuration')
     api 'commons-io:commons-io'
-    api 'org.apache.sshd:sshd-common'
+    api 'org.apache.sshd:sshd-core'
 }

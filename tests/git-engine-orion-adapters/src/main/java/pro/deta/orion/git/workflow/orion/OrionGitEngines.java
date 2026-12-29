@@ -1,9 +1,9 @@
 package pro.deta.orion.git.workflow.orion;
 
+import pro.deta.orion.credentials.Credentials;
 import org.apache.sshd.client.SshClient;
 import pro.deta.orion.git.client.GitClientTransportException;
 import pro.deta.orion.git.client.GitClientTransportSession;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
@@ -42,7 +42,7 @@ public final class OrionGitEngines {
 
     public static GitClient httpClient() {
         return new OrionGitClient(new GitSmartHttpClientTransport(
-                null, GitCredentials.none(), true));
+                null, Credentials.none(), true));
     }
 
     public static GitClient sshClient() {
@@ -53,7 +53,7 @@ public final class OrionGitEngines {
             try {
                 GitClientTransportSession delegate =
                         new GitSshClientTransport(
-                                client, GitCredentials.none()).open(service, uri, options);
+                                client, Credentials.none()).open(service, uri, options);
                 return new GitClientTransportSession() {
                     @Override
                     public BufferedByteInputV2 input() {

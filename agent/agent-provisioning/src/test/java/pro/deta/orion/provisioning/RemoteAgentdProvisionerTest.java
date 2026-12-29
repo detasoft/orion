@@ -1,5 +1,6 @@
 package pro.deta.orion.provisioning;
 
+import pro.deta.orion.credentials.SshCredentials;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

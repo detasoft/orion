@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.junit.jupiter.api.Test;
@@ -7,7 +8,6 @@ import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitSshClientTransport;
 
 import java.io.IOException;
@@ -38,7 +38,7 @@ class BootstrapGitProxyExceptionTest {
     @Test
     void preservesTheRejectedSshHostKeyInTheCauseChain() throws Exception {
         try (SshServer server = SshServer.setUpDefaultServer();
-             GitCredentials credentials = GitCredentials.none()) {
+             Credentials credentials = Credentials.none()) {
             server.setHost("127.0.0.1");
             server.setPort(0);
             server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider());

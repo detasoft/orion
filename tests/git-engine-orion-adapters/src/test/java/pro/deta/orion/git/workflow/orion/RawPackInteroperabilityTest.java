@@ -1,5 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
+import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import org.apache.sshd.client.SshClient;
@@ -11,7 +12,6 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitTcpClientTransport;
@@ -77,8 +77,8 @@ class RawPackInteroperabilityTest {
             }
             GitClientTransport transport = switch (scheme) {
                 case GIT -> new GitTcpClientTransport();
-                case HTTP -> new GitSmartHttpClientTransport(null, GitCredentials.none(), true);
-                case SSH -> new GitSshClientTransport(ssh, GitCredentials.none());
+                case HTTP -> new GitSmartHttpClientTransport(null, Credentials.none(), true);
+                case SSH -> new GitSshClientTransport(ssh, Credentials.none());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
             source.writeFile("README.md", "initial\n");

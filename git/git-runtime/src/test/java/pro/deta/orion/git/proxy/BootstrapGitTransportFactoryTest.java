@@ -1,10 +1,11 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.HttpCredentials;
+import pro.deta.orion.credentials.SshCredentials;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.HttpGitCredentials;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientResult;
 import pro.deta.orion.git.client.GitClientRepository;
@@ -73,7 +74,7 @@ class BootstrapGitTransportFactoryTest {
             GitUrl location = url(source);
             char[] password = "password".toCharArray();
             BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                    HttpGitCredentials.basic("orion", () -> password));
+                    HttpCredentials.basic("orion", () -> password));
             IOException failure = new IOException("operation failed");
             BootstrapGitTransportFactory.TransportOperation<Void> operation = (selected, transport) -> {
                 assertThat(new GitClientRepository(uri, transport, GitClientOptions.defaults())
@@ -123,7 +124,7 @@ class BootstrapGitTransportFactoryTest {
         GitUrl location = url(source);
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of("SSH_PASSWORD", "password-value"));
-        assertThat(factory.credentials().knownHosts()).containsExactlyInAnyOrder(first, second);
+        assertThat(((SshCredentials) factory.credentials()).knownHosts()).containsExactlyInAnyOrder(first, second);
     }
 
     @Test

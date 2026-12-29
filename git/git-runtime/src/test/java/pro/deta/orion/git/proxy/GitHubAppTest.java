@@ -1,12 +1,12 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.GitHubAppCredentials;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
-import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -80,15 +80,14 @@ class GitHubAppTest {
 
     @Test
     void limitsInstallationCredentialsToTheConfiguredGitHubConnection() {
-        GitCredentials original = location(URL, "42", "env:APP_KEY");
-        assertThat(original.kind()).isEqualTo(GitCredentialKind.PASSWORD);
-        assertThat(original.username()).isEqualTo("x-access-token");
+        Credentials original = location(URL, "42", "env:APP_KEY");
+        assertThat(original).isInstanceOf(GitHubAppCredentials.class);
         assertThat(original).isEqualTo(location(URL, "42", "env:APP_KEY"))
                 .isNotEqualTo(location(URL, "43", "env:APP_KEY"));
         assertThatThrownBy(() -> location("git+https://github.com.example.org/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("HTTPS repository on github.com");
+                .hasMessageContaining("GitHubAppCredentials");
         assertThatThrownBy(() -> location("git+http://github.com/team/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("HTTPS repository on github.com");
+                .hasMessageContaining("GitHubAppCredentials");
         assertThatThrownBy(() -> location(URL, "42", "inline-key"))
                 .hasMessage("GitHub App private key must use env: or file:");
         assertThatThrownBy(() -> location(URL, "0", "env:APP_KEY")).hasMessageContaining("positive");
@@ -96,13 +95,13 @@ class GitHubAppTest {
 
     private final BootstrapSecretResolver resolver = new BootstrapSecretResolver(Map.of());
 
-    private GitCredentials location(String url, String installation, String key) {
+    private Credentials location(String url, String installation, String key) {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation(url);
         config.setAuth(Map.of("type", "github-app", "appId", "17", "installationId", installation,
                 "privateKey", key));
         GitUrl location = GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
-        GitCredentials credentials = RuntimeGitCredentials.bootstrap(location, config, resolver);
+        Credentials credentials = RuntimeGitCredentials.bootstrap(location, config, resolver);
         credentials.validate(location.remoteUri());
         return credentials;
     }

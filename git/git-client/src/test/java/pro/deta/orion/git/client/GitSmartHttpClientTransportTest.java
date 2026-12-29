@@ -1,5 +1,7 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.HttpCredentials;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.jgit.api.Git;
@@ -21,7 +23,6 @@ import java.net.URI;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.http.HttpClient;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,17 +43,6 @@ class GitSmartHttpClientTransportTest {
             "1111111111111111111111111111111111111111";
     private static final String NEW_ID =
             "2222222222222222222222222222222222222222";
-
-    @Test
-    void clearsBasicAuthenticationBytesAfterEncodingTheRemainingBuffer() {
-        byte[] bytes = "skipuser:password".getBytes(StandardCharsets.UTF_8);
-        ByteBuffer credentials = ByteBuffer.wrap(bytes);
-        credentials.position(4);
-
-        assertThat(GitSmartHttpClientTransport.basicAuthorization(credentials))
-                .isEqualTo("Basic dXNlcjpwYXNzd29yZA==");
-        assertThat(bytes).containsOnly((byte) 0);
-    }
 
     @Test
     void fetchesAndPushesAgainstCanonicalGitHttpBackend(
@@ -130,7 +120,7 @@ class GitSmartHttpClientTransportTest {
         })) {
             AtomicInteger tokens = new AtomicInteger();
             GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null,
-                    HttpGitCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()));
+                    HttpCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()));
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
@@ -209,7 +199,7 @@ class GitSmartHttpClientTransportTest {
                     HttpClient.newBuilder()
                             .connectTimeout(GitClientOptions.defaults().connectTimeout())
                             .build(),
-                    HttpGitCredentials.token("secret".toCharArray()),
+                    HttpCredentials.token("secret".toCharArray()),
                     true);
 
             GitClientResult<GitRemoteAdvertisement> result =
@@ -320,7 +310,7 @@ class GitSmartHttpClientTransportTest {
     @Test
     void rejectsInjectedClientWithoutConnectTimeout() {
         GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(
-                HttpClient.newHttpClient(), GitCredentials.none(), true);
+                HttpClient.newHttpClient(), Credentials.none(), true);
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(
@@ -344,7 +334,7 @@ class GitSmartHttpClientTransportTest {
                 advertisement(GitClientService.UPLOAD_PACK.command()));
         try (KeepAlivePeer peer = new KeepAlivePeer(body)) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(
-                    null, GitCredentials.none(), true);
+                    null, Credentials.none(), true);
             GitClientTransportSession session = transport.open(
                     GitClientService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults());
             try (session) {
@@ -363,7 +353,7 @@ class GitSmartHttpClientTransportTest {
         try (KeepAlivePeer peer = new KeepAlivePeer(
                 "invalid advertisement".getBytes(StandardCharsets.US_ASCII))) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(
-                    null, GitCredentials.none(), true);
+                    null, Credentials.none(), true);
 
             assertThatThrownBy(() -> transport.open(
                     GitClientService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults()))
@@ -401,7 +391,7 @@ class GitSmartHttpClientTransportTest {
             }
         })) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(
-                    null, GitCredentials.none(), true);
+                    null, Credentials.none(), true);
             GitClientOptions options = new GitClientOptions(
                     GitClientOptions.defaults().connectTimeout(), Duration.ofMillis(300),
                     Duration.ofSeconds(2), Duration.ofSeconds(10), 1);
@@ -431,7 +421,7 @@ class GitSmartHttpClientTransportTest {
              HttpClient client = HttpClient.newBuilder()
                      .connectTimeout(GitClientOptions.defaults().connectTimeout()).build()) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(
-                    client, GitCredentials.none(), true);
+                    client, Credentials.none(), true);
             assertThatThrownBy(() -> transport.open(
                     GitClientService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class);
@@ -515,7 +505,7 @@ class GitSmartHttpClientTransportTest {
                         .connectTimeout(GitClientOptions.defaults().connectTimeout())
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .build(),
-                GitCredentials.none(),
+                Credentials.none(),
                 allowHttp);
     }
 

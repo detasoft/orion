@@ -1,5 +1,6 @@
 package pro.deta.orion.git.sync;
 
+import pro.deta.orion.credentials.Credentials;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectInserter;
@@ -11,7 +12,6 @@ import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
@@ -153,7 +153,7 @@ class SmartHttpGitRemoteGatewayClosureTest {
         };
         GitClientRepository peer = new GitClientRepository(
                 URI.create("git://upstream/repository"), transport, GitClientOptions.defaults());
-        return new SmartHttpGitRemoteGateway(peer, GitCredentials.none());
+        return new SmartHttpGitRemoteGateway(peer, Credentials.none());
     }
 
     private record Entry(GitObjectType type, byte[] content) {

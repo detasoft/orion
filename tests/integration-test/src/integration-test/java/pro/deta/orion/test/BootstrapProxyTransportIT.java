@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.credentials.SshCredentials;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;
@@ -16,7 +17,6 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
-import pro.deta.orion.git.client.SshGitCredentials;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.proxy.RuntimeGitCredentials;
@@ -91,7 +91,7 @@ class BootstrapProxyTransportIT {
                 hosts.add(PublicKeyEntry.toString(host.getPublic()));
             }
 
-            SshGitCredentials credentials = RuntimeGitCredentials.kms(
+            SshCredentials credentials = SshCredentials.kms(
                     material, new KeyMaterialId("deploy", 0), hosts);
             String url = "ssh://root@localhost:" + upstream.sshPort() + "/bootstrap-inputs.git";
             GitRepository peer = factory.create(url, credentials).valueOrFailure("create SSH peer");
@@ -133,7 +133,7 @@ class BootstrapProxyTransportIT {
 
             String other = PublicKeyEntry.toString(
                     KeyPairGenerator.getInstance("RSA").generateKeyPair().getPublic());
-            SshGitCredentials wrongHost = RuntimeGitCredentials.sshKey(environment, key, Set.of(other));
+            SshCredentials wrongHost = RuntimeGitCredentials.sshKey(environment, key, Set.of(other));
             NativeGitRepository untrusted = factory.createProxy(url, wrongHost)
                     .valueOrFailure("create untrusted proxy");
             repositories.register("untrusted", untrusted);

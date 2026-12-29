@@ -1,10 +1,8 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.SshCredentials;
 import org.apache.sshd.client.SshClient;
-import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
-import org.bouncycastle.openssl.PEMKeyPair;
-import org.bouncycastle.openssl.PEMParser;
-import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
 import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.future.OpenFuture;
@@ -16,20 +14,13 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
-import java.io.CharArrayReader;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.SocketAddress;
 import java.net.URI;
 import java.util.Set;
 import java.security.PublicKey;
-import java.security.KeyFactory;
-import java.security.KeyPair;
-import java.security.PrivateKey;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.spec.RSAPublicKeySpec;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -41,12 +32,12 @@ public final class GitSshClientTransport implements GitClientTransport {
     private static final int DEFAULT_PORT = 22;
 
     private final SshClient client;
-    private final GitCredentials credentials;
+    private final Credentials credentials;
     private final ServerKeyVerifier hostKeyVerifier;
 
     public GitSshClientTransport(
             SshClient client,
-            GitCredentials credentials) {
+            Credentials credentials) {
         this(Objects.requireNonNull(client, "client"), credentials, null);
     }
 
@@ -55,18 +46,18 @@ public final class GitSshClientTransport implements GitClientTransport {
      */
     public static GitSshClientTransport strictKnownHosts(
             Set<String> knownHosts,
-            GitCredentials credentials) {
+            Credentials credentials) {
         Set<String> keys = GitProxyBinding.canonicalKnownHosts(knownHosts);
         return verifyingHostKeys((session, address, key) -> keys.contains(PublicKeyEntry.toString(key)), credentials);
     }
 
-    public static GitSshClientTransport verifyingHostKeys(ServerKeyVerifier verifier, GitCredentials credentials) {
+    public static GitSshClientTransport verifyingHostKeys(ServerKeyVerifier verifier, Credentials credentials) {
         return new GitSshClientTransport(null, credentials, Objects.requireNonNull(verifier, "verifier"));
     }
 
     private GitSshClientTransport(
             SshClient client,
-            GitCredentials credentials,
+            Credentials credentials,
             ServerKeyVerifier hostKeyVerifier) {
         this.client = client;
         this.credentials = Objects.requireNonNull(credentials, "credentials");
@@ -81,7 +72,7 @@ public final class GitSshClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         Remote remote = validate(remoteUri);
-        credentials.validateFor(remoteUri);
+        GitClientTransport.checkCredentials(remoteUri, credentials);
         Attempt attempt = newAttempt();
         ClientSession session = null;
         ClientChannel channel = null;
@@ -92,8 +83,6 @@ public final class GitSshClientTransport implements GitClientTransport {
             session = connect.verify().getSession();
             try {
                 authenticate(session, options.connectTimeout());
-            } catch (GitClientTransportException error) {
-                throw error;
             } catch (AuthenticationTimeoutException error) {
                 throw new SshTimeoutException(error);
             } catch (IOException error) {
@@ -110,10 +99,6 @@ public final class GitSshClientTransport implements GitClientTransport {
             open.verify();
             return GitTimedTransportSession.wrap(
                     new SshSession(session, channel, attempt.ownedClient()), options);
-        } catch (GitClientTransportException error) {
-            closeAfterFailure(channel, session, error);
-            stopAfterFailure(attempt, error);
-            throw error;
         } catch (AuthenticationException error) {
             closeAfterFailure(channel, session, error);
             stopAfterFailure(attempt, error);
@@ -156,47 +141,13 @@ public final class GitSshClientTransport implements GitClientTransport {
     }
 
     private void authenticate(ClientSession session, Duration timeout) throws IOException {
-        char[] secret = credentials.copyCharacters();
-        try {
-            switch (credentials.kind()) {
-                case NONE -> { }
-                case PASSWORD -> session.addPasswordIdentity(new String(secret));
-                case PRIVATE_KEY -> {
-                    KeyPair key = ((SshGitCredentials) credentials).keyPair();
-                    session.addPublicKeyIdentity(key != null ? key : parseKeyPair(secret));
-                }
-                default -> throw new IllegalStateException("Unsupported SSH credential kind");
-            }
-        } finally {
-            Arrays.fill(secret, '\0');
-        }
+        if (credentials instanceof SshCredentials ssh) ssh.configure(session);
         var authentication = session.auth();
         if (!authentication.await(timeout)) {
             authentication.cancel();
             throw new AuthenticationTimeoutException();
         }
         authentication.verify();
-    }
-
-    private static KeyPair parseKeyPair(char[] secret) throws IOException {
-        try (PEMParser parser = new PEMParser(new CharArrayReader(secret))) {
-            Object parsed = parser.readObject();
-            JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
-            if (parsed instanceof PEMKeyPair keyPair) {
-                return converter.getKeyPair(keyPair);
-            }
-            if (parsed instanceof PrivateKeyInfo keyInfo) {
-                PrivateKey privateKey = converter.getPrivateKey(keyInfo);
-                if (privateKey instanceof RSAPrivateCrtKey rsa) {
-                    RSAPublicKeySpec publicSpec = new RSAPublicKeySpec(
-                            rsa.getModulus(), rsa.getPublicExponent());
-                    return new KeyPair(KeyFactory.getInstance("RSA").generatePublic(publicSpec), privateKey);
-                }
-            }
-        } catch (Exception error) {
-            throw new IOException("Invalid SSH private key");
-        }
-        throw new IOException("Unsupported SSH private key");
     }
 
     private static final class AuthenticationTimeoutException extends IOException {

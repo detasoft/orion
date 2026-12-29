@@ -1,13 +1,13 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.SshCredentials;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.fileapi.GitFile;
@@ -33,7 +33,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -76,7 +75,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
     private record StorageKey(String location, GitStorageCredentials credentials) {}
 
     private final ConcurrentMap<StorageKey, GitStorage> stores = new ConcurrentHashMap<>();
-    private final Queue<GitCredentials> owned = new ConcurrentLinkedQueue<>();
+    private final Queue<Credentials> owned = new ConcurrentLinkedQueue<>();
     private final ConcurrentMap<Object, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
@@ -140,17 +139,11 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     /** Creates a direct peer without contacting the remote. The factory takes ownership of the credentials on success. */
-    public Result<GitRepository> create(String url, GitCredentials credentials) {
+    public Result<GitRepository> create(String url, Credentials credentials) {
         Objects.requireNonNull(credentials, "credentials");
         return operation(() -> {
             URI uri = GitUrl.parseUri(url);
-            requireTrust(uri, credentials);
-            GitTransportScheme scheme;
-            try {
-                scheme = GitTransportScheme.from(uri);
-            } catch (GitClientTransportException unsupported) {
-                throw new IllegalArgumentException(unsupported.getMessage(), unsupported);
-            }
+            GitTransportScheme scheme = requireTrust(uri, credentials);
             GitRepository peer = new GitClientRepository(uri,
                     GitClientTransport.forScheme(scheme, null, credentials), GitClientOptions.defaults());
             owned.add(credentials);
@@ -159,11 +152,11 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     public Result<NativeGitRepository> createProxy(String url) {
-        return createProxy(url, GitCredentials.none());
+        return createProxy(url, Credentials.none());
     }
 
     /** Creates a proxy without contacting the remote. The factory takes ownership of the credentials on success. */
-    public Result<NativeGitRepository> createProxy(String url, GitCredentials credentials) {
+    public Result<NativeGitRepository> createProxy(String url, Credentials credentials) {
         Objects.requireNonNull(credentials, "credentials");
         return operation(() -> {
             GitUrl remote = canonicalFile(GitUrl.proxy(GitUrl.parseUri(url)));
@@ -274,7 +267,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
             GitUrl remote = directory ? configurationDirectory(location, refName, allowMissing)
                     : canonicalFile(GitUrl.parse(location, refName));
             refName = remote.refName();
-            GitCredentials credentials = RuntimeGitCredentials.bootstrap(remote, source, secrets);
+            Credentials credentials = RuntimeGitCredentials.bootstrap(remote, source, secrets);
             ProxyNativeGitRepository proxy = sharedProxy(id, remote, credentials, repositories);
             if (proxy == null) {
                 String cache = id.fixedCache() != null ? id.fixedCache() : proxyName(remote, "yaml-");
@@ -330,7 +323,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     private static ProxyNativeGitRepository sharedProxy(
-            BootstrapSource id, GitUrl remote, GitCredentials credentials, GitRepositories repositories) {
+            BootstrapSource id, GitUrl remote, Credentials credentials, GitRepositories repositories) {
         if (id.fixedCache() != null) return null;
         NativeGitRepository configuration = repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
         if (!(configuration instanceof ProxyNativeGitRepository proxy) || !proxy.location().equals(remote)) {
@@ -342,17 +335,19 @@ public final class GitRepositoryFactory implements AutoCloseable {
         return proxy;
     }
 
-    private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, GitCredentials credentials) {
+    private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, Credentials credentials) {
         requireTrust(remote.remoteUri(), credentials);
         return new BootstrapGitTransportFactory(credentials);
     }
 
     /** Checks the address and SSH host trust before any secret is read. */
-    private static void requireTrust(URI uri, GitCredentials credentials) {
-        credentials.validate(uri);
-        if ("ssh".equalsIgnoreCase(uri.getScheme()) && credentials.knownHosts().isEmpty()) {
+    private static GitTransportScheme requireTrust(URI uri, Credentials credentials) {
+        GitTransportScheme scheme = GitClientTransport.validateRemote(uri, credentials);
+        if (scheme == GitTransportScheme.SSH && (!(credentials instanceof SshCredentials ssh)
+                || ssh.knownHosts().isEmpty())) {
             throw new IllegalArgumentException("SSH requires a trusted host key");
         }
+        return scheme;
     }
 
     private static void checkFile(BootstrapSource id, GitRef ref, String path, boolean allowMissing) {

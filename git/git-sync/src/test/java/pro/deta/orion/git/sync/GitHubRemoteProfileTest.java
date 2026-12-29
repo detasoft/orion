@@ -1,5 +1,6 @@
 package pro.deta.orion.git.sync;
 
+import pro.deta.orion.credentials.GitHubCredentials;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -8,17 +9,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.ConfigurationScope;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecretReference;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.OrganizationId;
 import pro.deta.orion.schema.orion.v2.OrionDocument;
 import pro.deta.orion.schema.orion.v2.RemoteAlias;
@@ -33,22 +30,15 @@ import pro.deta.orion.schema.orion.v2.TeamId;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class GitHubRemoteProfileTest {
     @org.junit.jupiter.api.extension.RegisterExtension
@@ -87,8 +77,8 @@ class GitHubRemoteProfileTest {
     }
 
     @Test
-    void configuresGitHubHttpsWithAUsernameAndToken() {
-        AtomicReference<GitCredentials> captured = new AtomicReference<>();
+    void configuresGitHubHttpsWithAUsernameAndToken() throws IOException {
+        AtomicReference<GitHubCredentials> captured = new AtomicReference<>();
         GitHubRemoteProfile profile = new GitHubRemoteProfile(
                 REPOSITORY,
                 secrets,
@@ -110,11 +100,11 @@ class GitHubRemoteProfileTest {
                         assertThat(failure.retryable()).isFalse();
                     });
             assertThat(resolutions).hasValue(1);
-            assertThat(captured.get().kind()).isEqualTo(GitCredentialKind.PASSWORD);
-            assertThat(captured.get().username()).isEqualTo("x-access-token");
+            assertThat(authorization(captured.get(), URI.create("https://github.com/acme/project.git")))
+                    .isEqualTo(basic("fine-grained-token"));
         }
 
-        assertThatThrownBy(() -> captured.get().validate(URI.create("https://github.com/acme/project.git")))
+        assertThatThrownBy(() -> authorization(captured.get(), URI.create("https://github.com/acme/project.git")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining("fine-grained-token");
     }
@@ -142,30 +132,29 @@ class GitHubRemoteProfileTest {
     }
 
     @Test
-    void usesRotatedCredentialsForTheNextConnection() {
-        HttpClient client = mock(HttpClient.class);
-        when(client.connectTimeout()).thenReturn(Optional.of(GitClientOptions.defaults().connectTimeout()));
-        AtomicReference<String> authorization = new AtomicReference<>();
-        when(client.sendAsync(any(), any())).thenAnswer(call -> {
-            HttpRequest request = call.getArgument(0);
-            authorization.set(request.headers().firstValue("Authorization").orElseThrow());
-            return CompletableFuture.failedFuture(new IOException("test transport"));
+    void usesRotatedCredentialsForTheNextConnection() throws IOException {
+        AtomicReference<GitHubCredentials> captured = new AtomicReference<>();
+        GitHubRemoteProfile profile = new GitHubRemoteProfile(REPOSITORY, secrets, credentials -> {
+            captured.set(credentials);
+            return (service, uri, options) -> {
+                throw new AssertionError("unexpected transport");
+            };
         });
-        GitHubRemoteProfile profile = new GitHubRemoteProfile(REPOSITORY, secrets,
-                credentials -> new GitSmartHttpClientTransport(client, credentials, false));
         RepositoryRemote remote = remote(RemoteProvider.GITHUB, "https://github.com/acme/project.git");
         try (GitRemoteGateway first = profile.open(remote)) {
-            assertThatThrownBy(first::listHeads).isInstanceOf(GitRemoteException.class);
-            assertThat(authorization.getAndSet(null)).isEqualTo(basic("fine-grained-token"));
+            assertThat(authorization(captured.get(), remote.uri())).isEqualTo(basic("fine-grained-token"));
         }
 
         current.set(secrets.replace(current.get(), ConfigurationScope.repository(REPOSITORY),
                 "github-token", "rotated-token".toCharArray()));
         try (GitRemoteGateway second = profile.open(remote)) {
-            assertThatThrownBy(second::listHeads).isInstanceOf(GitRemoteException.class);
-            assertThat(authorization.get()).isEqualTo(basic("rotated-token"));
+            assertThat(authorization(captured.get(), remote.uri())).isEqualTo(basic("rotated-token"));
         }
         assertThat(resolutions).hasValue(2);
+    }
+
+    private static String authorization(GitHubCredentials credentials, URI uri) throws IOException {
+        return credentials.request(uri).build().headers().firstValue("Authorization").orElseThrow();
     }
 
     private static String basic(String token) {

@@ -1,7 +1,8 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.HttpCredentials;
 import io.netty.buffer.ByteBuf;
-import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 
@@ -17,11 +18,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -53,16 +52,16 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                             .name("orion-git-http-timeout-", 0).factory());
 
     private final HttpClient client;
-    private final GitCredentials credentials;
+    private final Credentials credentials;
     private final boolean allowPlainHttp;
 
     public GitSmartHttpClientTransport() {
-        this(null, GitCredentials.none(), false);
+        this(null, Credentials.none(), false);
     }
 
     public GitSmartHttpClientTransport(
             HttpClient client,
-            GitCredentials credentials,
+            Credentials credentials,
             boolean allowPlainHttp) {
         this.client = client;
         this.credentials = Objects.requireNonNull(credentials, "credentials");
@@ -77,12 +76,16 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         URI repositoryUri = validate(remoteUri, allowPlainHttp);
-        credentials.validateFor(repositoryUri);
+        GitClientTransport.checkCredentials(repositoryUri, credentials);
         requireConnectTimeout(options);
-        HttpRequest.Builder request = HttpRequest.newBuilder()
-                .timeout(options.operationTimeout())
-                .header("Git-Protocol", "version=1");
-        configureAuthentication(request);
+        HttpRequest.Builder request;
+        try {
+            request = credentials instanceof HttpCredentials http
+                    ? http.request(repositoryUri) : HttpRequest.newBuilder(repositoryUri);
+        } catch (IOException | IllegalArgumentException failure) {
+            throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false, "Invalid HTTP credentials", failure);
+        }
+        request.timeout(options.operationTimeout()).header("Git-Protocol", "version=1");
         HttpClient httpClient = client == null ? defaultClient(
                 options.connectTimeout()) : client;
         GitClientTransportSession session = null;
@@ -125,48 +128,6 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                     false,
                     "Injected HTTP client must use a connect timeout no greater than Git options",
                     null);
-        }
-    }
-
-    private void configureAuthentication(HttpRequest.Builder request) throws GitClientTransportException {
-        char[] secret = credentials.copyCharacters();
-        try {
-            switch (credentials.kind()) {
-                case NONE -> { }
-                case TOKEN -> request.header("Authorization", "Bearer " + new String(secret));
-                case PASSWORD -> {
-                    String username = credentials.username();
-                    char[] combined = new char[username.length() + secret.length + 1];
-                    try {
-                        username.getChars(0, username.length(), combined, 0);
-                        combined[username.length()] = ':';
-                        System.arraycopy(secret, 0, combined, username.length() + 1, secret.length);
-                        request.header("Authorization", basicAuthorization(StandardCharsets.UTF_8.encode(
-                                CharBuffer.wrap(combined))));
-                    } finally {
-                        Arrays.fill(combined, '\0');
-                    }
-                }
-                default -> throw new IllegalStateException("Unsupported HTTP credential kind");
-            }
-        } catch (IllegalArgumentException error) {
-            throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false, "Invalid HTTP credentials", null);
-        } finally {
-            Arrays.fill(secret, '\0');
-        }
-    }
-
-    @TestOnly
-    static String basicAuthorization(ByteBuffer utf8) {
-        ByteBuffer encoded = null;
-        try {
-            encoded = Base64.getEncoder().encode(utf8);
-            return "Basic " + new String(encoded.array(), StandardCharsets.US_ASCII);
-        } finally {
-            Arrays.fill(utf8.array(), (byte) 0);
-            if (encoded != null) {
-                Arrays.fill(encoded.array(), (byte) 0);
-            }
         }
     }
 

@@ -1,5 +1,6 @@
 package pro.deta.orion.provisioning;
 
+import pro.deta.orion.credentials.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.apache.sshd.client.ClientBuilder;
@@ -16,7 +17,8 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.Duration;
-import java.util.List;
+import java.util.Set;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -102,6 +104,29 @@ class MinaSshOperationIT {
         assertThat(client.getKeyIdentityProvider()).isSameAs(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
         assertThat(client.getHostConfigEntryResolver()).isSameAs(HostConfigEntryResolver.EMPTY);
         assertThat(client.getUserAuthFactories()).containsExactly(UserAuthPublicKeyFactory.INSTANCE);
+    }
+
+    @Test
+    void verifiesCredentialHostKeysBeforeSendingPassword(@TempDir Path root) throws Exception {
+        KeyPair host = keyPair();
+        char[] resolved = "secret".toCharArray();
+        try (TestSshServer server = TestSshServer.startWithPassword(root, host, keyPair(), "secret");
+             SshCredentials wrong = SshCredentials.password("secret".toCharArray(),
+                     Set.of(PublicKeyEntry.toString(keyPair().getPublic())));
+             SshCredentials right = SshCredentials.password(() -> resolved,
+                     Set.of(PublicKeyEntry.toString(host.getPublic())))) {
+            assertThatThrownBy(() -> MinaSshOperation.open(
+                    TestSshServer.unavailableDecisions(), server.endpoint(), wrong, options()))
+                    .isInstanceOfSatisfying(ProvisioningException.class,
+                            failure -> assertThat(failure.failure()).isEqualTo(ProvisioningFailure.HOST_IDENTITY));
+            assertThat(server.passwordAttempts()).isZero();
+            try (MinaSshOperation operation = MinaSshOperation.open(
+                    TestSshServer.unavailableDecisions(), server.endpoint(), right, options())) {
+                assertThat(operation.execute("printf ready", new byte[0]).stdoutText()).isEqualTo("ready");
+                assertThat(server.passwordAttempts()).isOne();
+                assertThat(resolved).containsOnly('\0');
+            }
+        }
     }
 
     @Test

@@ -1,10 +1,11 @@
 package pro.deta.orion.git.sync;
 
+import pro.deta.orion.credentials.GitHubCredentials;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitHubGitCredentials;
 import pro.deta.orion.schema.orion.v2.RemoteProvider;
 import pro.deta.orion.schema.orion.v2.RepositoryAddress;
 import pro.deta.orion.schema.orion.v2.RepositoryRemote;
@@ -19,7 +20,8 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
     private final TransportFactory transports;
 
     public GitHubRemoteProfile(RepositoryAddress repository, ConfigurationSecrets credentials) {
-        this(repository, credentials, GitHubGitCredentials::transport);
+        this(repository, credentials, credential ->
+                new GitSmartHttpClientTransport(null, credential, false));
     }
 
     GitHubRemoteProfile(
@@ -35,9 +37,9 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
     public GitRemoteGateway open(RepositoryRemote remote) {
         RepositoryRemote checked = requireGitHubRemote(remote);
         char[] characters = credentials.resolve(repository, checked.credential());
-        GitHubGitCredentials credential;
+        GitHubCredentials credential;
         try {
-            credential = new GitHubGitCredentials(characters);
+            credential = new GitHubCredentials(characters);
         } finally {
             Arrays.fill(characters, '\0');
         }
@@ -56,12 +58,14 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
         if (checked.provider() != RemoteProvider.GITHUB) {
             throw new IllegalArgumentException("GitHub profile requires the GITHUB provider");
         }
-        GitHubGitCredentials.requireRepository(checked.uri());
+        if (!GitHubCredentials.isGitHub(checked.uri())) {
+            throw new IllegalArgumentException("Expected an HTTPS repository on github.com");
+        }
         return checked;
     }
 
     @FunctionalInterface
     interface TransportFactory {
-        GitClientTransport create(GitHubGitCredentials credentials);
+        GitClientTransport create(GitHubCredentials credentials);
     }
 }

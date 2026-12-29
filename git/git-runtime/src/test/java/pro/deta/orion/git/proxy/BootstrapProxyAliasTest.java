@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
-import org.apache.sshd.client.SshClient;
-import org.apache.sshd.client.future.ConnectFuture;
+import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.credentials.SshCredentials;
 import org.apache.sshd.client.session.ClientSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -13,10 +13,6 @@ import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientService;
-import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -40,7 +36,6 @@ import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
 
-import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -55,11 +50,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 class BootstrapProxyAliasTest {
     private static final Set<String> KNOWN_HOSTS = Set.of(
@@ -96,12 +89,12 @@ class BootstrapProxyAliasTest {
             repositories.register("local", local);
             assertThat(repositories.find("local").valueOrFailure("find local")).isSameAs(local);
 
-            GitCredentials credentials = RuntimeGitCredentials.token(environment, "env:GITHUB_TOKEN");
+            Credentials credentials = RuntimeGitCredentials.token(environment, "env:GITHUB_TOKEN");
             github = factory.createProxy("proxy://git+https://github.com/octocat/Hello-World.git", credentials)
                     .valueOrFailure("create github");
             repositories.register("github", github);
 
-            GitCredentials sshKey = RuntimeGitCredentials.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
+            Credentials sshKey = RuntimeGitCredentials.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
             ssh = factory.createProxy("proxy://git+ssh://git@example.org/team/repo.git", sshKey)
                     .valueOrFailure("create ssh");
             repositories.register("ssh", ssh);
@@ -133,10 +126,10 @@ class BootstrapProxyAliasTest {
 
     @Test
     void sshPasswordUsesTheReferencedSecretAndRejectsHttps(@TempDir Path root) throws Exception {
-        GitCredentials credentials = RuntimeGitCredentials.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
+        SshCredentials credentials = RuntimeGitCredentials.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
                 "env:SSH_PASSWORD", KNOWN_HOSTS);
         ClientSession session = mock(ClientSession.class);
-        assertThatThrownBy(() -> openSsh(credentials, session)).hasRootCauseMessage("stop after identity");
+        credentials.configure(session);
         verify(session).addPasswordIdentity("test-password");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             assertThatThrownBy(() -> factory.createProxy("proxy://git+https://example.org/demo.git", credentials))
@@ -150,58 +143,48 @@ class BootstrapProxyAliasTest {
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                      runtime.pkcs12Store("password".toCharArray()), new KeyMaterialCodec(options),
                      runtime.unstartedEvents()))) {
-            GitCredentials latest = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
+            SshCredentials latest = SshCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
             KeyMaterialId first = material.generate("deploy",
                     KeySpec.of(Set.of(KeyMaterialPurpose.SSH_CLIENT), KeyMaterialAlgorithm.ED25519, 0));
             KeyMaterialId host = material.generate("host",
                     KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.ED25519, 0));
             ClientSession session = mock(ClientSession.class);
-            assertThatThrownBy(() -> openSsh(latest, session)).hasRootCauseMessage("stop after identity");
+            latest.configure(session);
             PublicKey expected = material.read(first).keyPair().getPublic();
             verify(session).addPublicKeyIdentity(argThat(pair -> expected.equals(pair.getPublic())));
-            GitCredentials missing = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
-            assertThatThrownBy(() -> openSsh(missing, session)).hasCauseInstanceOf(GeneralSecurityException.class);
-            GitCredentials wrongPurpose = RuntimeGitCredentials.kms(material, host, KNOWN_HOSTS);
-            assertThatThrownBy(() -> openSsh(wrongPurpose, session)).cause()
-                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("SSH_CLIENT");
+            SshCredentials missing = SshCredentials.kms(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
+            assertThatThrownBy(() -> missing.configure(session))
+                    .hasRootCauseInstanceOf(GeneralSecurityException.class);
+            SshCredentials wrongPurpose = SshCredentials.kms(material, host, KNOWN_HOSTS);
+            assertThatThrownBy(() -> wrongPurpose.configure(session)).rootCause()
+                    .isInstanceOf(GeneralSecurityException.class)
+                    .hasMessageContaining("Key is not authorized for SSH_CLIENT");
 
             KeyMaterialId rotated = material.rotate(first);
             ClientSession next = mock(ClientSession.class);
-            assertThatThrownBy(() -> openSsh(latest, next)).hasRootCauseMessage("stop after identity");
+            latest.configure(next);
             PublicKey updated = material.read(rotated).keyPair().getPublic();
             verify(next).addPublicKeyIdentity(argThat(pair -> updated.equals(pair.getPublic())));
             material.delete(rotated);
             material.delete(first);
-            assertThatThrownBy(() -> openSsh(latest, session)).cause().isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> latest.configure(session)).rootCause()
+                    .isInstanceOf(GeneralSecurityException.class)
                     .hasMessageContaining("deploy");
         }
-    }
-
-    private static void openSsh(GitCredentials credentials, ClientSession session) throws IOException {
-        SshClient client = mock(SshClient.class);
-        ConnectFuture connect = mock(ConnectFuture.class);
-        GitClientOptions options = GitClientOptions.defaults();
-        when(client.connect("git", "example.org", 22)).thenReturn(connect);
-        when(connect.await(options.connectTimeout())).thenReturn(true);
-        when(connect.verify()).thenReturn(connect);
-        when(connect.getSession()).thenReturn(session);
-        doThrow(new IOException("stop after identity")).when(session).auth();
-        new GitSshClientTransport(client, credentials).open(
-                GitClientService.UPLOAD_PACK, URI.create("ssh://git@example.org/repo.git"), options);
     }
 
     @Test
     void validatesPeerAddressBeforeReadingSecrets(@TempDir Path root) {
         OrionKeyMaterial material = mock(OrionKeyMaterial.class);
-        GitCredentials key = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
-        GitCredentials password = RuntimeGitCredentials.sshPassword(Map.of(), "env:MISSING", KNOWN_HOSTS);
-        GitCredentials token = RuntimeGitCredentials.token(Map.of(), "env:MISSING");
+        Credentials key = SshCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
+        Credentials password = RuntimeGitCredentials.sshPassword(Map.of(), "env:MISSING", KNOWN_HOSTS);
+        Credentials token = RuntimeGitCredentials.token(Map.of(), "env:MISSING");
         String https = "https://example.org/demo.git";
         String ssh = "ssh://git@example.org/demo.git";
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            assertThatThrownBy(() -> factory.create(https, key)).hasMessageContaining("requires an ssh URI");
-            assertThatThrownBy(() -> factory.create(https, password)).hasMessageContaining("requires an ssh URI");
-            assertThatThrownBy(() -> factory.create(ssh, token)).hasMessageContaining("requires HTTPS");
+            assertThatThrownBy(() -> factory.create(https, key)).hasMessageContaining("SshCredentials");
+            assertThatThrownBy(() -> factory.create(https, password)).hasMessageContaining("SshCredentials");
+            assertThatThrownBy(() -> factory.create(ssh, token)).hasMessageContaining("HttpCredentials");
             assertThat(factory.create(ssh, key).valueOrFailure("SSH peer")).isNotNull();
             verifyNoInteractions(material);
         }
@@ -218,7 +201,7 @@ class BootstrapProxyAliasTest {
 
     @Test
     void resolvesProxyTokenOnlyOnRefresh(@TempDir Path root) {
-        GitCredentials credentials = RuntimeGitCredentials.token(Map.of(), "env:GITHUB_TOKEN");
+        Credentials credentials = RuntimeGitCredentials.token(Map.of(), "env:GITHUB_TOKEN");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of());
              NativeGitRepository proxy = factory.createProxy("proxy://git+https://example.org/demo.git", credentials)
                      .valueOrFailure("create proxy")) {

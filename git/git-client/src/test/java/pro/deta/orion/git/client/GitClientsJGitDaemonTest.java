@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.credentials.Credentials;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.internal.storage.pack.PackWriter;
 import org.eclipse.jgit.lib.ObjectId;
@@ -14,7 +15,6 @@ import pro.deta.orion.git.workflow.GitServers;
 
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -36,7 +36,7 @@ class GitClientsJGitDaemonTest {
             assertThat(repositoryUri.getPort()).isPositive();
             GitClientOptions options = GitClientOptions.defaults();
 
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.GIT, null, GitCredentials.none());
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.GIT, null, Credentials.none());
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(repositoryUri, transport, options).fetch(
                             GitUploadPackRequest.of(

@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import java.util.IdentityHashMap;
@@ -12,7 +13,6 @@ import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
 import java.util.function.BiFunction;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitTransportScheme;
 
 import java.net.http.HttpClient;
@@ -22,12 +22,12 @@ import java.util.Objects;
 final class BootstrapGitTransportFactory {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
-    private final GitCredentials credentials;
+    private final Credentials credentials;
     private final ProxySshConnection ssh;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    BootstrapGitTransportFactory(GitCredentials credentials) {
+    BootstrapGitTransportFactory(Credentials credentials) {
         this(credentials, null, null, null);
     }
 
@@ -35,11 +35,11 @@ final class BootstrapGitTransportFactory {
         return new GitClientRepository(location.remoteUri(), transport, OPTIONS);
     }
 
-    GitCredentials credentials() {
+    Credentials credentials() {
         return credentials;
     }
 
-    BootstrapGitTransportFactory(GitCredentials credentials, ProxySshConnection ssh,
+    BootstrapGitTransportFactory(Credentials credentials, ProxySshConnection ssh,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
         this.credentials = Objects.requireNonNull(credentials);

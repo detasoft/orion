@@ -1,5 +1,6 @@
 package pro.deta.orion.provisioning;
 
+import pro.deta.orion.credentials.SshCredentials;
 import java.util.Objects;
 import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.decision.ConnectionFailureHandler;

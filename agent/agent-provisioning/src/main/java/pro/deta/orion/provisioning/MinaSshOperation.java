@@ -1,5 +1,6 @@
 package pro.deta.orion.provisioning;
 
+import pro.deta.orion.credentials.SshCredentials;
 import java.util.concurrent.ExecutionException;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
@@ -97,13 +98,17 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
                 failures, endpoint,
                 options,
                 clientFactory,
-                List.of(UserAuthPublicKeyFactory.INSTANCE),
+                credentials.usesPassword() ? List.of(UserAuthPasswordFactory.INSTANCE)
+                        : List.of(UserAuthPublicKeyFactory.INSTANCE),
                 new AuthenticationSetup() {
                     @Override
-                    public void configure(ClientSession session) {
-                        session.addPublicKeyIdentity(credentials.keyPair());
+                    public void configure(ClientSession session) throws IOException {
+                        credentials.configure(session);
                     }
-                }, true);
+
+                    @Override
+                    public Set<String> knownHosts() { return credentials.knownHosts(); }
+                }, credentials.knownHosts().isEmpty());
     }
 
     static MinaSshOperation openWithPassword(
@@ -183,8 +188,16 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
             client.setUserAuthFactories(userAuthFactories);
             authentication.configure(client);
-            client.setServerKeyVerifier((activeSession, address, key) -> verifyHostKey(
-                    endpoint.expectedHostKey(), key, rejectedKey));
+            client.setServerKeyVerifier((activeSession, address, key) -> {
+                if (authentication.knownHosts().isEmpty()) {
+                    return verifyHostKey(endpoint.expectedHostKey(), key, rejectedKey);
+                }
+                if (authentication.knownHosts().contains(PublicKeyEntry.toString(key))
+                        && (endpoint.expectedHostKey() == null
+                        || KeyUtils.compareKeys(endpoint.expectedHostKey(), key))) return true;
+                rejectedKey.set(key);
+                return false;
+            });
             client.start();
             watchdog = WATCHDOG.schedule(() -> {
                 timedOut.set(true);
@@ -438,7 +451,9 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
         default void configure(SshClient client) {
         }
 
-        default void configure(ClientSession session) {
+        default Set<String> knownHosts() { return Set.of(); }
+
+        default void configure(ClientSession session) throws IOException {
         }
 
         default void clear(SshClient client, ClientSession session) {

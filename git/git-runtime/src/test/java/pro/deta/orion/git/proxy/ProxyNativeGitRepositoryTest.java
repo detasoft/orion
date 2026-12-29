@@ -1,6 +1,6 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.client.GitCredentials;
+import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -69,7 +69,7 @@ class ProxyNativeGitRepositoryTest {
         });
         AtomicInteger refreshes = new AtomicInteger();
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                ProxyFixture.transport(new BootstrapGitTransportFactory(GitCredentials.none()), repository,
+                ProxyFixture.transport(new BootstrapGitTransportFactory(Credentials.none()), repository,
                         (loc, transport, target) -> refreshes.incrementAndGet(),
                         (loc, transport, target, received, updates, atomic) ->
                                 Collections.nCopies(updates.size(), false)));
@@ -123,7 +123,7 @@ class ProxyNativeGitRepositoryTest {
                     List.of(new DecisionAction("Trust", false, principal -> Result.of(null))));
             DecisionRequiredException required = new DecisionRequiredException(decision, origin);
             BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                    GitCredentials.none(), null,
+                    Credentials.none(), null,
                     new ConnectionFailureHandler(registry), null);
             AtomicInteger publications = new AtomicInteger();
             ProxyNativeGitRepository runtime = new ProxyNativeGitRepository(
