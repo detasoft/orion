@@ -24,8 +24,12 @@ import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.RSAPrivateCrtKeySpec;
 import java.security.cert.X509Certificate;
+import java.util.UUID;
+import java.security.cert.Certificate;
 import javax.crypto.SecretKey;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import java.security.KeyStore;
 import java.security.Signature;
 import java.util.ArrayList;
@@ -296,10 +300,57 @@ public class OrionKeyMaterial implements AutoCloseable {
                 expected, pair, chain.certificates(), chain.issuer()));
     }
 
-    public SSLContext createTlsContext(KeyMaterialId identity, Optional<KeyMaterialId> issuer,
+    public SSLContext createTlsContext(KeyMaterialId id, Optional<KeyMaterialId> issuer,
             List<KeyMaterialId> clientTrustAnchors) throws GeneralSecurityException {
         requireAvailable();
-        return CertificateIdentity.createContext(this, identity, issuer, clientTrustAnchors);
+        KeyMaterialEntry identity = read(id);
+        requirePurpose(identity, KeyMaterialPurpose.TLS_IDENTITY);
+        Optional<X509Certificate> root = Optional.empty();
+        if (issuer.isPresent()) root = Optional.of(trustAnchor(issuer.orElseThrow()));
+        List<X509Certificate> chain = identity.certificateChain();
+        if (StorageCertificate.matches(chain)) {
+            throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
+        }
+        KeySpec.Chain.validateCertificateChain(chain, identity.publicKey(), root);
+        char[] password = UUID.randomUUID().toString().toCharArray();
+        try {
+            KeyStore keyStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
+            keyStore.load(null, password);
+            keyStore.setKeyEntry(id.alias(), identity.keyPair().getPrivate(), password,
+                    chain.toArray(Certificate[]::new));
+            KeyManagerFactory factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            factory.init(keyStore, password);
+            KeyStore trustStore = KeyStore.getInstance(KeyMaterialConstants.DEFAULT_KEY_STORE_TYPE);
+            trustStore.load(null, password);
+            for (KeyMaterialId trustedCertificate : clientTrustAnchors) {
+                trustStore.setCertificateEntry(
+                        trustedCertificate.alias() + "@" + trustedCertificate.version(),
+                        trustAnchor(trustedCertificate));
+            }
+            TrustManagerFactory trustFactory = TrustManagerFactory.getInstance(
+                    TrustManagerFactory.getDefaultAlgorithm());
+            trustFactory.init(trustStore);
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(factory.getKeyManagers(), trustFactory.getTrustManagers(), null);
+            return context;
+        } catch (IOException e) {
+            throw new GeneralSecurityException("Cannot create TLS key store", e);
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private X509Certificate trustAnchor(KeyMaterialId id) throws GeneralSecurityException {
+        KeyMaterialEntry entry = read(id);
+        requirePurpose(entry, KeyMaterialPurpose.TRUST_ANCHOR);
+        return entry.trustedCertificate();
+    }
+
+    private static void requirePurpose(KeyMaterialEntry entry, KeyMaterialPurpose purpose)
+            throws GeneralSecurityException {
+        if (!entry.purposes().contains(purpose)) {
+            throw new GeneralSecurityException("Key material purpose does not match: " + entry.id());
+        }
     }
 
     private void prepareConfigurationCipher(KeyMaterialId id) throws GeneralSecurityException {

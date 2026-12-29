@@ -90,12 +90,12 @@ public final class KeyMaterialEntry {
         if (!(content instanceof KeyStore.PrivateKeyEntry key)) {
             throw new GeneralSecurityException("Certificate chain not found: " + id);
         }
-        return CertificateIdentity.requireX509Chain(Arrays.asList(key.getCertificateChain()));
+        return KeySpec.Chain.requireX509Chain(Arrays.asList(key.getCertificateChain()));
     }
 
     public List<X509Certificate> certificateChain() throws GeneralSecurityException {
         List<X509Certificate> chain = storedChain();
-        if (chain.size() > 1 && CertificateIdentity.isSelfSigned(chain.getLast())) {
+        if (chain.size() > 1 && KeySpec.Chain.isSelfSigned(chain.getLast())) {
             return List.copyOf(chain.subList(0, chain.size() - 1));
         }
         return chain;

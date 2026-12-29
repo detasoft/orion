@@ -123,7 +123,7 @@ final class KeyMaterialChange {
         KeyMaterialEntry existing = read(identity);
         requireChainHolder(existing);
         KeyPair keyPair = existing.keyPair();
-        CertificateIdentity.validateCertificateChain(chain, keyPair.getPublic(), issuerCertificate(issuer));
+        KeySpec.Chain.validateCertificateChain(chain, keyPair.getPublic(), issuerCertificate(issuer));
         return add(identity.alias(), keepAttributes(existing,
                 prepareCertificateChain(identity.alias(), existing.descriptor(), keyPair, chain)));
     }
@@ -136,7 +136,7 @@ final class KeyMaterialChange {
         if (keyPair == null || keyPair.getPublic() == null || keyPair.getPrivate() == null) {
             throw new IllegalArgumentException("Key pair must include public and private keys");
         }
-        CertificateIdentity.validateCertificateChain(chain, keyPair.getPublic(), issuerCertificate(issuer));
+        KeySpec.Chain.validateCertificateChain(chain, keyPair.getPublic(), issuerCertificate(issuer));
         KeyMaterialRepository.requireAlgorithm(expected.alias(), current.algorithm(),
                 keyPair.getPrivate().getAlgorithm());
         KeyMaterialDescriptor descriptor = KeyMaterialDescriptor.imported(current.purposes(),

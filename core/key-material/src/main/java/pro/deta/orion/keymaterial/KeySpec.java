@@ -1,8 +1,11 @@
 package pro.deta.orion.keymaterial;
 
 import java.security.GeneralSecurityException;
+import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +56,89 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
             }
             Objects.requireNonNull(issuer, "issuer");
         }
+
+        static List<X509Certificate> requireX509Chain(
+                List<? extends Certificate> certificateChain) throws GeneralSecurityException {
+            if (certificateChain == null || certificateChain.isEmpty()) {
+                throw new IllegalArgumentException("Certificate chain must not be empty");
+            }
+            List<X509Certificate> certificates = new ArrayList<>();
+            for (Certificate certificate : certificateChain) {
+                if (!(certificate instanceof X509Certificate x509Certificate)) {
+                    throw new GeneralSecurityException("Certificate chain contains a non-X.509 certificate");
+                }
+                certificates.add(x509Certificate);
+            }
+            return List.copyOf(certificates);
+        }
+
+        static void validateCertificateChain(
+                List<X509Certificate> chain,
+                PublicKey identityPublicKey,
+                Optional<X509Certificate> root) throws GeneralSecurityException {
+            X509Certificate leaf = chain.getFirst();
+            if (!publicKeysMatch(identityPublicKey, leaf.getPublicKey())) {
+                throw new GeneralSecurityException("Certificate leaf public key does not match TLS identity");
+            }
+            for (X509Certificate certificate : chain) {
+                certificate.checkValidity();
+            }
+            if (chain.size() > 1 && isSelfSigned(chain.getLast())) {
+                throw new GeneralSecurityException(
+                        "TLS identity certificate chain must not include the issuer root");
+            }
+            for (int index = 1; index < chain.size(); index++) {
+                if (chain.get(index).getBasicConstraints() < 0) {
+                    throw new GeneralSecurityException(
+                            "TLS identity certificate chain contains a non-CA issuer");
+                }
+            }
+            for (int index = 0; index + 1 < chain.size(); index++) {
+                verifyCertificate(chain.get(index), chain.get(index + 1), "certificate chain signature");
+            }
+            if (root.isPresent()) {
+                X509Certificate issuerRoot = root.orElseThrow();
+                issuerRoot.checkValidity();
+                if (issuerRoot.getBasicConstraints() < 0) {
+                    throw new GeneralSecurityException("Configured issuer root is not a certificate authority");
+                }
+                verifyCertificate(chain.getLast(), issuerRoot, "issuer root");
+                verifyCertificate(issuerRoot, issuerRoot, "issuer root self-signature");
+            }
+        }
+
+        private static void verifyCertificate(
+                X509Certificate certificate,
+                X509Certificate issuer,
+                String label) throws GeneralSecurityException {
+            try {
+                certificate.verify(issuer.getPublicKey());
+            } catch (GeneralSecurityException | RuntimeException failure) {
+                throw new GeneralSecurityException("Invalid " + label, failure);
+            }
+        }
+
+        static boolean isSelfSigned(X509Certificate certificate) {
+            if (!certificate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())) {
+                return false;
+            }
+            try {
+                certificate.verify(certificate.getPublicKey());
+                return true;
+            } catch (GeneralSecurityException | RuntimeException failure) {
+                return false;
+            }
+        }
+
+        private static boolean publicKeysMatch(
+                PublicKey expected,
+                PublicKey actual) {
+            if (expected == null || actual == null) {
+                return false;
+            }
+            return expected.getAlgorithm().equalsIgnoreCase(actual.getAlgorithm())
+                    && Arrays.equals(expected.getEncoded(), actual.getEncoded());
+        }
     }
 
     public static final class Builder {
@@ -100,7 +186,7 @@ public record KeySpec(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm alg
             if (!purposes.isEmpty() || algorithm != null || size != null) {
                 throw new IllegalArgumentException("Cannot mix a chain and generation parameters");
             }
-            return new Chain(CertificateIdentity.requireX509Chain(chain), issuer);
+            return new Chain(Chain.requireX509Chain(chain), issuer);
         }
 
         public KeySpec build() {
