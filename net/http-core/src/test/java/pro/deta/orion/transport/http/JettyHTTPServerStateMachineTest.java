@@ -1,6 +1,8 @@
 package pro.deta.orion.transport.http;
 
 import org.junit.jupiter.api.Test;
+import pro.deta.orion.acme.HttpsCertificateActivated;
+import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.keymaterial.KeyMaterialChanged;
 import pro.deta.orion.internal.OrionExecutor;
@@ -48,6 +50,25 @@ class JettyHTTPServerStateMachineTest {
 
         assertEquals("http", machine.stateMachine().name());
         assertEquals(Set.of(machine.startAction().id(), machine.stopAction().id()), machine.stateMachine().availableActions());
+    }
+
+    @Test
+    void acceptsAnActivatedCertificateOnlyForTheSnapshotOfItsOwnEditor() {
+        OrionDocument document = OrionDocument.withAccessControl(new AccessControl());
+        TestConfiguration own = new TestConfiguration(events);
+        TestConfiguration other = new TestConfiguration(events);
+        own.publish(document, Optional.of("same"));
+        other.publish(document, Optional.of("same"));
+        assertThat(other.editor().current()).isEqualTo(own.editor().current())
+                .isNotSameAs(own.editor().current());
+        JettyHTTPServer server = new JettyHTTPServer(
+                new BootstrapConfiguration(), own.editor(), new OrionKeyMaterial(), null, null, null);
+        KeyMaterialId identity = new KeyMaterialId("https-identity-v1", 2);
+
+        assertThat(server.offerActivatedCertificate(
+                new HttpsCertificateActivated(other.editor().current(), identity, Optional.empty()))).isFalse();
+        assertThat(server.offerActivatedCertificate(
+                new HttpsCertificateActivated(own.editor().current(), identity, Optional.empty()))).isTrue();
     }
 
     @Test
