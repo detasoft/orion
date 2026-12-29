@@ -291,8 +291,7 @@ final class KeyMaterialChange {
         }
         KeyMaterialRepository.requireAlgorithm(alias, descriptor.algorithm(), pair.getPrivate().getAlgorithm());
         KeyMaterialRepository.requireAlgorithm(alias, descriptor.algorithm(), pair.getPublic().getAlgorithm());
-        X509Certificate certificate = repository.storageCertificateFactory().create(
-                alias, formatPurposes(descriptor.purposes()), descriptor.algorithm(), pair);
+        X509Certificate certificate = StorageCertificate.issue(alias, descriptor, pair);
         return prepareCertificateChain(alias, descriptor, pair, List.of(certificate));
     }
 
@@ -321,16 +320,6 @@ final class KeyMaterialChange {
         KeyMaterialRepository.requireAlgorithm(alias, descriptor.algorithm(),
                 certificate.getPublicKey().getAlgorithm());
         return new KeyStore.TrustedCertificateEntry(certificate, Set.of(descriptor.attribute()));
-    }
-
-    private static String formatPurposes(Set<KeyMaterialPurpose> purposes) {
-        StringBuilder encoded = new StringBuilder();
-        for (KeyMaterialPurpose purpose : KeyMaterialPurpose.values()) {
-            if (!purposes.contains(purpose)) continue;
-            if (!encoded.isEmpty()) encoded.append(',');
-            encoded.append(purpose.name());
-        }
-        return encoded.toString();
     }
 
     private static void requireMatchingLeaf(String alias, KeyPair keyPair, Certificate[] certificateChain)

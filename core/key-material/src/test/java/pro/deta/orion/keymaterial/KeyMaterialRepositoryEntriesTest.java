@@ -46,7 +46,7 @@ class KeyMaterialRepositoryEntriesTest {
     private Path tempDir;
 
     @Test
-    void readsCommittedMaterialWhileAnotherKeyIsBeingPrepared() throws Exception {
+    void readsCommittedMaterialBeforePreparedChangeIsCommitted() throws Exception {
         InMemoryBlobStorage source = new TestBlobStorage(runtime.events);
         KeyMaterialId signing = new KeyMaterialId("existing", 1);
         KeyMaterialId cipher = new KeyMaterialId("cipher", 1);
@@ -66,36 +66,27 @@ class KeyMaterialRepositoryEntriesTest {
             pair = seed.read(signing).keyPair();
         }
 
-        CountDownLatch preparationStarted = new CountDownLatch(1);
-        CountDownLatch releasePreparation = new CountDownLatch(1);
-        KeyMaterialStorageCertificateFactory factory = new KeyMaterialStorageCertificateFactory() {
-            @Override
-            X509Certificate create(String alias, String purpose, KeyMaterialAlgorithm algorithm,
-                    KeyPair keyPair) throws GeneralSecurityException {
-                preparationStarted.countDown();
-                try {
-                    if (!releasePreparation.await(10, TimeUnit.SECONDS)) {
-                        throw new GeneralSecurityException("Preparation was not released");
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new GeneralSecurityException("Preparation interrupted", interrupted);
-                }
-                return super.create(alias, purpose, algorithm, keyPair);
-            }
-        };
+        CountDownLatch changePrepared = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
         try (KeyMaterialOptions options = options();
              KeyMaterialRepository service = new KeyMaterialRepository(
-                     source, new KeyMaterialCodec(options), runtime.events, factory);
+                     source, new KeyMaterialCodec(options), runtime.events);
              ExecutorService executor = Executors.newFixedThreadPool(2)) {
             KeyMaterialId prepared = new KeyMaterialId("prepared", 1);
-            Future<?> preparation = executor.submit(() -> {
-                OrionKeyMaterial.open(service).add(prepared.alias(),
-                        Set.of(KeyMaterialPurpose.SERVER_SIGNING), KeyMaterialAlgorithm.RSA, pair);
+            Future<?> preparation = executor.submit(() -> OrionKeyMaterial.open(service).write(change -> {
+                change.generate(prepared.alias(), KeySpec.of(
+                        Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.RSA, 2048));
+                changePrepared.countDown();
+                try {
+                    assertThat(allowCommit.await(10, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
                 return null;
-            });
+            }));
             try {
-                assertThat(preparationStarted.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(changePrepared.await(5, TimeUnit.SECONDS)).isTrue();
                 Future<?> reads = executor.submit(() -> {
                     assertThat(service.revision()).isEqualTo("2");
                     assertThat(service.containsAlias(signing.alias(), Set.of((KeyMaterialPurpose.SERVER_SIGNING)))).isTrue();
@@ -117,11 +108,14 @@ class KeyMaterialRepositoryEntriesTest {
                 });
                 reads.get(3, TimeUnit.SECONDS);
             } finally {
-                releasePreparation.countDown();
+                allowCommit.countDown();
             }
             preparation.get(5, TimeUnit.SECONDS);
             assertThat(service.revision()).isEqualTo("3");
-            assertThat(service.containsAlias(prepared.alias(), Set.of())).isTrue();
+            assertThat(service.containsAlias(prepared.alias(), Set.of(KeyMaterialPurpose.SSH_HOST))).isTrue();
+            KeyMaterialEntry saved = service.read(prepared);
+            assertThat(saved.issuedCertificateChain()).isEmpty();
+            saved.certificateChain().getFirst().verify(saved.keyPair().getPublic());
         }
     }
 

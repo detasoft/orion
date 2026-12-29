@@ -51,7 +51,6 @@ public final class KeyMaterialRepository implements AutoCloseable {
     private final BlobStorage source;
     private final OrionEventManager events;
     private final KeyMaterialCodec codec;
-    private final KeyMaterialStorageCertificateFactory storageCertificateFactory;
     private Subscription subscription;
     /** Orders writes and reloads of the source; the instance monitor guards only the accepted state. */
     private final Object sourceLock = new Object();
@@ -59,17 +58,9 @@ public final class KeyMaterialRepository implements AutoCloseable {
 
     public KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec,
             OrionEventManager events) throws IOException, GeneralSecurityException {
-        this(source, codec, events, new KeyMaterialStorageCertificateFactory());
-    }
-
-    KeyMaterialRepository(BlobStorage source, KeyMaterialCodec codec, OrionEventManager events,
-            KeyMaterialStorageCertificateFactory storageCertificateFactory)
-            throws IOException, GeneralSecurityException {
         this.events = Objects.requireNonNull(events, "events");
         this.source = Objects.requireNonNull(source, "source");
         this.codec = Objects.requireNonNull(codec, "codec");
-        this.storageCertificateFactory = Objects.requireNonNull(storageCertificateFactory,
-                "storageCertificateFactory");
         try {
             try (BlobStorageOperations initial = source.open(new VcRevision.Latest())) {
                 byte[] bytes = readAvailableBytes(initial);
@@ -239,10 +230,6 @@ public final class KeyMaterialRepository implements AutoCloseable {
         List<Entry> result = new ArrayList<>();
         for (EntryVersion version : selected) result.add(accepted.entry(version));
         return List.copyOf(result);
-    }
-
-    KeyMaterialStorageCertificateFactory storageCertificateFactory() {
-        return storageCertificateFactory;
     }
 
     synchronized long latestVersion(String alias) throws GeneralSecurityException {

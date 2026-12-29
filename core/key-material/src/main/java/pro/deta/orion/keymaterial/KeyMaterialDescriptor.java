@@ -68,12 +68,16 @@ record KeyMaterialDescriptor(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgori
         }
     }
 
-    KeyStore.Entry.Attribute attribute() {
+    String formatPurposes() {
         StringJoiner encoded = new StringJoiner(",");
         for (KeyMaterialPurpose purpose : KeyMaterialPurpose.values()) {
             if (purposes.contains(purpose)) encoded.add(purpose.name());
         }
-        StringBuilder value = new StringBuilder(encoded.toString()).append(';').append(algorithm.name());
+        return encoded.toString();
+    }
+
+    KeyStore.Entry.Attribute attribute() {
+        StringBuilder value = new StringBuilder(formatPurposes()).append(';').append(algorithm.name());
         parameters.forEach((name, parameter) -> value.append(';').append(name).append('=').append(parameter));
         return new PKCS12Attribute(KeyMaterialRepository.DESCRIPTOR_ATTRIBUTE_OID, value.toString());
     }

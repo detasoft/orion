@@ -20,66 +20,32 @@ import java.security.KeyPair;
 import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
 /** Issues the self-signed certificate that PKCS12 needs to store a private key without an issued chain. */
-class KeyMaterialStorageCertificateFactory {
-    private final Clock clock;
-    private final Duration validity;
-    private final SecureRandom secureRandom;
+final class StorageCertificate {
+    private static final SecureRandom RANDOM = new SecureRandom();
 
-    KeyMaterialStorageCertificateFactory() {
-        this(Clock.systemUTC(), KeyMaterialConstants.DEFAULT_STORAGE_CERTIFICATE_VALIDITY);
+    private StorageCertificate() {
     }
 
-    KeyMaterialStorageCertificateFactory(Clock clock, Duration validity) {
-        this(clock, validity, new SecureRandom());
-    }
-
-    KeyMaterialStorageCertificateFactory(Clock clock, Duration validity, SecureRandom secureRandom) {
-        if (clock == null) {
-            throw new IllegalArgumentException("Clock must not be null");
-        }
-        if (validity == null || validity.isZero() || validity.isNegative()) {
-            throw new IllegalArgumentException("Storage certificate validity must be positive");
-        }
-        if (secureRandom == null) {
-            throw new IllegalArgumentException("Secure random must not be null");
-        }
-        this.clock = clock;
-        this.validity = validity;
-        this.secureRandom = secureRandom;
-    }
-
-    X509Certificate create(String alias, String purpose, KeyMaterialAlgorithm algorithm, KeyPair keyPair)
+    static X509Certificate issue(String alias, KeyMaterialDescriptor descriptor, KeyPair keyPair)
             throws GeneralSecurityException {
-        if (alias == null || alias.isBlank()) {
-            throw new IllegalArgumentException("Key material alias must not be empty");
-        }
-        if (purpose == null || purpose.isBlank()) {
-            throw new IllegalArgumentException("Key material purpose must not be empty");
-        }
-        if (keyPair == null || keyPair.getPrivate() == null || keyPair.getPublic() == null) {
-            throw new IllegalArgumentException("Key pair must include both public and private keys");
-        }
-
-        Instant now = clock.instant();
-        X500Name subject = subject(alias, purpose);
+        Instant now = Instant.now();
+        X500Name subject = subject(alias, descriptor.formatPurposes());
         X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 subject,
                 serialNumber(),
                 Date.from(now.minus(KeyMaterialConstants.STORAGE_CERTIFICATE_NOT_BEFORE_SKEW)),
-                Date.from(now.plus(validity)),
+                Date.from(now.plus(KeyMaterialConstants.DEFAULT_STORAGE_CERTIFICATE_VALIDITY)),
                 subject,
                 keyPair.getPublic());
         try {
             builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
             builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
-            ContentSigner signer = new JcaContentSignerBuilder(algorithm.requireSignatureAlgorithm())
-                    .build(keyPair.getPrivate());
+            ContentSigner signer = new JcaContentSignerBuilder(
+                    descriptor.algorithm().requireSignatureAlgorithm()).build(keyPair.getPrivate());
             X509Certificate certificate = new JcaX509CertificateConverter()
                     .getCertificate(builder.build(signer));
             certificate.verify(keyPair.getPublic());
@@ -101,7 +67,7 @@ class KeyMaterialStorageCertificateFactory {
                 .build();
     }
 
-    private BigInteger serialNumber() {
-        return new BigInteger(KeyMaterialConstants.STORAGE_CERTIFICATE_SERIAL_BITS, secureRandom).add(BigInteger.ONE);
+    private static BigInteger serialNumber() {
+        return new BigInteger(KeyMaterialConstants.STORAGE_CERTIFICATE_SERIAL_BITS, RANDOM).add(BigInteger.ONE);
     }
 }
