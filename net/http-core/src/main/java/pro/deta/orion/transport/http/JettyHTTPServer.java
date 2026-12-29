@@ -143,10 +143,11 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
         ActiveTls current = activeTls;
         if (current == null || !isRunning()) return;
         try {
+            // Read before the snapshot: an event offered later must survive the compareAndSet below.
+            HttpsCertificateActivated activated = activatedCertificate.get();
             OrionDocumentRevision snapshot = editor.current();
             Optional<OrionHttpsConfiguration> configured = httpsConfiguration(snapshot);
             if (configured.isEmpty() || !configured.orElseThrow().enabled()) return;
-            HttpsCertificateActivated activated = activatedCertificate.get();
             TlsMaterialConfiguration selected = current.snapshot() != snapshot
                     ? tlsMaterial(configured.orElseThrow())
                     : activated == null || activated.snapshot() != snapshot ? current.material()
