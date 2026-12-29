@@ -9,6 +9,11 @@ import java.util.Set;
 import java.util.TreeSet;
 
 public final class GitAttachPlanner {
+    @FunctionalInterface
+    interface Ancestry<T, E extends Exception> {
+        boolean isAncestor(T ancestor, T descendant) throws E;
+    }
+
     public GitAttachPlan plan(
             GitHeads localHeads,
             GitHeads upstreamHeads,
@@ -34,27 +39,23 @@ public final class GitAttachPlanner {
             String local,
             String upstream,
             GitCommitRelationships relationships) {
-        GitBranchAction action;
-        Optional<String> mergeBase = Optional.empty();
-        if (local == null) {
-            action = GitBranchAction.CREATE_LOCAL;
-        } else if (upstream == null) {
-            action = GitBranchAction.PUSH_UPSTREAM;
-        } else if (local.equals(upstream)) {
-            action = GitBranchAction.NO_OP;
-        } else if (relationships.isAncestor(local, upstream)) {
-            action = GitBranchAction.FAST_FORWARD_LOCAL;
-        } else if (relationships.isAncestor(upstream, local)) {
-            action = GitBranchAction.PUSH_UPSTREAM;
-        } else {
-            action = GitBranchAction.DIVERGED;
-            mergeBase = relationships.mergeBase(local, upstream);
-        }
+        GitBranchAction action = action(local, upstream, relationships::isAncestor);
+        Optional<String> mergeBase = action == GitBranchAction.DIVERGED
+                ? relationships.mergeBase(local, upstream) : Optional.empty();
         return new GitBranchPlan(
                 refName,
                 Optional.ofNullable(local),
                 Optional.ofNullable(upstream),
                 action,
                 mergeBase);
+    }
+
+    static <T, E extends Exception> GitBranchAction action(T local, T upstream, Ancestry<T, E> ancestry) throws E {
+        if (Objects.equals(local, upstream)) return GitBranchAction.NO_OP;
+        if (local == null) return GitBranchAction.CREATE_LOCAL;
+        if (upstream == null) return GitBranchAction.PUSH_UPSTREAM;
+        if (ancestry.isAncestor(local, upstream)) return GitBranchAction.FAST_FORWARD_LOCAL;
+        if (ancestry.isAncestor(upstream, local)) return GitBranchAction.PUSH_UPSTREAM;
+        return GitBranchAction.DIVERGED;
     }
 }
