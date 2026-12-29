@@ -6,6 +6,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.inject.Singleton;
+import pro.deta.orion.acme.HttpsCertificateActivated;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.config.ConfigurationChanged;
 import pro.deta.orion.internal.OrionExecutor;
@@ -32,6 +33,7 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
             private ScheduledFuture<?> activationRetry;
             private Subscription keyMaterialChanges;
             private Subscription configurationChanges;
+            private Subscription certificateActivations;
 
             @Override
             public void onStart() {
@@ -44,6 +46,8 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
                     configurationChanges = events.subscribe(ConfigurationChanged.class, event -> {
                         if (server.usesConfiguration(event.snapshot())) configurationChanged();
                     });
+                    certificateActivations = events.subscribe(HttpsCertificateActivated.class,
+                            this::certificateActivated);
                     cleanup = cleanupProvider.get();
                     cleanup.start();
                 }
@@ -67,6 +71,11 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
 
             @Override
             public boolean isRunning() { return serverProvider.get().isRunning(); }
+
+            private synchronized void certificateActivated(HttpsCertificateActivated event) {
+                if (!activationEnabled || server == null || !server.offerActivatedCertificate(event)) return;
+                scheduleActivation(0);
+            }
 
             private synchronized void keyMaterialChanged(java.util.Set<String> resources) {
                 if (!activationEnabled || server == null
@@ -113,6 +122,10 @@ public final class JettyHTTPServerStateMachine extends ServiceLifecycleStateMach
                     if (configurationChanges != null) {
                         configurationChanges.close();
                         configurationChanges = null;
+                    }
+                    if (certificateActivations != null) {
+                        certificateActivations.close();
+                        certificateActivations = null;
                     }
                     if (activationRetry != null) activationRetry.cancel(true);
                     activationRetry = null;

@@ -33,6 +33,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionConfigurationModification;
 import pro.deta.orion.config.OrionDocumentRevision;
+import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.internal.ChangeMetadata;
 import pro.deta.orion.internal.OrionExecutor;
@@ -69,6 +70,7 @@ public class AcmeCertificateService implements ServiceLifecycle {
     private final AcmeCertificateIssuer certificateIssuer;
     private final ConfigurationSecrets secrets;
     private final OrionExecutor executor;
+    private final OrionEventManager events;
     private final AtomicBoolean issuanceInProgress = new AtomicBoolean();
     private final ReentrantLock maintenanceExecution = new ReentrantLock();
     private volatile RenewalAttempt renewalAttempt;
@@ -81,12 +83,14 @@ public class AcmeCertificateService implements ServiceLifecycle {
             OrionKeyMaterial keyMaterial,
             AcmeCertificateIssuer certificateIssuer,
             ConfigurationSecrets secrets,
-            OrionExecutor executor) {
+            OrionExecutor executor,
+            OrionEventManager events) {
         this.editor = editor;
         this.keyMaterial = keyMaterial;
         this.certificateIssuer = certificateIssuer;
         this.secrets = secrets;
         this.executor = executor;
+        this.events = events;
     }
 
     public View view() {
@@ -340,7 +344,9 @@ public class AcmeCertificateService implements ServiceLifecycle {
     private OrionHttpsConfiguration activateCertificate(IssueSettings settings, KeyMaterialId identity,
             Optional<KeyMaterialId> issuer) {
         try {
-            OrionConfigurationModification edit = editor.edit(editor.current(),
+            OrionDocumentRevision source = editor.current();
+            OrionDocument unchanged = source.result().valueOrFailure("Cannot read configuration document");
+            OrionConfigurationModification edit = editor.edit(source,
                     new ChangeMetadata(UserEmail.EMPTY, "Activate issued ACME certificate"));
             try {
                 edit.update(document -> {
@@ -359,7 +365,10 @@ public class AcmeCertificateService implements ServiceLifecycle {
                             system.oidcProviders(), system.invitations()), document.organizations());
                 });
                 OrionHttpsConfiguration activated = edit.document().system().https().orElseThrow();
+                boolean sameSnapshot = edit.document().equals(unchanged);
                 edit.apply();
+                // An unchanged document keeps the active snapshot, so no configuration reload would follow.
+                if (sameSnapshot) events.publish(this, new HttpsCertificateActivated(source, identity, issuer));
                 return activated;
             } finally {
                 edit.discard();

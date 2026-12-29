@@ -121,7 +121,7 @@ class OrionRuntimeStateMachineTest {
                     throw eventFailure;
                 }
             };
-            AcmeCertificateService acme = new AcmeCertificateService(null, null, null, null, executor) {
+            AcmeCertificateService acme = new AcmeCertificateService(null, null, null, null, executor, null) {
                 @Override
                 public void onStart() {
                 }

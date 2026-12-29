@@ -172,7 +172,7 @@ class OrionAdminAcmeCertificateRouteTest {
             super(
                     new TestConfiguration(events).editor(),
                     new OrionKeyMaterial(),
-                    new AcmeCertificateIssuer(null), null, events.executor());
+                    new AcmeCertificateIssuer(null), null, events.executor(), events.events());
             this.issued = issued;
             this.saved = saved;
         }
@@ -193,7 +193,7 @@ class OrionAdminAcmeCertificateRouteTest {
             super(
                     new TestConfiguration(events).editor(),
                     new OrionKeyMaterial(),
-                    new AcmeCertificateIssuer(null), null, events.executor());
+                    new AcmeCertificateIssuer(null), null, events.executor(), events.events());
         }
 
         @Override

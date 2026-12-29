@@ -83,7 +83,7 @@ class AcmeCertificateSettingsTest {
                 }
             };
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, secrets, events.executor());
+                    desired.editor(), owner, issuer, secrets, events.executor(), events.events());
             AcmeCertificateService.View view = service.save(new AcmeCertificateService.Settings("r1",
                     "letsencrypt", "", "admin@example.test", List.of("example.test"), "", null, reference), "root");
             assertThat(view.accountMaterial()).isEqualTo(reference);
@@ -168,7 +168,7 @@ class AcmeCertificateSettingsTest {
                 }
             };
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, secrets, events.executor());
+                    desired.editor(), owner, issuer, secrets, events.executor(), events.events());
 
             AcmeCertificateService.Settings input = settings("zerossl", "key-id", EAB_KEY);
             AcmeCertificateService.View result = service.save(input, "root");
@@ -206,13 +206,13 @@ class AcmeCertificateSettingsTest {
                     .isEqualTo(new CommandResult.Message("Certificate issued and saved."));
             events.awaitEvents();
             AcmeCertificateService restarted = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, secrets, events.executor());
+                    desired.editor(), owner, issuer, secrets, events.executor(), events.events());
             assertThat(new OrionAdminAcmeCertificateRoute(restarted, new ObjectMapper())
                     .doPost(AcmeAdministrationTest.httpRequest("POST", "/api/admin/acme/certificate", "",
                             AcmeAdministrationTest.admin())).status()).isEqualTo(200);
             events.awaitEvents();
             AcmeCertificateService renewal = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, secrets, events.executor());
+                    desired.editor(), owner, issuer, secrets, events.executor(), events.events());
             renewal.onStart();
             try {
                 assertThat(OrionUtils.waitForCondition(() -> accountKeys.size() == 3

@@ -290,7 +290,7 @@ class GitBlobStorageTest {
                     }
                 };
                 AcmeCertificateService service = new AcmeCertificateService(editor, material, issuer,
-                        null, testRuntime.executor());
+                        null, testRuntime.executor(), testRuntime.events());
                 IssuedAcmeCertificate issued = service.issue(AcmeCertificateService.IssueRequest.EMPTY);
                 testRuntime.awaitEvents();
                 KeyMaterialId active = editor.current().result().valueOrFailure("configuration")

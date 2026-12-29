@@ -57,7 +57,7 @@ class AcmeConfigurationTest {
                     () -> desired.editor().current().result()
                             .valueOrFailure("Cannot read configuration document"), owner);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, null, secrets, events.executor());
+                    desired.editor(), owner, null, secrets, events.executor(), events.events());
             OrionDocument saved = save(service, desired, "zerossl", "key-id", EAB_KEY);
             assertThatThrownBy(() -> service.save(new AcmeCertificateService.Settings(service.view().revision(),
                     "zerossl", "", "admin@example.test", List.of("example.test"), "key-id", null,
@@ -94,7 +94,7 @@ class AcmeConfigurationTest {
             byte[] accountKey = owner.read(account).keyPair().getPublic().getEncoded();
             desired.publish(initial, Optional.of("r1"));
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(),
-                    owner, null, null, events.executor());
+                    owner, null, null, events.executor(), events.events());
             AcmeCertificateService.View view = service.view();
             assertThat(view.enabled()).isFalse();
             assertThat(view.directoryUrl()).isEqualTo("https://acme-staging-v02.api.letsencrypt.org/directory");
@@ -122,7 +122,7 @@ class AcmeConfigurationTest {
                     () -> desired.editor().current().result()
                             .valueOrFailure("Cannot read configuration document"), owner);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, null, secrets, events.executor());
+                    desired.editor(), owner, null, secrets, events.executor(), events.events());
             saved = save(service, desired, "zerossl", "key-id", EAB_KEY);
             OrionAcmeConfiguration acme = saved.system().https().orElseThrow().acme().orElseThrow();
             assertThat(acme.directoryUrl().toString()).isEqualTo("https://acme.zerossl.com/v2/DV90");
@@ -154,7 +154,7 @@ class AcmeConfigurationTest {
                     () -> desired.editor().current().result()
                             .valueOrFailure("Cannot read configuration document"), owner);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, null, secrets, events.executor());
+                    desired.editor(), owner, null, secrets, events.executor(), events.events());
             OrionDocument saved = save(service, desired, "zerossl", "key-id", EAB_KEY);
             String original = saved.system().https().orElseThrow().acme().orElseThrow().eabSecret().orElseThrow();
             Connection.S3 connection = new Connection.S3("archive", Optional.empty(), "us-east-1",
@@ -181,7 +181,7 @@ class AcmeConfigurationTest {
             OrionDocument initial = OrionDocument.withAccessControl(new AccessControl());
             desired.publish(initial, Optional.of("r1"));
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(),
-                    owner, null, null, events.executor());
+                    owner, null, null, events.executor(), events.events());
             assertThatThrownBy(() -> save(service, desired, "zerossl", "", ""))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> save(service, desired, "custom", "id", ""))

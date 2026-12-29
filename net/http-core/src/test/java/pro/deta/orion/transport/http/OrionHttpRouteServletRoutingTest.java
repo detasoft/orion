@@ -274,7 +274,7 @@ class OrionHttpRouteServletRoutingTest {
                         desired.editor(),
                         new OrionKeyMaterial(),
                         new AcmeCertificateIssuer(null),
-                        null, events.executor()),
+                        null, events.executor(), events.events()),
                 OBJECT_MAPPER);
     }
 

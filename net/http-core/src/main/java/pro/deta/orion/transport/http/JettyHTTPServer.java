@@ -1,5 +1,6 @@
 package pro.deta.orion.transport.http;
 
+import pro.deta.orion.acme.HttpsCertificateActivated;
 import pro.deta.orion.config.OrionDocumentRevision;
 import java.util.Set;
 
@@ -57,6 +58,7 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
     private final AtomicReference<Server> jettyServer = new AtomicReference<>();
     @Getter(lombok.AccessLevel.NONE)
     private volatile ActiveTls activeTls;
+    private final AtomicReference<HttpsCertificateActivated> activatedCertificate = new AtomicReference<>();
     private volatile String certificateActivationError = "";
 
     @Inject
@@ -130,6 +132,13 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
         return false;
     }
 
+    /** Keeps versions ACME activated without a new snapshot until a reload applies them. */
+    boolean offerActivatedCertificate(HttpsCertificateActivated activated) {
+        if (activated.snapshot() != editor.current()) return false;
+        activatedCertificate.set(activated);
+        return true;
+    }
+
     void reloadHttpsCertificate() {
         ActiveTls current = activeTls;
         if (current == null || !isRunning()) return;
@@ -137,11 +146,17 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
             OrionDocumentRevision snapshot = editor.current();
             Optional<OrionHttpsConfiguration> configured = httpsConfiguration(snapshot);
             if (configured.isEmpty() || !configured.orElseThrow().enabled()) return;
-            TlsMaterialConfiguration selected = current.snapshot() == snapshot
-                    ? current.material() : tlsMaterial(configured.orElseThrow());
+            HttpsCertificateActivated activated = activatedCertificate.get();
+            TlsMaterialConfiguration selected = current.snapshot() != snapshot
+                    ? tlsMaterial(configured.orElseThrow())
+                    : activated == null || activated.snapshot() != snapshot ? current.material()
+                    : new TlsMaterialConfiguration(activated.identity(),
+                            activated.issuer().or(current.material()::serverIssuerTrustAnchor),
+                            current.material().clientTrustAnchors(), current.material().clientAuthentication());
             List<X509Certificate> chain = keyMaterial.read(selected.identity()).certificateChain();
             if (selected.equals(current.material()) && chain.equals(current.chain())) {
                 activeTls = new ActiveTls(snapshot, selected, current.factory(), current.chain());
+                if (activated != null) activatedCertificate.compareAndSet(activated, null);
                 certificateActivationError = "";
                 return;
             }
@@ -170,6 +185,7 @@ public class JettyHTTPServer  implements ServiceLifecycleStateMachineAdapter.Ser
                 throw failure;
             }
             activeTls = new ActiveTls(snapshot, selected, current.factory(), List.copyOf(chain));
+            if (activated != null) activatedCertificate.compareAndSet(activated, null);
             certificateActivationError = "";
         } catch (Exception failure) {
             certificateActivationError = "Could not activate the saved certificate. Retrying automatically.";

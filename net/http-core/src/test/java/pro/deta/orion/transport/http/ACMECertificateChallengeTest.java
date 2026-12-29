@@ -67,7 +67,7 @@ public class ACMECertificateChallengeTest {
             AcmeCertificateService service = new AcmeCertificateService(
                     desiredStateWithAcme().editor(),
                     material,
-                    issuer, null, events.executor());
+                    issuer, null, events.executor(), events.events());
             try (AcmeHttpTestServer server = startHttp(
                     challengeService,
                     new TestAdminAcmeCertificateRoute(service));

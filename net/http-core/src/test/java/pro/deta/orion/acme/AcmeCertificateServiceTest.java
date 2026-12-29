@@ -34,6 +34,7 @@ import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.nativestorage.GitStorage;
@@ -113,7 +114,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial material = owner(store)) {
             store.material = material;
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), material, null, null, events.executor());
+                    desired.editor(), material, null, null, events.executor(), events.events());
             saveSettings(service);
             assertThat(material.contains(ACCOUNT)).isTrue();
             assertThat(material.contains(IDENTITY)).isTrue();
@@ -152,7 +153,7 @@ class AcmeCertificateServiceTest {
         byte[] identityPublic;
         try (OrionKeyMaterial material = owner(store)) {
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), material, issuer, null, events.executor());
+                    desired.editor(), material, issuer, null, events.executor(), events.events());
             saveSettings(service);
             store.material = material;
             IssuedAcmeCertificate issued = issue(service, AcmeCertificateService.IssueRequest.EMPTY);
@@ -169,7 +170,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial reloaded = owner(store)) {
             issuer.omitRoot = true;
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), reloaded, issuer, null, events.executor());
+                    desired.editor(), reloaded, issuer, null, events.executor(), events.events());
             assertThat(service.savedCertificate().orElseThrow().certificateChain()).hasSize(1);
             issue(service, AcmeCertificateService.IssueRequest.EMPTY);
             assertThat(issuer.lastRequest.accountKeyPair().getPublic().getEncoded()).isEqualTo(accountPublic);
@@ -204,7 +205,7 @@ class AcmeCertificateServiceTest {
         X509Certificate original;
         try (OrionKeyMaterial material = owner(store)) {
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), material, issuer, null, events.executor());
+                    desired.editor(), material, issuer, null, events.executor(), events.events());
             original = issue(service, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
             store.fail = true;
             issuer.root = replacementRoot;
@@ -253,7 +254,7 @@ class AcmeCertificateServiceTest {
                 }
             };
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), material, issuer, null, events.executor());
+                    desiredState(false).editor(), material, issuer, null, events.executor(), events.events());
             issue(service, AcmeCertificateService.IssueRequest.EMPTY);
             assertThat(material.contains(other)).isTrue();
             assertThat(service.savedCertificate()).isPresent();
@@ -273,7 +274,7 @@ class AcmeCertificateServiceTest {
             String version = material.revision();
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), material, issuer, null, events.executor());
+                    desiredState(false).editor(), material, issuer, null, events.executor(), events.events());
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(AcmeCertificateIssueException.class)
                     .hasMessage("Cannot acquire ACME key material");
@@ -298,7 +299,7 @@ class AcmeCertificateServiceTest {
             }
             AcmeCertificateService service = new AcmeCertificateService(desiredState(false,
                     Optional.of(new KeyMaterialId("issuer-root-v1", 2))).editor(),
-                    material, issuer, null, events.executor());
+                    material, issuer, null, events.executor(), events.events());
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(AcmeCertificateIssueException.class)
                     .hasMessage("Cannot acquire ACME key material");
@@ -315,7 +316,7 @@ class AcmeCertificateServiceTest {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(desiredState(false,
                     Optional.of(new KeyMaterialId("acme-account-v1", 1))).editor(),
-                    material, issuer, null, events.executor());
+                    material, issuer, null, events.executor(), events.events());
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(material.inventory()).isEmpty();
@@ -332,7 +333,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(store)) {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState.editor(), owner, issuer, null, events.executor());
+                    desiredState.editor(), owner, issuer, null, events.executor(), events.events());
 
             IssuedAcmeCertificate certificate = issue(service, AcmeCertificateService.IssueRequest.EMPTY);
 
@@ -349,7 +350,8 @@ class AcmeCertificateServiceTest {
 
         try (OrionKeyMaterial owner = owner(store)) {
             AcmeCertificateService restarted = new AcmeCertificateService(
-                    desiredState.editor(), owner, new RecordingIssuer(false), null, events.executor());
+                    desiredState.editor(), owner, new RecordingIssuer(false), null, events.executor(),
+                            events.events());
 
             assertThat(restarted.savedCertificate().orElseThrow().certificateChain()).hasSize(1);
         }
@@ -360,7 +362,8 @@ class AcmeCertificateServiceTest {
     void rejectsRequestedDomainsUnlessDesiredStateAllowsIt() throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, new RecordingIssuer(false), null, events.executor());
+                    desiredState(false).editor(), owner, new RecordingIssuer(false), null, events.executor(),
+                            events.events());
 
             assertThatThrownBy(() -> issue(service, new AcmeCertificateService.IssueRequest(
                     null, null, List.of("other.example.test"), null, null, null, null)))
@@ -374,7 +377,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(true).editor(), owner, issuer, null, events.executor());
+                    desiredState(true).editor(), owner, issuer, null, events.executor(), events.events());
 
             issue(service, new AcmeCertificateService.IssueRequest(
                     null, null, List.of("other.example.test"), null, null, null, null));
@@ -391,7 +394,7 @@ class AcmeCertificateServiceTest {
             issuer.root = TestCertificateChain.root("Root for invalid chain");
             AcmeCertificateService service = new AcmeCertificateService(desiredState(false,
                     Optional.of(new KeyMaterialId("issuer-root-v1", 1))).editor(),
-                    owner, issuer, null, events.executor());
+                    owner, issuer, null, events.executor(), events.events());
 
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(AcmeCertificateIssueException.class)
@@ -409,7 +412,7 @@ class AcmeCertificateServiceTest {
                 ExecutorService executor = Executors.newSingleThreadExecutor()) {
             BlockingFirstIssuer issuer = new BlockingFirstIssuer();
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
             Future<IssuedAcmeCertificate> first = executor.submit(
                     () -> issue(service, AcmeCertificateService.IssueRequest.EMPTY));
 
@@ -439,7 +442,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             FailFirstIssuer issuer = new FailFirstIssuer();
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
 
             assertThatThrownBy(() -> issue(service, AcmeCertificateService.IssueRequest.EMPTY))
                     .isInstanceOf(AcmeCertificateIssueException.class)
@@ -467,7 +470,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             Instant due = Instant.parse(service.renewalStatus().nextAttempt());
@@ -500,7 +503,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
             maintain(service, Instant.now());
             assertThat(issuer.lastRequest).isNull();
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
@@ -522,7 +525,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             RecordingIssuer issuer = new RecordingIssuer(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             Instant due = Instant.parse(service.renewalStatus().nextAttempt());
@@ -553,7 +556,8 @@ class AcmeCertificateServiceTest {
             RecordingIssuer issuer = new RecordingIssuer(false);
             TestConfiguration desired = desiredState(false);
             AcmeCertificateService service =
-                    new AcmeCertificateService(desired.editor(), owner, issuer, null, events.executor());
+                    new AcmeCertificateService(desired.editor(), owner, issuer, null, events.executor(),
+                            events.events());
             issue(service, AcmeCertificateService.IssueRequest.EMPTY);
             Instant due = Instant.parse(service.renewalStatus().nextAttempt());
             desired.publish(OrionDocument.withAccessControl(new AccessControl()), Optional.of("removed"));
@@ -568,7 +572,7 @@ class AcmeCertificateServiceTest {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()))) {
             TestConfiguration pinned = desiredState(false);
             AcmeCertificateService issuer = new AcmeCertificateService(pinned.editor(), owner,
-                    new RecordingIssuer(false), null, events.executor());
+                    new RecordingIssuer(false), null, events.executor(), events.events());
             X509Certificate first = issue(issuer, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
             OrionHttpsConfiguration configured = pinned.stored().result().valueOrFailure("configuration")
                     .system().https().orElseThrow();
@@ -579,7 +583,8 @@ class AcmeCertificateServiceTest {
                     Optional.of(latest), List.of(), List.of(), List.of(), List.of(), List.of()), List.of());
             TestConfiguration desired = new TestConfiguration(events, owner);
             desired.publish(document, Optional.of("first"));
-            AcmeCertificateService reader = new AcmeCertificateService(desired.editor(), owner, null, null, events.executor());
+            AcmeCertificateService reader = new AcmeCertificateService(desired.editor(), owner, null, null,
+                    events.executor(), events.events());
             assertThat(reader.savedCertificate().orElseThrow().certificateChain()).containsExactly(first);
             X509Certificate second = issue(issuer, AcmeCertificateService.IssueRequest.EMPTY).certificateChain().getFirst();
             assertThat(second).isNotEqualTo(first);
@@ -588,8 +593,8 @@ class AcmeCertificateServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void activatesRenewedCertificateOnTheRunningHttpsListener(boolean latest) throws Exception {
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void activatesRenewedCertificateOnTheRunningHttpsListener(boolean latest, boolean shared) throws Exception {
         try (OrionKeyMaterial owner = owner(events.pkcs12Store("test-password".toCharArray()),
                 events.events())) {
             BootstrapConfiguration bootstrap = bootstrap();
@@ -607,7 +612,8 @@ class AcmeCertificateServiceTest {
                     Optional.of(https), List.of(), List.of(), List.of(),
                     List.of(), List.of()), List.of()), Optional.of("https"));
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, new RecordingIssuer(false), null, events.executor());
+                    desired.editor(), owner, new RecordingIssuer(false), null, events.executor(),
+                            events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             TestConfiguration listener = latest ? new TestConfiguration(events, owner) : desired;
@@ -615,9 +621,19 @@ class AcmeCertificateServiceTest {
                 OrionHttpsConfiguration unpinned = new OrionHttpsConfiguration(true, https.address(), availablePort,
                         https.publicUrl(), Optional.of(new KeyMaterialId(https.identity().orElseThrow().alias(), 0)),
                         https.serverIssuerTrustAnchor(), https.clientAuthentication(), List.of(), https.acme());
-                listener.publish(new OrionDocument(new OrionDocument.SystemConfiguration(new AccessControl(),
-                        Optional.of(unpinned), List.of(), List.of(), List.of(), List.of(), List.of()), List.of()),
-                        Optional.of("listener"));
+                OrionDocument document = new OrionDocument(new OrionDocument.SystemConfiguration(
+                        new AccessControl(), Optional.of(unpinned), List.of(), List.of(), List.of(), List.of(),
+                        List.of()), List.of());
+                listener.publish(document, Optional.of("listener"));
+                TestConfiguration renewing = shared ? listener : new TestConfiguration(events, owner);
+                if (!shared) {
+                    renewing.publish(document, Optional.of("listener"));
+                    assertThat(renewing.editor().current()).isEqualTo(listener.editor().current())
+                            .isNotSameAs(listener.editor().current());
+                }
+                service = new AcmeCertificateService(
+                        renewing.editor(), owner, new RecordingIssuer(false), null, events.executor(),
+                                events.events());
             }
             ObjectMapper mapper = new ObjectMapper();
             JettyHTTPServer server = new JettyHTTPServer(bootstrap, listener.editor(), owner,
@@ -638,8 +654,14 @@ class AcmeCertificateServiceTest {
                 assertThat(renewed).isNotEqualTo(initial);
                 assertThat(server.boundHttpsPort()).isEqualTo(port);
                 events.awaitEvents();
-                if (latest) {
-                    assertThat(servedCertificate(port)).isEqualTo(initial);
+                if (latest && !shared) {
+                    assertThat(OrionUtils.waitForCondition(() -> {
+                        try {
+                            return !servedCertificate(port).equals(initial);
+                        } catch (Exception failure) {
+                            return true;
+                        }
+                    }, 1, TimeUnit.SECONDS)).isFalse();
                     listener.publish(listener.stored().result().valueOrFailure("listener settings"), Optional.of("reload"));
                 }
                 assertThat(OrionUtils.waitForCondition(() -> {
@@ -703,12 +725,12 @@ class AcmeCertificateServiceTest {
             };
             TestConfiguration desired = desiredState(false);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, null, events.executor());
+                    desired.editor(), owner, issuer, null, events.executor(), events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             // A restart reconstructs the due date from the persisted certificate.
             AcmeCertificateService restarted = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, null, events.executor());
+                    desired.editor(), owner, issuer, null, events.executor(), events.events());
             restarted.onStart();
             try {
                 assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
@@ -738,7 +760,7 @@ class AcmeCertificateServiceTest {
         TestConfiguration desired = desiredState(false);
         try (OrionKeyMaterial owner = owner(source)) {
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(), owner,
-                    new RecordingIssuer(false), null, events.executor());
+                    new RecordingIssuer(false), null, events.executor(), events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             OrionDocument document = desired.editor().current().result().valueOrFailure("configuration");
@@ -775,7 +797,8 @@ class AcmeCertificateServiceTest {
                     .valueOrFailure("Cannot read configuration document");
             BlockingFirstIssuer issuer = new BlockingFirstIssuer();
             AcmeCertificateService service =
-                    new AcmeCertificateService(desired.editor(), owner, issuer, null, events.executor());
+                    new AcmeCertificateService(desired.editor(), owner, issuer, null, events.executor(),
+                            events.events());
             Future<IssuedAcmeCertificate> issuance = executor.submit(
                     () -> issue(service, AcmeCertificateService.IssueRequest.EMPTY));
             assertThat(issuer.awaitStarted()).isTrue();
@@ -795,7 +818,7 @@ class AcmeCertificateServiceTest {
             issuer.before = Instant.now().minus(Duration.ofDays(90));
             issuer.after = Instant.now().plus(Duration.ofDays(90));
             AcmeCertificateService service = new AcmeCertificateService(
-                    desiredState(false).editor(), owner, issuer, null, events.executor());
+                    desiredState(false).editor(), owner, issuer, null, events.executor(), events.events());
             X509Certificate initial = issue(service, AcmeCertificateService.IssueRequest.EMPTY)
                     .certificateChain().getFirst();
             Instant due = initial.getNotAfter().toInstant().minus(Duration.ofDays(30));
@@ -814,7 +837,7 @@ class AcmeCertificateServiceTest {
             bootstrap.getTransport().getHttp().setEnabled(false);
             TestConfiguration desired = desiredState(false);
             AcmeCertificateService service = new AcmeCertificateService(desired.editor(), owner,
-                    new RecordingIssuer(false), null, events.executor());
+                    new RecordingIssuer(false), null, events.executor(), events.events());
             issue(service, AcmeCertificateService.IssueRequest.EMPTY);
             JettyHTTPServer server = new JettyHTTPServer(bootstrap, desired.editor(), owner, null, null, null);
             JettyHTTPServerStateMachine http = new JettyHTTPServerStateMachine(() -> server,
@@ -847,10 +870,10 @@ class AcmeCertificateServiceTest {
             issuer.after = Instant.now().plus(Duration.ofDays(10));
             TestConfiguration desired = desiredState(false);
             AcmeCertificateService initial = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, null, scheduler);
+                    desired.editor(), owner, issuer, null, scheduler, events.events());
             initial.issue(AcmeCertificateService.IssueRequest.EMPTY);
             AcmeCertificateService service = new AcmeCertificateService(
-                    desired.editor(), owner, issuer, null, scheduler);
+                    desired.editor(), owner, issuer, null, scheduler, events.events());
             service.onStart();
             try {
                 assertThat(scheduler.initialDelay).isZero();
