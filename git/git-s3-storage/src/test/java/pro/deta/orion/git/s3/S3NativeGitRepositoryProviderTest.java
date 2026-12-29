@@ -105,8 +105,8 @@ class S3NativeGitRepositoryProviderTest {
         });
         server.start();
         try (S3Transport transport = new S3Transport();
-             S3RepositorySource provider = S3RepositorySource.shared(
-                        "s3://bucket/prefix",
+             S3RepositorySource provider = new S3RepositorySource(
+                        S3RepositorySource.parseLocation("s3://bucket/prefix"),
                         transport,
                         transport.overrides("http://127.0.0.1:" + server.getAddress().getPort(),
                                 "us-east-1", true, Optional.of(StaticCredentialsProvider.create(

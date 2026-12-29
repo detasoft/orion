@@ -40,15 +40,15 @@ public final class S3RepositorySource implements GitStorage {
     private final OrionEventManager events;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    S3RepositorySource(String bucket, String prefix, S3Transport transport,
+    S3RepositorySource(Location location, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
-        this(bucket, prefix, transport, overrides, false, events);
+        this(location, transport, overrides, false, events);
     }
 
-    private S3RepositorySource(String bucket, String prefix, S3Transport transport,
+    private S3RepositorySource(Location location, S3Transport transport,
             AwsRequestOverrideConfiguration overrides, boolean ownsTransport, OrionEventManager events) {
-        this.bucket = Objects.requireNonNull(bucket, "bucket");
-        this.prefix = Objects.requireNonNull(prefix, "prefix");
+        this.bucket = Objects.requireNonNull(location.bucket(), "bucket");
+        this.prefix = Objects.requireNonNull(location.prefix(), "prefix");
         this.transport = Objects.requireNonNull(transport, "transport");
         this.overrides = Objects.requireNonNull(overrides, "request configuration");
         this.ownsTransport = ownsTransport;
@@ -79,14 +79,7 @@ public final class S3RepositorySource implements GitStorage {
                 Objects.requireNonNull(environment, "environment"));
         AwsRequestOverrideConfiguration overrides = transport.overrides(endpoint,
                 parsed.region(), parsed.pathStyleAccess(), parsed.credentials());
-        return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides,
-                ownsTransport, events);
-    }
-
-    static S3RepositorySource shared(String location, S3Transport transport,
-            AwsRequestOverrideConfiguration overrides, OrionEventManager events) {
-        Location selected = parseLocation(location);
-        return new S3RepositorySource(selected.bucket(), selected.prefix(), transport, overrides, events);
+        return new S3RepositorySource(selected, transport, overrides, ownsTransport, events);
     }
 
     public static void validateLocation(String location) {
@@ -106,7 +99,7 @@ public final class S3RepositorySource implements GitStorage {
     private boolean existsUnchecked(RepositoryName repositoryName) {
         String name = repositoryName.value();
         try {
-            return readName(key(name)) != null;
+            return readMetadata(key(name)) != null;
         } catch (IOException | SdkException failure) {
             throw storageFailure("Cannot check S3 repository metadata", failure);
         }
@@ -165,11 +158,6 @@ public final class S3RepositorySource implements GitStorage {
                     "Cannot create S3 repository metadata", failure);
         }
 
-    }
-
-    private String readName(String key) throws IOException {
-        RepositoryMetadata metadata = readMetadata(key);
-        return metadata == null ? null : metadata.name();
     }
 
     private RepositoryMetadata readMetadata(String key) throws IOException {

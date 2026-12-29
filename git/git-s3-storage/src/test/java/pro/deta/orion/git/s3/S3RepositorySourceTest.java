@@ -69,7 +69,8 @@ class S3RepositorySourceTest {
             AwsRequestOverrideConfiguration overrides = transport.overrides(
                     "http://127.0.0.1:" + server.getAddress().getPort(), "us-east-1", true,
                     Optional.of(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test"))));
-            GitStorage factory = new S3RepositorySource("bucket", "prefix/",
+            S3RepositorySource.Location location = S3RepositorySource.parseLocation("s3://bucket/prefix");
+            GitStorage factory = new S3RepositorySource(location,
                     transport, overrides, testRuntime.events());
             RepositoryName name = RepositoryName.parse("team/repo");
             Result<NativeGitRepository> missing = factory.open(name);
@@ -90,8 +91,8 @@ class S3RepositorySourceTest {
                 }
             }
             factory.close();
-            try (S3RepositorySource other = S3RepositorySource.shared(
-                            "s3://bucket/prefix", transport, overrides, testRuntime.events())) {
+            try (S3RepositorySource other = new S3RepositorySource(
+                    location, transport, overrides, testRuntime.events())) {
                 assertThat(other.exists(name)).isTrue();
             }
             assertThat(requests).contains("GET", "PUT");

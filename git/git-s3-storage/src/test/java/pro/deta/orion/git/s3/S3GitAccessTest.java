@@ -26,7 +26,8 @@ class S3GitAccessTest {
         try (S3TransportTest.Server server =
                         new S3TransportTest.Server(new CountDownLatch(0), new CountDownLatch(0));
                 S3Transport transport = new S3Transport();
-                S3RepositorySource source = S3RepositorySource.shared("s3://bucket/repos", transport,
+                S3RepositorySource source = new S3RepositorySource(
+                        S3RepositorySource.parseLocation("s3://bucket/repos"), transport,
                         transport.overrides(server.endpoint(), "us-east-1", true, Optional.of(
                                 StaticCredentialsProvider.create(AwsBasicCredentials.create("id", "key")))),
                         testRuntime.events());

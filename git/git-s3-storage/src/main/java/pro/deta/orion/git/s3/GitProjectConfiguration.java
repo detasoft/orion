@@ -169,8 +169,7 @@ public class GitProjectConfiguration implements AutoCloseable {
                     Binding binding = new Binding(owner.map(ConfigurationScope::organization), connection,
                             S3RepositorySource.parseLocation(storage.location().toString()),
                             secret(entries, connection.secretKey()), secret(entries, connection.sessionToken()));
-                    projects.put(name, sources.computeIfAbsent(binding,
-                            key -> source(key, storage.location().toString())));
+                    projects.put(name, sources.computeIfAbsent(binding, this::source));
                 }
             }
         }
@@ -207,10 +206,10 @@ public class GitProjectConfiguration implements AutoCloseable {
         throw new IllegalArgumentException("Unknown S3 secret reference");
     }
 
-    private GitStorage source(Binding binding, String location) {
+    private GitStorage source(Binding binding) {
         Connection.S3 definition = binding.connection();
         Optional<AwsCredentialsProvider> provider = binding.key().map(key -> () -> credentials(binding, key));
-        return client.operation(() -> S3RepositorySource.shared(location, client,
+        return client.operation(() -> new S3RepositorySource(binding.location(), client,
                 client.overrides(definition.endpoint().map(Object::toString).orElse(null),
                         definition.region(), definition.pathStyleAccess(), provider), events));
     }

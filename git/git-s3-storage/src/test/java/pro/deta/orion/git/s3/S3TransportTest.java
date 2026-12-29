@@ -125,8 +125,8 @@ class S3TransportTest {
     private S3RepositorySource provider(S3Transport transport, Server server, String id, String region) {
         var overrides = transport.overrides(server.endpoint(), region, false, Optional.of(
                 StaticCredentialsProvider.create(AwsSessionCredentials.create(id, "secret", id + "-token"))));
-        S3RepositorySource source = S3RepositorySource.shared(
-                "s3://bucket/prefix", transport, overrides, testRuntime.events());
+        S3RepositorySource source = new S3RepositorySource(
+                S3RepositorySource.parseLocation("s3://bucket/prefix"), transport, overrides, testRuntime.events());
         testRuntime.own(source);
         return source;
     }
