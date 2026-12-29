@@ -1,8 +1,6 @@
 # Orion Admin UI
 
-The frontend JAR contains static frontend resources, with no Java API to
-document. Its `sources` artifact contains the UI sources and build configuration;
-its `javadoc` artifact contains this guide.
+The frontend JAR contains the static resources for the admin UI.
 
 A small Vue 3 administration console served by Orion. The UI uses same-origin
 Admin API routes and never asks for a separate server URL. Use **Connect to Orion**

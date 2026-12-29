@@ -55,6 +55,8 @@ project(':bom') {
 }
 
 allprojects {
+    tasks.withType(Javadoc).configureEach { enabled = false }
+
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         filter.failOnNoMatchingTests = false

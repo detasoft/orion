@@ -17,6 +17,8 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 
+tasks.withType(Javadoc).configureEach { enabled = false }
+
 tasks.test {
     inputs.file('../settings.gradle')
     environment.keySet().removeAll(['SERVICE', 'SERVICES', 'ORION_SERVER_INIT', 'ORION_BIND_ADDRESS', 'VITE_HOST',
