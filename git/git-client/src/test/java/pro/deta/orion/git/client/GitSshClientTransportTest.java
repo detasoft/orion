@@ -42,9 +42,9 @@ class GitSshClientTransportTest {
         Set<String> knownHosts = Set.of();
         try (TestSshServer server = TestSshServer.start(
                 temporaryDirectory, repository.path())) {
-            GitClientTransport transport = new GitRemoteClientTransport(null,
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
                     new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()),
-                    knownHosts, false);
+                    knownHosts);
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                             .discover(GitClientService.UPLOAD_PACK);
@@ -64,8 +64,8 @@ class GitSshClientTransportTest {
             assertThat(knownHosts).isEmpty();
 
             knownHosts = Set.of(server.knownHostEntry());
-            transport = new GitRemoteClientTransport(null,
-                    new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()), knownHosts, false);
+            transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
+                    new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()), knownHosts);
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
@@ -79,9 +79,9 @@ class GitSshClientTransportTest {
         try (TestSshServer server = TestSshServer.start(
                 temporaryDirectory, repository.path())) {
             knownHosts = Set.of(server.knownHostEntry());
-            GitClientTransport transport = new GitRemoteClientTransport(null,
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
                     new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()),
-                    knownHosts, false);
+                    knownHosts);
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                             .discover(GitClientService.UPLOAD_PACK);
@@ -104,9 +104,9 @@ class GitSshClientTransportTest {
         try (TestSshServer changed = TestSshServer.start(
                 temporaryDirectory.resolve("changed-key"), repository.path(), port)) {
             Set<String> previous = knownHosts;
-            GitClientTransport transport = new GitRemoteClientTransport(null,
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
                     new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()),
-                    knownHosts, false);
+                    knownHosts);
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(changed.repositoryUri(), transport, GitClientOptions.defaults())
                             .discover(GitClientService.UPLOAD_PACK);
@@ -126,8 +126,8 @@ class GitSshClientTransportTest {
             assertThat(knownHosts).isEqualTo(previous);
 
             knownHosts = Set.of(changed.knownHostEntry());
-            transport = new GitRemoteClientTransport(null,
-                    new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()), knownHosts, false);
+            transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
+                    new GitCredentials(GitCredentialKind.PASSWORD, "", "password".toCharArray()), knownHosts);
             assertThat(new GitClientRepository(changed.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
@@ -153,7 +153,7 @@ class GitSshClientTransportTest {
         java.util.HashSet<String> configured = new java.util.HashSet<>(Set.of(firstKey, secondKey));
         try (GitCredentials credentials = new GitCredentials(
                 GitCredentialKind.PASSWORD, "", "password".toCharArray())) {
-            GitClientTransport transport = new GitRemoteClientTransport(null, credentials, configured, false);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, credentials, configured);
             configured.clear();
             for (Path node : List.of(first, second, third)) {
                 try (TestSshServer server = TestSshServer.start(node, repository.path(), port)) {
@@ -187,7 +187,7 @@ class GitSshClientTransportTest {
             server.server.setPublickeyAuthenticator((user, supplied, session) ->
                     "git".equals(user) && key.getPublic().equals(supplied));
             knownHosts = Set.of(server.knownHostEntry());
-            GitClientTransport transport = new GitRemoteClientTransport(null, credentials, knownHosts, false);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, credentials, knownHosts);
 
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK))

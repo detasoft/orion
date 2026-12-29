@@ -3,7 +3,6 @@ package pro.deta.orion.git.client;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.net.URI;
-import java.util.Set;
 
 /** GitHub HTTPS credentials. The token is copied and cleared on close. */
 public final class GitHubGitCredentials extends GitCredentials {
@@ -22,6 +21,6 @@ public final class GitHubGitCredentials extends GitCredentials {
 
     public GitClientTransport transport() {
         requireOpen();
-        return new GitRemoteClientTransport(null, this, Set.of(), false);
+        return new GitSmartHttpClientTransport(null, this, false);
     }
 }

@@ -102,8 +102,7 @@ class GitFileClientTransportTest {
     @Test
     void remoteTransportDispatchesFileUris() throws Exception {
         Path bare = createRepository("dispatch");
-        GitRemoteClientTransport transport = new GitRemoteClientTransport(
-                null, GitCredentials.none(), Set.of(), false);
+        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.FILE, null, GitCredentials.none(), Set.of());
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                 bare.toUri(), transport, GitClientOptions.defaults())

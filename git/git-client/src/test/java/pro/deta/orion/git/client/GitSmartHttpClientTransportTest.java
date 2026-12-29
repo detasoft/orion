@@ -130,8 +130,8 @@ class GitSmartHttpClientTransportTest {
                                 packet("ok refs/heads/main\n"), flush()));
             }
         })) {
-            GitClientTransport transport = new GitRemoteClientTransport(null,
-                    new GitCredentials(GitCredentialKind.TOKEN, "", "secret".toCharArray()), Set.of(), true);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null,
+                    new GitCredentials(GitCredentialKind.TOKEN, "", "secret".toCharArray()), Set.of());
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())

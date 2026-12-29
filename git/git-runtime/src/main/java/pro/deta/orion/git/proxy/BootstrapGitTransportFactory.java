@@ -13,7 +13,6 @@ import java.util.function.BiFunction;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitCredentials;
-import pro.deta.orion.git.client.GitRemoteClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 
 import java.net.http.HttpClient;
@@ -61,8 +60,8 @@ final class BootstrapGitTransportFactory {
              HttpClient client = http ? HttpClient.newBuilder()
                      .connectTimeout(OPTIONS.connectTimeout())
                      .followRedirects(HttpClient.Redirect.NEVER).build() : null) {
-            return operation.run(location, new GitRemoteClientTransport(
-                    client, credentials, authorizer.knownHosts(), scheme == GitTransportScheme.HTTP));
+            return operation.run(location, GitClientTransport.forScheme(
+                    scheme, client, credentials, authorizer.knownHosts()));
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;

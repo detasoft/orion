@@ -36,7 +36,7 @@ class GitClientsJGitDaemonTest {
             assertThat(repositoryUri.getPort()).isPositive();
             GitClientOptions options = GitClientOptions.defaults();
 
-            GitClientTransport transport = new GitRemoteClientTransport(null, GitCredentials.none(), Set.of(), false);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.GIT, null, GitCredentials.none(), Set.of());
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(repositoryUri, transport, options).fetch(
                             GitUploadPackRequest.of(

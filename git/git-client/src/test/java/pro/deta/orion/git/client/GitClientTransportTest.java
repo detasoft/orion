@@ -4,6 +4,7 @@ import java.util.Set;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
@@ -15,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class GitRemoteClientTransportTest {
+class GitClientTransportTest {
     @Test
     void selectsHttpBySchemeAndSendsBearerCredentials() throws Exception {
         assertHttpCredentials(GitCredentialKind.TOKEN, "", "token", "Bearer token");
@@ -56,7 +57,7 @@ class GitRemoteClientTransportTest {
         });
         server.start();
         try (GitCredentials credentials = new GitCredentials(kind, username, "secret".toCharArray())) {
-            GitClientTransport transport = new GitRemoteClientTransport(null, credentials, Set.of(), true);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null, credentials, Set.of());
             assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
                     uri(server), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
@@ -70,14 +71,29 @@ class GitRemoteClientTransportTest {
 
     @Test
     void rejectsUnknownOrMissingScheme() {
-        GitClientTransport transport = new GitRemoteClientTransport(null, GitCredentials.none(), Set.of(), false);
         for (String location : new String[]{"ftp://example.test/repository.git", "repository.git"}) {
-            assertThatThrownBy(() -> transport.open(
-                    GitClientService.UPLOAD_PACK, URI.create(location), GitClientOptions.defaults()))
+            assertThatThrownBy(() -> GitTransportScheme.from(URI.create(location)))
                     .isInstanceOf(GitClientTransportException.class)
                     .extracting(error -> ((GitClientTransportException) error).kind())
                     .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FILE, file:///repository.git", "GIT, git://127.0.0.1:1/repository.git"})
+    void rejectsCredentialsForFileAndGitWhenOpening(GitTransportScheme scheme, URI uri) {
+        GitCredentials password = new GitCredentials(GitCredentialKind.PASSWORD, "user", "secret".toCharArray());
+        GitClientTransport withPassword = GitClientTransport.forScheme(scheme, null, password, Set.of());
+        assertThatThrownBy(() -> withPassword.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
+                .isInstanceOf(GitClientTransportException.class)
+                .hasMessage("Credential kind is not supported by the selected Git transport");
+
+        GitCredentials closed = GitCredentials.none();
+        GitClientTransport withClosed = GitClientTransport.forScheme(scheme, null, closed, Set.of());
+        closed.close();
+        assertThatThrownBy(() -> withClosed.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Git credentials are closed");
     }
 
     private static void assertHttpCredentials(
@@ -91,7 +107,7 @@ class GitRemoteClientTransportTest {
         });
         server.start();
         try (GitCredentials credentials = new GitCredentials(kind, username, secret.toCharArray())) {
-            GitClientTransport transport = new GitRemoteClientTransport(null, credentials, Set.of(), true);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null, credentials, Set.of());
             GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                     uri(server), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK);
