@@ -15,6 +15,9 @@ public interface OrionVersionedConfigurationStorage {
 
     OrionDocumentRevision load(VcRevision.Stored revision);
 
+    /** Confirms a validated document for storage that retains the applied revision. */
+    default void accept(VcRevision.Stored revision) {}
+
     default boolean isCurrent(VcRevision revision) {
         return load().revision().equals(revision);
     }

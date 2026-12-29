@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -108,6 +109,9 @@ class BlobOrionConfigurationStorageTest {
                 runtime.own(editor::onStop);
                 editor.onStart();
                 OrionDocumentRevision initial = editor.current();
+                assertThat(source.applied()).isEqualTo(initial.revision());
+                List<VcRevision> observed = new ArrayList<>();
+                runtime.own(editor.onRevision(() -> observed.add(source.applied()))::close);
                 VcRevision.Stored invalid = write(source, "<orion".getBytes(StandardCharsets.UTF_8));
                 runtime.awaitEvents();
                 assertThat(editor.current()).isSameAs(initial);
@@ -115,9 +119,24 @@ class BlobOrionConfigurationStorageTest {
                 assertThat(editor.status().activeRevision()).contains("1");
                 assertThat(editor.status().validation()).isEqualTo("invalid");
 
+                String missingKey = """
+                        <orion schemaVersion="2"><system>
+                        <accessControl><users/><roles/><grants/></accessControl>
+                        <https><enabled>false</enabled><port>8443</port><identity alias="missing"/></https>
+                        </system><organizations/></orion>
+                        """;
+                VcRevision.Stored rejected = write(source, missingKey.getBytes(StandardCharsets.UTF_8));
+                runtime.awaitEvents();
+                assertThat(storage.load().result()).isInstanceOf(Result.Success.class);
+                assertThat(editor.status().storedRevision()).contains(rejected.value());
+                assertThat(editor.status().validation()).isEqualTo("invalid");
+                assertThat(source.applied()).isEqualTo(initial.revision());
+
                 VcRevision.Stored repaired = write(source, validXml());
                 runtime.awaitEvents();
                 assertThat(editor.current().revision()).isEqualTo(repaired);
+                assertThat(source.applied()).isEqualTo(repaired);
+                assertThat(observed).containsExactly(repaired);
                 assertThat(editor.status().storedRevision()).contains(repaired.value());
                 assertThat(editor.status().activeRevision()).contains(repaired.value());
                 assertThat(editor.status().validation()).isEqualTo("valid");
@@ -148,6 +167,7 @@ class BlobOrionConfigurationStorageTest {
                         new VcResourceModified(source.id(), initial, older));
 
                 assertThat(editor.current().revision()).isEqualTo(older);
+                assertThat(source.applied()).isEqualTo(older);
             }
         }
     }

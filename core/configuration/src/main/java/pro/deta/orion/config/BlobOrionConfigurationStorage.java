@@ -44,6 +44,13 @@ public final class BlobOrionConfigurationStorage implements OrionVersionedConfig
     }
 
     @Override
+    public void accept(VcRevision.Stored revision) {
+        try (BlobStorageOperations operation = source.open(revision)) {
+            operation.accept(revision);
+        }
+    }
+
+    @Override
     public boolean isCurrent(VcRevision revision) {
         return source.isCurrent(revision);
     }

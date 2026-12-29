@@ -141,6 +141,7 @@ public final class OrionConfigurationEditor implements ServiceLifecycleStateMach
 
     private void activate(OrionDocumentRevision snapshot) {
         document(snapshot).failOnFailure("Invalid configuration");
+        if (snapshot.revision() instanceof VcRevision.Stored stored) storage.accept(stored);
         activeConfiguration = snapshot;
     }
 
