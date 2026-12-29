@@ -20,11 +20,17 @@ import java.security.KeyPair;
 import java.security.SecureRandom;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 
 /** Issues the self-signed certificate that PKCS12 needs to store a private key without an issued chain. */
 final class StorageCertificate {
+    private static final String ORGANIZATION = "Orion Storage";
+    private static final Duration VALIDITY = Duration.ofDays(3650);
+    private static final Duration NOT_BEFORE_SKEW = Duration.ofMinutes(1);
+    private static final int SERIAL_BITS = 159;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private StorageCertificate() {
@@ -37,8 +43,8 @@ final class StorageCertificate {
         X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 subject,
                 serialNumber(),
-                Date.from(now.minus(KeyMaterialConstants.STORAGE_CERTIFICATE_NOT_BEFORE_SKEW)),
-                Date.from(now.plus(KeyMaterialConstants.DEFAULT_STORAGE_CERTIFICATE_VALIDITY)),
+                Date.from(now.minus(NOT_BEFORE_SKEW)),
+                Date.from(now.plus(VALIDITY)),
                 subject,
                 keyPair.getPublic());
         try {
@@ -59,15 +65,24 @@ final class StorageCertificate {
         }
     }
 
+    /** Returns whether the chain is only the certificate that {@link #issue} creates for storage. */
+    static boolean matches(List<X509Certificate> chain) {
+        if (chain.size() != 1) return false;
+        X509Certificate certificate = chain.getFirst();
+        return certificate.getBasicConstraints() < 0
+                && certificate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())
+                && certificate.getSubjectX500Principal().getName().contains("O=" + ORGANIZATION);
+    }
+
     private static X500Name subject(String alias, String purpose) {
         return new X500NameBuilder(BCStyle.INSTANCE)
                 .addRDN(BCStyle.CN, alias)
                 .addRDN(BCStyle.OU, purpose)
-                .addRDN(BCStyle.O, KeyMaterialConstants.STORAGE_CERTIFICATE_ORGANIZATION)
+                .addRDN(BCStyle.O, ORGANIZATION)
                 .build();
     }
 
     private static BigInteger serialNumber() {
-        return new BigInteger(KeyMaterialConstants.STORAGE_CERTIFICATE_SERIAL_BITS, RANDOM).add(BigInteger.ONE);
+        return new BigInteger(SERIAL_BITS, RANDOM).add(BigInteger.ONE);
     }
 }

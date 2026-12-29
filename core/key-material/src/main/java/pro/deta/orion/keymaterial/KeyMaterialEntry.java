@@ -52,7 +52,7 @@ public final class KeyMaterialEntry {
         if (content instanceof KeyStore.SecretKeyEntry) return List.of();
         if (content instanceof KeyStore.TrustedCertificateEntry) return List.of(trustedCertificate());
         List<X509Certificate> chain = storedChain();
-        return isStorageChain(chain) ? List.of() : chain;
+        return StorageCertificate.matches(chain) ? List.of() : chain;
     }
 
     static void validateMetadata(Set<KeyMaterialPurpose> purposes, KeyMaterialAlgorithm algorithm) {
@@ -103,11 +103,7 @@ public final class KeyMaterialEntry {
 
     public Optional<List<X509Certificate>> issuedCertificateChain() throws GeneralSecurityException {
         List<X509Certificate> chain = certificateChain();
-        return isStorageChain(chain) ? Optional.empty() : Optional.of(chain);
-    }
-
-    private static boolean isStorageChain(List<X509Certificate> chain) throws GeneralSecurityException {
-        return chain.size() == 1 && CertificateIdentity.isStorageCertificate(chain.getFirst());
+        return StorageCertificate.matches(chain) ? Optional.empty() : Optional.of(chain);
     }
 
     public X509Certificate trustedCertificate() throws GeneralSecurityException {

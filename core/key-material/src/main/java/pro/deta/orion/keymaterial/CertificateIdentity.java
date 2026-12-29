@@ -26,7 +26,7 @@ final class CertificateIdentity {
         Optional<X509Certificate> root = Optional.empty();
         if (issuer.isPresent()) root = Optional.of(trustAnchor(material, issuer.orElseThrow()));
         List<X509Certificate> chain = identity.certificateChain();
-        if (chain.size() == 1 && isStorageCertificate(chain.getFirst())) {
+        if (StorageCertificate.matches(chain)) {
             throw new GeneralSecurityException("TLS identity must contain an issued certificate chain");
         }
         validateCertificateChain(chain, identity.publicKey(), root);
@@ -56,13 +56,6 @@ final class CertificateIdentity {
         } finally {
             Arrays.fill(password, '\0');
         }
-    }
-
-    static boolean isStorageCertificate(X509Certificate certificate) {
-        return certificate.getBasicConstraints() < 0
-                && certificate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())
-                && certificate.getSubjectX500Principal().getName()
-                        .contains("O=" + KeyMaterialConstants.STORAGE_CERTIFICATE_ORGANIZATION);
     }
 
     static List<X509Certificate> requireX509Chain(
