@@ -1,6 +1,7 @@
 package pro.deta.orion.git.sync;
 
 import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
@@ -206,6 +207,11 @@ class GitAttachmentTest {
 
         private FakeGateway(Map<String, String> heads) {
             this.heads.putAll(heads);
+        }
+
+        @Override
+        public CommitId pull(NativeGitRepository repository, RefId source, RefId target) {
+            throw new AssertionError("Attachment must not pull a single branch");
         }
 
         @Override

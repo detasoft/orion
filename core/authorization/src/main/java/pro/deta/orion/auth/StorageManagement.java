@@ -10,6 +10,7 @@ import java.util.Optional;
 public interface StorageManagement {
     Outcome<Created> createRepository(SecurityContext actor, String name, Optional<S3StorageBinding> storage);
     Outcome<Void> prepareRepository(SecurityContext actor, String name);
+    Outcome<String> pull(SecurityContext actor, String name, String remote, String source);
     Outcome<Connections> connections(SecurityContext actor, Optional<OrganizationId> owner);
     Outcome<Connections> saveConnection(SecurityContext actor, Optional<OrganizationId> owner,
             String revision, boolean create, S3Input input);

@@ -57,6 +57,24 @@ class OrionAdminCreateRepositoryRouteTest {
     }
 
     @Test
+    void pullRequiresAuthenticationAndCannotCreateMissingRepositories() throws Exception {
+        OrionAdminPullRepositoryRoute pull = new OrionAdminPullRepositoryRoute(
+                StorageManagementFixture.create(events, provider, organizationDocument().organizations()),
+                new ObjectMapper());
+        String json = """
+                {"name":"acme/team/missing","remote":"upstream","source":"refs/heads/main"}
+                """;
+        assertThat(pull.definition().urlPattern()).isEqualTo("/api/admin/repositories/pull");
+        assertThat(pull.definition().methodNames()).containsExactly("POST");
+        assertThat(pull.doPost(StorageManagementFixture.request(json, SecurityContext.createContext(), null))
+                .status()).isEqualTo(403);
+        SecurityContext root = SecurityContext.createContext().withUserIdentity(
+                new InternalUserImpl("root", DefaultAccessControl.create("unused").grants()));
+        assertThat(pull.doPost(StorageManagementFixture.request(json, root, null)).status()).isEqualTo(400);
+        assertThat(provider.names()).isEmpty();
+    }
+
+    @Test
     void listsExistingRepositoriesInStableOrder() {
         provider.bindForTests(Map.of("zeta", storage, "internal/configuration", storage));
         provider.create("zeta").valueOrFailure("repository");

@@ -30,6 +30,30 @@ class RepositoryConfigurationTest {
     }
 
     @Test
+    void mapsOnlyUnambiguousConcreteBranchesOnThePrimaryRemote() {
+        String branch = "refs/heads/release-v1";
+        assertThat(primaryUpstream().pullTarget(branch)).isEqualTo(branch);
+        RemoteRefMapping exact = new RemoteRefMapping(branch, "refs/heads/stable");
+        RemoteRefMapping pattern = new RemoteRefMapping("refs/heads/release-*", "refs/heads/*");
+        assertThat(upstreamWith(exact).pullTarget(branch)).isEqualTo("refs/heads/stable");
+        assertThat(upstreamWith(pattern).pullTarget(branch)).isEqualTo("refs/heads/v1");
+        assertThatThrownBy(() -> upstreamWith(exact, pattern).pullTarget(branch))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ambiguous");
+        assertThatThrownBy(() -> upstreamWith(pattern).pullTarget("refs/heads/release-.tmp"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pull target");
+        assertThatThrownBy(() -> primaryUpstream().pullTarget("refs/tags/v1"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> remote(new RemoteAlias("mirror"), RemoteRole.OUTBOUND_ONLY).pullTarget(branch))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Outbound-only");
+    }
+
+    private static RepositoryRemote upstreamWith(RemoteRefMapping... mappings) {
+        return new RepositoryRemote(RemoteAlias.UPSTREAM, RemoteRole.PRIMARY, RemoteProvider.GITHUB,
+                URI.create("https://github.com/acme/project.git"), credential(), Set.of(), List.of(mappings),
+                RemoteUpdatePolicy.fastForwardOnly());
+    }
+
+    @Test
     void rejectsDuplicateAliases() {
         RepositoryRemote upstream = primaryUpstream();
 

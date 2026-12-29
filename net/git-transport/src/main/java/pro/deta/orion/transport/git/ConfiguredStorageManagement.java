@@ -20,6 +20,14 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.util.VcRevision;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
+import pro.deta.orion.git.nativestorage.GitOperationException;
+import pro.deta.orion.git.nativestorage.receive.GitNativeRepositoryAccessHook.AccessDeniedException;
+import pro.deta.orion.git.parser.v2.id.RefId;
+import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
+import pro.deta.orion.git.sync.GitHubRemoteProfile;
+import pro.deta.orion.git.sync.GitRemoteGateway;
+import pro.deta.orion.git.sync.GitRemoteProfile;
+import pro.deta.orion.transport.git.auth.AuthenticatedRepositoryAccessHook;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
 import pro.deta.orion.internal.UserEmail;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -30,6 +38,7 @@ import pro.deta.orion.schema.orion.v2.*;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.OrionUtils;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -107,6 +116,49 @@ public final class ConfiguredStorageManagement implements StorageManagement {
                             "Storage metadata creation failed. The repository is registered; retry the identical request.")
                     : new Failure<>(FailureCode.UNAVAILABLE, "Repository creation failed");
         });
+    }
+
+    @Override
+    public Outcome<String> pull(SecurityContext actor, String name, String remote, String source) {
+        return safely(() -> {
+            RepositoryAddress address = RepositoryAddress.parse(RepositoryName.parse(name).value());
+            return pull(actor, address, remote, source, new GitHubRemoteProfile(address, secrets));
+        });
+    }
+
+    Outcome<String> pull(SecurityContext actor, RepositoryAddress address, String alias, String source,
+            GitRemoteProfile profile) {
+        String name = address.toString();
+        if (alias == null || source == null || name.startsWith("bootstrap/") || name.startsWith("proxy/")) {
+            return new Failure<>(FailureCode.INVALID, "Invalid pull request");
+        }
+        AuthenticatedRepositoryAccessHook access = new AuthenticatedRepositoryAccessHook(actor);
+        try {
+            access.beforeReceive(name);
+            access.beforeWrite(name);
+            OrionDocument document = editor.current().result()
+                    .valueOrFailure("Cannot read configuration document");
+            OrionDocument.Repository project = repository(document, name)
+                    .orElseThrow(IllegalArgumentException::new);
+            for (RepositoryRemote remote : project.remotes()) {
+                if (!remote.alias().value().equals(alias)) continue;
+                RefId target = new RefId(remote.pullTarget(source));
+                access.beforeUpdate(name, target.value(), false);
+                NativeGitRepository local = repositories.find(name).valueOrFailure("Cannot open repository");
+                try (GitRemoteGateway gateway = profile.open(remote)) {
+                    return new Success<>(gateway.pull(local, new RefId(source), target).toHex());
+                }
+            }
+            return new Failure<>(FailureCode.INVALID, "Unknown repository remote");
+        } catch (AccessDeniedException denied) {
+            return new Failure<>(FailureCode.DENIED, "Access denied");
+        } catch (IllegalArgumentException invalid) {
+            return new Failure<>(FailureCode.INVALID, "Invalid repository, remote or branch mapping");
+        } catch (GitRefConflictException | GitOperationException conflict) {
+            return new Failure<>(FailureCode.CONFLICT, "Cannot create or fast-forward the requested branch");
+        } catch (IOException unavailable) {
+            return new Failure<>(FailureCode.UNAVAILABLE, "Repository pull failed");
+        }
     }
 
     @Override

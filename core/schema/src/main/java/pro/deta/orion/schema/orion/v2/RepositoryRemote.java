@@ -32,6 +32,31 @@ public record RepositoryRemote(
         }
     }
 
+    public String pullTarget(String source) {
+        if (role != RemoteRole.PRIMARY) throw new IllegalArgumentException("Outbound-only remote");
+        RemoteRefMapping.requireConcreteBranch(source, "pull source");
+        String target = null;
+        for (RemoteRefMapping mapping : refMappings) {
+            String pattern = mapping.source();
+            int wildcard = pattern.indexOf('*');
+            String candidate;
+            if (wildcard < 0) {
+                if (!pattern.equals(source)) continue;
+                candidate = mapping.destination();
+            } else {
+                String suffix = pattern.substring(wildcard + 1);
+                int end = source.length() - suffix.length();
+                if (end < wildcard || !source.startsWith(pattern.substring(0, wildcard))
+                        || !source.endsWith(suffix)) continue;
+                candidate = mapping.destination().replace("*", source.substring(wildcard, end));
+            }
+            if (target != null) throw new IllegalArgumentException("Ambiguous pull mapping");
+            target = candidate;
+        }
+        if (target == null) throw new IllegalArgumentException("Unmapped pull source");
+        return RemoteRefMapping.requireConcreteBranch(target, "pull target");
+    }
+
     private static List<RemoteRefMapping> copyRefMappings(List<RemoteRefMapping> source) {
         List<RemoteRefMapping> mappings = new ArrayList<>(
                 List.copyOf(Objects.requireNonNull(source, "remote ref mappings")));

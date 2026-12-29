@@ -19,6 +19,8 @@ import pro.deta.orion.git.parser.wire.GitWireBootstrap;
 import pro.deta.orion.git.parser.v2.GitRepositoryContext;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
+import pro.deta.orion.git.sync.LocalRemoteProfile;
+import pro.deta.orion.util.VcChangeDescription;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.transport.git.auth.AuthenticatedRepositoryAccessHook;
@@ -100,6 +102,59 @@ class ConfiguredStorageManagementTest {
         repositories.close();
         projectStorage.close();
         material.close();
+    }
+
+    @Test
+    void pullChecksMappedBranchBeforeOpeningRemoteAndImportsOnlyTheRequestedHistory() throws Exception {
+        RepositoryAddress address = RepositoryAddress.parse("acme/team/demo");
+        String source = "refs/heads/release-v1";
+        RepositoryRemote upstream = new RepositoryRemote(RemoteAlias.UPSTREAM, RemoteRole.PRIMARY,
+                RemoteProvider.GITHUB, java.net.URI.create("https://github.com/acme/demo.git"),
+                new ConfigurationSecretReference(ConfigurationSecretReference.Scope.REPOSITORY, "token"),
+                Set.of(), List.of(new RemoteRefMapping("refs/heads/release-*", "refs/heads/*")),
+                RemoteUpdatePolicy.fastForwardOnly());
+        OrionDocument.Repository project = new OrionDocument.Repository("demo", "", "refs/heads/main",
+                List.of(upstream), List.of(), List.of(), List.of(), Optional.empty());
+        OrionDocument document = activeDocument();
+        OrionDocument.Team team = new OrionDocument.Team(
+                address.teamId(), "", List.of(), List.of(), List.of(project));
+        OrionDocument.Organization owner = new OrionDocument.Organization(organization, "",
+                document.organizations().getFirst().users(), List.of(), List.of(), List.of(team),
+                List.of(), List.of(), List.of(), List.of());
+        storage.set(new OrionDocument(document.system(), List.of(owner)));
+        repositories.bindForTests(Map.of(address.toString(), projectStorage));
+        NativeGitRepository local = repositories.create(address.toString()).valueOrFailure("create");
+        setGrants(List.of(new Grant("limited", List.of(
+                new GrantExpression(GrantKey.REPOSITORY, address.toString()),
+                new GrantExpression(GrantKey.READ_WRITE, "true"),
+                new GrantExpression(GrantKey.BRANCH, "release-v1")))), true);
+        testRuntime.awaitEvents();
+        assertFailure(management.pull(actor, address, "upstream", source, remote -> {
+            throw new AssertionError("Opened remote before authorizing mapped target");
+        }), StorageManagement.FailureCode.DENIED);
+        setGrants(List.of(grant(GrantKey.REPOSITORY, address.toString(), GrantKey.READ_WRITE)), true);
+        testRuntime.awaitEvents();
+        try (NativeGitRepository peer = NativeGitRepository.createInMemory(
+                RepositoryName.parse("origin"), testRuntime.events())) {
+            LocalRemoteProfile profile = new LocalRemoteProfile(peer);
+            ObjectId.CommitId tip = peer.ref("release-v1").file("data")
+                    .write(null, new byte[]{1}, VcChangeDescription.EMPTY);
+            ObjectId other = peer.ref("other").file("data").write(null, new byte[]{2}, VcChangeDescription.EMPTY);
+            assertFailure(management.pull(actor, address.toString(), "upstream", "refs/heads/other"),
+                    StorageManagement.FailureCode.INVALID);
+            assertThat(management.pull(actor, address, "upstream", source, profile))
+                    .isEqualTo(new StorageManagement.Success<>(tip.toHex()));
+            assertThat(local.refs()).containsExactlyEntriesOf(Map.of("refs/heads/v1", tip.toHex()));
+            assertThat(local.readObject(other)).isEmpty();
+            ObjectId.CommitId next = peer.ref("release-v1").file("data")
+                    .write(tip, new byte[]{3}, VcChangeDescription.EMPTY);
+            assertThat(management.pull(actor, address, "upstream", source, profile))
+                    .isEqualTo(new StorageManagement.Success<>(next.toHex()));
+            ObjectId ahead = local.ref("v1").file("data").write(next, new byte[]{4}, VcChangeDescription.EMPTY);
+            assertFailure(management.pull(actor, address, "upstream", source, profile),
+                    StorageManagement.FailureCode.CONFLICT);
+            assertThat(local.refs()).containsEntry("refs/heads/v1", ahead.toHex());
+        }
     }
 
     @Test

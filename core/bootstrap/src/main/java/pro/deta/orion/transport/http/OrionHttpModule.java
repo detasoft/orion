@@ -107,6 +107,12 @@ public class OrionHttpModule {
 
     @Provides
     @IntoSet
+    static OrionHttpRoute pullRepositoryRoute(OrionAdminPullRepositoryRoute route) {
+        return route;
+    }
+
+    @Provides
+    @IntoSet
     static OrionHttpRoute storageConnectionsRoute(OrionStorageConnectionsRoute route) {
         return route;
     }

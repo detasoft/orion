@@ -59,6 +59,7 @@ final class StorageManagementFixture {
                 StorageManagementFixture.class.getClassLoader(),
                 new Class<?>[]{jakarta.servlet.http.HttpServletRequest.class}, (proxy, method, args) -> {
                     if (method.getName().equals("getAttribute")) return security;
+                    if (method.getName().equals("getContentType")) return "application/json";
                     if (method.getName().equals("getParameter")) return organization;
                     if (method.getName().equals("getInputStream")) return new jakarta.servlet.ServletInputStream() {
                         private final java.io.ByteArrayInputStream input = new java.io.ByteArrayInputStream(bytes);

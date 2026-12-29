@@ -6,6 +6,8 @@ import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
+import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
+import pro.deta.orion.git.parser.v2.id.RefId;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -24,6 +26,11 @@ public final class SmartHttpGitRemoteGateway implements GitRemoteGateway {
     SmartHttpGitRemoteGateway(GitRepository peer, GitCredentials credentials) {
         this.peer = Objects.requireNonNull(peer);
         this.credentials = Objects.requireNonNull(credentials);
+    }
+
+    @Override
+    public CommitId pull(NativeGitRepository repository, RefId source, RefId target) throws IOException {
+        return repository.pull(peer, source, target);
     }
 
     @Override
