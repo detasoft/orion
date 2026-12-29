@@ -19,7 +19,6 @@ import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
-import pro.deta.orion.git.proxy.GitAuthorizer;
 import pro.deta.orion.git.proxy.GitRepositoryFactory;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.test.util.OrionTestRuntime;
@@ -43,10 +42,8 @@ class GitRepositoryExchangeTest {
     @Test
     void pullsOneBranchRepeatedlyWithoutOverwritingLocalHistory(@TempDir Path root) throws Exception {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            NativeGitRepository peer = factory.create("local:origin", GitAuthorizer.none())
-                    .valueOrFailure("peer");
-            NativeGitRepository repo = factory.create("local:copy", GitAuthorizer.none())
-                    .valueOrFailure("copy");
+            NativeGitRepository peer = factory.create("local:origin").valueOrFailure("peer");
+            NativeGitRepository repo = factory.create("local:copy").valueOrFailure("copy");
             RefId source = new RefId("refs/heads/topic");
             RefId main = new RefId("refs/heads/main");
             assertThatThrownBy(() -> repo.pull(peer, source, main)).isInstanceOf(GitOperationException.class);
@@ -72,10 +69,8 @@ class GitRepositoryExchangeTest {
     @Test
     void pullRejectsNonCommitAndProxyDestination(@TempDir Path root) throws Exception {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            NativeGitRepository peer = factory.create("local:origin", GitAuthorizer.none())
-                    .valueOrFailure("peer");
-            NativeGitRepository repo = factory.create("local:copy", GitAuthorizer.none())
-                    .valueOrFailure("copy");
+            NativeGitRepository peer = factory.create("local:origin").valueOrFailure("peer");
+            NativeGitRepository repo = factory.create("local:copy").valueOrFailure("copy");
             RefId main = new RefId("refs/heads/main");
             assertThatThrownBy(() -> repo.pull(peer, main, new RefId("refs/tags/release")))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -86,8 +81,8 @@ class GitRepositoryExchangeTest {
                     .isInstanceOf(GitOperationException.class).hasMessageContaining("commit");
             assertThat(repo.refs()).isEmpty();
 
-            NativeGitRepository proxy = factory.create("proxy://git+" + root.resolve("missing.git").toUri(),
-                    GitAuthorizer.none()).valueOrFailure("proxy");
+            NativeGitRepository proxy = factory.createProxy("proxy://git+" + root.resolve("missing.git").toUri())
+                    .valueOrFailure("proxy");
             assertThatThrownBy(() -> proxy.pull(peer, main, main))
                     .isInstanceOf(UnsupportedOperationException.class);
         }
@@ -122,9 +117,9 @@ class GitRepositoryExchangeTest {
             GitFileClientTransport.openOrInitialize(upstream, true);
             GitRepository client = new GitClientRepository(upstream.toUri(), new GitFileClientTransport(),
                     GitClientOptions.defaults());
-            GitRepository proxy = factory.create("proxy://git+" + upstream.toUri(), GitAuthorizer.none())
+            GitRepository proxy = factory.createProxy("proxy://git+" + upstream.toUri())
                     .valueOrFailure("proxy");
-            NativeGitRepository work = factory.create("local:work", GitAuthorizer.none()).valueOrFailure("work");
+            NativeGitRepository work = factory.create("local:work").valueOrFailure("work");
             RefId main = new RefId("refs/heads/main");
             CommitId first = work.ref(main.value()).file("data").write(null, new byte[]{1}, VcChangeDescription.EMPTY);
             RefUpdate create = new RefUpdate(main, Optional.empty(), Optional.of(first));
@@ -149,16 +144,14 @@ class GitRepositoryExchangeTest {
             Path upstream = root.resolve("upstream.git");
             if (kind != Peer.LOCAL) GitFileClientTransport.openOrInitialize(upstream, true);
             GitRepository peer = switch (kind) {
-                case LOCAL -> factory.create("local:origin", GitAuthorizer.none()).valueOrFailure("origin");
-                case PROXY -> factory.create("proxy://git+" + upstream.toUri(), GitAuthorizer.none())
+                case LOCAL -> factory.create("local:origin").valueOrFailure("origin");
+                case PROXY -> factory.createProxy("proxy://git+" + upstream.toUri())
                         .valueOrFailure("proxy");
                 case CLIENT -> new GitClientRepository(upstream.toUri(), new GitFileClientTransport(),
                         GitClientOptions.defaults());
             };
-            NativeGitRepository writer = factory.create("local:writer", GitAuthorizer.none())
-                    .valueOrFailure("writer");
-            NativeGitRepository reader = factory.create("local:reader", GitAuthorizer.none())
-                    .valueOrFailure("reader");
+            NativeGitRepository writer = factory.create("local:writer").valueOrFailure("writer");
+            NativeGitRepository reader = factory.create("local:reader").valueOrFailure("reader");
             RefId main = new RefId("refs/heads/main");
             RefId tracking = new RefId("refs/remotes/origin/main");
             CommitId local = reader.ref(main.value()).file("data")

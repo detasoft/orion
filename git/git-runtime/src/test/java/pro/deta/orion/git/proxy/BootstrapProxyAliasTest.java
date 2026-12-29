@@ -1,5 +1,8 @@
 package pro.deta.orion.git.proxy;
 
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.future.ConnectFuture;
+import org.apache.sshd.client.session.ClientSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
@@ -7,11 +10,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.proxy.GitRepositoryFactory.BootstrapSource;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
-import java.net.URI;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
+import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitCredentials;
+import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.GitRepositories;
@@ -35,8 +40,11 @@ import pro.deta.orion.test.util.OrionTestRuntime;
 import pro.deta.orion.util.Result;
 import pro.deta.orion.util.VcRevision;
 
+import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.security.PublicKey;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +54,12 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class BootstrapProxyAliasTest {
     private static final Set<String> KNOWN_HOSTS = Set.of(
@@ -76,23 +90,23 @@ class BootstrapProxyAliasTest {
         NativeGitRepository proxy;
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), environment);
              GitRepositories repositories = new GitRepositories()) {
-            local = factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none())
+            local = factory.create("local:${env:ORION_REPO_ROOT}")
                     .valueOrFailure("create local");
             assertThat(factory.open("local:local").valueOrFailure("open local")).isSameAs(local);
             repositories.register("local", local);
             assertThat(repositories.find("local").valueOrFailure("find local")).isSameAs(local);
 
-            GitAuthorizer authorizer = GitAuthorizer.token(environment, "env:GITHUB_TOKEN");
-            github = factory.create("proxy://git+https://github.com/octocat/Hello-World.git", authorizer)
+            GitCredentials credentials = RuntimeGitCredentials.token(environment, "env:GITHUB_TOKEN");
+            github = factory.createProxy("proxy://git+https://github.com/octocat/Hello-World.git", credentials)
                     .valueOrFailure("create github");
             repositories.register("github", github);
 
-            GitAuthorizer sshKey = GitAuthorizer.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
-            ssh = factory.create("proxy://git+ssh://git@example.org/team/repo.git", sshKey)
+            GitCredentials sshKey = RuntimeGitCredentials.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
+            ssh = factory.createProxy("proxy://git+ssh://git@example.org/team/repo.git", sshKey)
                     .valueOrFailure("create ssh");
             repositories.register("ssh", ssh);
 
-            proxy = factory.create("proxy://git+file:///mirror.git", GitAuthorizer.none())
+            proxy = factory.createProxy("proxy://git+file:///mirror.git")
                     .valueOrFailure("create mirror");
             repositories.register("mirror", proxy);
 
@@ -119,14 +133,13 @@ class BootstrapProxyAliasTest {
 
     @Test
     void sshPasswordUsesTheReferencedSecretAndRejectsHttps(@TempDir Path root) throws Exception {
-        GitAuthorizer authorizer = GitAuthorizer.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
+        GitCredentials credentials = RuntimeGitCredentials.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
                 "env:SSH_PASSWORD", KNOWN_HOSTS);
-        try (GitCredentials credentials = authorizer.authorize()) {
-            assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PASSWORD);
-            assertThat(credentials.copyCharacters()).containsExactly("test-password".toCharArray());
-        }
+        ClientSession session = mock(ClientSession.class);
+        assertThatThrownBy(() -> openSsh(credentials, session)).hasRootCauseMessage("stop after identity");
+        verify(session).addPasswordIdentity("test-password");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            assertThatThrownBy(() -> factory.create("proxy://git+https://example.org/demo.git", authorizer))
+            assertThatThrownBy(() -> factory.createProxy("proxy://git+https://example.org/demo.git", credentials))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -137,44 +150,81 @@ class BootstrapProxyAliasTest {
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
                      runtime.pkcs12Store("password".toCharArray()), new KeyMaterialCodec(options),
                      runtime.unstartedEvents()))) {
-            GitAuthorizer latest = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
+            GitCredentials latest = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
             KeyMaterialId first = material.generate("deploy",
                     KeySpec.of(Set.of(KeyMaterialPurpose.SSH_CLIENT), KeyMaterialAlgorithm.ED25519, 0));
             KeyMaterialId host = material.generate("host",
                     KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.ED25519, 0));
-            try (GitCredentials credentials = latest.authorize()) {
-                assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
-            }
-            GitAuthorizer missing = GitAuthorizer.sshKey(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
-            assertThatThrownBy(missing::authorize).isInstanceOf(GeneralSecurityException.class);
-            GitAuthorizer wrongPurpose = GitAuthorizer.sshKey(material, host, KNOWN_HOSTS);
-            assertThatThrownBy(wrongPurpose::authorize).isInstanceOf(GeneralSecurityException.class)
-                    .hasMessageContaining("SSH_CLIENT");
+            ClientSession session = mock(ClientSession.class);
+            assertThatThrownBy(() -> openSsh(latest, session)).hasRootCauseMessage("stop after identity");
+            PublicKey expected = material.read(first).keyPair().getPublic();
+            verify(session).addPublicKeyIdentity(argThat(pair -> expected.equals(pair.getPublic())));
+            GitCredentials missing = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
+            assertThatThrownBy(() -> openSsh(missing, session)).hasCauseInstanceOf(GeneralSecurityException.class);
+            GitCredentials wrongPurpose = RuntimeGitCredentials.kms(material, host, KNOWN_HOSTS);
+            assertThatThrownBy(() -> openSsh(wrongPurpose, session)).cause()
+                    .isInstanceOf(GeneralSecurityException.class).hasMessageContaining("SSH_CLIENT");
 
+            KeyMaterialId rotated = material.rotate(first);
+            ClientSession next = mock(ClientSession.class);
+            assertThatThrownBy(() -> openSsh(latest, next)).hasRootCauseMessage("stop after identity");
+            PublicKey updated = material.read(rotated).keyPair().getPublic();
+            verify(next).addPublicKeyIdentity(argThat(pair -> updated.equals(pair.getPublic())));
+            material.delete(rotated);
             material.delete(first);
-            assertThatThrownBy(latest::authorize).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> openSsh(latest, session)).cause().isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("deploy");
+        }
+    }
+
+    private static void openSsh(GitCredentials credentials, ClientSession session) throws IOException {
+        SshClient client = mock(SshClient.class);
+        ConnectFuture connect = mock(ConnectFuture.class);
+        GitClientOptions options = GitClientOptions.defaults();
+        when(client.connect("git", "example.org", 22)).thenReturn(connect);
+        when(connect.await(options.connectTimeout())).thenReturn(true);
+        when(connect.verify()).thenReturn(connect);
+        when(connect.getSession()).thenReturn(session);
+        doThrow(new IOException("stop after identity")).when(session).auth();
+        new GitSshClientTransport(client, credentials).open(
+                GitClientService.UPLOAD_PACK, URI.create("ssh://git@example.org/repo.git"), options);
+    }
+
+    @Test
+    void validatesPeerAddressBeforeReadingSecrets(@TempDir Path root) {
+        OrionKeyMaterial material = mock(OrionKeyMaterial.class);
+        GitCredentials key = RuntimeGitCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
+        GitCredentials password = RuntimeGitCredentials.sshPassword(Map.of(), "env:MISSING", KNOWN_HOSTS);
+        GitCredentials token = RuntimeGitCredentials.token(Map.of(), "env:MISSING");
+        String https = "https://example.org/demo.git";
+        String ssh = "ssh://git@example.org/demo.git";
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
+            assertThatThrownBy(() -> factory.create(https, key)).hasMessageContaining("requires an ssh URI");
+            assertThatThrownBy(() -> factory.create(https, password)).hasMessageContaining("requires an ssh URI");
+            assertThatThrownBy(() -> factory.create(ssh, token)).hasMessageContaining("requires HTTPS");
+            assertThat(factory.create(ssh, key).valueOrFailure("SSH peer")).isNotNull();
+            verifyNoInteractions(material);
         }
     }
 
     @Test
     void sshRequiresTrustedHostKeys() {
         Map<String, String> environment = Map.of("SECRET", "test-secret");
-        assertThatThrownBy(() -> GitAuthorizer.sshKey(environment, "env:SECRET", Set.of()))
+        assertThatThrownBy(() -> RuntimeGitCredentials.sshKey(environment, "env:SECRET", Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> GitAuthorizer.sshPassword(environment, "env:SECRET", Set.of()))
+        assertThatThrownBy(() -> RuntimeGitCredentials.sshPassword(environment, "env:SECRET", Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void resolvesProxyTokenOnlyOnRefresh(@TempDir Path root) {
-        GitAuthorizer authorizer = GitAuthorizer.token(Map.of(), "env:GITHUB_TOKEN");
+        GitCredentials credentials = RuntimeGitCredentials.token(Map.of(), "env:GITHUB_TOKEN");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of());
-             NativeGitRepository proxy = factory.create("proxy://git+https://example.org/demo.git", authorizer)
+             NativeGitRepository proxy = factory.createProxy("proxy://git+https://example.org/demo.git", credentials)
                      .valueOrFailure("create proxy")) {
             assertThatThrownBy(proxy::refresh)
                     .hasRootCauseMessage("Remote Git credential environment variable is not set");
-            assertThatThrownBy(() -> factory.create("git+https://example.org/demo.git", authorizer))
+            assertThatThrownBy(() -> factory.create("git+https://example.org/demo.git", credentials))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }

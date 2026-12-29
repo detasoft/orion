@@ -1,5 +1,6 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitCredentials;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
@@ -56,7 +57,7 @@ class GitRepositoryPushTest {
             return null;
         });
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(GitAuthorizer.none()));
+                new BootstrapGitTransportFactory(GitCredentials.none()));
 
         List<RefUpdateResult> results = proxy.publishReceivedPack(
                 ingest(repository, update),
@@ -102,7 +103,7 @@ class GitRepositoryPushTest {
         upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
         ProxyNativeGitRepository proxy = spy(new ProxyNativeGitRepository(repository.name(), location,
-                repository, new BootstrapGitTransportFactory(GitAuthorizer.none())));
+                repository, new BootstrapGitTransportFactory(GitCredentials.none())));
         doNothing().when(proxy).refresh();
         assertThat(proxy.publishReceivedPack(received, update.refUpdates(), true)).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
@@ -121,7 +122,7 @@ class GitRepositoryPushTest {
             fileAccess.entry("orion.xml").write(new byte[]{1});
             return null;
         });
-        BootstrapGitTransportFactory factory = spy(new BootstrapGitTransportFactory(GitAuthorizer.none()));
+        BootstrapGitTransportFactory factory = spy(new BootstrapGitTransportFactory(GitCredentials.none()));
         doReturn(new GitClientRepository(location.remoteUri(), (service, uri, options) -> {
             throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
                     false, "upstream-secret-response");

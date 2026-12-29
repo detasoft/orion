@@ -5,6 +5,7 @@ import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,7 +14,7 @@ class GitCredentialsTest {
     @Test
     void borrowsSshKeyPairUntilClose() throws Exception {
         KeyPair key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        GitCredentials credentials = GitCredentials.sshKey(key);
+        SshGitCredentials credentials = SshGitCredentials.keyPair(() -> key, Set.of());
         try (credentials) {
             assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
             assertThat(credentials.keyPair()).isSameAs(key);
@@ -24,9 +25,9 @@ class GitCredentialsTest {
     }
 
     @Test
-    void ownsItsSecretAndReturnsIndependentCopies() {
+    void ownsItsSecretAndReturnsIndependentCopies() throws Exception {
         char[] source = "password".toCharArray();
-        try (GitCredentials credentials = new GitCredentials(GitCredentialKind.PASSWORD, "user", source)) {
+        try (GitCredentials credentials = HttpGitCredentials.basic("user", source)) {
             source[0] = '!';
             char[] copy = credentials.copyCharacters();
             assertThat(copy).isEqualTo("password".toCharArray());
@@ -40,7 +41,7 @@ class GitCredentialsTest {
 
     @Test
     void refusesSecretAccessAfterClose() {
-        GitCredentials credentials = new GitCredentials(GitCredentialKind.PASSWORD, "", "secret".toCharArray());
+        GitCredentials credentials = HttpGitCredentials.basic("", "secret".toCharArray());
         credentials.close();
         credentials.close();
 
@@ -50,19 +51,19 @@ class GitCredentialsTest {
     }
 
     @Test
-    void allowsAnEmptyPassword() {
-        try (GitCredentials credentials = new GitCredentials(GitCredentialKind.PASSWORD, "user", new char[0])) {
+    void allowsAnEmptyPassword() throws Exception {
+        try (GitCredentials credentials = HttpGitCredentials.basic("user", new char[0])) {
             assertThat(credentials.copyCharacters()).isEmpty();
         }
     }
 
     @Test
-    void rejectsMissingOrUnexpectedSecret() {
-        assertThatThrownBy(() -> new GitCredentials(GitCredentialKind.TOKEN, "", new char[0]))
+    void rejectsMissingSecret() {
+        assertThatThrownBy(() -> HttpGitCredentials.token(new char[0]))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new GitCredentials(GitCredentialKind.PRIVATE_KEY, "", new char[0]))
+        assertThatThrownBy(() -> SshGitCredentials.privateKey(new char[0], Set.of()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new GitCredentials(GitCredentialKind.NONE, "", "secret".toCharArray()))
+        assertThatThrownBy(() -> new GitHubGitCredentials(new char[0]))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

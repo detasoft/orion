@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitCredentials;
+import pro.deta.orion.git.client.GitHubAppGitCredentials;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
-import pro.deta.orion.git.client.GitHubGitCredentials;
 
 import java.io.IOException;
 import java.net.URI;
@@ -20,9 +20,9 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Locale;
 
-/** GitHub.com installation credentials for a single Git operation. */
+/** GitHub.com installation token source, called once per Git connection. */
 record GitHubApp(long appId, long installationId, String privateKey,
-        BootstrapSecretResolver secrets) implements GitAuthorizer {
+        BootstrapSecretResolver secrets) implements GitCredentials.Source<char[]> {
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
@@ -32,12 +32,16 @@ record GitHubApp(long appId, long installationId, String privateKey,
         }
     }
 
-    @Override
-    public GitCredentials authorize() throws Exception {
-        return authorize(URI.create("https://api.github.com"));
+    GitHubAppGitCredentials credentials() {
+        return new GitHubAppGitCredentials(this);
     }
 
-    GitCredentials authorize(URI api)
+    @Override
+    public char[] get() throws Exception {
+        return token(URI.create("https://api.github.com"));
+    }
+
+    char[] token(URI api)
             throws IOException, GeneralSecurityException, InterruptedException {
         URI endpoint = api.resolve("/app/installations/" + installationId + "/access_tokens");
         HttpRequest request = HttpRequest.newBuilder(endpoint)
@@ -53,14 +57,14 @@ record GitHubApp(long appId, long installationId, String privateKey,
                 if (response.statusCode() != 201) {
                     throw new IOException("GitHub App token request failed with HTTP " + response.statusCode());
                 }
-                return credentials(body);
+                return token(body);
             } finally {
                 Arrays.fill(body, (byte) 0);
             }
         }
     }
 
-    private static GitCredentials credentials(byte[] body) throws IOException {
+    private static char[] token(byte[] body) throws IOException {
         JsonNode token;
         try {
             token = new ObjectMapper().readTree(body).path("token");
@@ -70,12 +74,7 @@ record GitHubApp(long appId, long installationId, String privateKey,
         if (!token.isTextual() || token.textValue().isBlank()) {
             throw new IOException("Missing GitHub App installation token");
         }
-        char[] value = token.textValue().toCharArray();
-        try {
-            return new GitHubGitCredentials(value);
-        } finally {
-            Arrays.fill(value, '\0');
-        }
+        return token.textValue().toCharArray();
     }
 
     private String jwt() throws GeneralSecurityException {

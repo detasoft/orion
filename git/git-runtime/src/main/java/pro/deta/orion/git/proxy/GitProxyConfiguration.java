@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitCredentials;
+
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.decision.ConnectionFailureHandler;
@@ -150,12 +152,12 @@ public final class GitProxyConfiguration {
                 String cache = GitRepositoryFactory.proxyName(location);
                 repository = prepared.get(cache);
                 if (repository == null || connectionChanged(binding, previous, system)) {
-                    GitAuthorizer authorizer = GitAuthorizerFactory.persistent(binding, system,
+                    GitCredentials credentials = RuntimeGitCredentials.persistent(binding, system,
                             () -> secrets.resolveSystem(document, binding.secret(system).orElseThrow()));
                     ProxySshConnection ssh = binding.source() instanceof GitProxyBinding.Ssh
                             ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
                     BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
-                            authorizer, ssh, connectionFailures, hostKeyDecisions);
+                            credentials, ssh, connectionFailures, hostKeyDecisions);
                     repository = factory.create(cache, location, transport);
                     refresh(repository);
                 }

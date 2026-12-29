@@ -5,10 +5,13 @@ import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import java.net.URI;
 
 /** GitHub HTTPS credentials. The token is copied and cleared on close. */
-public final class GitHubGitCredentials extends GitCredentials {
+public sealed class GitHubGitCredentials extends HttpGitCredentials permits GitHubAppGitCredentials {
     public GitHubGitCredentials(char[] token) {
+        this(new Owned(token, false));
+    }
+
+    GitHubGitCredentials(Source<char[]> token) {
         super(GitCredentialKind.PASSWORD, "x-access-token", token);
-        if (token.length == 0) throw new IllegalArgumentException("GitHub token must not be empty");
     }
 
     public static void requireRepository(URI uri) {
@@ -20,14 +23,8 @@ public final class GitHubGitCredentials extends GitCredentials {
     }
 
     @Override
-    void validateFor(URI repositoryUri, GitCredentialKind... supported) throws GitClientTransportException {
-        super.validateFor(repositoryUri, supported);
-        try {
-            requireRepository(repositoryUri);
-        } catch (IllegalArgumentException error) {
-            throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED,
-                    false, error.getMessage(), error);
-        }
+    void checkAddress(URI uri) {
+        requireRepository(uri);
     }
 
     public GitClientTransport transport() {

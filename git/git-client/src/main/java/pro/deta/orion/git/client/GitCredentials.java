@@ -3,98 +3,123 @@ package pro.deta.orion.git.client;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.net.URI;
-import java.security.KeyPair;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.Set;
 
-/**
- * Credentials shared by Git transports. The owner closes this object after the operation or connection;
- * transports clear temporary character copies and borrow key pairs from their owner.
- * URI schemes select transports. The credential kind determines how the transport interprets the secret.
- */
-public sealed class GitCredentials implements AutoCloseable permits GitHubGitCredentials {
+public abstract sealed class GitCredentials implements AutoCloseable
+        permits GitCredentials.Anonymous, HttpGitCredentials, SshGitCredentials {
+    @FunctionalInterface
+    public interface Source<T> {
+        // Called once per exchange. The transport clears returned character arrays and borrows key pairs.
+        T get() throws Exception;
+    }
+
+    static final class Anonymous extends GitCredentials {
+        private Anonymous() {
+            super(GitCredentialKind.NONE, "", null);
+        }
+
+        @Override
+        void checkAddress(URI uri) throws GitClientTransportException {
+            GitTransportScheme.from(uri);
+        }
+    }
+
     private final GitCredentialKind kind;
     private final String username;
-    private final char[] characters;
-    private KeyPair keyPair;
+    private final Source<char[]> source;
     private boolean closed;
 
-    public GitCredentials(GitCredentialKind kind, String username, char[] characters) {
-        this.kind = Objects.requireNonNull(kind, "kind");
-        this.username = Objects.requireNonNull(username, "username");
-        Objects.requireNonNull(characters, "characters");
-        if ((kind == GitCredentialKind.NONE && characters.length != 0)
-                || ((kind == GitCredentialKind.TOKEN || kind == GitCredentialKind.PRIVATE_KEY)
-                && characters.length == 0)) {
-            throw new IllegalArgumentException("Credential kind requires a matching secret");
-        }
-        this.characters = characters.clone();
-    }
-
-    private GitCredentials(KeyPair keyPair) {
-        kind = GitCredentialKind.PRIVATE_KEY;
-        username = "";
-        characters = new char[0];
-        this.keyPair = Objects.requireNonNull(keyPair, "keyPair");
-    }
-
-    public static GitCredentials sshKey(KeyPair keyPair) {
-        return new GitCredentials(keyPair);
-    }
-
-    synchronized KeyPair keyPair() {
-        requireOpen();
-        return keyPair;
+    GitCredentials(GitCredentialKind kind, String username, Source<char[]> source) {
+        this.kind = kind;
+        this.username = Objects.requireNonNull(username);
+        this.source = source;
     }
 
     public static GitCredentials none() {
-        return new GitCredentials(GitCredentialKind.NONE, "", new char[0]);
+        return new Anonymous();
     }
 
-    public GitCredentialKind kind() {
-        return kind;
-    }
+    public final GitCredentialKind kind() { return kind; }
+    public final String username() { return username; }
+    public Set<String> knownHosts() { return Set.of(); }
 
-    public String username() {
-        return username;
-    }
-
-    public synchronized char[] copyCharacters() {
+    public final void validate(URI uri) {
         requireOpen();
-        return characters.clone();
-    }
-
-    synchronized void requireOpen() {
-        if (closed) {
-            throw new IllegalStateException("Git credentials are closed");
+        try {
+            checkAddress(uri);
+        } catch (GitClientTransportException failure) {
+            throw new IllegalArgumentException(failure.getMessage(), failure);
         }
     }
 
-    void validateHttp(URI repositoryUri) throws GitClientTransportException {
-        validateFor(repositoryUri, GitCredentialKind.NONE, GitCredentialKind.PASSWORD, GitCredentialKind.TOKEN);
-        if (kind == GitCredentialKind.PASSWORD
-                && (username.isBlank() || username.indexOf(':') >= 0
-                || username.indexOf('\n') >= 0 || username.indexOf('\r') >= 0)) {
+    abstract void checkAddress(URI uri) throws GitClientTransportException;
+
+    final void validateFor(URI uri) throws GitClientTransportException {
+        requireOpen();
+        try {
+            checkAddress(uri);
+        } catch (IllegalArgumentException failure) {
+            throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
+                    failure.getMessage(), failure);
+        }
+    }
+
+    final synchronized void requireOpen() {
+        if (closed) throw new IllegalStateException("Git credentials are closed");
+    }
+
+    static <T> T resolve(Source<T> source) throws GitClientTransportException {
+        try {
+            return Objects.requireNonNull(source.get());
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new GitClientTransportException(GitClientFailure.Kind.CANCELLED, true,
+                    "Git credential resolution interrupted", failure);
+        } catch (Exception failure) {
             throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED, false,
-                    "Invalid Basic authentication username");
+                    "Cannot resolve Git credentials", failure);
         }
     }
 
-    void validateFor(URI repositoryUri, GitCredentialKind... supported) throws GitClientTransportException {
+    final synchronized char[] copyCharacters() throws GitClientTransportException {
         requireOpen();
-        for (GitCredentialKind candidate : supported) {
-            if (kind == candidate) {
-                return;
-            }
+        if (source == null) return new char[0];
+        char[] value = resolve(source);
+        if (value.length == 0 && (kind != GitCredentialKind.PASSWORD || this instanceof GitHubGitCredentials)) {
+            throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED, false,
+                    "Missing Git credential");
         }
-        throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
-                "Credential kind is not supported by the selected Git transport");
+        return value;
+    }
+
+    static final class Owned implements Source<char[]> {
+        private final char[] value;
+
+        Owned(char[] value, boolean allowEmpty) {
+            if (!allowEmpty && value.length == 0) throw new IllegalArgumentException("Missing Git credential");
+            this.value = value.clone();
+        }
+
+        @Override
+        public char[] get() { return value.clone(); }
+
+        void clear() { Arrays.fill(value, '\0'); }
     }
 
     @Override
-    public synchronized void close() {
-        Arrays.fill(characters, '\0');
-        keyPair = null;
+    public final synchronized void close() {
+        if (source instanceof Owned owned) owned.clear();
         closed = true;
     }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof GitCredentials that && getClass() == that.getClass()
+                && kind == that.kind && username.equals(that.username) && Objects.equals(source, that.source);
+    }
+
+    @Override
+    public int hashCode() { return Objects.hash(getClass(), kind, username, source); }
 }

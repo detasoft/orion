@@ -5,7 +5,10 @@ import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitFileClientTransport;
-import pro.deta.orion.git.client.GitHubGitCredentials;
+import pro.deta.orion.git.client.GitClientTransport;
+import pro.deta.orion.git.client.GitClientTransportException;
+import pro.deta.orion.git.client.GitCredentials;
+import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -28,6 +31,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
@@ -71,7 +76,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
     private record StorageKey(String location, GitStorageCredentials credentials) {}
 
     private final ConcurrentMap<StorageKey, GitStorage> stores = new ConcurrentHashMap<>();
-    private final Set<GitHubGitCredentials> tokens = ConcurrentHashMap.newKeySet();
+    private final Queue<GitCredentials> owned = new ConcurrentLinkedQueue<>();
     private final ConcurrentMap<Object, NativeGitRepository> opened = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
     private boolean closed;
@@ -134,25 +139,37 @@ public final class GitRepositoryFactory implements AutoCloseable {
         });
     }
 
-    /** Creates a peer without contacting GitHub. The factory takes ownership of the credentials on success. */
-    public Result<GitRepository> create(String url, GitHubGitCredentials credentials) {
+    /** Creates a direct peer without contacting the remote. The factory takes ownership of the credentials on success. */
+    public Result<GitRepository> create(String url, GitCredentials credentials) {
+        Objects.requireNonNull(credentials, "credentials");
         return operation(() -> {
             URI uri = GitUrl.parseUri(url);
-            GitHubGitCredentials.requireRepository(uri);
-            GitRepository peer = new GitClientRepository(uri, credentials.transport(), GitClientOptions.defaults());
-            tokens.add(credentials);
+            requireTrust(uri, credentials);
+            GitTransportScheme scheme;
+            try {
+                scheme = GitTransportScheme.from(uri);
+            } catch (GitClientTransportException unsupported) {
+                throw new IllegalArgumentException(unsupported.getMessage(), unsupported);
+            }
+            GitRepository peer = new GitClientRepository(uri,
+                    GitClientTransport.forScheme(scheme, null, credentials), GitClientOptions.defaults());
+            owned.add(credentials);
             return new Result.Success<>(peer);
         });
     }
 
-    public Result<NativeGitRepository> create(String url, GitAuthorizer authorizer) {
-        Objects.requireNonNull(authorizer, "authorizer");
+    public Result<NativeGitRepository> createProxy(String url) {
+        return createProxy(url, GitCredentials.none());
+    }
+
+    /** Creates a proxy without contacting the remote. The factory takes ownership of the credentials on success. */
+    public Result<NativeGitRepository> createProxy(String url, GitCredentials credentials) {
+        Objects.requireNonNull(credentials, "credentials");
         return operation(() -> {
-            URI uri = repositoryUri(url);
-            if ("local".equalsIgnoreCase(uri.getScheme())) return local(uri, true);
-            GitUrl remote = canonicalFile(GitUrl.proxy(uri));
-            return new Result.Success<>(create(proxyName(remote, ""), remote,
-                    bootstrapTransport(remote, authorizer)));
+            GitUrl remote = canonicalFile(GitUrl.proxy(GitUrl.parseUri(url)));
+            NativeGitRepository proxy = create(proxyName(remote, ""), remote, bootstrapTransport(remote, credentials));
+            owned.add(credentials);
+            return new Result.Success<>(proxy);
         });
     }
 
@@ -257,11 +274,11 @@ public final class GitRepositoryFactory implements AutoCloseable {
             GitUrl remote = directory ? configurationDirectory(location, refName, allowMissing)
                     : canonicalFile(GitUrl.parse(location, refName));
             refName = remote.refName();
-            GitAuthorizer authorizer = GitAuthorizerFactory.bootstrap(remote, source, secrets);
-            ProxyNativeGitRepository proxy = sharedProxy(id, remote, authorizer, repositories);
+            GitCredentials credentials = RuntimeGitCredentials.bootstrap(remote, source, secrets);
+            ProxyNativeGitRepository proxy = sharedProxy(id, remote, credentials, repositories);
             if (proxy == null) {
                 String cache = id.fixedCache() != null ? id.fixedCache() : proxyName(remote, "yaml-");
-                proxy = create(cache, remote, bootstrapTransport(remote, authorizer));
+                proxy = create(cache, remote, bootstrapTransport(remote, credentials));
             }
             repository = proxy.named(alias);
         }
@@ -313,27 +330,29 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     private static ProxyNativeGitRepository sharedProxy(
-            BootstrapSource id, GitUrl remote, GitAuthorizer authorizer, GitRepositories repositories) {
+            BootstrapSource id, GitUrl remote, GitCredentials credentials, GitRepositories repositories) {
         if (id.fixedCache() != null) return null;
         NativeGitRepository configuration = repositories.registered(RepositoryName.BOOTSTRAP_CONFIG).orElse(null);
         if (!(configuration instanceof ProxyNativeGitRepository proxy) || !proxy.location().equals(remote)) {
             return null;
         }
-        if (!proxy.authorizer().equals(authorizer)) {
+        if (!proxy.credentials().equals(credentials)) {
             throw new IllegalStateException("Bootstrap proxy binding configuration conflicts");
         }
         return proxy;
     }
 
-    private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, GitAuthorizer authorizer) {
-        boolean ssh = "ssh".equals(remote.remoteUri().getScheme());
-        if (ssh && authorizer.knownHosts().isEmpty()) {
+    private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, GitCredentials credentials) {
+        requireTrust(remote.remoteUri(), credentials);
+        return new BootstrapGitTransportFactory(credentials);
+    }
+
+    /** Checks the address and SSH host trust before any secret is read. */
+    private static void requireTrust(URI uri, GitCredentials credentials) {
+        credentials.validate(uri);
+        if ("ssh".equalsIgnoreCase(uri.getScheme()) && credentials.knownHosts().isEmpty()) {
             throw new IllegalArgumentException("SSH requires a trusted host key");
         }
-        if (!ssh && !authorizer.knownHosts().isEmpty()) {
-            throw new IllegalArgumentException("Remote Git trusted host keys require SSH");
-        }
-        return new BootstrapGitTransportFactory(authorizer);
     }
 
     private static void checkFile(BootstrapSource id, GitRef ref, String path, boolean allowMissing) {
@@ -421,7 +440,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         } finally {
             opened.clear();
             stores.clear();
-            tokens.clear();
+            owned.clear();
         }
     }
 
@@ -430,7 +449,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         List<Runnable> cleanup = new ArrayList<>();
         opened.values().forEach(repository -> cleanup.add(repository::close));
         stores.values().forEach(storage -> cleanup.add(storage::close));
-        tokens.forEach(token -> cleanup.add(token::close));
+        owned.forEach(credentials -> cleanup.add(credentials::close));
         for (Runnable close : cleanup) {
             try {
                 close.run();

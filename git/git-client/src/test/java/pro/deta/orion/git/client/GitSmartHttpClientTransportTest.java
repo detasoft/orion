@@ -1,6 +1,5 @@
 package pro.deta.orion.git.client;
 
-import java.util.Set;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.jgit.api.Git;
@@ -10,7 +9,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
@@ -130,8 +128,9 @@ class GitSmartHttpClientTransportTest {
                                 packet("ok refs/heads/main\n"), flush()));
             }
         })) {
+            AtomicInteger tokens = new AtomicInteger();
             GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null,
-                    new GitCredentials(GitCredentialKind.TOKEN, "", "secret".toCharArray()), Set.of());
+                    HttpGitCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()));
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
@@ -165,7 +164,8 @@ class GitSmartHttpClientTransportTest {
             assertThat(receiveRequest.get()).endsWith(
                     "PACKpush".getBytes(StandardCharsets.US_ASCII));
             assertThat(authorizations).containsExactly(
-                    "GET Bearer secret", "POST Bearer secret", "GET Bearer secret", "POST Bearer secret");
+                    "GET Bearer secret1", "POST Bearer secret1", "GET Bearer secret2", "POST Bearer secret2");
+            assertThat(tokens).hasValue(2);
         }
     }
 
@@ -209,7 +209,7 @@ class GitSmartHttpClientTransportTest {
                     HttpClient.newBuilder()
                             .connectTimeout(GitClientOptions.defaults().connectTimeout())
                             .build(),
-                    new GitCredentials(GitCredentialKind.TOKEN, "", "secret".toCharArray()),
+                    HttpGitCredentials.token("secret".toCharArray()),
                     true);
 
             GitClientResult<GitRemoteAdvertisement> result =

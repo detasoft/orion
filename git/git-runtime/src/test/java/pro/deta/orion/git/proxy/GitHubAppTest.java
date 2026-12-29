@@ -54,11 +54,7 @@ class GitHubAppTest {
         try {
             URI api = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
             for (int call = 1; call <= 2; call++) {
-                try (GitCredentials credentials = app.authorize(api)) {
-                    assertThat(credentials.kind()).isEqualTo(GitCredentialKind.PASSWORD);
-                    assertThat(credentials.username()).isEqualTo("x-access-token");
-                    assertThat(credentials.copyCharacters()).isEqualTo(("test-" + call).toCharArray());
-                }
+                assertThat(app.token(api)).isEqualTo(("test-" + call).toCharArray());
                 assertThat(authorization.get()).startsWith("Bearer ");
                 String[] jwt = authorization.get().substring(7).split("\\.");
                 assertThat(jwt).hasSize(3);
@@ -75,7 +71,7 @@ class GitHubAppTest {
                 verifier.update((jwt[0] + "." + jwt[1]).getBytes(StandardCharsets.US_ASCII));
                 assertThat(verifier.verify(decoder.decode(jwt[2]))).isTrue();
             }
-            assertThatThrownBy(() -> app.authorize(api)).isInstanceOf(IOException.class)
+            assertThatThrownBy(() -> app.token(api)).isInstanceOf(IOException.class)
                     .hasMessage("GitHub App token request failed with HTTP 403");
         } finally {
             server.stop(0);
@@ -84,13 +80,15 @@ class GitHubAppTest {
 
     @Test
     void limitsInstallationCredentialsToTheConfiguredGitHubConnection() {
-        GitAuthorizer original = location(URL, "42", "env:APP_KEY");
+        GitCredentials original = location(URL, "42", "env:APP_KEY");
+        assertThat(original.kind()).isEqualTo(GitCredentialKind.PASSWORD);
+        assertThat(original.username()).isEqualTo("x-access-token");
         assertThat(original).isEqualTo(location(URL, "42", "env:APP_KEY"))
                 .isNotEqualTo(location(URL, "43", "env:APP_KEY"));
         assertThatThrownBy(() -> location("git+https://github.com.example.org/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("requires HTTPS");
+                .hasMessageContaining("HTTPS repository on github.com");
         assertThatThrownBy(() -> location("git+http://github.com/team/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("requires HTTPS");
+                .hasMessageContaining("HTTPS repository on github.com");
         assertThatThrownBy(() -> location(URL, "42", "inline-key"))
                 .hasMessage("GitHub App private key must use env: or file:");
         assertThatThrownBy(() -> location(URL, "0", "env:APP_KEY")).hasMessageContaining("positive");
@@ -98,12 +96,14 @@ class GitHubAppTest {
 
     private final BootstrapSecretResolver resolver = new BootstrapSecretResolver(Map.of());
 
-    private GitAuthorizer location(String url, String installation, String key) {
+    private GitCredentials location(String url, String installation, String key) {
         BootstrapSourceConfig config = new BootstrapSourceConfig();
         config.setLocation(url);
         config.setAuth(Map.of("type", "github-app", "appId", "17", "installationId", installation,
                 "privateKey", key));
         GitUrl location = GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
-        return GitAuthorizerFactory.bootstrap(location, config, resolver);
+        GitCredentials credentials = RuntimeGitCredentials.bootstrap(location, config, resolver);
+        credentials.validate(location.remoteUri());
+        return credentials;
     }
 }

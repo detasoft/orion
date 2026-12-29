@@ -24,19 +24,19 @@ class GitUrlTest {
         return GitUrl.parse(GitUrl.parseUri(config.getLocation()), config.selectedRef());
     }
 
-    private GitAuthorizer authorizer(BootstrapSourceConfig config) {
-        return GitAuthorizerFactory.bootstrap(parse(config), config, secrets);
+    private GitCredentials credentials(BootstrapSourceConfig config) {
+        return RuntimeGitCredentials.bootstrap(parse(config), config, secrets);
     }
 
     @Test
     void explicitAuthorizationTypeMustMatchTheTransport() {
         String https = "git+https://example.test/repo.git";
-        assertThat(authorizer(config(https, auth("token", "env:TOKEN", "type", "https"))))
-                .isEqualTo(authorizer(config(https, auth("token", "env:TOKEN"))))
-                .isNotEqualTo(authorizer(config(https, auth("token", "env:OTHER"))));
-        assertThat(authorizer(config("git+ssh://git@example.test/repo.git",
+        assertThat(credentials(config(https, auth("token", "env:TOKEN", "type", "https"))))
+                .isEqualTo(credentials(config(https, auth("token", "env:TOKEN"))))
+                .isNotEqualTo(credentials(config(https, auth("token", "env:OTHER"))));
+        assertThat(credentials(config("git+ssh://git@example.test/repo.git",
                 auth("private-key", "env:KEY", "type", "ssh")))).isNotNull();
-        assertThatThrownBy(() -> authorizer(config(https, auth("token", "env:TOKEN", "type", "ssh"))))
+        assertThatThrownBy(() -> credentials(config(https, auth("token", "env:TOKEN", "type", "ssh"))))
                 .hasMessage("Remote Git auth type does not match transport");
     }
 
@@ -45,7 +45,7 @@ class GitUrlTest {
         BootstrapSourceConfig app = config("git+https://github.com/team/repo.git",
                 Map.of("type", "github-app", "appId", "1", "installationId", "2",
                         "privateKey", "env:KEY", "knownHosts", "ssh-ed25519 AQ=="));
-        assertThatThrownBy(() -> authorizer(app)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> credentials(app)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("GitHub App requires only");
     }
 
@@ -86,9 +86,9 @@ class GitUrlTest {
         assertThat(location.remoteUri()).isEqualTo(
                 URI.create("https://example.test/team/orion.git"));
         assertThat(location.refName()).isEqualTo("refs/heads/configuration");
-        try (GitCredentials credentials = authorizer(config).authorize()) {
+        try (GitCredentials credentials = credentials(config)) {
             assertThat(credentials.kind()).isEqualTo(GitCredentialKind.TOKEN);
-            assertThat(credentials.copyCharacters()).containsExactly("test-token".toCharArray());
+            credentials.validate(location.remoteUri());
         }
     }
 
@@ -105,9 +105,8 @@ class GitUrlTest {
     @Test
     void acceptsFileTransportWithoutCredential() throws Exception {
         BootstrapSourceConfig file = config("git+file:///srv/git/config.git", fileAuth());
-        GitAuthorizer first = authorizer(file);
-        assertThat(authorizer(file)).isEqualTo(first);
-        try (GitCredentials credentials = first.authorize()) {
+        try (GitCredentials credentials = credentials(file)) {
+            assertThat(credentials(file)).isEqualTo(credentials);
             assertThat(credentials.kind()).isEqualTo(GitCredentialKind.NONE);
         }
     }
@@ -194,11 +193,10 @@ class GitUrlTest {
     @Test
     void parsesSupportedNetworkCredentialKinds() throws Exception {
         String ssh = "git+ssh://git@example.test/repo.git";
-        GitAuthorizer basic = authorizer(config("git+http://example.test/repo.git",
-                auth("password", "env:HTTP_PASSWORD", "credentialUsername", "orion")));
-        try (GitCredentials http = basic.authorize();
-             GitCredentials password = authorizer(config(ssh, auth("password", "env:SSH_PASSWORD"))).authorize();
-             GitCredentials key = authorizer(config(ssh, auth("private-key", "env:SSH_KEY"))).authorize()) {
+        try (GitCredentials http = credentials(config("git+http://example.test/repo.git",
+                     auth("password", "env:HTTP_PASSWORD", "credentialUsername", "orion")));
+             GitCredentials password = credentials(config(ssh, auth("password", "env:SSH_PASSWORD")));
+             GitCredentials key = credentials(config(ssh, auth("private-key", "env:SSH_KEY")))) {
             assertThat(http.username()).isEqualTo("orion");
             assertThat(password.kind()).isEqualTo(GitCredentialKind.PASSWORD);
             assertThat(key.kind()).isEqualTo(GitCredentialKind.PRIVATE_KEY);
@@ -207,17 +205,17 @@ class GitUrlTest {
 
     @Test
     void rejectsCredentialKindsThatDoNotMatchTransport() {
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://example.test/repo.git",
                 auth("private-key", "env:SSH_KEY"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Remote Git credential kind does not match transport");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+ssh://git@example.test/repo.git",
                 auth("token", "env:HTTP_TOKEN"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Remote Git credential kind does not match transport");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+file:///srv/git/config.git",
                 auth("token", "env:HTTP_TOKEN"))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -226,12 +224,12 @@ class GitUrlTest {
 
     @Test
     void rejectsSymbolicOrUnsafeSelectedRefs() {
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+file:///srv/git/config.git?ref=HEAD",
                 fileAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid proxy ref");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+file:///srv/git/config.git?ref=refs/heads/../secret",
                 fileAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -240,39 +238,39 @@ class GitUrlTest {
 
     @Test
     void rejectsSecretBearingOrUnsafeLocations() {
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://user:plain@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid proxy upstream URI");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://plain-token@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid proxy upstream URI");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+ssh://user:encoded%3Asecret@example.test/repo.git",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid proxy upstream URI")
                 .hasMessageNotContaining("secret");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://example.test/repo.git?credential=plain",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Remote Git bootstrap URI contains unsupported parameters");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://example.test/repo.git?credential=plain secret",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid remote Git bootstrap URI")
                 .hasMessageNotContaining("plain secret");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://example.test/repo.git#credential",
                 validAuth())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Remote Git bootstrap URI must not contain a fragment");
-        assertThatThrownBy(() -> authorizer(config(
+        assertThatThrownBy(() -> credentials(config(
                 "git+https://example.test/repo.git",
                 Map.of(
                         "credentialKind", "token",

@@ -76,16 +76,20 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
-        URI repositoryUri = validate(remoteUri);
-        credentials.validateHttp(repositoryUri);
+        URI repositoryUri = validate(remoteUri, allowPlainHttp);
+        credentials.validateFor(repositoryUri);
         requireConnectTimeout(options);
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+                .timeout(options.operationTimeout())
+                .header("Git-Protocol", "version=1");
+        configureAuthentication(request);
         HttpClient httpClient = client == null ? defaultClient(
                 options.connectTimeout()) : client;
         GitClientTransportSession session = null;
         try {
             byte[] advertisement = discover(
-                    httpClient, service, repositoryUri, options);
-            session = openPost(httpClient, service, repositoryUri, options, advertisement);
+                    httpClient, request.copy(), service, repositoryUri, options);
+            session = openPost(httpClient, request, service, repositoryUri, options, advertisement);
             return session;
         } catch (GitClientTransportException error) {
             throw error;
@@ -168,17 +172,15 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
 
     private byte[] discover(
             HttpClient httpClient,
+            HttpRequest.Builder builder,
             GitClientService service,
             URI repositoryUri,
             GitClientOptions options)
             throws IOException, InterruptedException, GitClientTransportException {
         URI uri = URI.create(repositoryUri + "/info/refs?service=" + service.command());
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
-                .timeout(options.operationTimeout())
+        builder.uri(uri)
                 .header("Accept", advertisementType(service))
-                .header("Git-Protocol", "version=1")
                 .GET();
-        configureAuthentication(builder);
         HttpResponse<Flow.Publisher<List<ByteBuffer>>> response = awaitResponse(
                 httpClient.sendAsync(
                         builder.build(), HttpResponse.BodyHandlers.ofPublisher()),
@@ -195,6 +197,7 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
 
     private GitClientTransportSession openPost(
             HttpClient httpClient,
+            HttpRequest.Builder builder,
             GitClientService service,
             URI repositoryUri,
             GitClientOptions options,
@@ -202,13 +205,10 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
         PipedInputStream requestInput = new PipedInputStream(PIPE_CAPACITY);
         PipedOutputStream requestOutput = new PipedOutputStream(requestInput);
         URI uri = URI.create(repositoryUri + "/" + service.command());
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
-                .timeout(options.operationTimeout())
+        builder.uri(uri)
                 .header("Accept", resultType(service))
                 .header("Content-Type", requestType(service))
-                .header("Git-Protocol", "version=1")
                 .POST(HttpRequest.BodyPublishers.ofInputStream(() -> requestInput));
-        configureAuthentication(builder);
         return GitTimedTransportSession.wrap(new SmartHttpSession(
                 advertisement,
                 requestInput,
@@ -220,7 +220,7 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                 options.readTimeout()), options);
     }
 
-    private URI validate(URI remoteUri) throws GitClientTransportException {
+    static URI validate(URI remoteUri, boolean allowPlainHttp) throws GitClientTransportException {
         Objects.requireNonNull(remoteUri, "remoteUri");
         GitTransportScheme scheme = GitTransportScheme.from(remoteUri);
         if (scheme != GitTransportScheme.HTTPS && !(scheme == GitTransportScheme.HTTP && allowPlainHttp)) {

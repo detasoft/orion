@@ -15,7 +15,6 @@ import org.apache.sshd.client.session.ClientSession;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
-import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 
 import java.io.CharArrayReader;
 import java.io.IOException;
@@ -82,8 +81,7 @@ public final class GitSshClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         Remote remote = validate(remoteUri);
-        credentials.validateFor(remoteUri, GitCredentialKind.NONE, GitCredentialKind.PASSWORD,
-                GitCredentialKind.PRIVATE_KEY);
+        credentials.validateFor(remoteUri);
         Attempt attempt = newAttempt();
         ClientSession session = null;
         ClientChannel channel = null;
@@ -94,6 +92,8 @@ public final class GitSshClientTransport implements GitClientTransport {
             session = connect.verify().getSession();
             try {
                 authenticate(session, options.connectTimeout());
+            } catch (GitClientTransportException error) {
+                throw error;
             } catch (AuthenticationTimeoutException error) {
                 throw new SshTimeoutException(error);
             } catch (IOException error) {
@@ -110,6 +110,10 @@ public final class GitSshClientTransport implements GitClientTransport {
             open.verify();
             return GitTimedTransportSession.wrap(
                     new SshSession(session, channel, attempt.ownedClient()), options);
+        } catch (GitClientTransportException error) {
+            closeAfterFailure(channel, session, error);
+            stopAfterFailure(attempt, error);
+            throw error;
         } catch (AuthenticationException error) {
             closeAfterFailure(channel, session, error);
             stopAfterFailure(attempt, error);
@@ -158,7 +162,7 @@ public final class GitSshClientTransport implements GitClientTransport {
                 case NONE -> { }
                 case PASSWORD -> session.addPasswordIdentity(new String(secret));
                 case PRIVATE_KEY -> {
-                    KeyPair key = credentials.keyPair();
+                    KeyPair key = ((SshGitCredentials) credentials).keyPair();
                     session.addPublicKeyIdentity(key != null ? key : parseKeyPair(secret));
                 }
                 default -> throw new IllegalStateException("Unsupported SSH credential kind");
@@ -230,7 +234,7 @@ public final class GitSshClientTransport implements GitClientTransport {
         }
     }
 
-    private static Remote validate(URI remoteUri)
+    static Remote validate(URI remoteUri)
             throws GitClientTransportException {
         Objects.requireNonNull(remoteUri, "remoteUri");
         if (GitTransportScheme.from(remoteUri) != GitTransportScheme.SSH) {

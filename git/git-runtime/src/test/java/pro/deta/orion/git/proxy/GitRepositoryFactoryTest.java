@@ -36,9 +36,9 @@ class GitRepositoryFactoryTest {
             GitRepository peer = factory.create("https://github.com/acme/demo.git", auth)
                     .valueOrFailure("GitHub");
             assertThat(peer).isNotNull();
-            assertThat(auth.copyCharacters()).containsExactly("token".toCharArray());
+            assertThat(auth.transport()).isNotNull();
         }
-        assertThatThrownBy(auth::copyCharacters).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(auth::transport).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -47,9 +47,9 @@ class GitRepositoryFactoryTest {
         String url = "proxy://git+" + upstream.toUri();
         Files.createDirectory(upstream);
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root.resolve("cache"), events, Map.of())) {
-            NativeGitRepository main = factory.create(url, GitAuthorizer.none()).valueOrFailure("main");
-            NativeGitRepository same = factory.create(url + "/", GitAuthorizer.none()).valueOrFailure("same");
-            NativeGitRepository dev = factory.create(url + "?branch=dev", GitAuthorizer.none())
+            NativeGitRepository main = factory.createProxy(url).valueOrFailure("main");
+            NativeGitRepository same = factory.createProxy(url + "/").valueOrFailure("same");
+            NativeGitRepository dev = factory.createProxy(url + "?branch=dev")
                     .valueOrFailure("dev");
             assertThat(same.eventSource()).isSameAs(main.eventSource());
             assertThat(dev.eventSource()).isNotSameAs(main.eventSource());
@@ -76,7 +76,7 @@ class GitRepositoryFactoryTest {
             public void close() { }
         };
         try (GitRepositoryFactory factory = new GitRepositoryFactory(racing, Map.of())) {
-            assertThatThrownBy(() -> factory.create("proxy://git+" + root.toUri(), GitAuthorizer.none()))
+            assertThatThrownBy(() -> factory.createProxy("proxy://git+" + root.toUri()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Cannot initialize Git repository");
         }
@@ -86,11 +86,11 @@ class GitRepositoryFactoryTest {
     void resolvesRelativePathsAgainstTheConfiguredRoot(@TempDir Path root) {
         String absolute = "local:" + root.resolve("team/app");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of("TEAM", "team"))) {
-            NativeGitRepository created = factory.create("local:${env:TEAM}/app", GitAuthorizer.none())
+            NativeGitRepository created = factory.create("local:${env:TEAM}/app")
                     .valueOrFailure("create");
             assertThat(factory.open(absolute).valueOrFailure("open")).isSameAs(created);
             assertThat(factory.open("local:team/./app").valueOrFailure("open")).isSameAs(created);
-            assertThat(factory.create(absolute, GitAuthorizer.none())).isInstanceOfSatisfying(Result.Failure.class,
+            assertThat(factory.create(absolute)).isInstanceOfSatisfying(Result.Failure.class,
                     failure -> assertThat(failure.code()).isEqualTo(Result.FailureCode.FILE_ALREADY_EXISTS));
         }
     }
@@ -101,7 +101,7 @@ class GitRepositoryFactoryTest {
         Map<String, String> environment = Map.of("ORION_REPO_ROOT", directory.toString());
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
                 root.resolve("first"), events, environment)) {
-            factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none())
+            factory.create("local:${env:ORION_REPO_ROOT}")
                     .valueOrFailure("create");
         }
         try (GitRepositoryFactory factory = new GitRepositoryFactory(
@@ -117,7 +117,7 @@ class GitRepositoryFactoryTest {
     void decodesLocalUrisAndKeepsEnvironmentValuesLiteral(@TempDir Path root) {
         Map<String, String> environment = Map.of("TEAM", "a b#%20");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, environment)) {
-            NativeGitRepository created = factory.create("LOCAL:${env:TEAM}/app", GitAuthorizer.none())
+            NativeGitRepository created = factory.create("LOCAL:${env:TEAM}/app")
                     .valueOrFailure("create");
             assertThat(factory.open("local:a%20b%23%2520/app").valueOrFailure("open")).isSameAs(created);
             assertThatThrownBy(() -> factory.open("local://host/app")).isInstanceOf(IllegalArgumentException.class);
@@ -128,7 +128,7 @@ class GitRepositoryFactoryTest {
     @Test
     void rejectsAnUnknownEnvironmentVariable(@TempDir Path root) {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, events, Map.of())) {
-            assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}", GitAuthorizer.none()))
+            assertThatThrownBy(() -> factory.create("local:${env:ORION_REPO_ROOT}"))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Environment variable ORION_REPO_ROOT is not set");
         }

@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitCredentials;
+
 import java.io.IOException;
 import pro.deta.orion.git.client.GitClientException;
 import pro.deta.orion.git.parser.v2.GitRepository;
@@ -69,8 +71,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         return observation.get();
     }
 
-    GitAuthorizer authorizer() {
-        return transportFactory.authorizer();
+    GitCredentials credentials() {
+        return transportFactory.credentials();
     }
 
     GitUrl location() {

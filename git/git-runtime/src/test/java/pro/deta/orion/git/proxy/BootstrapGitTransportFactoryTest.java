@@ -3,7 +3,8 @@ package pro.deta.orion.git.proxy;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientTransport;
+import pro.deta.orion.git.client.GitClientTransportException;
+import pro.deta.orion.git.client.HttpGitCredentials;
 import pro.deta.orion.git.client.GitClientService;
 import pro.deta.orion.git.client.GitClientResult;
 import pro.deta.orion.git.client.GitClientRepository;
@@ -26,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BootstrapGitTransportFactoryTest {
     @Test
-    void requiresTheGitHubAppKeyBeforeOpeningTheTransport() {
+    void requiresTheGitHubAppKeyWhenOpeningTheTransport() {
         BootstrapSourceConfig source = location("git+https://github.com/example/repository.git",
                 Map.of("type", "github-app", "appId", "42", "installationId", "123",
                         "privateKey", "env:APP_KEY"));
@@ -34,10 +35,10 @@ class BootstrapGitTransportFactoryTest {
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of());
 
-        assertThatThrownBy(() -> factory.withTransport(location, (selected, transport) -> {
-            throw new AssertionError("The transport must not open without a key");
-        })).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("GitHub App private key environment variable is not set");
+        assertThatThrownBy(() -> factory.withTransport(location, (selected, transport) ->
+                transport.open(GitClientService.UPLOAD_PACK, selected.remoteUri(), GitClientOptions.defaults())))
+                .isInstanceOf(GitClientTransportException.class)
+                .hasRootCauseMessage("GitHub App private key environment variable is not set");
     }
 
     @Test
@@ -47,16 +48,16 @@ class BootstrapGitTransportFactoryTest {
     }
 
     @Test
-    void closesCredentialsAfterOperationReturns() throws Exception {
-        assertCredentialsClosed(false);
+    void clearsTemporarySecretAfterOperationReturns() throws Exception {
+        assertSecretCleared(false);
     }
 
     @Test
-    void closesCredentialsWhenOperationThrows() throws Exception {
-        assertCredentialsClosed(true);
+    void clearsTemporarySecretWhenOperationThrows() throws Exception {
+        assertSecretCleared(true);
     }
 
-    private static void assertCredentialsClosed(boolean failOperation) throws Exception {
+    private static void assertSecretCleared(boolean failOperation) throws Exception {
         AtomicInteger requests = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/repository.git", exchange -> {
@@ -70,12 +71,11 @@ class BootstrapGitTransportFactoryTest {
             BootstrapSourceConfig source = httpLocation(
                     uri, "password", Map.of("credentialUsername", "orion"));
             GitUrl location = url(source);
-            BootstrapGitTransportFactory factory = transportFactory(location, source,
-                    Map.of("GIT_CREDENTIAL", "password"));
-            AtomicReference<GitClientTransport> retained = new AtomicReference<>();
+            char[] password = "password".toCharArray();
+            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
+                    HttpGitCredentials.basic("orion", () -> password));
             IOException failure = new IOException("operation failed");
             BootstrapGitTransportFactory.TransportOperation<Void> operation = (selected, transport) -> {
-                retained.set(transport);
                 assertThat(new GitClientRepository(uri, transport, GitClientOptions.defaults())
                         .discover(GitClientService.UPLOAD_PACK))
                         .isInstanceOf(GitClientResult.Failed.class);
@@ -90,11 +90,7 @@ class BootstrapGitTransportFactoryTest {
                 factory.withTransport(location, operation);
             }
             assertThat(requests).hasValue(1);
-            assertThatThrownBy(() -> retained.get().open(
-                    GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Git credentials are closed");
-            assertThat(requests).hasValue(1);
+            assertThat(password).containsOnly('\0');
         } finally {
             server.stop(0);
         }
@@ -127,7 +123,7 @@ class BootstrapGitTransportFactoryTest {
         GitUrl location = url(source);
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of("SSH_PASSWORD", "password-value"));
-        assertThat(factory.authorizer().knownHosts()).containsExactlyInAnyOrder(first, second);
+        assertThat(factory.credentials().knownHosts()).containsExactlyInAnyOrder(first, second);
     }
 
     @Test
@@ -180,7 +176,7 @@ class BootstrapGitTransportFactoryTest {
 
     private static BootstrapGitTransportFactory transportFactory(GitUrl remote, BootstrapSourceConfig source,
             Map<String, String> environment) {
-        return new BootstrapGitTransportFactory(GitAuthorizerFactory.bootstrap(
+        return new BootstrapGitTransportFactory(RuntimeGitCredentials.bootstrap(
                 remote, source, new BootstrapSecretResolver(environment)));
     }
 

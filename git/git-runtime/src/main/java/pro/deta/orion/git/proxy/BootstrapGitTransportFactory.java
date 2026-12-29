@@ -22,27 +22,27 @@ import java.util.Objects;
 final class BootstrapGitTransportFactory {
     private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
 
-    private final GitAuthorizer authorizer;
+    private final GitCredentials credentials;
     private final ProxySshConnection ssh;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    BootstrapGitTransportFactory(GitAuthorizer authorizer) {
-        this(authorizer, null, null, null);
+    BootstrapGitTransportFactory(GitCredentials credentials) {
+        this(credentials, null, null, null);
     }
 
     GitRepository peer(GitUrl location, GitClientTransport transport) {
         return new GitClientRepository(location.remoteUri(), transport, OPTIONS);
     }
 
-    GitAuthorizer authorizer() {
-        return authorizer;
+    GitCredentials credentials() {
+        return credentials;
     }
 
-    BootstrapGitTransportFactory(GitAuthorizer authorizer, ProxySshConnection ssh,
+    BootstrapGitTransportFactory(GitCredentials credentials, ProxySshConnection ssh,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
-        this.authorizer = Objects.requireNonNull(authorizer);
+        this.credentials = Objects.requireNonNull(credentials);
         this.ssh = ssh;
         this.connectionFailures = connectionFailures;
         this.hostKeyDecisions = hostKeyDecisions;
@@ -55,13 +55,10 @@ final class BootstrapGitTransportFactory {
         Objects.requireNonNull(operation, "operation");
         GitTransportScheme scheme = GitTransportScheme.from(location.remoteUri());
         boolean http = scheme == GitTransportScheme.HTTP || scheme == GitTransportScheme.HTTPS;
-        GitCredentials credentials = authorizer.authorize();
-        try (credentials;
-             HttpClient client = http ? HttpClient.newBuilder()
-                     .connectTimeout(OPTIONS.connectTimeout())
-                     .followRedirects(HttpClient.Redirect.NEVER).build() : null) {
-            return operation.run(location, GitClientTransport.forScheme(
-                    scheme, client, credentials, authorizer.knownHosts()));
+        try (HttpClient client = http ? HttpClient.newBuilder()
+                .connectTimeout(OPTIONS.connectTimeout())
+                .followRedirects(HttpClient.Redirect.NEVER).build() : null) {
+            return operation.run(location, GitClientTransport.forScheme(scheme, client, credentials));
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;
