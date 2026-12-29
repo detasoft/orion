@@ -1,5 +1,7 @@
 package pro.deta.orion.credentials;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
@@ -8,6 +10,11 @@ import org.junit.jupiter.api.Test;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +29,31 @@ class CredentialsTest {
         assertThat(HttpCredentials.basicAuthorization(credentials))
                 .isEqualTo("Basic dXNlcjpwYXNzd29yZA==");
         assertThat(bytes).containsOnly((byte) 0);
+    }
+
+    @Test
+    void concurrentTokenRequestsDoNotBlockEachOtherOrClose() throws Exception {
+        URI uri = URI.create("https://github.com/org/repo.git");
+        CountDownLatch started = new CountDownLatch(2);
+        CountDownLatch release = new CountDownLatch(1);
+        GitHubAppCredentials credentials = new GitHubAppCredentials(() -> {
+            started.countDown();
+            release.await();
+            return "token".toCharArray();
+        });
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<HttpRequest.Builder> first = workers.submit(() -> credentials.request(uri));
+            Future<HttpRequest.Builder> second = workers.submit(() -> credentials.request(uri));
+            try {
+                assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+                workers.submit(credentials::close).get(2, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            assertThat(first.get().build().uri()).isEqualTo(uri);
+            assertThat(second.get().build().uri()).isEqualTo(uri);
+            assertThatThrownBy(() -> credentials.request(uri)).isInstanceOf(IllegalStateException.class);
+        }
     }
 
     @Test

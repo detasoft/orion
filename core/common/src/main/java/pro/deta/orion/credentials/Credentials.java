@@ -55,8 +55,11 @@ public abstract sealed class Credentials implements AutoCloseable
         }
     }
 
-    final synchronized char[] copyCharacters(boolean allowEmpty) throws IOException {
-        requireOpen();
+    final char[] copyCharacters(boolean allowEmpty) throws IOException {
+        synchronized (this) {
+            requireOpen();
+            if (source instanceof Owned owned) return owned.get();
+        }
         char[] value = resolve(source);
         if (!allowEmpty && value.length == 0) throw new IOException("Missing credential");
         return value;
