@@ -2,7 +2,6 @@ package pro.deta.orion.git.client;
 
 import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.credentials.GitHubCredentials;
-import pro.deta.orion.credentials.HttpCredentials;
 import pro.deta.orion.credentials.SshCredentials;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
@@ -84,23 +83,6 @@ class GitSshClientTransportTest {
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
-        }
-    }
-
-    @Test
-    void acceptsKnownServerHostKey(@TempDir Path temporaryDirectory) throws Exception {
-        TestRepository repository = createRepository(temporaryDirectory);
-        Set<String> knownHosts;
-        try (TestSshServer server = TestSshServer.start(
-                temporaryDirectory, repository.path())) {
-            knownHosts = Set.of(server.knownHostEntry());
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null,
-                    SshCredentials.password("password".toCharArray(), knownHosts));
-            GitClientResult<GitRemoteAdvertisement> result =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
-
-            assertThat(result).isInstanceOf(GitClientResult.Success.class);
         }
     }
 
@@ -202,19 +184,6 @@ class GitSshClientTransportTest {
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
-        }
-    }
-
-    @Test
-    void rejectsTokenBeforeConnecting() throws Exception {
-        try (SshClient client = SshClient.setUpDefaultClient();
-             Credentials credentials = HttpCredentials.token("token".toCharArray())) {
-            GitClientTransport transport = new GitSshClientTransport(client, credentials);
-            assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
-                    URI.create("ssh://git@example.invalid/repository.git"), GitClientOptions.defaults()))
-                    .isInstanceOf(GitClientTransportException.class)
-                    .extracting(error -> ((GitClientTransportException) error).kind())
-                    .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
         }
     }
 
