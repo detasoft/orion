@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,7 +23,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.APPLIED;
 
 class GitIndexAccessRefsTest {
     private static final RefId MAIN = new RefId("refs/heads/main");
@@ -45,8 +43,7 @@ class GitIndexAccessRefsTest {
         publish(index, OTHER, null, SECOND);
         publish(index, tag, null, FIRST);
         publish(index, nestedTag, null, SECOND);
-        index.withAccess(Set.of(MAIN, tag), access -> {
-            stage(access, MAIN, FIRST, SECOND);
+        index.withAccess(List.of(update(MAIN, FIRST, SECOND)), access -> {
             assertThat(access.findRef(MAIN)).contains(SECOND);
             assertThat(access.snapshotRefs(new RefSelection.One(MAIN)).refs())
                     .containsExactlyEntriesOf(Map.of(MAIN, SECOND));
@@ -91,8 +88,7 @@ class GitIndexAccessRefsTest {
     @ValueSource(booleans = {false, true})
     void refsStayPrivateUntilApplyAndDiscardLeavesThemUnchanged(boolean local) throws Exception {
         GitIndexApi index = index(local);
-        index.withAccess(Set.of(MAIN), access -> {
-            stage(access, MAIN, null, FIRST);
+        index.withAccess(List.of(update(MAIN, null, FIRST)), access -> {
             assertThat(access.snapshotRefs(new RefSelection.All()).refs()).containsEntry(MAIN, FIRST);
             assertRefs(index, Map.of());
             access.discard();
@@ -106,32 +102,11 @@ class GitIndexAccessRefsTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void rejectsUndeclaredRefsBeforeChangingAnyPendingState(boolean local) throws Exception {
-        GitIndexApi index = index(local);
-        index.withAccess(access -> {
-            assertThatThrownBy(() -> stage(access, MAIN, null, FIRST))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("declared");
-            return null;
-        });
-        index.withAccess(Set.of(MAIN), access -> {
-            assertThatThrownBy(() -> access.updateRefs(List.of(
-                    update(MAIN, null, FIRST), update(OTHER, null, FIRST)), true))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("declared");
-            access.apply();
-            return null;
-        });
-        assertRefs(index, Map.of());
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void keepsCapturedValueAndRejectsConcurrentChangeAtApply(boolean local) throws Exception {
+    void rejectsConcurrentChangeAtApply(boolean local) throws Exception {
         GitIndexApi index = index(local);
         publish(index, MAIN, null, FIRST);
-        index.withAccess(Set.of(MAIN, OTHER), access -> {
+        index.withAccess(List.of(update(MAIN, FIRST, null), update(OTHER, null, FIRST)), access -> {
             publish(index, MAIN, FIRST, SECOND);
-            assertThat(access.snapshotRefs(new RefSelection.All()).refs()).containsEntry(MAIN, FIRST);
-            access.updateRefs(List.of(update(MAIN, FIRST, null), update(OTHER, null, FIRST)), true);
             assertThatThrownBy(access::apply)
                     .isInstanceOfSatisfying(GitRefConflictException.class, conflict -> {
                         assertThat(conflict.update()).isEqualTo(update(MAIN, FIRST, null));
@@ -164,9 +139,8 @@ class GitIndexAccessRefsTest {
     @ValueSource(booleans = {false, true})
     void onlyChecksModifiedRefsAndPreservesConcurrentUnrelatedUpdates(boolean local) throws Exception {
         GitIndexApi index = index(local);
-        index.withAccess(Set.of(MAIN, OTHER), access -> {
+        index.withAccess(List.of(update(MAIN, null, FIRST)), access -> {
             publish(index, OTHER, null, SECOND);
-            stage(access, MAIN, null, FIRST);
             access.apply();
             return null;
         });
@@ -256,10 +230,6 @@ class GitIndexAccessRefsTest {
             access.apply();
             return null;
         });
-    }
-
-    private static void stage(GitIndexAccess access, RefId ref, ObjectId old, ObjectId next) {
-        assertThat(access.updateRefs(List.of(update(ref, old, next)), true).getFirst().status()).isEqualTo(APPLIED);
     }
 
     private static RefUpdate update(RefId ref, ObjectId old, ObjectId next) {

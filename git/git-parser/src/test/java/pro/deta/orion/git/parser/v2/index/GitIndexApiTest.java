@@ -8,7 +8,6 @@ import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
 import pro.deta.orion.git.parser.v2.id.PackId;
@@ -361,8 +360,8 @@ class GitIndexApiTest {
                         .isInstanceOf(IllegalArgumentException.class);
                 assertThatThrownBy(() -> index.updateHead(new Head.Detached(new CommitId(sha256.toBytes()))))
                         .isInstanceOf(IllegalArgumentException.class);
-                assertThatThrownBy(() -> index.updateRefs(List.of(new RefUpdate(MAIN,
-                        Optional.empty(), Optional.of(sha256))), true))
+                assertThatThrownBy(() -> factory.createAccess(List.of(new RefUpdate(MAIN,
+                        Optional.empty(), Optional.of(sha256)))))
                         .isInstanceOf(IllegalArgumentException.class);
                 assertThat(index.objects(packId)).isEmpty();
                 assertThat(index.packs()).isEmpty();
@@ -385,15 +384,14 @@ class GitIndexApiTest {
         Head head = new Head.Detached(new CommitId(objectId.toBytes()));
         try (GitIndexApi factory = local ? new LocalGitIndex(directory, MAIN, GitHashAlgorithm.SHA256)
                 : new InMemoryIndex(MAIN, GitHashAlgorithm.SHA256)) {
-            GitIndexAccess index = factory.createAccess(java.util.Set.of(ref), Optional.of(id));
+            GitIndexAccess index = factory.createAccess(
+                    List.of(new RefUpdate(ref, Optional.empty(), Optional.of(objectId))), Optional.of(id));
             try {
                 assertThat(factory.hashAlgorithm()).isEqualTo(GitHashAlgorithm.SHA256);
                 index.addObject(object);
                 index.publishIndex(pack);
                 assertThat(index.locations(objectId)).containsExactly(object);
                 assertThat(index.packs(pack.packChecksum())).containsExactly(pack);
-                assertThat(index.updateRefs(List.of(new RefUpdate(ref, Optional.empty(), Optional.of(objectId))), true))
-                        .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
                 index.updateHead(head);
                 assertThat(index.snapshotRefs(new RefSelection.All()).head()).isEqualTo(head);
                 assertThatThrownBy(() -> index.publishIndex(pack(PackId.create(), "a", 0)))

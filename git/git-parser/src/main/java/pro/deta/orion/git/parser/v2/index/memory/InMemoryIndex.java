@@ -3,7 +3,6 @@ package pro.deta.orion.git.parser.v2.index.memory;
 import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.data.RefsSnapshot;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
@@ -29,7 +28,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
-import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 
 /** In-memory repository index with an explicit initial HEAD; pending objects become visible on publication. */
 public final class InMemoryIndex implements GitIndexApi {
@@ -280,60 +278,6 @@ public final class InMemoryIndex implements GitIndexApi {
                     originalHead = head;
                 }
                 changedHead = value;
-            }
-        }
-
-        public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
-            updates = List.copyOf(updates);
-            Set<RefId> names = new HashSet<>();
-            for (RefUpdate update : updates) {
-                update.ref().requireFullName();
-                update.expectedOld().ifPresent(id -> hashAlgorithm.requireLength(id.byteLength()));
-                update.newId().ifPresent(id -> hashAlgorithm.requireLength(id.byteLength()));
-                if (!originalRefs.containsKey(update.ref())) {
-                    throw new IllegalArgumentException("Ref was not declared when opening access: " + update.ref());
-                }
-                if (!names.add(update.ref())) {
-                    throw new IllegalArgumentException("Duplicate ref update: " + update.ref());
-                }
-            }
-            try {
-                List<RefUpdateResult> results = new ArrayList<>(updates.size());
-                synchronized (InMemoryIndex.this) {
-                    requireOpen();
-                    boolean failed = false;
-                    for (RefUpdate update : updates) {
-                        Optional<ObjectId> previous = changedRefs.getOrDefault(update.ref(),
-                                originalRefs.get(update.ref()));
-                        RefUpdateResult.Status status = previous.equals(update.expectedOld())
-                                ? APPLIED : EXPECTED_OLD_MISMATCH;
-                        results.add(new RefUpdateResult(update, status, Optional.empty()));
-                        failed |= status != APPLIED;
-                    }
-                    for (int index = 0; index < results.size(); index++) {
-                        RefUpdateResult result = results.get(index);
-                        if (result.status() != APPLIED) {
-                            continue;
-                        }
-                        RefUpdate update = result.update();
-                        if (atomic && failed) {
-                            results.set(index, new RefUpdateResult(update, ATOMIC_ABORTED, Optional.empty()));
-                        } else {
-                            if (originalRefs.get(update.ref()).isEmpty() && update.newId().isEmpty()) {
-                                changedRefs.remove(update.ref());
-                            } else {
-                                changedRefs.put(update.ref(), update.newId());
-                            }
-                        }
-                    }
-                }
-                return List.copyOf(results);
-            } catch (IOException error) {
-                List<RefUpdateResult> results = new ArrayList<>(updates.size());
-                for (RefUpdate update : updates) {
-                    results.add(new RefUpdateResult(update, STORAGE_ERROR, Optional.ofNullable(error.getMessage())));
-                }
-                return List.copyOf(results);
             }
         }
 

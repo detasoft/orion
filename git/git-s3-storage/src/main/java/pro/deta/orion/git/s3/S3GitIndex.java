@@ -2,7 +2,6 @@ package pro.deta.orion.git.s3;
 
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.data.RefsSnapshot;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.id.PackChecksum;
@@ -18,7 +17,6 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.channels.ClosedChannelException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +24,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 
 /**
  * One index access borrowing the owner's shared published manifests.
@@ -153,46 +150,6 @@ final class S3GitIndex implements GitIndexAccess {
         else if (head instanceof Head.Detached detached) owner.hashAlgorithm().requireLength(detached.target().byteLength());
         if (changedHead == null) originalHead = owner.refs().snapshot().head();
         changedHead = head;
-    }
-
-    @Override
-    public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
-        updates = List.copyOf(updates);
-        Set<RefId> names = new HashSet<>();
-        for (RefUpdate update : updates) {
-            S3GitIndexApi.validate(update);
-            if (!originalRefs.containsKey(update.ref())) {
-                throw new IllegalArgumentException("Ref was not declared when opening access: " + update.ref());
-            }
-            if (!names.add(update.ref())) throw new IllegalArgumentException("Duplicate ref update: " + update.ref());
-        }
-        List<RefUpdateResult> results = new ArrayList<>();
-        try {
-            requireOpen();
-            boolean failed = false;
-            for (RefUpdate update : updates) {
-                Optional<ObjectId> previous = changedRefs.getOrDefault(update.ref(), originalRefs.get(update.ref()));
-                RefUpdateResult.Status status = previous.equals(update.expectedOld()) ? APPLIED : EXPECTED_OLD_MISMATCH;
-                results.add(new RefUpdateResult(update, status, Optional.empty()));
-                failed |= status != APPLIED;
-            }
-            for (int position = 0; position < results.size(); position++) {
-                RefUpdateResult result = results.get(position);
-                if (result.status() != APPLIED) continue;
-                RefUpdate update = result.update();
-                if (atomic && failed) {
-                    results.set(position, new RefUpdateResult(update, ATOMIC_ABORTED, Optional.empty()));
-                } else if (originalRefs.get(update.ref()).isEmpty() && update.newId().isEmpty()) {
-                    changedRefs.remove(update.ref());
-                } else {
-                    changedRefs.put(update.ref(), update.newId());
-                }
-            }
-        } catch (IOException failure) {
-            for (RefUpdate update : updates) results.add(new RefUpdateResult(update, STORAGE_ERROR,
-                    Optional.ofNullable(failure.getMessage())));
-        }
-        return List.copyOf(results);
     }
 
     @Override

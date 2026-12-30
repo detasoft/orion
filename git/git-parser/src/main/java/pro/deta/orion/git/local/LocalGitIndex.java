@@ -8,7 +8,6 @@ import pro.deta.orion.git.parser.v2.data.GitHashAlgorithm;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.data.RefsSnapshot;
 import pro.deta.orion.git.parser.v2.id.ObjectId.CommitId;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
@@ -41,7 +40,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 
 /**
  * One persistent index owns a repository. Its accesses share one store, opened while accesses are active.
@@ -410,65 +408,6 @@ public final class LocalGitIndex implements GitIndexApi {
                 changedHead = value;
                 return null;
             });
-        }
-
-        @Override
-        public List<RefUpdateResult> updateRefs(List<RefUpdate> updates, boolean atomic) {
-            List<RefUpdate> requested = List.copyOf(updates);
-            Set<RefId> names = new HashSet<>();
-            for (RefUpdate update : requested) {
-                update.ref().requireFullName();
-                update.expectedOld().ifPresent(id -> hashAlgorithm.requireLength(id.byteLength()));
-                update.newId().ifPresent(id -> hashAlgorithm.requireLength(id.byteLength()));
-                if (!originalRefs.containsKey(update.ref())) {
-                    throw new IllegalArgumentException("Ref was not declared when opening access: " + update.ref());
-                }
-                if (!names.add(update.ref())) {
-                    throw new IllegalArgumentException("Duplicate ref update: " + update.ref());
-                }
-            }
-            if (requested.isEmpty()) {
-                return List.of();
-            }
-            try {
-                return withStore(false, store -> {
-                    Map<String, String> refs = readRefs(store);
-                    readHead(refs);
-                    List<RefUpdateResult> results = new ArrayList<>(requested.size());
-                    boolean failed = false;
-                    for (RefUpdate update : requested) {
-                        Optional<ObjectId> previous = changedRefs.getOrDefault(update.ref(),
-                                originalRefs.get(update.ref()));
-                        RefUpdateResult.Status status = previous.equals(update.expectedOld())
-                                ? APPLIED : EXPECTED_OLD_MISMATCH;
-                        results.add(new RefUpdateResult(update, status, Optional.empty()));
-                        failed |= status != APPLIED;
-                    }
-                    for (int position = 0; position < results.size(); position++) {
-                        RefUpdateResult result = results.get(position);
-                        if (result.status() != APPLIED) {
-                            continue;
-                        }
-                        RefUpdate update = result.update();
-                        if (atomic && failed) {
-                            results.set(position, new RefUpdateResult(update, ATOMIC_ABORTED, Optional.empty()));
-                        } else {
-                            if (originalRefs.get(update.ref()).isEmpty() && update.newId().isEmpty()) {
-                                changedRefs.remove(update.ref());
-                            } else {
-                                changedRefs.put(update.ref(), update.newId());
-                            }
-                        }
-                    }
-                    return List.copyOf(results);
-                });
-            } catch (IOException error) {
-                List<RefUpdateResult> results = new ArrayList<>(requested.size());
-                for (RefUpdate update : requested) {
-                    results.add(new RefUpdateResult(update, STORAGE_ERROR, Optional.ofNullable(error.getMessage())));
-                }
-                return List.copyOf(results);
-            }
         }
 
         @Override
