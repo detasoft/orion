@@ -34,7 +34,7 @@ public abstract sealed class Credentials implements AutoCloseable
     public final void validate(URI uri) {
         requireOpen();
         if (!supports(Objects.requireNonNull(uri))) {
-            throw new IllegalArgumentException(getClass().getSimpleName() + " does not support this address");
+            throw new IllegalArgumentException("Credentials do not support this address");
         }
     }
 

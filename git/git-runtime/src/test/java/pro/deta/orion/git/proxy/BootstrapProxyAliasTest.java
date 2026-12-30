@@ -182,9 +182,9 @@ class BootstrapProxyAliasTest {
         String https = "https://example.org/demo.git";
         String ssh = "ssh://git@example.org/demo.git";
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            assertThatThrownBy(() -> factory.create(https, key)).hasMessageContaining("SshCredentials");
-            assertThatThrownBy(() -> factory.create(https, password)).hasMessageContaining("SshCredentials");
-            assertThatThrownBy(() -> factory.create(ssh, token)).hasMessageContaining("HttpCredentials");
+            assertThatThrownBy(() -> factory.create(https, key)).hasMessage("Credentials do not support this address");
+            assertThatThrownBy(() -> factory.create(https, password)).hasMessage("Credentials do not support this address");
+            assertThatThrownBy(() -> factory.create(ssh, token)).hasMessage("Credentials do not support this address");
             assertThat(factory.create(ssh, key).valueOrFailure("SSH peer")).isNotNull();
             verifyNoInteractions(material);
         }

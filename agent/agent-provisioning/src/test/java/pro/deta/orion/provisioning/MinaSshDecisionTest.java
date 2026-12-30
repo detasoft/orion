@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,7 +53,7 @@ class MinaSshDecisionTest {
                                  firstClient.compareAndSet(null, created);
                                  return created;
                              })
-                             : MinaSshOperation.open(handler, endpoint, new SshCredentials(client), options(), () -> {
+                             : MinaSshOperation.open(handler, endpoint, SshCredentials.keyPair(client, Set.of()), options(), () -> {
                                  SshClient created = SshClient.setUpDefaultClient();
                                  firstClient.compareAndSet(null, created);
                                  return created;
@@ -69,7 +70,7 @@ class MinaSshDecisionTest {
             assertThat(endpoint.expectedHostKey()).isNotEqualTo(host.getPublic());
 
             Future<MinaSshOperation> next = executor.submit(() ->
-                    MinaSshOperation.open(handler, endpoint, new SshCredentials(client), options()));
+                    MinaSshOperation.open(handler, endpoint, SshCredentials.keyPair(client, Set.of()), options()));
             DecisionRequest nextRequest = awaitDecision(registry, next);
             assertThat(nextRequest.id()).isNotEqualTo(request.id());
             registry.decide(nextRequest.id(), new DecisionAnswer(1, ADMIN)).valueOrFailure("reject");
@@ -87,7 +88,7 @@ class MinaSshDecisionTest {
              DecisionRegistry registry = new DecisionRegistry(1, Runnable::run, (actor, scope) -> true)) {
             SshEndpoint wrong = new SshEndpoint("127.0.0.1", server.endpoint().port(), "orion", keyPair().getPublic());
             Future<MinaSshOperation> connection = executor.submit(() -> MinaSshOperation.open(
-                    new ConnectionFailureHandler(registry), wrong, new SshCredentials(client), options()));
+                    new ConnectionFailureHandler(registry), wrong, SshCredentials.keyPair(client, Set.of()), options()));
             awaitDecision(registry, connection);
             registry.close();
             assertThatThrownBy(() -> connection.get(10, TimeUnit.SECONDS))

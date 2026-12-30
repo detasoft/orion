@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -214,7 +215,7 @@ class RemoteAgentdProvisionerTest {
             RuntimeBundleCatalog catalog) {
         return new RemoteAgentdProvisioner(
                 TestSshServer.unavailableDecisions(),
-                server.endpoint(), new SshCredentials(clientKey),
+                server.endpoint(), SshCredentials.keyPair(clientKey, Set.of()),
                 options(), installRoot.toString(), catalog);
     }
 

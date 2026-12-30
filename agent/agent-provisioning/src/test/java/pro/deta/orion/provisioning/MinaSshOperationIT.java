@@ -33,7 +33,7 @@ class MinaSshOperationIT {
         try (TestSshServer server = TestSshServer.start(root, host, client);
              MinaSshOperation operation = MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                     server.endpoint(), new SshCredentials(client), options())) {
+                     server.endpoint(), SshCredentials.keyPair(client, Set.of()), options())) {
             RemoteCommandResult result = operation.execute(
                     "read value; printf 'out:%s' \"$value\"; printf 'warning' >&2",
                     "payload\n".getBytes(StandardCharsets.UTF_8));
@@ -55,7 +55,7 @@ class MinaSshOperationIT {
 
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                    wrong, new SshCredentials(client), options()))
+                    wrong, SshCredentials.keyPair(client, Set.of()), options()))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())
                     .isEqualTo(ProvisioningFailure.HOST_IDENTITY);
@@ -68,7 +68,7 @@ class MinaSshOperationIT {
         try (TestSshServer server = TestSshServer.start(root, host, keyPair())) {
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                    server.endpoint(), new SshCredentials(keyPair()), options()))
+                    server.endpoint(), SshCredentials.keyPair(keyPair(), Set.of()), options()))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())
                     .isEqualTo(ProvisioningFailure.AUTHENTICATION);
@@ -85,7 +85,7 @@ class MinaSshOperationIT {
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
                     server.endpoint(),
-                    new SshCredentials(selected),
+                    SshCredentials.keyPair(selected, Set.of()),
                     options(),
                     () -> {
                         SshClient client = SshClient.setUpDefaultClient();
@@ -289,7 +289,7 @@ class MinaSshOperationIT {
         try (TestSshServer server = TestSshServer.start(root, host, client);
              MinaSshOperation operation = MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                     server.endpoint(), new SshCredentials(client), options())) {
+                     server.endpoint(), SshCredentials.keyPair(client, Set.of()), options())) {
             RemoteCommandResult result = operation.execute(
                     "dd if=/dev/zero bs=20000 count=1 2>/dev/null | tr '\\000' x", new byte[0]);
 
@@ -308,7 +308,7 @@ class MinaSshOperationIT {
         try (TestSshServer server = TestSshServer.start(root, host, client);
              MinaSshOperation operation = MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                     server.endpoint(), new SshCredentials(client), shortOperation)) {
+                     server.endpoint(), SshCredentials.keyPair(client, Set.of()), shortOperation)) {
             assertThatThrownBy(() -> operation.execute("sleep 5", new byte[0]))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())
@@ -327,7 +327,7 @@ class MinaSshOperationIT {
                 root, host, client, Duration.ofMillis(250), Duration.ZERO)) {
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                    server.endpoint(), new SshCredentials(client), nativeTimeout))
+                    server.endpoint(), SshCredentials.keyPair(client, Set.of()), nativeTimeout))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())
                     .isEqualTo(ProvisioningFailure.TIMEOUT);
@@ -345,7 +345,7 @@ class MinaSshOperationIT {
                 root, host, client, Duration.ZERO, Duration.ofMillis(250));
              MinaSshOperation operation = MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                     server.endpoint(), new SshCredentials(client), nativeTimeout)) {
+                     server.endpoint(), SshCredentials.keyPair(client, Set.of()), nativeTimeout)) {
             assertThatThrownBy(() -> operation.execute("printf complete", new byte[0]))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())

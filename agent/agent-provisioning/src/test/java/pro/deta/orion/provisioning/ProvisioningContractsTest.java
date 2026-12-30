@@ -16,6 +16,7 @@ import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,7 +28,7 @@ class ProvisioningContractsTest {
         KeyPair client = keyPair();
 
         SshEndpoint endpoint = new SshEndpoint("host.example", 22, "orion", host.getPublic());
-        SshCredentials credentials = new SshCredentials(client);
+        SshCredentials credentials = SshCredentials.keyPair(client, Set.of());
 
         assertThat(endpoint.host()).isEqualTo("host.example");
         assertThat(credentials.supports(URI.create("ssh://orion@host.example"))).isTrue();

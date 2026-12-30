@@ -85,9 +85,9 @@ class GitHubAppTest {
         assertThat(original).isEqualTo(location(URL, "42", "env:APP_KEY"))
                 .isNotEqualTo(location(URL, "43", "env:APP_KEY"));
         assertThatThrownBy(() -> location("git+https://github.com.example.org/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("GitHubAppCredentials");
+                .hasMessage("Credentials do not support this address");
         assertThatThrownBy(() -> location("git+http://github.com/team/repo", "42", "env:APP_KEY"))
-                .hasMessageContaining("GitHubAppCredentials");
+                .hasMessage("Credentials do not support this address");
         assertThatThrownBy(() -> location(URL, "42", "inline-key"))
                 .hasMessage("GitHub App private key must use env: or file:");
         assertThatThrownBy(() -> location(URL, "0", "env:APP_KEY")).hasMessageContaining("positive");

@@ -23,16 +23,14 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
 
-public final class SshCredentials extends Credentials {
+/** SSH identity: a password, a PEM private key or a key pair source. Secrets are read on each connection. */
+public abstract sealed class SshCredentials extends Credentials
+        permits SshCredentials.Password, SshCredentials.Pem, SshCredentials.Key {
     private final Set<String> hosts;
-    private final Source<KeyPair> key;
-    private final boolean password;
 
-    private SshCredentials(Source<char[]> secret, Source<KeyPair> key, boolean password, Set<String> hosts) {
+    private SshCredentials(Source<char[]> secret, Set<String> knownHosts) {
         super(secret);
-        this.key = key;
-        this.password = password;
-        this.hosts = Set.copyOf(hosts);
+        hosts = Set.copyOf(knownHosts);
     }
 
     public static SshCredentials password(char[] password, Set<String> knownHosts) {
@@ -40,7 +38,7 @@ public final class SshCredentials extends Credentials {
     }
 
     public static SshCredentials password(Source<char[]> password, Set<String> knownHosts) {
-        return new SshCredentials(Objects.requireNonNull(password), null, true, knownHosts);
+        return new Password(Objects.requireNonNull(password), knownHosts);
     }
 
     public static SshCredentials privateKey(char[] pem, Set<String> knownHosts) {
@@ -48,70 +46,97 @@ public final class SshCredentials extends Credentials {
     }
 
     public static SshCredentials privateKey(Source<char[]> pem, Set<String> knownHosts) {
-        return new SshCredentials(Objects.requireNonNull(pem), null, false, knownHosts);
-    }
-
-    public SshCredentials(KeyPair keyPair) {
-        this(null, borrowed(keyPair), false, Set.of());
-    }
-
-    private static Source<KeyPair> borrowed(KeyPair key) {
-        if (key == null || key.getPrivate() == null || key.getPublic() == null) {
-            throw new IllegalArgumentException("SSH credentials must include a public and private key");
-        }
-        return () -> new KeyPair(key.getPublic(), key.getPrivate());
+        return new Pem(Objects.requireNonNull(pem), knownHosts);
     }
 
     public static SshCredentials keyPair(KeyPair key, Set<String> knownHosts) {
-        return new SshCredentials(null, borrowed(key), false, knownHosts);
+        if (key == null || key.getPrivate() == null || key.getPublic() == null) {
+            throw new IllegalArgumentException("SSH credentials must include a public and private key");
+        }
+        return new Key(() -> new KeyPair(key.getPublic(), key.getPrivate()), knownHosts);
     }
 
     public static SshCredentials kms(OrionKeyMaterial material, KeyMaterialId key, Set<String> knownHosts) {
-        return new SshCredentials(null, new NamedKey(Objects.requireNonNull(material), Objects.requireNonNull(key)),
-                false, knownHosts);
+        return new Key(new NamedKey(Objects.requireNonNull(material), Objects.requireNonNull(key)), knownHosts);
     }
 
-    public Set<String> knownHosts() { return hosts; }
-    public boolean usesPassword() { return password; }
+    public final Set<String> knownHosts() { return hosts; }
+    public final boolean usesPassword() { return this instanceof Password; }
 
     @Override
-    public boolean supports(URI uri) {
+    public final boolean supports(URI uri) {
         return "ssh".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null;
     }
 
-    public void configure(ClientSession session) throws IOException {
-        if (!password) {
-            session.addPublicKeyIdentity(keyPair());
-            return;
-        }
-        char[] value = copyCharacters(true);
-        try {
-            session.addPasswordIdentity(new String(value));
-        } finally {
-            Arrays.fill(value, '\0');
-        }
-    }
-
-    KeyPair keyPair() throws IOException {
-        requireOpen();
-        if (password) throw new IllegalStateException("Expected SSH key");
-        if (key != null) return resolve(key);
-        char[] value = copyCharacters(false);
-        try {
-            return parseKeyPair(value);
-        } finally {
-            Arrays.fill(value, '\0');
-        }
-    }
+    /** Adds this identity to the session; the caller runs the authentication. */
+    public abstract void configure(ClientSession session) throws IOException;
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof SshCredentials that && super.equals(that) && password == that.password
-                && Objects.equals(key, that.key) && hosts.equals(that.hosts);
+        return other instanceof SshCredentials that && super.equals(that) && hosts.equals(that.hosts);
     }
 
     @Override
-    public int hashCode() { return Objects.hash(super.hashCode(), key, password, hosts); }
+    public int hashCode() { return Objects.hash(super.hashCode(), hosts); }
+
+    static final class Password extends SshCredentials {
+        private Password(Source<char[]> password, Set<String> knownHosts) {
+            super(password, knownHosts);
+        }
+
+        @Override
+        public void configure(ClientSession session) throws IOException {
+            char[] value = copyCharacters(true);
+            try {
+                session.addPasswordIdentity(new String(value));
+            } finally {
+                Arrays.fill(value, '\0');
+            }
+        }
+    }
+
+    static final class Pem extends SshCredentials {
+        private Pem(Source<char[]> pem, Set<String> knownHosts) {
+            super(pem, knownHosts);
+        }
+
+        @Override
+        public void configure(ClientSession session) throws IOException {
+            char[] value = copyCharacters(false);
+            try {
+                session.addPublicKeyIdentity(parseKeyPair(value));
+            } finally {
+                Arrays.fill(value, '\0');
+            }
+        }
+    }
+
+    static final class Key extends SshCredentials {
+        private final Source<KeyPair> key;
+
+        private Key(Source<KeyPair> key, Set<String> knownHosts) {
+            super(null, knownHosts);
+            this.key = key;
+        }
+
+        @Override
+        public void configure(ClientSession session) throws IOException {
+            session.addPublicKeyIdentity(keyPair());
+        }
+
+        KeyPair keyPair() throws IOException {
+            requireOpen();
+            return resolve(key);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Key that && super.equals(that) && key.equals(that.key);
+        }
+
+        @Override
+        public int hashCode() { return Objects.hash(super.hashCode(), key); }
+    }
 
     private record NamedKey(OrionKeyMaterial material, KeyMaterialId key) implements Source<KeyPair> {
         @Override

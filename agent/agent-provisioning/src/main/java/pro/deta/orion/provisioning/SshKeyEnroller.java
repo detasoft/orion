@@ -11,6 +11,7 @@ import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.Set;
 
 public final class SshKeyEnroller {
     private final ConnectionFailureHandler failures;
@@ -154,7 +155,7 @@ public final class SshKeyEnroller {
             KeyPair selectedKey,
             ProvisioningOptions options) throws SshKeyEnrollmentException {
         try (MinaSshOperation ignored = MinaSshOperation.open(
-                failures, endpoint, new SshCredentials(selectedKey), options)) {
+                failures, endpoint, SshCredentials.keyPair(selectedKey, Set.of()), options)) {
             return true;
         } catch (ProvisioningException error) {
             if (error.failure() == ProvisioningFailure.AUTHENTICATION) {
@@ -205,7 +206,7 @@ public final class SshKeyEnroller {
             KeyPair selectedKey,
             ProvisioningOptions options) throws SshKeyEnrollmentException {
         try (MinaSshOperation ignored = MinaSshOperation.open(
-                failures, endpoint, new SshCredentials(selectedKey), options)) {
+                failures, endpoint, SshCredentials.keyPair(selectedKey, Set.of()), options)) {
             // Successful authentication in this fresh session is the verification boundary.
         } catch (ProvisioningException error) {
             if (error.failure() == ProvisioningFailure.AUTHENTICATION) {

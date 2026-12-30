@@ -59,7 +59,7 @@ class CredentialsTest {
     @Test
     void borrowsSshKeyPairUntilClose() throws Exception {
         KeyPair key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        SshCredentials credentials = SshCredentials.keyPair(key, Set.of());
+        SshCredentials.Key credentials = (SshCredentials.Key) SshCredentials.keyPair(key, Set.of());
         try (credentials) {
             assertThat(credentials.keyPair()).isNotSameAs(key);
             assertThat(credentials.keyPair().getPrivate()).isSameAs(key.getPrivate());
