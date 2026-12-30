@@ -4,10 +4,10 @@ import pro.deta.orion.credentials.Credentials;
 import pro.deta.orion.credentials.SshCredentials;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ClientChannel;
-import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.future.OpenFuture;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
+import pro.deta.orion.ssh.SshConnector;
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -77,20 +77,10 @@ public final class GitSshClientTransport implements GitClientTransport {
         ClientSession session = null;
         ClientChannel channel = null;
         try {
-            ConnectFuture connect = attempt.client().connect(
-                    remote.user(), remote.host(), remote.port());
-            await(connect, options.connectTimeout());
-            session = connect.verify().getSession();
-            try {
-                authenticate(session, options.connectTimeout());
-            } catch (AuthenticationTimeoutException error) {
-                throw new SshTimeoutException(error);
-            } catch (IOException error) {
-                if (attempt.verifier().wasRejected()) {
-                    throw new HostKeyRejectedException(remote, attempt.verifier().rejectedKey.get(), error);
-                }
-                throw new AuthenticationException(error);
-            }
+            session = SshConnector.open(attempt.client(), remote.user(), remote.host(), remote.port(),
+                    opened -> {
+                        if (credentials instanceof SshCredentials ssh) ssh.configure(opened);
+                    }, options.connectTimeout(), options.connectTimeout());
             channel = session.createExecChannel(
                     service.command() + " " + shellQuote(remote.path()));
             channel.setErr(OutputStream.nullOutputStream());
@@ -99,58 +89,29 @@ public final class GitSshClientTransport implements GitClientTransport {
             open.verify();
             return GitTimedTransportSession.wrap(
                     new SshSession(session, channel, attempt.ownedClient()), options);
-        } catch (AuthenticationException error) {
-            closeAfterFailure(channel, session, error);
-            stopAfterFailure(attempt, error);
-            throw new GitClientTransportException(
-                    GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                    false,
-                    "Git SSH authentication failed",
-                    error.getCause());
-        } catch (HostKeyRejectedException error) {
-            closeAfterFailure(channel, session, error);
-            stopAfterFailure(attempt, error);
-            throw new GitClientTransportException(
-                    GitClientFailure.Kind.VERIFICATION_FAILED,
-                    false,
-                    "Git SSH server host key was rejected",
-                    error);
-        } catch (SshTimeoutException error) {
-            closeAfterFailure(channel, session, error);
-            stopAfterFailure(attempt, error);
-            throw new GitClientTransportException(
-                    GitClientFailure.Kind.TIMEOUT,
-                    true,
-                    "Git SSH connection timed out",
-                    error);
         } catch (IOException | RuntimeException error) {
             closeAfterFailure(channel, session, error);
             stopAfterFailure(attempt, error);
-            throw new GitClientTransportException(
-                    attempt.verifier().wasRejected()
-                            ? GitClientFailure.Kind.VERIFICATION_FAILED
-                            : GitClientFailure.Kind.TRANSPORT_UNAVAILABLE,
-                    !attempt.verifier().wasRejected(),
-                    attempt.verifier().wasRejected()
-                            ? "Git SSH server host key was rejected"
-                            : "Failed to open Git SSH session",
-                    attempt.verifier().wasRejected()
-                            ? new HostKeyRejectedException(remote, attempt.verifier().rejectedKey.get(), error)
-                            : error);
+            throw failure(error, attempt, remote);
         }
     }
 
-    private void authenticate(ClientSession session, Duration timeout) throws IOException {
-        if (credentials instanceof SshCredentials ssh) ssh.configure(session);
-        var authentication = session.auth();
-        if (!authentication.await(timeout)) {
-            authentication.cancel();
-            throw new AuthenticationTimeoutException();
+    private static GitClientTransportException failure(Throwable error, Attempt attempt, Remote remote) {
+        if (attempt.verifier().wasRejected()) {
+            return new GitClientTransportException(GitClientFailure.Kind.VERIFICATION_FAILED, false,
+                    "Git SSH server host key was rejected",
+                    new HostKeyRejectedException(remote, attempt.verifier().rejectedKey.get(), error));
         }
-        authentication.verify();
-    }
-
-    private static final class AuthenticationTimeoutException extends IOException {
+        if (error instanceof SshTimeoutException || error instanceof SshConnector.Failure failure && failure.timedOut()) {
+            return new GitClientTransportException(GitClientFailure.Kind.TIMEOUT, true,
+                    "Git SSH connection timed out", error);
+        }
+        if (error instanceof SshConnector.Failure failure && failure.stage() == SshConnector.Stage.AUTHENTICATE) {
+            return new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED, false,
+                    "Git SSH authentication failed", failure.getCause());
+        }
+        return new GitClientTransportException(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE, true,
+                "Failed to open Git SSH session", error);
     }
 
     private Attempt newAttempt() {
@@ -280,12 +241,6 @@ public final class GitSshClientTransport implements GitClientTransport {
         }
     }
 
-    private static final class AuthenticationException extends IOException {
-        private AuthenticationException(IOException cause) {
-            super(cause);
-        }
-    }
-
     /**
      * The key rejected by the configured verifier, bound to the requested host and port.
      * This evidence does not authorize trusting the key or bypassing configured trust.
@@ -317,10 +272,6 @@ public final class GitSshClientTransport implements GitClientTransport {
 
     private static final class SshTimeoutException extends IOException {
         private SshTimeoutException() {
-        }
-
-        private SshTimeoutException(IOException cause) {
-            super(cause);
         }
     }
 

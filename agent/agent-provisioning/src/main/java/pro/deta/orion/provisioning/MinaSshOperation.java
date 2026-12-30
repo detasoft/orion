@@ -5,6 +5,7 @@ import java.util.concurrent.ExecutionException;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.decision.DecisionAction;
+import pro.deta.orion.ssh.SshConnector;
 import pro.deta.orion.ssh.SshHostKeyDecision;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.UserAuthFactory;
@@ -14,7 +15,6 @@ import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
 import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
-import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import pro.deta.orion.lifecycle.state.TestOnly;
@@ -203,10 +203,8 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
                 timedOut.set(true);
                 client.close(true);
             }, options.operationTimeout().toMillis(), TimeUnit.MILLISECONDS);
-            ConnectFuture connect = client.connect(endpoint.username(), endpoint.host(), endpoint.port());
-            session = connect.verify(options.connectTimeout()).getSession();
-            authentication.configure(session);
-            session.auth().verify(options.authenticationTimeout());
+            session = SshConnector.open(client, endpoint.username(), endpoint.host(), endpoint.port(),
+                    authentication::configure, options.connectTimeout(), options.authenticationTimeout());
             authentication.clear(client, session);
             return new MinaSshOperation(client, session, options, timedOut, watchdog);
         } catch (IOException | RuntimeException error) {
@@ -215,7 +213,8 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             }
             clearAuthentication(authentication, client, session, error);
             closeAfterFailure(session, client, error);
-            if (timedOut.get() || causedByTimeout(error)) {
+            if (timedOut.get() || causedByTimeout(error)
+                    || error instanceof SshConnector.Failure stated && stated.timedOut()) {
                 throw new ProvisioningException(
                         ProvisioningFailure.TIMEOUT, "SSH provisioning operation timed out", error);
             }
@@ -246,9 +245,10 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
                 SshEndpoint approved = new SshEndpoint(endpoint.host(), endpoint.port(), endpoint.username(), key);
                 return connect(failures, approved, options, clientFactory, userAuthFactories, authentication, false);
             }
-            ProvisioningFailure failure = session == null
-                    ? ProvisioningFailure.CONNECTION
-                    : ProvisioningFailure.AUTHENTICATION;
+            ProvisioningFailure failure = session != null || error instanceof SshConnector.Failure stated
+                    && stated.stage() == SshConnector.Stage.AUTHENTICATE
+                    ? ProvisioningFailure.AUTHENTICATION
+                    : ProvisioningFailure.CONNECTION;
             throw new ProvisioningException(failure, message(failure), error);
         }
     }
