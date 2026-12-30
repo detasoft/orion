@@ -250,6 +250,24 @@ class GitSshClientTransportTest {
     }
 
     @Test
+    void mapsRejectedPasswordToAuthenticationFailure(@TempDir Path temporaryDirectory) throws Exception {
+        TestRepository repository = createRepository(temporaryDirectory);
+        try (TestSshServer server = TestSshServer.start(temporaryDirectory, repository.path());
+             SshClient client = SshClient.setUpDefaultClient()) {
+            client.setServerKeyVerifier((session, address, key) -> true);
+            client.start();
+            GitSshClientTransport transport = new GitSshClientTransport(
+                    client, SshCredentials.password("wrong".toCharArray(), Set.of()));
+
+            GitClientFailure failure = failure(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
+                    .discover(GitClientService.UPLOAD_PACK));
+
+            assertThat(failure.kind()).isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
+            assertThat(failure.retryable()).isFalse();
+        }
+    }
+
+    @Test
     void fetchesAndPushesAgainstSshGitServer(@TempDir Path temporaryDirectory)
             throws Exception {
         TestRepository repository = createRepository(temporaryDirectory);
