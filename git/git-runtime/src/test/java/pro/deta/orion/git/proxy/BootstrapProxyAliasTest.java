@@ -194,9 +194,9 @@ class BootstrapProxyAliasTest {
     void sshRequiresTrustedHostKeys() {
         Map<String, String> environment = Map.of("SECRET", "test-secret");
         assertThatThrownBy(() -> RuntimeGitCredentials.sshKey(environment, "env:SECRET", Set.of()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .hasMessage("SSH requires a trusted host key");
         assertThatThrownBy(() -> RuntimeGitCredentials.sshPassword(environment, "env:SECRET", Set.of()))
-                .isInstanceOf(IllegalArgumentException.class);
+                .hasMessage("SSH requires a trusted host key");
     }
 
     @Test

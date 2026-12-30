@@ -5,12 +5,16 @@ import pro.deta.orion.credentials.HttpCredentials;
 import pro.deta.orion.credentials.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static pro.deta.orion.git.proxy.GitRepositoryFactory.proxyName;
@@ -48,6 +52,29 @@ class GitUrlTest {
                         "privateKey", "env:KEY", "knownHosts", "ssh-ed25519 AQ=="));
         assertThatThrownBy(() -> credentials(app)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("GitHub App requires only");
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidAuth")
+    void rejectsInvalidAuthWithItsOwnMessage(Map<String, String> auth, String message) {
+        assertThatThrownBy(() -> credentials(config("git+https://example.test/repo.git", auth)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
+
+    private static Stream<Arguments> invalidAuth() {
+        return Stream.of(
+                Arguments.of(auth("token", "env:T", "knownHosts", "ssh-ed25519 AQ=="),
+                        "Remote Git trusted host keys require SSH"),
+                Arguments.of(Map.of("credential", "env:T"), "Remote Git credential kind must be configured"),
+                Arguments.of(auth("magic", "env:T"), "Unsupported remote Git credential kind"),
+                Arguments.of(auth("password", "env:P"), "Remote Git basic credential username must be configured"),
+                Arguments.of(auth("password", "env:P", "credentialUsername", "a:b"),
+                        "Remote Git basic credential username is invalid"),
+                Arguments.of(auth("token", "env:T", "credentialUsername", "orion"),
+                        "Remote Git credential username does not match credential kind"),
+                Arguments.of(Map.of("type", "github-app", "appId", "x", "installationId", "2", "privateKey", "env:K"),
+                        "Invalid GitHub App identifiers"));
     }
 
     @Test
