@@ -16,13 +16,11 @@ import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.net.SocketAddress;
 import java.net.URI;
 import java.util.Set;
 import java.security.PublicKey;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Blocking Git transport over Apache MINA SSH. Injected clients remain caller-owned;
@@ -97,10 +95,10 @@ public final class GitSshClientTransport implements GitClientTransport {
     }
 
     private static GitClientTransportException failure(Throwable error, Attempt attempt, Remote remote) {
-        if (attempt.verifier().wasRejected()) {
+        if (error instanceof SshConnector.Failure failure && failure.stage() == SshConnector.Stage.HOST_KEY) {
             return new GitClientTransportException(GitClientFailure.Kind.VERIFICATION_FAILED, false,
                     "Git SSH server host key was rejected",
-                    new HostKeyRejectedException(remote, attempt.verifier().rejectedKey.get(), error));
+                    new HostKeyRejectedException(remote, failure.rejectedKey().orElseThrow(), error));
         }
         if (error instanceof SshTimeoutException || error instanceof SshConnector.Failure failure && failure.timedOut()) {
             return new GitClientTransportException(GitClientFailure.Kind.TIMEOUT, true,
@@ -116,13 +114,12 @@ public final class GitSshClientTransport implements GitClientTransport {
 
     private Attempt newAttempt() {
         if (hostKeyVerifier == null) {
-            return new Attempt(client, TrackingVerifier.none(), null);
+            return new Attempt(client, null);
         }
         SshClient strictClient = SshClient.setUpDefaultClient();
-        TrackingVerifier verifier = new TrackingVerifier(hostKeyVerifier);
-        strictClient.setServerKeyVerifier(verifier);
+        strictClient.setServerKeyVerifier(new SshConnector.HostKeys(hostKeyVerifier));
         strictClient.start();
-        return new Attempt(strictClient, verifier, strictClient);
+        return new Attempt(strictClient, strictClient);
     }
 
     private static void stopAfterFailure(Attempt attempt, Throwable failure) {
@@ -207,38 +204,7 @@ public final class GitSshClientTransport implements GitClientTransport {
 
     private record Attempt(
             SshClient client,
-            TrackingVerifier verifier,
             SshClient ownedClient) {
-    }
-
-    private static final class TrackingVerifier implements ServerKeyVerifier {
-        private final ServerKeyVerifier delegate;
-        private final AtomicReference<PublicKey> rejectedKey = new AtomicReference<>();
-
-        private TrackingVerifier(ServerKeyVerifier delegate) {
-            this.delegate = delegate;
-        }
-
-        private static TrackingVerifier none() {
-            return new TrackingVerifier((session, address, key) -> true);
-        }
-
-        @Override
-        public boolean verifyServerKey(
-                ClientSession session,
-                SocketAddress remoteAddress,
-                PublicKey serverKey) {
-            boolean accepted = delegate.verifyServerKey(
-                    session, remoteAddress, serverKey);
-            if (!accepted) {
-                rejectedKey.compareAndSet(null, serverKey);
-            }
-            return accepted;
-        }
-
-        private boolean wasRejected() {
-            return rejectedKey.get() != null;
-        }
     }
 
     /**

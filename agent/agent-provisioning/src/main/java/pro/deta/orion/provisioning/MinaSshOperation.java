@@ -24,7 +24,6 @@ import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.util.Result;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -178,7 +177,6 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             throw new IllegalArgumentException("SSH operation configuration must not be null");
         }
         SshClient client = clientFactory.get();
-        AtomicReference<PublicKey> rejectedKey = new AtomicReference<>();
         AtomicBoolean timedOut = new AtomicBoolean();
         ClientSession session = null;
         ScheduledFuture<?> watchdog = null;
@@ -188,16 +186,12 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
             client.setUserAuthFactories(userAuthFactories);
             authentication.configure(client);
-            client.setServerKeyVerifier((activeSession, address, key) -> {
-                if (authentication.knownHosts().isEmpty()) {
-                    return verifyHostKey(endpoint.expectedHostKey(), key, rejectedKey);
-                }
-                if (authentication.knownHosts().contains(PublicKeyEntry.toString(key))
-                        && (endpoint.expectedHostKey() == null
-                        || KeyUtils.compareKeys(endpoint.expectedHostKey(), key))) return true;
-                rejectedKey.set(key);
-                return false;
-            });
+            client.setServerKeyVerifier(new SshConnector.HostKeys((activeSession, address, key) ->
+                    authentication.knownHosts().isEmpty()
+                            ? KeyUtils.compareKeys(endpoint.expectedHostKey(), key)
+                            : authentication.knownHosts().contains(PublicKeyEntry.toString(key))
+                                    && (endpoint.expectedHostKey() == null
+                                    || KeyUtils.compareKeys(endpoint.expectedHostKey(), key))));
             client.start();
             watchdog = WATCHDOG.schedule(() -> {
                 timedOut.set(true);
@@ -218,11 +212,11 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
                 throw new ProvisioningException(
                         ProvisioningFailure.TIMEOUT, "SSH provisioning operation timed out", error);
             }
-            if (rejectedKey.get() != null) {
+            if (error instanceof SshConnector.Failure stated && stated.stage() == SshConnector.Stage.HOST_KEY) {
                 ProvisioningException rejected = new ProvisioningException(
                         ProvisioningFailure.HOST_IDENTITY, "SSH server host key was rejected", error);
                 if (!allowDecision) throw rejected;
-                PublicKey key = rejectedKey.get();
+                PublicKey key = stated.rejectedKey().orElseThrow();
                 try {
                     Decision prepared = SshHostKeyDecision.create(
                             new HostKeyApproval(endpoint, PublicKeyEntry.toString(key)),
@@ -362,14 +356,6 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
     }
 
     private record HostKeyApproval(SshEndpoint endpoint, String key) { }
-
-    private static boolean verifyHostKey(PublicKey expected, PublicKey actual, AtomicReference<PublicKey> rejected) {
-        boolean accepted = KeyUtils.compareKeys(expected, actual);
-        if (!accepted) {
-            rejected.set(actual);
-        }
-        return accepted;
-    }
 
     private static String message(ProvisioningFailure failure) {
         return failure == ProvisioningFailure.AUTHENTICATION
