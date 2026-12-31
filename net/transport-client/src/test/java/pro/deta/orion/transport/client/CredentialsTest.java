@@ -128,6 +128,24 @@ class CredentialsTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
     @Test
+    void readsTheDefaultOpenSshPrivateKeyFormat() throws Exception {
+        String key = """
+                -----BEGIN OPENSSH PRIVATE KEY-----
+                b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+                QyNTUxOQAAACANWggeXxSkfBYfXa+LT4tgfqOc27O2aqe/qo+v+ge9OQAAAIhTyse2U8rH
+                tgAAAAtzc2gtZWQyNTUxOQAAACANWggeXxSkfBYfXa+LT4tgfqOc27O2aqe/qo+v+ge9OQ
+                AAAECg35oJYq/x1Xmey/usVTHIs8RFzDJLoieVgjtsPKRxDA1aCB5fFKR8Fh9dr4tPi2B+
+                o5zbs7Zqp7+qj6/6B705AAAAAAECAwQF
+                -----END OPENSSH PRIVATE KEY-----
+                """;
+        try (SshCredentials credentials = SshCredentials.privateKey(key.toCharArray(), Set.of())) {
+            ClientSession session = mock(ClientSession.class);
+            credentials.configure(session);
+            verify(session).addPublicKeyIdentity(argThat(pair -> pair.getPrivate() != null));
+        }
+    }
+
+    @Test
     void namedSshKeyChecksTheSelectedVersionAndPurposeAtEachConnection() throws Exception {
         try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("password".toCharArray());
              OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(

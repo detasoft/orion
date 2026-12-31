@@ -1,25 +1,22 @@
 package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.session.ClientSession;
-import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
-import org.bouncycastle.openssl.PEMKeyPair;
-import org.bouncycastle.openssl.PEMParser;
-import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import pro.deta.orion.keymaterial.KeyMaterialEntry;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 
-import java.io.CharArrayReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.KeyPair;
-import java.security.PrivateKey;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.spec.RSAPublicKeySpec;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Objects;
 import java.util.Set;
 
@@ -150,22 +147,16 @@ public abstract sealed class SshCredentials extends Credentials
     }
 
     private static KeyPair parseKeyPair(char[] secret) throws IOException {
-        try (PEMParser parser = new PEMParser(new CharArrayReader(secret))) {
-            Object parsed = parser.readObject();
-            JcaPEMKeyConverter converter = new JcaPEMKeyConverter();
-            if (parsed instanceof PEMKeyPair keyPair) {
-                return converter.getKeyPair(keyPair);
-            }
-            if (parsed instanceof PrivateKeyInfo keyInfo) {
-                PrivateKey privateKey = converter.getPrivateKey(keyInfo);
-                if (privateKey instanceof RSAPrivateCrtKey rsa) {
-                    RSAPublicKeySpec publicSpec = new RSAPublicKeySpec(
-                            rsa.getModulus(), rsa.getPublicExponent());
-                    return new KeyPair(KeyFactory.getInstance("RSA").generatePublic(publicSpec), privateKey);
-                }
-            }
-        } catch (Exception error) {
+        ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(secret));
+        byte[] bytes = encoded.array();
+        try (ByteArrayInputStream input = new ByteArrayInputStream(bytes, 0, encoded.limit())) {
+            Iterator<KeyPair> keys = SecurityUtils.loadKeyPairIdentities(null, () -> "SSH private key", input, null)
+                    .iterator();
+            if (keys.hasNext()) return keys.next();
+        } catch (IOException | GeneralSecurityException | RuntimeException error) {
             throw new IOException("Invalid SSH private key");
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
         }
         throw new IOException("Unsupported SSH private key");
     }
