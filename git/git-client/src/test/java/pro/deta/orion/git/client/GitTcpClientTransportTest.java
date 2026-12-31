@@ -22,7 +22,7 @@ class GitTcpClientTransportTest {
             int port = listener.getLocalPort();
             URI remote = new URI("git", null, host, port, path, null, null);
             GitTcpClientTransport transport = new GitTcpClientTransport();
-            try (GitClientTransportSession ignored = transport.open(GitClientService.UPLOAD_PACK,
+            try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,
                          URI.create(remote.toASCIIString()), GitClientOptions.defaults());
                  Socket accepted = listener.accept()) {
                 accepted.setSoTimeout(2000);
@@ -32,6 +32,12 @@ class GitTcpClientTransportTest {
                 assertThat(payload).isEqualTo(
                         ("git-upload-pack " + path + "\0host=" + host + ":" + port + "\0")
                                 .getBytes(StandardCharsets.UTF_8));
+                byte[] flush = "0000".getBytes(StandardCharsets.US_ASCII);
+                session.output().write(flush);
+                session.finishRequest();
+                assertThat(request.readNBytes(flush.length)).isEqualTo(flush);
+                session.close();
+                assertThat(request.read()).isEqualTo(-1);
             }
         }
     }
