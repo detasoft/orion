@@ -94,21 +94,28 @@ class GitTimedTransportSessionTest {
     }
 
     @Test
-    void appliesTheWriteTimeoutWhenFinishingARequest() {
+    void appliesTheWriteTimeoutWhenFinishingARequest() throws Exception {
         ManualWatchdog watchdog = new ManualWatchdog();
+        CountDownLatch closed = new CountDownLatch(1);
         CompletingSession session = new CompletingSession() {
             @Override
             public void finishRequest() {
                 watchdog.runExpiredAction();
             }
+
+            @Override
+            public void close() {
+                closed.countDown();
+            }
         };
         GitClientTransportSession timed = timed(session, Duration.ofMillis(10), watchdog);
 
+        // The call returns normally, but after the deadline was claimed, so it must still time out.
         assertThatThrownBy(timed::finishRequest)
                 .isInstanceOf(GitClientTransportException.class)
                 .extracting(error -> ((GitClientTransportException) error).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
-        assertThat(session.closed).isTrue();
+        assertThat(closed.await(1, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test
