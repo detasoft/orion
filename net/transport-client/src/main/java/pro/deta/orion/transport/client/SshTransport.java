@@ -1,10 +1,13 @@
 package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.auth.password.PasswordIdentityProvider;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.future.OpenFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,6 +50,10 @@ public final class SshTransport implements Transport, CommandTransport {
     public RunningCommand exec(List<String> argv) throws TransportException {
         String command = command(argv);
         SshClient client = SshClient.setUpDefaultClient();
+        // Only the supplied credentials may authenticate: no ~/.ssh/config, default keys or agent of the process user.
+        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+        client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
         client.setServerKeyVerifier(new SshConnector.HostKeys(
                 (session, address, key) -> trusted.contains(PublicKeyEntry.toString(key))));
         client.start();

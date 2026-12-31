@@ -2,19 +2,28 @@ package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.util.io.PathUtils;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.command.CommandFactory;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.PublicKey;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -95,6 +104,27 @@ class SshTransportTest {
                     assertThat(error.kind()).isEqualTo(TransportException.Kind.HOST_KEY);
                     assertThat(error.rejectedHostKey()).contains(hostKey);
                 });
+    }
+
+    @Test
+    void ignoresTheDefaultKeysOfTheProcessUser(@TempDir Path home) throws Exception {
+        KeyPair defaultKey = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        Path ssh = Files.createDirectories(home.resolve(".ssh"));
+        Files.writeString(ssh.resolve("id_rsa"), "-----BEGIN PRIVATE KEY-----\n"
+                + Base64.getMimeEncoder(64, new byte[]{'\n'}).encodeToString(defaultKey.getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----\n");
+        Files.setPosixFilePermissions(ssh.resolve("id_rsa"), PosixFilePermissions.fromString("rw-------"));
+        Files.setPosixFilePermissions(ssh, PosixFilePermissions.fromString("rwx------"));
+        server.setPublickeyAuthenticator((user, key, session) -> KeyUtils.compareKeys(defaultKey.getPublic(), key));
+        PathUtils.setUserHomeFolderResolver(() -> home);
+        try {
+            CommandTransport transport = ssh("wrong", Set.of(PublicKeyEntry.toString(hostKey)));
+            assertThatThrownBy(() -> transport.exec(List.of("true")).close())
+                    .isInstanceOfSatisfying(TransportException.class,
+                            error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.AUTHENTICATION));
+        } finally {
+            PathUtils.setUserHomeFolderResolver(null);
+        }
     }
 
     @Test
