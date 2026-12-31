@@ -12,18 +12,48 @@ import pro.deta.orion.net.io.BufferedByteOutput;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Each GitRepository exchange chooses its commands from the advertisement of its own session. */
 class GitClientRepositoryExchangeTest {
     private static final String OLD = "1".repeat(40);
     private static final String NEW = "2".repeat(40);
     private static final URI REMOTE = URI.create("ssh://example.test/repository.git");
+
+    @Test
+    void preservesLocalPackSourceFailure() {
+        OneSessionTransport transport = new OneSessionTransport(advertisement("report-status"));
+        GitClientRepository repository = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults());
+        RefUpdate update = RefUpdate.fromWire("refs/heads/main", OLD, NEW);
+        IOException failure = new IOException("Cannot read local pack");
+
+        assertThatThrownBy(() -> repository.push(List.of(update), false, out -> {
+            throw failure;
+        })).isSameAs(failure);
+    }
+
+    @Test
+    void preservesTransportFailureDuringPackWrite() {
+        OneSessionTransport transport = new OneSessionTransport(advertisement("report-status"));
+        GitClientRepository repository = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults());
+        RefUpdate update = RefUpdate.fromWire("refs/heads/main", OLD, NEW);
+
+        assertThatThrownBy(() -> repository.push(List.of(update), false, out -> {
+            transport.writeFailure = new IOException("Connection lost");
+            out.flush();
+        })).isInstanceOfSatisfying(GitClientException.class, error -> {
+            assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
+            assertThat(error.failure().retryable()).isTrue();
+            assertThat(error.getCause()).isSameAs(transport.writeFailure);
+        });
+    }
 
     @Test
     void pushSendsAdvertisedOldIdChosenInTheSameSession() throws Exception {
@@ -105,6 +135,7 @@ class GitClientRepositoryExchangeTest {
         private final byte[] response;
         private final ByteArrayOutputStream output = new ByteArrayOutputStream();
         private int opens;
+        private IOException writeFailure;
 
         private OneSessionTransport(byte[]... response) {
             this.response = concat(response);
@@ -123,7 +154,8 @@ class GitClientRepositoryExchangeTest {
                 }
 
                 @Override
-                public void flush() {
+                public void flush() throws IOException {
+                    if (writeFailure != null) throw writeFailure;
                 }
             };
             return new GitClientTransportSession() {

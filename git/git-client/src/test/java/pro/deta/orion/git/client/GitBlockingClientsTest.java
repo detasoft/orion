@@ -170,10 +170,24 @@ class GitBlockingClientsTest {
     void closesTransportWhenThePackReaderFails() {
         IOException error = new IOException("reader failure");
         RecordingTransport transport = new RecordingTransport(concat(advertisement(""), packet("NAK\n")));
-        GitClientResult<GitUploadPackResult<Object>> result = fetch(new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults()),
-                GitUploadPackRequest.of(OLD_ID, input -> { throw error; }));
-        assertThat(failure(result).cause()).isSameAs(error);
+        GitRepository repository = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults());
+
+        assertThatThrownBy(() -> repository.fetch(new GitRepository.Fetch() {
+            @Override
+            public List<ObjectId> wants(Map<String, String> refs) {
+                return List.of(new ObjectId(OLD_ID));
+            }
+
+            @Override
+            public List<ObjectId> haves() {
+                return List.of();
+            }
+
+            @Override
+            public void ingest(BufferedByteInputV2 input) throws IOException {
+                throw error;
+            }
+        })).isSameAs(error);
         assertThat(transport.session.closed).isTrue();
     }
 

@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -157,7 +158,13 @@ final class GitBlockingClientWire {
             throws IOException {
         PackInput source = new PackInput(first, request, maximumPackBytes);
         try (BufferedByteInputV2 pack = new BufferedByteInputV2(source)) {
-            T value = request.packReader().read(pack);
+            T value;
+            try {
+                value = request.packReader().read(pack);
+            } catch (IOException local) {
+                if (source.failure != null) throw source.failure;
+                throw new UncheckedIOException(local);
+            }
             if (source.failure != null) {
                 throw source.failure;
             }
@@ -166,11 +173,6 @@ final class GitBlockingClientWire {
                         GitClientFailure.Phase.PACK_TRANSFER, "Unexpected unread bytes after pack reader");
             }
             return new GitUploadPackResult<>(advertisement, source.total, value);
-        } catch (IOException error) {
-            if (source.failure != null) {
-                throw source.failure;
-            }
-            throw error;
         }
     }
 
@@ -224,14 +226,18 @@ final class GitBlockingClientWire {
         }
         wire.writeFlush();
         if (sendsPack) {
+            LimitedPackOutput sink = new LimitedPackOutput(output, maximumPackBytes);
             try {
-                request.packSource().writeTo(new LimitedPackOutput(output, maximumPackBytes));
+                request.packSource().writeTo(sink);
             } catch (PackSizeLimitException error) {
                 throw protocolFailure(
                         GitClientFailure.Kind.PACK_SIZE_LIMIT_EXCEEDED,
                         GitClientFailure.Phase.PACK_TRANSFER,
                         "Local pack exceeds configured size limit",
                         error);
+            } catch (IOException local) {
+                if (sink.failure != null) throw sink.failure;
+                throw new UncheckedIOException(local);
             }
         }
     }
@@ -618,7 +624,7 @@ final class GitBlockingClientWire {
         private final boolean sideBand;
         private GitPktLine first;
         private long total;
-        private GitClientException failure;
+        private IOException failure;
 
         private PackInput(GitPktLine first, GitUploadPackRequest<?> request, long maximumBytes) {
             this.first = first;
@@ -639,7 +645,7 @@ final class GitBlockingClientWire {
                     total += bytes.remaining();
                 }
                 return bytes;
-            } catch (GitClientException error) {
+            } catch (IOException error) {
                 failure = error;
                 throw error;
             }
@@ -688,6 +694,7 @@ final class GitBlockingClientWire {
         private final BufferedByteOutput delegate;
         private final long maximumBytes;
         private long written;
+        private IOException failure;
 
         private LimitedPackOutput(
                 BufferedByteOutput delegate,
@@ -702,13 +709,23 @@ final class GitBlockingClientWire {
             if (written + length > maximumBytes) {
                 throw new PackSizeLimitException();
             }
-            delegate.write(buffer);
+            try {
+                delegate.write(buffer);
+            } catch (IOException error) {
+                failure = error;
+                throw error;
+            }
             written += length;
         }
 
         @Override
         public void flush() throws IOException {
-            delegate.flush();
+            try {
+                delegate.flush();
+            } catch (IOException error) {
+                failure = error;
+                throw error;
+            }
         }
     }
 
