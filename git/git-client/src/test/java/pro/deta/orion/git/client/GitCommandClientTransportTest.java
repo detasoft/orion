@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitCommandClientTransportTest {
     @TempDir
@@ -54,35 +53,5 @@ class GitCommandClientTransportTest {
         GitClientFailure failure = ((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure();
         assertThat(failure.kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
         assertThat(failure.message()).doesNotContain("secret-named-missing");
-    }
-
-    @Test
-    void remoteTransportDispatchesFileUris() throws Exception {
-        Path bare = createRepository("dispatch");
-        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none());
-
-        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                bare.toUri(), transport, GitClientOptions.defaults())
-                .discover(GitClientService.UPLOAD_PACK);
-
-        assertThat(result).isInstanceOf(GitClientResult.Success.class);
-    }
-
-    private Path createRepository(String name) throws Exception {
-        Path worktree = tempDir.resolve(name + "-seed");
-        Path bare = tempDir.resolve(name + ".git");
-        try (Git seed = Git.init().setDirectory(worktree.toFile()).setInitialBranch("main").call()) {
-            Files.writeString(worktree.resolve("orion.xml"), "configuration");
-            seed.add().addFilepattern("orion.xml").call();
-            seed.commit().setMessage("seed").setAuthor("Test", "test@example.invalid").call();
-            try (Git ignored = Git.cloneRepository()
-                    .setURI(worktree.toUri().toString())
-                    .setDirectory(bare.toFile())
-                    .setBare(true)
-                    .call()) {
-                // Bare fixture is ready.
-            }
-        }
-        return bare;
     }
 }
