@@ -7,25 +7,18 @@ import org.eclipse.jgit.lib.ObjectInserter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientTransportSession;
-import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
-import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
@@ -120,39 +113,26 @@ class SmartHttpGitRemoteGatewayClosureTest {
         return bytes.toByteArray();
     }
 
-    private static SmartHttpGitRemoteGateway gateway(Map<String, String> heads, byte[] pack) throws IOException {
-        ByteArrayOutputStream response = new ByteArrayOutputStream();
-        BufferedByteOutput output = new OutputStreamBufferedByteOutput(response);
-        for (Map.Entry<String, String> head : heads.entrySet()) {
-            new GitPktLine.Data((head.getValue() + " " + head.getKey() + "\n")
-                    .getBytes(StandardCharsets.US_ASCII)).writeTo(output);
-        }
-        GitPktLine.Control.FLUSH.writeTo(output);
-        new GitPktLine.Data("NAK\n".getBytes(StandardCharsets.US_ASCII)).writeTo(output);
-        output.write(pack);
-        byte[] bytes = response.toByteArray();
-        GitClientTransport transport = (service, uri, options) -> new GitClientTransportSession() {
-            private final BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes));
-            private final BufferedByteOutput sink =
-                    new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream());
-
+    private static SmartHttpGitRemoteGateway gateway(Map<String, String> heads, byte[] pack) {
+        GitRepository peer = new GitRepository() {
             @Override
-            public BufferedByteInputV2 input() {
-                return input;
+            public Map<String, String> refs() {
+                return heads;
             }
 
             @Override
-            public BufferedByteOutput output() {
-                return sink;
+            public void fetch(Fetch selection) throws IOException {
+                selection.wants(heads);
+                try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(pack))) {
+                    selection.ingest(input);
+                }
             }
 
             @Override
-            public void close() throws IOException {
-                input.close();
+            public PushResult push(UpdateSelection selection, boolean atomic, PackSource source) {
+                throw new AssertionError("unexpected push");
             }
         };
-        GitClientRepository peer = new GitClientRepository(
-                URI.create("git://upstream/repository"), transport, GitClientOptions.defaults());
         return new SmartHttpGitRemoteGateway(peer, Credentials.none());
     }
 

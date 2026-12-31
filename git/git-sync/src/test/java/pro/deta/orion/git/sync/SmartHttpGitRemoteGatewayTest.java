@@ -15,9 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
@@ -212,9 +210,7 @@ class SmartHttpGitRemoteGatewayTest {
     }
 
     private static SmartHttpGitRemoteGateway gateway(GitRemoteRepository remote) {
-        GitTcpClientTransport transport = new GitTcpClientTransport();
-        GitClientRepository peer = new GitClientRepository(
-                URI.create(remote.uri()), transport, GitClientOptions.defaults());
+        GitClientRepository peer = GitClientRepository.open(URI.create(remote.uri()), Credentials.none());
         return new SmartHttpGitRemoteGateway(peer, Credentials.none());
     }
 
