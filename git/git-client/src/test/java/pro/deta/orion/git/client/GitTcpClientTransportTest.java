@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.transport.client.Credentials;
 
@@ -26,7 +27,7 @@ class GitTcpClientTransportTest {
             int port = listener.getLocalPort();
             URI remote = new URI("git", null, host, port, path, null, null);
             GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
-            try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,
+            try (GitClientTransportSession session = transport.open(InitialRequestService.UPLOAD_PACK,
                          URI.create(remote.toASCIIString()), GitClientOptions.defaults());
                  Socket accepted = listener.accept()) {
                 accepted.setSoTimeout(2000);
@@ -57,7 +58,7 @@ class GitTcpClientTransportTest {
             String url = "git://" + authority + "/é" + "a".repeat(remaining);
             GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
             try (GitClientTransportSession session = transport.open(
-                    GitClientService.UPLOAD_PACK, URI.create(url), GitClientOptions.defaults());
+                    InitialRequestService.UPLOAD_PACK, URI.create(url), GitClientOptions.defaults());
                  Socket accepted = listener.accept()) {
                 accepted.setSoTimeout(2000);
                 byte[] packet = accepted.getInputStream().readNBytes(GitPktLine.MAX_PKT_LINE_LENGTH);
@@ -65,7 +66,7 @@ class GitTcpClientTransportTest {
                 assertThat(new String(packet, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("fff0");
             }
             assertThatThrownBy(() -> transport.open(
-                    GitClientService.UPLOAD_PACK, URI.create(url + "a"), GitClientOptions.defaults()))
+                    InitialRequestService.UPLOAD_PACK, URI.create(url + "a"), GitClientOptions.defaults()))
                     .isInstanceOfSatisfying(GitClientTransportException.class, error -> {
                         assertThat(error.kind()).isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
                         assertThat(error.retryable()).isFalse();
@@ -79,7 +80,7 @@ class GitTcpClientTransportTest {
     void rejectsPathContainingTheFieldDelimiterBeforeConnecting() throws Exception {
         URI remote = new URI("git", null, "127.0.0.1", 9418, "/repo\0name", null, null);
         assertThatThrownBy(() -> new GitTcpClientTransport(Credentials.none())
-                .open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()))
+                .open(InitialRequestService.UPLOAD_PACK, remote, GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)
                 .extracting(error -> ((GitClientTransportException) error).kind())
                 .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
@@ -90,7 +91,7 @@ class GitTcpClientTransportTest {
         GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
 
         assertThatThrownBy(() -> transport.open(
-                GitClientService.UPLOAD_PACK,
+                InitialRequestService.UPLOAD_PACK,
                 URI.create("https://example.invalid/repository.git"),
                 GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)
@@ -103,7 +104,7 @@ class GitTcpClientTransportTest {
         GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
 
         assertThatThrownBy(() -> transport.open(
-                GitClientService.UPLOAD_PACK,
+                InitialRequestService.UPLOAD_PACK,
                 URI.create("git://secret@example.invalid/repository.git"),
                 GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)

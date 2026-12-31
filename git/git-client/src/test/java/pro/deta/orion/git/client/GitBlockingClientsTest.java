@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import io.netty.buffer.ByteBuf;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -212,7 +213,7 @@ class GitBlockingClientsTest {
         assertThat(value.advertisement().refs())
                 .extracting(GitRemoteAdvertisement.Ref::name)
                 .containsExactly("refs/heads/main");
-        assertThat(transport.service).isEqualTo(GitClientService.UPLOAD_PACK);
+        assertThat(transport.service).isEqualTo(InitialRequestService.UPLOAD_PACK);
         assertThat(transport.openedOnVirtualThread).isTrue();
         assertThat(transport.session.closed).isTrue();
         assertThat(transport.session.output.ascii())
@@ -309,7 +310,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(success(result).capabilities()).containsExactly("side-band");
         assertThat(success(result).refs())
@@ -351,7 +352,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(expected);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.ADVERTISEMENT);
@@ -369,7 +370,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.AUTHENTICATION_FAILED);
@@ -387,7 +388,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(success(result).refs()).isEmpty();
         assertThat(success(result).capabilities()).containsExactly("side-band-64k");
@@ -402,7 +403,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                 REMOTE, transport, GitClientOptions.defaults())
-                .discover(GitClientService.UPLOAD_PACK);
+                .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(success(result).refs()).isEmpty();
         assertThat(success(result).capabilities()).isEmpty();
@@ -417,7 +418,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                 REMOTE, transport, GitClientOptions.defaults())
-                .discover(GitClientService.UPLOAD_PACK);
+                .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.UNEXPECTED_END_OF_STREAM);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.ADVERTISEMENT);
@@ -450,7 +451,7 @@ class GitBlockingClientsTest {
         assertThat(value.refs()).containsExactly(
                 new GitReceivePackResult.RefStatus(
                         "refs/heads/main", false, "non-fast-forward"));
-        assertThat(transport.service).isEqualTo(GitClientService.RECEIVE_PACK);
+        assertThat(transport.service).isEqualTo(InitialRequestService.RECEIVE_PACK);
         assertThat(transport.session.output.bytes()).endsWith(pack);
         assertThat(transport.session.output.ascii())
                 .contains("\0report-status side-band-64k\n");
@@ -487,7 +488,7 @@ class GitBlockingClientsTest {
         RecordingTransport discovery = new RecordingTransport(response);
         GitRemoteAdvertisement advertisement = success(new GitClientRepository(
                 REMOTE, discovery, GitClientOptions.defaults())
-                .discover(GitClientService.RECEIVE_PACK));
+                .discover(InitialRequestService.RECEIVE_PACK));
         assertThat(advertisement.capabilities()).containsExactly("report-status");
         assertThat(advertisement.refs()).extracting(GitRemoteAdvertisement.Ref::name).containsExactly(ref);
         assertThat(advertisement.findRef(ref).orElseThrow().objectId()).isEqualTo(OLD_ID);
@@ -502,15 +503,15 @@ class GitBlockingClientsTest {
 
     @ParameterizedTest
     @CsvSource({"RECEIVE_PACK, z", "UPLOAD_PACK, a"})
-    void rejectsUnexpectedObjectHints(GitClientService service, String objectIdDigit) {
+    void rejectsUnexpectedObjectHints(InitialRequestService service, String objectIdDigit) {
         RecordingTransport transport = new RecordingTransport(
                 concat(packet(objectIdDigit.repeat(40) + " .have\n"), flush()));
         GitClientOptions options = GitClientOptions.defaults();
         GitClientResult<GitRemoteAdvertisement> result = switch (service) {
             case RECEIVE_PACK -> new GitClientRepository(REMOTE, transport, options)
-                    .discover(GitClientService.RECEIVE_PACK);
+                    .discover(InitialRequestService.RECEIVE_PACK);
             case UPLOAD_PACK -> new GitClientRepository(REMOTE, transport, options)
-                    .discover(GitClientService.UPLOAD_PACK);
+                    .discover(InitialRequestService.UPLOAD_PACK);
         };
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
     }
@@ -524,7 +525,7 @@ class GitBlockingClientsTest {
                 packet(NEW_ID + " refs/tags/версия^{}\n"), flush()));
         GitRemoteAdvertisement advertisement = success(new GitClientRepository(
                 REMOTE, transport, GitClientOptions.defaults())
-                .discover(GitClientService.UPLOAD_PACK));
+                .discover(InitialRequestService.UPLOAD_PACK));
         assertThat(advertisement.findRef("refs/heads/main").orElseThrow().objectId()).isEqualTo(OLD_ID);
         assertThat(advertisement.findRef("refs/heads/ветка-🚀").orElseThrow().objectId()).isEqualTo(NEW_ID);
         assertThat(advertisement.findRef("refs/tags/версия").orElseThrow().peeledObjectId()).contains(NEW_ID);
@@ -614,7 +615,7 @@ class GitBlockingClientsTest {
                     packet(concat((OLD_ID + " refs/heads/").getBytes(StandardCharsets.UTF_8), suffix)), flush()));
             GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                     REMOTE, transport, GitClientOptions.defaults())
-                    .discover(GitClientService.UPLOAD_PACK);
+                    .discover(InitialRequestService.UPLOAD_PACK);
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
         }
     }
@@ -799,7 +800,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
@@ -816,7 +817,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         GitClientFailure failure = failure(result);
         assertThat(failure.kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
@@ -840,7 +841,7 @@ class GitBlockingClientsTest {
 
         GitClientResult<GitRemoteAdvertisement> result =
                 new GitClientRepository(REMOTE, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
         GitClientFailure failure = failure(result);
         assertThat(failure.kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
@@ -885,7 +886,7 @@ class GitBlockingClientsTest {
                 1024);
 
         GitClientResult<GitRemoteAdvertisement> result =
-                new GitClientRepository(REMOTE, transport, options).discover(GitClientService.UPLOAD_PACK);
+                new GitClientRepository(REMOTE, transport, options).discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
@@ -904,7 +905,7 @@ class GitBlockingClientsTest {
                 1024);
 
         GitClientResult<GitRemoteAdvertisement> result =
-                new GitClientRepository(REMOTE, transport, options).discover(GitClientService.UPLOAD_PACK);
+                new GitClientRepository(REMOTE, transport, options).discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.TIMEOUT);
         assertThat(transport.openStarted.await(1, TimeUnit.SECONDS)).isTrue();
@@ -1007,7 +1008,7 @@ class GitBlockingClientsTest {
     private static final class RecordingTransport implements GitClientTransport {
         private int opens;
         private final RecordingSession session;
-        private GitClientService service;
+        private InitialRequestService service;
         private boolean openedOnVirtualThread;
 
         private RecordingTransport(byte[] input) {
@@ -1016,7 +1017,7 @@ class GitBlockingClientsTest {
 
         @Override
         public GitClientTransportSession open(
-                GitClientService service,
+                InitialRequestService service,
                 URI remoteUri,
                 GitClientOptions options) {
             this.service = service;
@@ -1032,7 +1033,7 @@ class GitBlockingClientsTest {
 
         @Override
         public GitClientTransportSession open(
-                GitClientService service,
+                InitialRequestService service,
                 URI remoteUri,
                 GitClientOptions options) {
             opened.countDown();
@@ -1047,7 +1048,7 @@ class GitBlockingClientsTest {
 
         @Override
         public GitClientTransportSession open(
-                GitClientService service,
+                InitialRequestService service,
                 URI remoteUri,
                 GitClientOptions options) {
             openStarted.countDown();
@@ -1079,7 +1080,7 @@ class GitBlockingClientsTest {
 
         @Override
         public GitClientTransportSession open(
-                GitClientService service,
+                InitialRequestService service,
                 URI remoteUri,
                 GitClientOptions options) {
             return session;
@@ -1103,7 +1104,7 @@ class GitBlockingClientsTest {
 
         @Override
         public GitClientTransportSession open(
-                GitClientService service,
+                InitialRequestService service,
                 URI remoteUri,
                 GitClientOptions options) {
             return session;

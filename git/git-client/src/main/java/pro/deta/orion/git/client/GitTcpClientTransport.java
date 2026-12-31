@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.TcpTransport;
@@ -26,7 +27,7 @@ final class GitTcpClientTransport implements GitClientTransport {
 
     @Override
     public GitClientTransportSession open(
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
@@ -95,8 +96,8 @@ final class GitTcpClientTransport implements GitClientTransport {
                 message);
     }
 
-    private static GitPktLine.Data serviceRequest(GitClientService service, Remote remote) {
-        String payload = service.command()
+    private static GitPktLine.Data serviceRequest(InitialRequestService service, Remote remote) {
+        String payload = service.wireName()
                 + " " + remote.path()
                 + "\0host=" + remote.host()
                 + ":" + remote.port()

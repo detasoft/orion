@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import io.netty.buffer.ByteBuf;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.parser.v2.GitRepository;
@@ -110,7 +111,7 @@ class GitClientRepositoryExchangeTest {
         }
 
         @Override
-        public GitClientTransportSession open(GitClientService service, URI remoteUri, GitClientOptions options) {
+        public GitClientTransportSession open(InitialRequestService service, URI remoteUri, GitClientOptions options) {
             opens++;
             BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(response));
             BufferedByteOutput sink = new BufferedByteOutput() {

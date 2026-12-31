@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.CommandTransport;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.TransportException;
@@ -21,7 +22,7 @@ final class GitCommandClientTransport implements GitClientTransport {
 
     @Override
     public GitClientTransportSession open(
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
@@ -36,7 +37,7 @@ final class GitCommandClientTransport implements GitClientTransport {
         String repository = repository(remoteUri);
         try {
             return GitTimedTransportSession.wrap(
-                    new GitStreamSession(transport.exec(List.of(service.command(), repository))), options);
+                    new GitStreamSession(transport.exec(List.of(service.wireName(), repository))), options);
         } catch (TransportException failure) {
             Throwable cause = failure.rejectedHostKey()
                     .<Throwable>map(key -> new HostKeyRejectedException(remoteUri.getHost(), port(remoteUri), key, failure))

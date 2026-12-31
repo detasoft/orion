@@ -1,10 +1,11 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import java.net.URI;
 
 interface GitClientTransport {
     GitClientTransportSession open(
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options) throws GitClientTransportException;
 }

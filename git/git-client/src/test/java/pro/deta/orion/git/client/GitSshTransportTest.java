@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
@@ -46,7 +47,7 @@ class GitSshTransportTest {
         try (Credentials credentials = new GitHubCredentials("token".toCharArray())) {
             GitClientTransport transport = new GitCommandClientTransport(credentials);
             URI uri = URI.create("ssh://git@127.0.0.1:1/repository.git");
-            assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
+            assertThatThrownBy(() -> transport.open(InitialRequestService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
                     .extracting(error -> ((GitClientTransportException) error).kind())
                     .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
@@ -74,7 +75,7 @@ class GitSshTransportTest {
                     SshCredentials.password("password".toCharArray(), knownHosts));
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(failure(result).kind()).isEqualTo(
@@ -94,7 +95,7 @@ class GitSshTransportTest {
             transport = new GitCommandClientTransport(
                     SshCredentials.password("password".toCharArray(), knownHosts));
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                    .discover(GitClientService.UPLOAD_PACK))
+                    .discover(InitialRequestService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
         }
     }
@@ -117,7 +118,7 @@ class GitSshTransportTest {
                     SshCredentials.password("password".toCharArray(), knownHosts));
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(changed.repositoryUri(), transport, GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(failure(result).kind()).isEqualTo(
@@ -137,7 +138,7 @@ class GitSshTransportTest {
             transport = new GitCommandClientTransport(
                     SshCredentials.password("password".toCharArray(), knownHosts));
             assertThat(new GitClientRepository(changed.repositoryUri(), transport, GitClientOptions.defaults())
-                    .discover(GitClientService.UPLOAD_PACK))
+                    .discover(InitialRequestService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
         }
     }
@@ -166,7 +167,7 @@ class GitSshTransportTest {
                 try (TestSshServer server = TestSshServer.start(node, repository.path(), port)) {
                     GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                             server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
                     if (node.equals(third)) {
                         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.VERIFICATION_FAILED);
                     } else {
@@ -195,7 +196,7 @@ class GitSshTransportTest {
             GitClientTransport transport = new GitCommandClientTransport(credentials);
 
             assertThat(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                    .discover(GitClientService.UPLOAD_PACK))
+                    .discover(InitialRequestService.UPLOAD_PACK))
                     .isInstanceOf(GitClientResult.Success.class);
         }
     }
@@ -221,7 +222,7 @@ class GitSshTransportTest {
 
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport, options)
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.TIMEOUT);
         }
@@ -234,7 +235,7 @@ class GitSshTransportTest {
             GitClientTransport transport = server.transport("wrong");
 
             GitClientFailure failure = failure(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                    .discover(GitClientService.UPLOAD_PACK));
+                    .discover(InitialRequestService.UPLOAD_PACK));
 
             assertThat(failure.kind()).isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
             assertThat(failure.retryable()).isFalse();

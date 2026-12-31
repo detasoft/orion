@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.URI;
@@ -15,7 +16,7 @@ final class GitBlockingClientExecutor {
 
     static <T> GitClientResult<T> execute(
             GitClientTransport transport,
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options,
             Operation<T> operation) {
@@ -71,7 +72,7 @@ final class GitBlockingClientExecutor {
 
     private static <T> GitClientResult<T> run(
             GitClientTransport transport,
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options,
             Operation<T> operation,

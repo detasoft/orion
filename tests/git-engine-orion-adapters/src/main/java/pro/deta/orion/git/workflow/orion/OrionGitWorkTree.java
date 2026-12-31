@@ -8,7 +8,7 @@ import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectInserter;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.client.GitRemoteAdvertisement;
-import pro.deta.orion.git.client.GitClientService;
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitReader;
@@ -279,7 +279,7 @@ final class OrionGitWorkTree implements GitWorkTree {
     public Map<String, String> advertisedRefs(String remoteName) {
         GitRemoteRepository remote = remote(remoteName);
         GitRemoteAdvertisement advertisement = OrionGitClient.requireSuccess(
-                client.repository(remote).discover(GitClientService.UPLOAD_PACK), "upload-pack discovery");
+                client.repository(remote).discover(InitialRequestService.UPLOAD_PACK), "upload-pack discovery");
         Map<String, String> refs = new LinkedHashMap<>();
         for (GitRemoteAdvertisement.Ref ref : advertisement.refs()) {
             refs.put(ref.name(), ref.objectId());

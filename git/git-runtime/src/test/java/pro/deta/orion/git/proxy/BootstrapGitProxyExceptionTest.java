@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitClientResult;
-import pro.deta.orion.git.client.GitClientService;
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.git.client.HostKeyRejectedException;
 
 import java.io.IOException;
@@ -45,7 +45,7 @@ class BootstrapGitProxyExceptionTest {
             server.start();
             URI remote = URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/repo");
             GitClientResult<?> discovery = GitClientRepository.open(remote, credentials)
-                    .discover(GitClientService.UPLOAD_PACK);
+                    .discover(InitialRequestService.UPLOAD_PACK);
             assertThat(discovery).isInstanceOf(GitClientResult.Failed.class);
             GitClientFailure rejected = ((GitClientResult.Failed<?>) discovery).failure();
             assertThat(rejected.kind()).isEqualTo(GitClientFailure.Kind.VERIFICATION_FAILED);

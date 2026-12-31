@@ -1,10 +1,11 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import java.util.HashSet;
 import java.util.Set;
 
-import static pro.deta.orion.git.client.GitClientService.RECEIVE_PACK;
-import static pro.deta.orion.git.client.GitClientService.UPLOAD_PACK;
+import static pro.deta.orion.git.parser.wire.exchange.InitialRequestService.RECEIVE_PACK;
+import static pro.deta.orion.git.parser.wire.exchange.InitialRequestService.UPLOAD_PACK;
 
 /** Protocol tests need direct exchanges, including requests that repository preflight would reject. */
 public final class GitClientExchanges {

@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import io.netty.buffer.ByteBuf;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.git.parser.wire.GitBlockingWireTransport;
@@ -41,7 +42,7 @@ final class GitBlockingClientWire {
         wire = new GitBlockingWireTransport(input, session.output());
     }
 
-    GitRemoteAdvertisement readAdvertisement(GitClientService service)
+    GitRemoteAdvertisement readAdvertisement(InitialRequestService service)
             throws IOException {
         List<String> lines = new ArrayList<>();
         while (true) {
@@ -378,7 +379,7 @@ final class GitBlockingClientWire {
         }
     }
 
-    private static GitRemoteAdvertisement parseAdvertisement(List<String> lines, GitClientService service)
+    private static GitRemoteAdvertisement parseAdvertisement(List<String> lines, InitialRequestService service)
             throws GitClientException {
         Set<String> capabilities = new LinkedHashSet<>();
         Map<String, RefBuilder> refs = new LinkedHashMap<>();
@@ -408,7 +409,7 @@ final class GitBlockingClientWire {
             String name = line.substring(separator + 1);
             try {
                 GitClientValidation.requireObjectId(objectId, "objectId");
-                if (service == GitClientService.RECEIVE_PACK && ".have".equals(name)) {
+                if (service == InitialRequestService.RECEIVE_PACK && ".have".equals(name)) {
                     continue;
                 }
                 if (GitClientValidation.NULL_ID.equals(objectId)

@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
@@ -17,7 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import static pro.deta.orion.git.client.GitClientService.*;
+import static pro.deta.orion.git.parser.wire.exchange.InitialRequestService.*;
 import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
 
 /** A remote peer. Each exchange selects commands from its own advertisement. */
@@ -64,7 +65,7 @@ public final class GitClientRepository implements GitRepository {
         this.options = Objects.requireNonNull(options);
     }
 
-    public GitClientResult<GitRemoteAdvertisement> discover(GitClientService service) {
+    public GitClientResult<GitRemoteAdvertisement> discover(InitialRequestService service) {
         return exchange(service, (wire, advertised) -> advertised);
     }
 
@@ -125,7 +126,7 @@ public final class GitClientRepository implements GitRepository {
         });
     }
 
-    private <T> T transfer(GitClientService service, Exchange<T> action) throws IOException {
+    private <T> T transfer(InitialRequestService service, Exchange<T> action) throws IOException {
         try {
             return require(exchange(service, action));
         } catch (UncheckedIOException local) {
@@ -148,7 +149,7 @@ public final class GitClientRepository implements GitRepository {
         throw new GitClientException(((GitClientResult.Failed<T>) result).failure());
     }
 
-    <T> GitClientResult<T> exchange(GitClientService service, Exchange<T> action) {
+    <T> GitClientResult<T> exchange(InitialRequestService service, Exchange<T> action) {
         return GitBlockingClientExecutor.execute(transport, service, uri, options, session -> {
             GitBlockingClientWire wire = new GitBlockingClientWire(session, options.maximumPackBytes());
             try {
@@ -163,7 +164,7 @@ public final class GitClientRepository implements GitRepository {
                     retryable = failure.retryable();
                 }
                 throw new GitClientException(new GitClientFailure(kind, wire.phase(), retryable,
-                        "Git " + service.command() + " exchange failed", error));
+                        "Git " + service.wireName() + " exchange failed", error));
             }
         });
     }

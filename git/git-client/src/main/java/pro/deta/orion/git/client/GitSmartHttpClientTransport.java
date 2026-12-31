@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import io.netty.buffer.ByteBuf;
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
@@ -47,7 +48,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
 
     @Override
     public GitClientTransportSession open(
-            GitClientService service,
+            InitialRequestService service,
             URI remoteUri,
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
@@ -99,11 +100,11 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     private byte[] discover(
             HttpTransport http,
             HttpRequest.Builder builder,
-            GitClientService service,
+            InitialRequestService service,
             URI repositoryUri,
             GitClientOptions options)
             throws IOException, InterruptedException, GitClientTransportException {
-        URI uri = URI.create(repositoryUri + "/info/refs?service=" + service.command());
+        URI uri = URI.create(repositoryUri + "/info/refs?service=" + service.wireName());
         builder.uri(uri)
                 .header("Accept", advertisementType(service))
                 .GET();
@@ -119,13 +120,13 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     private GitClientTransportSession openPost(
             HttpTransport http,
             HttpRequest.Builder builder,
-            GitClientService service,
+            InitialRequestService service,
             URI repositoryUri,
             GitClientOptions options,
             byte[] advertisement) throws IOException {
         PipedInputStream requestInput = new PipedInputStream(PIPE_CAPACITY);
         PipedOutputStream requestOutput = new PipedOutputStream(requestInput);
-        URI uri = URI.create(repositoryUri + "/" + service.command());
+        URI uri = URI.create(repositoryUri + "/" + service.wireName());
         builder.uri(uri)
                 .header("Accept", resultType(service))
                 .header("Content-Type", requestType(service))
@@ -219,8 +220,8 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
 
     private static byte[] stripServiceAnnouncement(
             byte[] bytes,
-            GitClientService service) throws GitClientTransportException {
-        byte[] expected = ("# service=" + service.command() + "\n").getBytes(StandardCharsets.UTF_8);
+            InitialRequestService service) throws GitClientTransportException {
+        byte[] expected = ("# service=" + service.wireName() + "\n").getBytes(StandardCharsets.UTF_8);
         try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes))) {
             if (GitPktLine.readNextFrom(input).orElse(null) instanceof GitPktLine.Data data
                     && Arrays.equals(data.content(), expected)
@@ -257,16 +258,16 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         }
     }
 
-    private static String advertisementType(GitClientService service) {
-        return "application/x-" + service.command() + "-advertisement";
+    private static String advertisementType(InitialRequestService service) {
+        return "application/x-" + service.wireName() + "-advertisement";
     }
 
-    private static String requestType(GitClientService service) {
-        return "application/x-" + service.command() + "-request";
+    private static String requestType(InitialRequestService service) {
+        return "application/x-" + service.wireName() + "-request";
     }
 
-    private static String resultType(GitClientService service) {
-        return "application/x-" + service.command() + "-result";
+    private static String resultType(InitialRequestService service) {
+        return "application/x-" + service.wireName() + "-result";
     }
 
     private static GitClientTransportException malformedAdvertisement() {
@@ -287,7 +288,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         private final PipedOutputStream requestOutput;
         private final HttpRequest post;
         private final HttpTransport http;
-        private final GitClientService service;
+        private final InitialRequestService service;
         private final Duration readTimeout;
         private final BufferedByteInputV2 input;
         private final FinishingOutput output;
@@ -301,7 +302,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                 PipedOutputStream requestOutput,
                 HttpRequest post,
                 HttpTransport http,
-                GitClientService service,
+                InitialRequestService service,
                 Duration readTimeout) {
             this.requestInput = requestInput;
             this.requestOutput = requestOutput;

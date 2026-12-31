@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.Credentials;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class GitCommandClientTransportTest {
         }
 
         GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(bare.toUri(), Credentials.none())
-                .discover(GitClientService.UPLOAD_PACK);
+                .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Success.class);
         assertThat(((GitClientResult.Success<GitRemoteAdvertisement>) result).value().refs())
@@ -45,7 +46,7 @@ class GitCommandClientTransportTest {
         Path missing = tempDir.resolve("secret-named-missing.git");
 
         GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(missing.toUri(), Credentials.none())
-                .discover(GitClientService.UPLOAD_PACK);
+                .discover(InitialRequestService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Failed.class);
         GitClientFailure failure = ((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure();

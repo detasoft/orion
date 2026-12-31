@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.HttpCredentials;
 import com.sun.net.httpserver.HttpExchange;
@@ -106,7 +107,7 @@ class GitSmartHttpClientTransportTest {
                                 flush(), advertisement));
                 return;
             }
-            if (GitClientService.UPLOAD_PACK.command().equals(service)) {
+            if (InitialRequestService.UPLOAD_PACK.wireName().equals(service)) {
                 uploadRequest.set(exchange.getRequestBody().readAllBytes());
                 byte[] pack = "PACKsmart-http".getBytes(StandardCharsets.US_ASCII);
                 respond(exchange, 200,
@@ -188,7 +189,7 @@ class GitSmartHttpClientTransportTest {
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(
                             server.repositoryUri(), transport(true), GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(posts).hasValue(0);
@@ -211,7 +212,7 @@ class GitSmartHttpClientTransportTest {
 
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(authorization.get()).isEqualTo("Bearer secret");
@@ -226,7 +227,7 @@ class GitSmartHttpClientTransportTest {
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(
                             server.repositoryUri(), transport(true), GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(failure(result).kind())
                     .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
@@ -246,7 +247,7 @@ class GitSmartHttpClientTransportTest {
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(
                             server.repositoryUri(), transport(true), GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(requests).hasValue(1);
             assertThat(failure(result).kind())
@@ -279,7 +280,7 @@ class GitSmartHttpClientTransportTest {
             GitClientResult<GitRemoteAdvertisement> result;
             try {
                 result = new GitClientRepository(server.repositoryUri(), transport(true), options)
-                        .discover(GitClientService.UPLOAD_PACK);
+                        .discover(InitialRequestService.UPLOAD_PACK);
 
                 assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.TIMEOUT);
                 assertThat(Duration.ofNanos(System.nanoTime() - started))
@@ -304,7 +305,7 @@ class GitSmartHttpClientTransportTest {
         })) {
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport(true), GitClientOptions.defaults())
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(failure(result).message()).isEqualTo("Git Smart HTTP advertisement exceeds size limit");
         }
@@ -315,7 +316,7 @@ class GitSmartHttpClientTransportTest {
             throws Exception {
         Duration timeout = Duration.ofSeconds(1);
         byte[] body = concat(packet("# service=git-upload-pack\n"), flush(),
-                advertisement(GitClientService.UPLOAD_PACK.command()));
+                advertisement(InitialRequestService.UPLOAD_PACK.wireName()));
         try (TestHttpServer server = TestHttpServer.start(exchange -> {
             exchange.getResponseHeaders().set("Content-Type",
                     "application/x-git-upload-pack-advertisement");
@@ -329,7 +330,7 @@ class GitSmartHttpClientTransportTest {
             long started = System.nanoTime();
             GitClientResult<GitRemoteAdvertisement> result =
                     new GitClientRepository(server.repositoryUri(), transport(true), options)
-                            .discover(GitClientService.UPLOAD_PACK);
+                            .discover(InitialRequestService.UPLOAD_PACK);
 
             assertThat(result).isInstanceOf(GitClientResult.Success.class);
             assertThat(Duration.ofNanos(System.nanoTime() - started))
@@ -340,11 +341,11 @@ class GitSmartHttpClientTransportTest {
     @Test
     void closesOwnedClientConnectionWhenDiscoverySessionCloses() throws Exception {
         byte[] body = concat(packet("# service=git-upload-pack\n"), flush(),
-                advertisement(GitClientService.UPLOAD_PACK.command()));
+                advertisement(InitialRequestService.UPLOAD_PACK.wireName()));
         try (KeepAlivePeer peer = new KeepAlivePeer(body)) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(Credentials.none(), true);
             GitClientTransportSession session = transport.open(
-                    GitClientService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults());
+                    InitialRequestService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults());
             try (session) {
                 session.close();
                 session.close();
@@ -364,7 +365,7 @@ class GitSmartHttpClientTransportTest {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(Credentials.none(), true);
 
             assertThatThrownBy(() -> transport.open(
-                    GitClientService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults()))
+                    InitialRequestService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
                     .hasMessage("Malformed Git Smart HTTP service advertisement");
 
@@ -380,7 +381,7 @@ class GitSmartHttpClientTransportTest {
             if ("GET".equals(exchange.getRequestMethod())) {
                 respond(exchange, 200, "application/x-git-upload-pack-advertisement",
                         concat(packet("# service=git-upload-pack\n"), flush(),
-                                advertisement(GitClientService.UPLOAD_PACK.command())));
+                                advertisement(InitialRequestService.UPLOAD_PACK.wireName())));
                 return;
             }
             exchange.getRequestBody().readAllBytes();
@@ -521,13 +522,13 @@ class GitSmartHttpClientTransportTest {
         if (path.endsWith("/git-receive-pack")
                 || exchange.getRequestURI().getRawQuery() != null
                 && exchange.getRequestURI().getRawQuery().contains("git-receive-pack")) {
-            return GitClientService.RECEIVE_PACK.command();
+            return InitialRequestService.RECEIVE_PACK.wireName();
         }
-        return GitClientService.UPLOAD_PACK.command();
+        return InitialRequestService.UPLOAD_PACK.wireName();
     }
 
     private static byte[] advertisement(String service) {
-        String capabilities = GitClientService.UPLOAD_PACK.command().equals(service)
+        String capabilities = InitialRequestService.UPLOAD_PACK.wireName().equals(service)
                 ? "side-band-64k multi_ack_detailed"
                 : "report-status";
         return concat(packet(OLD_ID + " refs/heads/main\0"

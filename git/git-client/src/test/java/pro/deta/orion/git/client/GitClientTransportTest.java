@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubAppCredentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
@@ -110,7 +111,7 @@ class GitClientTransportTest {
         server.start();
         try (credentials) {
             GitClientTransport transport = new GitSmartHttpClientTransport(credentials, true);
-            assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
+            assertThatThrownBy(() -> transport.open(InitialRequestService.UPLOAD_PACK,
                     uri(server), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
                     .extracting(error -> ((GitClientTransportException) error).kind())
@@ -170,7 +171,7 @@ class GitClientTransportTest {
         server.start();
         try (credentials) {
             GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(uri(server), credentials)
-                    .discover(GitClientService.UPLOAD_PACK);
+                    .discover(InitialRequestService.UPLOAD_PACK);
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure().kind())
                     .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
