@@ -3,6 +3,8 @@ package pro.deta.orion.git.client;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
+import pro.deta.orion.git.parser.wire.GitWireBootstrap;
+import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.session.Session;
@@ -457,7 +459,7 @@ class GitSshClientTransportTest {
 
         private URI repositoryUri() {
             return URI.create("ssh://git@127.0.0.1:"
-                    + server.getPort() + "/repository.git");
+                    + server.getPort() + "/team/demo.git");
         }
 
         @Override
@@ -509,15 +511,17 @@ class GitSshClientTransportTest {
             try (Repository repository = new FileRepositoryBuilder()
                     .setGitDir(repositoryPath.toFile())
                     .build()) {
-                if (command.startsWith(GitClientService.UPLOAD_PACK.command())) {
-                    new UploadPack(repository).upload(input, output, error);
-                } else if (command.startsWith(
-                        GitClientService.RECEIVE_PACK.command())) {
-                    ReceivePack receivePack = new ReceivePack(repository);
-                    receivePack.setAllowDeletes(true);
-                    receivePack.receive(input, output, error);
-                } else {
-                    throw new IllegalArgumentException("Unsupported Git command");
+                InitialRequestData request = GitWireBootstrap.sshCommandData(command, null);
+                if (!"team/demo".equals(request.repositoryPath())) {
+                    throw new IllegalArgumentException("Unexpected repository path");
+                }
+                switch (request.service()) {
+                    case UPLOAD_PACK -> new UploadPack(repository).upload(input, output, error);
+                    case RECEIVE_PACK -> {
+                        ReceivePack receivePack = new ReceivePack(repository);
+                        receivePack.setAllowDeletes(true);
+                        receivePack.receive(input, output, error);
+                    }
                 }
                 exit.onExit(0);
             } catch (Exception exception) {
