@@ -1,5 +1,7 @@
 package pro.deta.orion.transport.client;
 
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.command.CommandFactory;
@@ -12,8 +14,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,6 +51,31 @@ class SshTransportTest {
                 .exec(List.of("git-upload-pack", "/team/demo repository.git", "it's"))) {
             assertThat(new String(command.stdout().readAllBytes(), StandardCharsets.UTF_8))
                     .isEqualTo("git-upload-pack '/team/demo repository.git' 'it'\\''s'");
+        }
+    }
+
+    @Test
+    void connectorClosesOnlyTheSessionWhenAuthenticationSetupFails() throws Exception {
+        Duration timeout = Duration.ofSeconds(5);
+        AtomicReference<ClientSession> opened = new AtomicReference<>();
+        IOException unavailable = new IOException("Password unavailable");
+        try (SshClient client = SshClient.setUpDefaultClient()) {
+            client.setServerKeyVerifier((session, address, key) -> hostKey.equals(key));
+            client.start();
+            assertThatThrownBy(() -> SshConnector.open(client, "git", server.getHost(), server.getPort(),
+                    session -> {
+                        opened.set(session);
+                        throw unavailable;
+                    }, timeout, timeout))
+                    .isInstanceOfSatisfying(SshConnector.Failure.class,
+                            failure -> assertThat(failure.stage()).isEqualTo(SshConnector.Stage.AUTHENTICATE))
+                    .hasCause(unavailable);
+            assertThat(opened.get().isClosed()).isTrue();
+
+            try (ClientSession retry = SshConnector.open(client, "git", server.getHost(), server.getPort(),
+                    session -> session.addPasswordIdentity("secret"), timeout, timeout)) {
+                assertThat(retry.isAuthenticated()).isTrue();
+            }
         }
     }
 
