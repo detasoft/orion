@@ -234,8 +234,10 @@ class GitSmartHttpClientTransportTest {
 
     @Test
     void rejectsRedirectInsteadOfFollowingIt() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
         try (TestHttpServer server = TestHttpServer.start(exchange -> {
-            exchange.getResponseHeaders().set("Location", "/other.git");
+            requests.incrementAndGet();
+            exchange.getResponseHeaders().set("Location", "/repository.git/redirected");
             exchange.sendResponseHeaders(302, -1);
             exchange.close();
         })) {
@@ -244,6 +246,7 @@ class GitSmartHttpClientTransportTest {
                             server.repositoryUri(), transport(true), GitClientOptions.defaults())
                             .discover(GitClientService.UPLOAD_PACK);
 
+            assertThat(requests).hasValue(1);
             assertThat(failure(result).kind())
                     .isEqualTo(GitClientFailure.Kind.SERVER_ERROR);
         }
