@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.GitHubAppCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -81,7 +81,7 @@ class GitHubAppTest {
     @Test
     void limitsInstallationCredentialsToTheConfiguredGitHubConnection() {
         Credentials original = location(URL, "42", "env:APP_KEY");
-        assertThat(original).isInstanceOf(GitHubAppCredentials.class);
+        assertThat(original).isInstanceOf(GitHubCredentials.class);
         assertThat(original).isEqualTo(location(URL, "42", "env:APP_KEY"))
                 .isNotEqualTo(location(URL, "43", "env:APP_KEY"));
         assertThatThrownBy(() -> location("git+https://github.com.example.org/repo", "42", "env:APP_KEY"))

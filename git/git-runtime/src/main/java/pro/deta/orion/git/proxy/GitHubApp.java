@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.GitHubAppCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.HttpTransport;
 import pro.deta.orion.transport.client.Transports;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,8 +33,8 @@ record GitHubApp(long appId, long installationId, String privateKey,
         }
     }
 
-    GitHubAppCredentials credentials() {
-        return new GitHubAppCredentials(this);
+    GitHubCredentials credentials() {
+        return new GitHubCredentials(this);
     }
 
     @Override

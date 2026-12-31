@@ -55,7 +55,7 @@ class CredentialsTest {
         URI uri = URI.create("https://github.com/org/repo.git");
         CountDownLatch started = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
-        GitHubAppCredentials credentials = new GitHubAppCredentials(() -> {
+        GitHubCredentials credentials = new GitHubCredentials(() -> {
             started.countDown();
             release.await();
             return "token".toCharArray();

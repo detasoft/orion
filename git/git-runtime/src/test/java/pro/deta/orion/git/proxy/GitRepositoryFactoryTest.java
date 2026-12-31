@@ -1,7 +1,6 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.GitHubCredentials;
-import pro.deta.orion.transport.client.GitHubAppCredentials;
 import pro.deta.orion.transport.client.HttpCredentials;
 import pro.deta.orion.transport.client.HttpsCredentials;
 import pro.deta.orion.git.client.GitClientException;
@@ -55,7 +54,7 @@ class GitRepositoryFactoryTest {
 
     @Test
     void keepsGitHubHostRestrictionsWithCustomTls() throws Exception {
-        GitHubAppCredentials app = new GitHubAppCredentials(() -> {
+        GitHubCredentials app = new GitHubCredentials(() -> {
             throw new AssertionError("Unexpected token request");
         });
         try (GitRepositoryFactory factory = new GitRepositoryFactory(events);

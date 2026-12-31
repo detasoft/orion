@@ -2,7 +2,6 @@ package pro.deta.orion.git.client;
 
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.GitHubAppCredentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.HttpCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
@@ -64,7 +63,7 @@ class GitClientTransportTest {
         URI https = URI.create("https://example.org/repo.git");
         try (Credentials http = HttpCredentials.basic("git", unexpected);
              Credentials password = SshCredentials.password(unexpected, Set.of());
-             Credentials app = new GitHubAppCredentials(unexpected)) {
+             Credentials app = new GitHubCredentials(unexpected)) {
             assertThatThrownBy(() -> GitClientRepository.open(ssh, http))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> GitClientRepository.open(https, password))
