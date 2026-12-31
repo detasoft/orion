@@ -194,9 +194,6 @@ public final class GitWireBootstrap {
     }
 
     private static String parseRepositoryArgument(String value) {
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException("Malformed Git SSH command: missing repository");
-        }
         if (value.charAt(0) != '\'') {
             String[] parts = value.split("\\s+", -1);
             if (parts.length != 1) {
