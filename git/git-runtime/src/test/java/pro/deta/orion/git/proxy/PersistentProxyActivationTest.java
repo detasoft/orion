@@ -27,9 +27,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitClientService;
+import pro.deta.orion.git.client.GitClientException;
 import pro.deta.orion.keymaterial.KeyMaterialId;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
@@ -369,16 +367,14 @@ class PersistentProxyActivationTest {
         ProxyFixture provider() {
             return new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
                     Map.of("TOKEN", "external-token"),
-                    (location, transport, repository) -> {
+                    (location, peer, repository) -> {
                         if (location.remoteUri().equals(unavailable.get())) {
                             throw new IllegalStateException("Upstream unavailable");
                         }
-                        new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                        assertThatThrownBy(peer::refs).isInstanceOf(GitClientException.class);
                     },
-                    (location, transport, repository, received, updates, atomic) -> {
-                        new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK);
+                    (location, peer, repository, received, updates, atomic) -> {
+                        assertThatThrownBy(peer::refs).isInstanceOf(GitClientException.class);
                         return java.util.Collections.nCopies(updates.size(), true);
                     });
         }

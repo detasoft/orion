@@ -1,8 +1,7 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.client.GitTransportScheme;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -18,8 +17,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -28,15 +25,12 @@ import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
 import pro.deta.orion.git.parser.v2.index.GitRefConflictException;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
-import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -44,16 +38,26 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Arrays;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 
 class GitRepositoryFetchTest {
-    static void fetch(GitUrl location, GitClientTransport transport, NativeGitRepository repository) {
-        ProxyNativeGitRepository.fetch(location,
-                new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults()), repository);
+    @FunctionalInterface
+    private interface FetchPeer extends GitRepository {
+        @Override
+        default Map<String, String> refs() { throw new AssertionError("Unexpected discovery"); }
+
+        @Override
+        default PushResult push(UpdateSelection selection, boolean atomic, PackSource source) {
+            throw new AssertionError("Unexpected push");
+        }
+    }
+
+    static void fetch(GitUrl location, NativeGitRepository repository) {
+        GitRepository peer = GitClientRepository.open(location.remoteUri(), Credentials.none());
+        ProxyNativeGitRepository.fetch(location, peer, repository);
     }
 
     @org.junit.jupiter.api.extension.RegisterExtension
@@ -72,7 +76,7 @@ class GitRepositoryFetchTest {
                 .valueOrFailure("create proxy");
 
         try {
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
+            fetch(location, repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -83,7 +87,7 @@ class GitRepositoryFetchTest {
             upstream.git().commit().setMessage("second").setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
+            fetch(location, repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -101,12 +105,7 @@ class GitRepositoryFetchTest {
                 .create(RepositoryName.parse(GitRepositoryFactory.proxyName(location)))
                 .valueOrFailure("create proxy");
 
-        assertThatThrownBy(() -> {
-            fetch(
-                    location,
-                    GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
-                    repository);
-        }).isInstanceOf(BootstrapGitProxyException.class)
+        assertThatThrownBy(() -> fetch(location, repository)).isInstanceOf(BootstrapGitProxyException.class)
                 .hasMessage("Remote Git bootstrap failed during upstream discovery")
                 .hasMessageNotContaining("credential-looking")
                 .hasMessageNotContaining("sensitive-token");
@@ -126,18 +125,15 @@ class GitRepositoryFetchTest {
             upstream.git().commit().setMessage("second")
                     .setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
+            fetch(location, repository);
 
             upstream.git().reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD)
                     .setRef(firstId).call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString())
                     .setForce(true).call();
-            AtomicInteger connections = new AtomicInteger();
-            GitClientTransport discoveryOnly = (service, uri, options) -> {
-                assertThat(connections.incrementAndGet()).as("only discover; no pack download").isEqualTo(1);
-                return GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
-            };
-            fetch(location, discoveryOnly, repository);
+            GitClientRepository peer = GitClientRepository.open(location.remoteUri(), Credentials.none());
+            FetchPeer discoveryOnly = selection -> assertThat(selection.wants(peer.refs())).isEmpty();
+            ProxyNativeGitRepository.fetch(location, discoveryOnly, repository);
 
             assertThat(repository.refs()).containsEntry(location.refName(), firstId);
             assertThat(
@@ -182,14 +178,14 @@ class GitRepositoryFetchTest {
             write(writer, GitObjectType.COMMIT, head);
             writer.finish();
         }
-        GitClientTransport transport = packTransport(tip, bytes.toByteArray());
+        GitRepository peer = packPeer(tip, bytes.toByteArray());
         GitUrl location = location(tempDir.resolve("upstream.git"));
         if (includeBlob && mode.equals("100664")) {
-            fetch(location, transport, repository);
+            ProxyNativeGitRepository.fetch(location, peer, repository);
             assertThat(repository.refs()).containsEntry(location.refName(), tip.toHex());
             assertThat(repository.readObject(blob).orElseThrow().data()).isEqualTo(content);
         } else {
-            assertThatThrownBy(() -> fetch(location, transport, repository))
+            assertThatThrownBy(() -> ProxyNativeGitRepository.fetch(location, peer, repository))
                     .isInstanceOf(BootstrapGitProxyException.class)
                     .hasMessage("Remote Git bootstrap failed during complete object validation");
             assertThat(repository.refs()).isEmpty();
@@ -228,10 +224,10 @@ class GitRepositoryFetchTest {
             writer.writeObject(GitObjectType.COMMIT, content.length, input);
             writer.finish();
         }
-        GitClientTransport transport = packTransport(commit, bytes.toByteArray());
+        GitRepository peer = packPeer(commit, bytes.toByteArray());
 
-        assertThatThrownBy(() -> fetch(
-                location(tempDir.resolve("upstream.git")), transport, repository))
+        assertThatThrownBy(() -> ProxyNativeGitRepository.fetch(
+                location(tempDir.resolve("upstream.git")), peer, repository))
                 .isInstanceOf(BootstrapGitProxyException.class)
                 .hasMessage("Remote Git bootstrap failed during complete object validation");
         assertThat(repository.readObject(commit)).isPresent();
@@ -253,15 +249,15 @@ class GitRepositoryFetchTest {
         byte[] corrupt = valid.clone();
         corrupt[corrupt.length - 1] ^= 1;
         ObjectId commit = prepared.refUpdates().getFirst().newId().orElseThrow();
-        for (GitClientTransport transport : List.of(
-                packTransport(commit, Arrays.copyOf(valid, valid.length - 1)),
-                packTransport(commit, corrupt),
-                packTransport(commit, Arrays.copyOf(valid, valid.length + 1)),
-                packTransport(commit, valid, true))) {
+        for (GitRepository peer : List.of(
+                packPeer(commit, Arrays.copyOf(valid, valid.length - 1)),
+                packPeer(commit, corrupt),
+                packPeer(commit, Arrays.copyOf(valid, valid.length + 1)),
+                packPeer(commit, valid, true))) {
             try (NativeGitRepository repository = GitStorage.inMemory(testRuntime.events())
                 .create(RepositoryName.parse("proxy")).valueOrFailure("proxy")) {
-                assertThatThrownBy(() -> fetch(
-                        location(tempDir.resolve("upstream.git")), transport, repository))
+                assertThatThrownBy(() -> ProxyNativeGitRepository.fetch(
+                        location(tempDir.resolve("upstream.git")), peer, repository))
                         .isInstanceOf(BootstrapGitProxyException.class);
                 assertThat(repository.refs()).isEmpty();
                 repository.index().withAccess(access -> {
@@ -299,17 +295,14 @@ class GitRepositoryFetchTest {
 
         Map<String, String> before = repository.refs();
         String concurrent = before.get("refs/heads/incoming");
-        AtomicInteger connections = new AtomicInteger();
-        GitClientTransport transport = (service, uri, options) -> {
-            if (connections.incrementAndGet() == 1) {
-                repository.updateRefs(List.of(RefUpdate.fromWire(
-                        location.refName(), before.get(location.refName()), concurrent)), true);
-            }
-            return GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
+        FetchPeer peer = selection -> {
+            repository.updateRefs(List.of(RefUpdate.fromWire(
+                    location.refName(), before.get(location.refName()), concurrent)), true);
+            GitClientRepository.open(location.remoteUri(), Credentials.none()).fetch(selection);
         };
 
         try {
-            assertThatThrownBy(() -> fetch(location, transport, repository))
+            assertThatThrownBy(() -> ProxyNativeGitRepository.fetch(location, peer, repository))
                     .isInstanceOfSatisfying(BootstrapGitProxyException.class, failure -> {
                         assertThat(failure.status()).isEqualTo(GitProxyConfiguration.SyncStatus.CONFLICT);
                         assertThat(failure.getCause()).isInstanceOfSatisfying(GitRefConflictException.class,
@@ -322,44 +315,23 @@ class GitRepositoryFetchTest {
         }
     }
 
-    private static GitClientTransport packTransport(ObjectId commit, byte[] pack) throws IOException {
-        return packTransport(commit, pack, false);
+    private static FetchPeer packPeer(ObjectId commit, byte[] pack) {
+        return packPeer(commit, pack, false);
     }
 
-    private static GitClientTransport packTransport(ObjectId commit, byte[] pack, boolean failClose)
-            throws IOException {
-        ByteArrayOutputStream response = new ByteArrayOutputStream();
-        BufferedByteOutput output = new OutputStreamBufferedByteOutput(response);
-        new GitPktLine.Data((commit.toHex() + " refs/heads/main\n")
-                .getBytes(StandardCharsets.US_ASCII)).writeTo(output);
-        GitPktLine.Control.FLUSH.writeTo(output);
-        new GitPktLine.Data("NAK\n".getBytes(StandardCharsets.US_ASCII)).writeTo(output);
-        output.write(pack);
-        byte[] bytes = response.toByteArray();
-        return (service, uri, options) -> new GitClientTransportSession() {
-            private final BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes) {
+    private static FetchPeer packPeer(ObjectId commit, byte[] pack, boolean failAfterDownload) {
+        return selection -> {
+            assertThat(selection.wants(Map.of("refs/heads/main", commit.toHex()))).containsExactly(commit);
+            try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(pack) {
                 @Override
                 public synchronized int read(byte[] target, int offset, int length) {
                     return super.read(target, offset, Math.min(length, 3));
                 }
-            });
-            private final BufferedByteOutput sink = new OutputStreamBufferedByteOutput(OutputStream.nullOutputStream());
-
-            @Override
-            public BufferedByteInputV2 input() {
-                return input;
+            })) {
+                selection.ingest(input);
+                if (input.buffer() != null) throw new IOException("Unexpected bytes after pack");
             }
-
-            @Override
-            public BufferedByteOutput output() {
-                return sink;
-            }
-
-            @Override
-            public void close() throws IOException {
-                input.close();
-                if (failClose) throw new IOException("Failed to close after successful download");
-            }
+            if (failAfterDownload) throw new IOException("Failed to close after successful download");
         };
     }
 

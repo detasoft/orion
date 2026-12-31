@@ -1,6 +1,5 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -31,31 +30,31 @@ final class ProxyFixture {
         doAnswer(call -> {
             ProxyNativeGitRepository proxy = (ProxyNativeGitRepository) call.callRealMethod();
             return new ProxyNativeGitRepository(proxy.name(), proxy.location(), proxy.eventSource(),
-                    transport(call.getArgument(2), proxy.eventSource(), fetcher, pusher));
+                    transport(call.getArgument(2), proxy.location(), proxy.eventSource(), fetcher, pusher));
         }).when(bootstrap).create(any(), any(), any(BootstrapGitTransportFactory.class));
         proxies = new GitProxyConfiguration(bootstrap, repositories);
     }
 
-    static BootstrapGitTransportFactory transport(BootstrapGitTransportFactory factory, NativeGitRepository cache,
+    static BootstrapGitTransportFactory transport(BootstrapGitTransportFactory factory, GitUrl location,
+            NativeGitRepository cache,
             BootstrapGitFetcher fetcher, BootstrapGitPusher pusher) {
         BootstrapGitTransportFactory stub = spy(factory);
         doAnswer(call -> {
-            GitUrl location = call.getArgument(0);
-            GitClientTransport transport = call.getArgument(1);
+            GitRepository peer = factory.peer();
             return new GitRepository() {
                 public Map<String, String> refs() {
                     return cache.refs();
                 }
 
                 public void fetch(Fetch selection) throws java.io.IOException {
-                    fetcher.fetch(location, transport, cache);
+                    fetcher.fetch(location, peer, cache);
                     selection.wants(refs());
                 }
 
                 public PushResult push(UpdateSelection selection, boolean atomic, PackSource source)
                         throws java.io.IOException {
                     List<RefUpdate> updates = selection.select(refs());
-                    List<Boolean> accepted = pusher.push(location, transport, cache, source, updates, atomic);
+                    List<Boolean> accepted = pusher.push(location, peer, cache, source, updates, atomic);
                     List<RefUpdateResult> results = new ArrayList<>();
                     for (int i = 0; i < accepted.size(); i++) {
                         results.add(new RefUpdateResult(updates.get(i), accepted.get(i)
@@ -65,7 +64,7 @@ final class ProxyFixture {
                     return new PushResult(refs(), "ok", results);
                 }
             };
-        }).when(stub).peer(any(), any());
+        }).when(stub).peer();
         return stub;
     }
 

@@ -1,17 +1,12 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitTransportScheme;
+import pro.deta.orion.transport.client.HttpCredentials;
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import pro.deta.orion.git.client.GitClientFailure;
-import pro.deta.orion.git.client.GitClientTransportException;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -23,6 +18,7 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.test.integration.git.FileTestSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -31,8 +27,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.*;
 
@@ -49,7 +43,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("success", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
+        GitRepositoryFetchTest.fetch(location, repository);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("orion.xml").write("from proxy".getBytes());
@@ -58,7 +52,7 @@ class GitRepositoryPushTest {
             return null;
         });
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                new BootstrapGitTransportFactory(Credentials.none()));
+                new BootstrapGitTransportFactory(location, Credentials.none()));
 
         List<RefUpdateResult> results = proxy.publishReceivedPack(
                 ingest(repository, update),
@@ -89,7 +83,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("conflict", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
+        GitRepositoryFetchTest.fetch(location, repository);
         String localOldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
@@ -104,7 +98,7 @@ class GitRepositoryPushTest {
         upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
         ProxyNativeGitRepository proxy = spy(new ProxyNativeGitRepository(repository.name(), location,
-                repository, new BootstrapGitTransportFactory(Credentials.none())));
+                repository, new BootstrapGitTransportFactory(location, Credentials.none())));
         doNothing().when(proxy).refresh();
         assertThat(proxy.publishReceivedPack(received, update.refUpdates(), true)).extracting(RefUpdateResult::status)
                 .containsExactly(RefUpdateResult.Status.EXPECTED_OLD_MISMATCH);
@@ -116,26 +110,23 @@ class GitRepositoryPushTest {
 
     @Test
     void runtimeRecordsNativePushAuthenticationFailureAndPreservesItsCause() throws Exception {
-        GitUrl location = location(tempDir.resolve("upstream.git"));
+        GitUrl location = new GitUrl(URI.create("https://example.invalid/upstream.git"), "refs/heads/main");
         NativeGitRepository repository = repository(location);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "update", VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("orion.xml").write(new byte[]{1});
             return null;
         });
-        BootstrapGitTransportFactory factory = spy(new BootstrapGitTransportFactory(Credentials.none()));
-        doReturn(new GitClientRepository(location.remoteUri(), (service, uri, options) -> {
-            throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                    false, "upstream-secret-response");
-        }, GitClientOptions.defaults())).when(factory).peer(any(), any());
+        BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(location,
+                HttpCredentials.token(() -> { throw new IOException("upstream-secret-response"); }));
         ProxyNativeGitRepository proxy = spy(new ProxyNativeGitRepository(repository.name(), location,
                 repository, factory));
         doNothing().when(proxy).refresh();
 
         assertThatThrownBy(() -> proxy.publishReceivedPack(ingest(repository, update), update.refUpdates(), true))
                 .hasMessageNotContaining("upstream-secret-response")
-                .hasCauseInstanceOf(GitClientTransportException.class)
-                .cause().hasMessage("upstream-secret-response");
+                .hasCauseInstanceOf(IOException.class)
+                .hasRootCauseMessage("upstream-secret-response");
         assertThat(proxy.syncObservation().status()).isEqualTo(AUTHENTICATION_FAILED);
         assertThat(proxy.syncObservation().observedAt()).isNotNull();
     }

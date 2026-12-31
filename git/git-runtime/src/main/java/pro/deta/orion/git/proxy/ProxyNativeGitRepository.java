@@ -94,8 +94,8 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         synchronized (repository) {
             requireAvailable();
             try {
-                transportFactory.withTransport(location, (selected, transport) -> {
-                    fetch(selected, transportFactory.peer(selected, transport), repository);
+                transportFactory.withPeer(peer -> {
+                    fetch(location, peer, repository);
                     return null;
                 });
                 observed(SyncStatus.SUCCESS);
@@ -187,9 +187,9 @@ final class ProxyNativeGitRepository extends NativeGitRepository {
         for (RefUpdate update : candidates) validateClosure(update);
         PushResult push;
         try {
-            push = transportFactory.withTransport(location, (selected, transport) -> {
+            push = transportFactory.withPeer(peer -> {
                 try {
-                    return repository.push(transportFactory.peer(selected, transport), received, candidates, atomic);
+                    return repository.push(peer, received, candidates, atomic);
                 } catch (GitClientException failure) {
                     throw new BootstrapGitProxyException("upstream ref publication", failure.failure());
                 }

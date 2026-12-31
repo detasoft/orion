@@ -1,9 +1,8 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.git.client.GitTransportScheme;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.GitReader;
@@ -21,8 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientTransportSession;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -39,8 +36,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.zip.DeflaterOutputStream;
@@ -120,12 +117,10 @@ class NativeBootstrapGitPackReplayTest {
                     List<RefUpdate> updates = List.of(RefUpdate.fromWire(
                             REF, upstreamHasBase ? baseId.toHex() : ZERO, targetId.toHex()));
 
-                    assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
-                            recordingTransport(sent), GitClientOptions.defaults()), received, updates, true).refs())
+                    assertThat(repository.push(recordingPeer(bare, sent), received, updates, true).refs())
                     .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
 
-                    byte[] forwarded = packFrom(sent.toByteArray());
-                    assertThat(forwarded).isEqualTo(completed);
+                    assertThat(sent.toByteArray()).isEqualTo(completed);
                     assertThat(upstream.getRepository().resolve(REF).name()).isEqualTo(targetId.toHex());
                     assertThat(upstream.getRepository().open(ObjectId.fromString(targetId.toHex())).getBytes())
                             .isEqualTo(target);
@@ -156,8 +151,7 @@ class NativeBootstrapGitPackReplayTest {
         Path bare = directory.resolve("missing-objects.git");
 
         try (Git upstream = Git.init().setDirectory(bare.toFile()).setBare(true).call()) {
-            assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
-                            GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), GitClientOptions.defaults()), received,
+            assertThat(repository.push(GitClientRepository.open(bare.toUri(), Credentials.none()), received,
                     List.of(RefUpdate.fromWire("refs/heads/main", ZERO, commit)), true).refs())
                     .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
             assertThat(upstream.getRepository().resolve("refs/heads/main").name()).isEqualTo(commit);
@@ -170,53 +164,29 @@ class NativeBootstrapGitPackReplayTest {
         }
     }
 
-    private static GitClientTransport recordingTransport(ByteArrayOutputStream sent) {
-        return (service, uri, options) -> {
-            GitClientTransportSession delegate = GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
-            return new GitClientTransportSession() {
-                @Override
-                public BufferedByteInputV2 input() {
-                    return delegate.input();
-                }
+    private static GitRepository recordingPeer(Path bare, ByteArrayOutputStream sent) {
+        GitRepository peer = GitClientRepository.open(bare.toUri(), Credentials.none());
+        return new GitRepository() {
+            @Override
+            public Map<String, String> refs() throws IOException { return peer.refs(); }
 
-                @Override
-                public BufferedByteOutput output() {
-                    return new BufferedByteOutput() {
-                        @Override
-                        public void write(ByteBuf buffer) throws IOException {
-                            byte[] bytes = new byte[buffer.readableBytes()];
-                            buffer.getBytes(buffer.readerIndex(), bytes);
-                            sent.writeBytes(bytes);
-                            delegate.output().write(buffer);
-                        }
+            @Override
+            public void fetch(Fetch selection) throws IOException { peer.fetch(selection); }
 
-                        @Override
-                        public void flush() throws IOException {
-                            delegate.output().flush();
-                        }
-                    };
-                }
+            @Override
+            public PushResult push(UpdateSelection selection, boolean atomic, PackSource source)
+                    throws IOException {
+                return peer.push(selection, atomic, out -> source.write(new BufferedByteOutput() {
+                    @Override
+                    public void write(ByteBuf buffer) throws IOException {
+                        buffer.getBytes(buffer.readerIndex(), sent, buffer.readableBytes());
+                        out.write(buffer);
+                    }
 
-                @Override
-                public void close() throws IOException {
-                    delegate.close();
-                }
-            };
+                    @Override
+                    public void flush() throws IOException { out.flush(); }
+                }));
+            }
         };
     }
-
-    private static byte[] packFrom(byte[] request) {
-        for (int index = 0; index + 4 <= request.length; index++) {
-            if (request[index] == 'P' && request[index + 1] == 'A'
-                    && request[index + 2] == 'C' && request[index + 3] == 'K') {
-                return Arrays.copyOfRange(request, index, request.length);
-            }
-        }
-        throw new AssertionError("No pack was sent");
-    }
-
-    private static GitUrl location(Path bare) {
-        return new GitUrl(bare.toUri(), "refs/heads/main");
-    }
-
 }

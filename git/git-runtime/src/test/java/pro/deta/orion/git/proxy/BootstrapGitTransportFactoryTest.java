@@ -4,12 +4,8 @@ import pro.deta.orion.transport.client.HttpCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitClientService;
-import pro.deta.orion.git.client.GitClientResult;
-import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitRemoteAdvertisement;
+import pro.deta.orion.git.client.GitClientException;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 
 import java.io.IOException;
@@ -36,9 +32,8 @@ class BootstrapGitTransportFactoryTest {
         BootstrapGitTransportFactory factory = transportFactory(location, source,
                 Map.of());
 
-        assertThatThrownBy(() -> factory.withTransport(location, (selected, transport) ->
-                transport.open(GitClientService.UPLOAD_PACK, selected.remoteUri(), GitClientOptions.defaults())))
-                .isInstanceOf(GitClientTransportException.class)
+        assertThatThrownBy(() -> factory.withPeer(GitRepository::refs))
+                .isInstanceOf(GitClientException.class)
                 .hasRootCauseMessage("GitHub App private key environment variable is not set");
     }
 
@@ -73,22 +68,20 @@ class BootstrapGitTransportFactoryTest {
                     uri, "password", Map.of("credentialUsername", "orion"));
             GitUrl location = url(source);
             char[] password = "password".toCharArray();
-            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
+            BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(location,
                     HttpCredentials.basic("orion", () -> password));
             IOException failure = new IOException("operation failed");
-            BootstrapGitTransportFactory.TransportOperation<Void> operation = (selected, transport) -> {
-                assertThat(new GitClientRepository(uri, transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK))
-                        .isInstanceOf(GitClientResult.Failed.class);
+            BootstrapGitTransportFactory.PeerOperation<Void> operation = peer -> {
+                assertThatThrownBy(peer::refs).isInstanceOf(GitClientException.class);
                 if (failOperation) {
                     throw failure;
                 }
                 return null;
             };
             if (failOperation) {
-                assertThatThrownBy(() -> factory.withTransport(location, operation)).isSameAs(failure);
+                assertThatThrownBy(() -> factory.withPeer(operation)).isSameAs(failure);
             } else {
-                factory.withTransport(location, operation);
+                factory.withPeer(operation);
             }
             assertThat(requests).hasValue(1);
             assertThat(password).containsOnly('\0');
@@ -159,12 +152,8 @@ class BootstrapGitTransportFactoryTest {
             BootstrapGitTransportFactory factory = transportFactory(location, source,
                     Map.of("GIT_CREDENTIAL", credential));
 
-            GitClientResult<GitRemoteAdvertisement> result = factory.withTransport(
-                    location,
-                    (selected, transport) -> new GitClientRepository(location.remoteUri(), transport, GitClientOptions.defaults())
-                        .discover(GitClientService.UPLOAD_PACK));
-
-            assertThat(result).isInstanceOf(GitClientResult.Failed.class);
+            assertThatThrownBy(() -> factory.withPeer(GitRepository::refs))
+                    .isInstanceOf(GitClientException.class);
             assertThat(authorization).hasValue(expected);
         } finally {
             server.stop(0);
@@ -177,7 +166,7 @@ class BootstrapGitTransportFactoryTest {
 
     private static BootstrapGitTransportFactory transportFactory(GitUrl remote, BootstrapSourceConfig source,
             Map<String, String> environment) {
-        return new BootstrapGitTransportFactory(RuntimeGitCredentials.bootstrap(
+        return new BootstrapGitTransportFactory(remote, RuntimeGitCredentials.bootstrap(
                 remote, source, new BootstrapSecretResolver(environment)));
     }
 

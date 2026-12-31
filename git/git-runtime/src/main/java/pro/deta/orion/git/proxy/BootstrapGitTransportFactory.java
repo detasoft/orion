@@ -11,50 +11,42 @@ import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.git.client.HostKeyRejectedException;
 import java.util.function.BiFunction;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitTransportScheme;
 
 import java.util.Set;
 import java.util.Objects;
 
 final class BootstrapGitTransportFactory {
-    private static final GitClientOptions OPTIONS = GitClientOptions.defaults();
-
+    private final GitRepository peer;
     private final Credentials credentials;
     private final ProxySshConnection ssh;
     private final ConnectionFailureHandler connectionFailures;
     private final BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions;
 
-    BootstrapGitTransportFactory(Credentials credentials) {
-        this(credentials, null, null, null);
+    BootstrapGitTransportFactory(GitUrl location, Credentials credentials) {
+        this(location, credentials, null, null, null);
     }
 
-    GitRepository peer(GitUrl location, GitClientTransport transport) {
-        return new GitClientRepository(location.remoteUri(), transport, OPTIONS);
+    GitRepository peer() {
+        return peer;
     }
 
     Credentials credentials() {
         return credentials;
     }
 
-    BootstrapGitTransportFactory(Credentials credentials, ProxySshConnection ssh,
+    BootstrapGitTransportFactory(GitUrl location, Credentials credentials, ProxySshConnection ssh,
             ConnectionFailureHandler connectionFailures,
             BiFunction<ProxySshConnection, HostKeyRejectedException, Decision> hostKeyDecisions) {
         this.credentials = Objects.requireNonNull(credentials);
+        this.peer = GitClientRepository.open(location.remoteUri(), credentials);
         this.ssh = ssh;
         this.connectionFailures = connectionFailures;
         this.hostKeyDecisions = hostKeyDecisions;
     }
 
-    <T> T withTransport(
-            GitUrl location,
-            TransportOperation<T> operation) throws Exception {
-        Objects.requireNonNull(location, "location");
-        Objects.requireNonNull(operation, "operation");
+    <T> T withPeer(PeerOperation<T> operation) throws Exception {
         try {
-            return operation.run(location, GitClientTransport.forScheme(
-                    GitTransportScheme.from(location.remoteUri()), credentials));
+            return operation.run(peer());
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;
@@ -74,7 +66,7 @@ final class BootstrapGitTransportFactory {
     }
 
     @FunctionalInterface
-    interface TransportOperation<T> {
-        T run(GitUrl location, GitClientTransport transport) throws Exception;
+    interface PeerOperation<T> {
+        T run(GitRepository peer) throws Exception;
     }
 }

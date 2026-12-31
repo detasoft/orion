@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.git.client.GitClientFailure;
-import pro.deta.orion.git.client.GitClientTransportException;
+import java.io.IOException;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitOperationException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -269,22 +269,20 @@ class ProxyAwareNativeGitRepositoryProviderTest {
                 GitStorage.inMemory(testRuntime.events()), Map.of(),
                 (location, transport, repository) -> {
                     if (failure.get() != null) {
-                        GitRepositoryFetchTest.fetch(location, (service, uri, options) -> {
-                            throw new GitClientTransportException(
-                                    failure.get().kind(), failure.get().retryable(), failure.get().message());
-                        }, repository);
+                        throw new BootstrapGitProxyException("upstream discovery", failure.get());
                     }
                 }, (location, transport, repository, received, updates, atomic) -> List.of());
         OrionDocument document = proxyDocument("configuration", "file:///upstream.git");
         GitProxyBinding binding = document.system().proxies().getFirst();
         provider.proxies.activate(() -> revision(document), secrets(document));
         failure.set(new GitClientFailure(GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                GitClientFailure.Phase.OPEN, false, "private upstream response with secret", null));
+                GitClientFailure.Phase.OPEN, false, "private upstream response with secret",
+                new IOException("private upstream response with secret")));
         String internal = binding.publicRepositoryName();
 
         assertThatThrownBy(() -> provider.repositories.find(internal))
                 .hasMessageNotContaining("secret")
-                .hasCauseInstanceOf(GitClientTransportException.class)
+                .hasCauseInstanceOf(IOException.class)
                 .cause().hasMessage("private upstream response with secret");
         assertThat(provider.proxies.syncObservation(binding).status()).isEqualTo(AUTHENTICATION_FAILED);
         var failedAt = provider.proxies.syncObservation(binding).observedAt();

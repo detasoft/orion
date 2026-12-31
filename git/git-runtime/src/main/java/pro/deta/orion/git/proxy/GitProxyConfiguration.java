@@ -158,7 +158,7 @@ public final class GitProxyConfiguration {
                     ProxySshConnection ssh = binding.source() instanceof GitProxyBinding.Ssh
                             ? new ProxySshConnection(binding, binding.sshConnection(system)) : null;
                     BootstrapGitTransportFactory transport = new BootstrapGitTransportFactory(
-                            credentials, ssh, connectionFailures, hostKeyDecisions);
+                            location, credentials, ssh, connectionFailures, hostKeyDecisions);
                     repository = factory.create(cache, location, transport);
                     refresh(repository);
                 }

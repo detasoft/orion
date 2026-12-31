@@ -20,9 +20,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.util.Result;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientService;
-import pro.deta.orion.git.client.GitClientTransportSession;
+import pro.deta.orion.git.client.GitClientException;
+import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.KeyMaterialPurpose;
@@ -143,12 +142,16 @@ class BootstrapSshTrustTest {
             server.start();
             provider = new ProxyFixture(GitStorage.inMemory(testRuntime.events()),
                     Map.of("SSH_PASSWORD", "secret-password"),
-                    (location, transport, repository) -> {
-                        try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,
-                                location.remoteUri(), GitClientOptions.defaults())) {
-                            // Opening the exchange exercises real SSH host verification and authentication.
+                    (location, peer, repository) -> {
+                        try {
+                            peer.refs();
+                        } catch (GitClientException error) {
+                            // UnknownCommand closes the channel without advertising any refs.
+                            if (error.failure().kind() != GitClientFailure.Kind.UNEXPECTED_END_OF_STREAM) {
+                                throw error;
+                            }
                         }
-                    }, (location, transport, repository, received, updates, atomic) -> List.of());
+                    }, (location, peer, repository, received, updates, atomic) -> List.of());
         }
 
         private String key() {

@@ -7,8 +7,6 @@ import pro.deta.orion.bootstrap.config.location.S3Auth;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.fileapi.GitFileAccess;
@@ -336,14 +334,9 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     private static BootstrapGitTransportFactory bootstrapTransport(GitUrl remote, Credentials credentials) {
-        requireTrust(remote.remoteUri(), credentials);
-        return new BootstrapGitTransportFactory(credentials);
-    }
-
-    /** Checks the address and SSH host trust before any secret is read. */
-    private static void requireTrust(URI uri, Credentials credentials) {
-        GitClientTransport.validateRemote(uri, credentials);
-        requireHostTrust(uri, credentials);
+        BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(remote, credentials);
+        requireHostTrust(remote.remoteUri(), credentials);
+        return factory;
     }
 
     /** SSH needs a pinned host key; the address and credential kind are already checked. */

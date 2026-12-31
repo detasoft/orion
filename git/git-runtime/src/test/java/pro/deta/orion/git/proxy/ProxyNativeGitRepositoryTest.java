@@ -69,7 +69,8 @@ class ProxyNativeGitRepositoryTest {
         });
         AtomicInteger refreshes = new AtomicInteger();
         ProxyNativeGitRepository proxy = new ProxyNativeGitRepository(repository.name(), location, repository,
-                ProxyFixture.transport(new BootstrapGitTransportFactory(Credentials.none()), repository,
+                ProxyFixture.transport(new BootstrapGitTransportFactory(location, Credentials.none()),
+                        location, repository,
                         (loc, transport, target) -> refreshes.incrementAndGet(),
                         (loc, transport, target, received, updates, atomic) ->
                                 Collections.nCopies(updates.size(), false)));
@@ -123,11 +124,12 @@ class ProxyNativeGitRepositoryTest {
                     List.of(new DecisionAction("Trust", false, principal -> Result.of(null))));
             DecisionRequiredException required = new DecisionRequiredException(decision, origin);
             BootstrapGitTransportFactory factory = new BootstrapGitTransportFactory(
-                    Credentials.none(), null,
+                    location, Credentials.none(), null,
                     new ConnectionFailureHandler(registry), null);
             AtomicInteger publications = new AtomicInteger();
             ProxyNativeGitRepository runtime = new ProxyNativeGitRepository(
-                    repository.name(), location, repository, ProxyFixture.transport(factory, repository,
+                    repository.name(), location, repository,
+                    ProxyFixture.transport(factory, location, repository,
                             (selected, transport, target) -> { if (failFetch) throw required; },
                             (selected, transport, target, received, updates, atomic) -> {
                                 publications.incrementAndGet();
