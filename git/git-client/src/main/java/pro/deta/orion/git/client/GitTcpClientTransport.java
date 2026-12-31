@@ -16,7 +16,7 @@ import java.util.Objects;
 /**
  * Blocking transport for the native {@code git://} protocol.
  */
-public final class GitTcpClientTransport implements GitClientTransport {
+final class GitTcpClientTransport implements GitClientTransport {
     private static final int DEFAULT_PORT = 9418;
 
     @Override

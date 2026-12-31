@@ -43,7 +43,7 @@ public final class GitClientRepository implements GitRepository {
         return new GitClientRepository(remote, GitClientTransport.forScheme(scheme, credentials), options);
     }
 
-    public GitClientRepository(URI uri, GitClientTransport transport, GitClientOptions options) {
+    GitClientRepository(URI uri, GitClientTransport transport, GitClientOptions options) {
         this.uri = Objects.requireNonNull(uri);
         this.transport = Objects.requireNonNull(transport);
         this.options = Objects.requireNonNull(options);

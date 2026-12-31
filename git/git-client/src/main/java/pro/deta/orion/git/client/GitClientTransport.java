@@ -5,7 +5,7 @@ import pro.deta.orion.transport.client.Credentials;
 import java.net.URI;
 import java.util.Objects;
 
-public interface GitClientTransport {
+interface GitClientTransport {
     GitClientTransportSession open(
             GitClientService service,
             URI remoteUri,

@@ -41,7 +41,7 @@ import java.util.function.Supplier;
  *
  * <p>The transport requires HTTPS unless plain HTTP is allowed, and rejects redirects.
  */
-public final class GitSmartHttpClientTransport implements GitClientTransport {
+final class GitSmartHttpClientTransport implements GitClientTransport {
     private static final int PIPE_CAPACITY = 64 * 1024;
     private static final int MAXIMUM_ADVERTISEMENT_BYTES = 16 * 1024 * 1024;
     private static final ScheduledExecutorService DISCOVERY_WATCHDOG =
@@ -52,11 +52,11 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
     private final Credentials credentials;
     private final boolean allowPlainHttp;
 
-    public GitSmartHttpClientTransport() {
+    GitSmartHttpClientTransport() {
         this(Credentials.none(), false);
     }
 
-    public GitSmartHttpClientTransport(Credentials credentials, boolean allowPlainHttp) {
+    GitSmartHttpClientTransport(Credentials credentials, boolean allowPlainHttp) {
         this.credentials = Objects.requireNonNull(credentials, "credentials");
         this.allowPlainHttp = allowPlainHttp;
     }

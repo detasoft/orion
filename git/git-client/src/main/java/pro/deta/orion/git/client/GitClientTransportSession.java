@@ -10,7 +10,7 @@ import java.io.IOException;
  * read and write timeouts and must make {@link #close()} idempotent. Closing
  * must unblock an active input or output operation.
  */
-public interface GitClientTransportSession extends AutoCloseable {
+interface GitClientTransportSession extends AutoCloseable {
     BufferedByteInputV2 input();
 
     BufferedByteOutput output();
