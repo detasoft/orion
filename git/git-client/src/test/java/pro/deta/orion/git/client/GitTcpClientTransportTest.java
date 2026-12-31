@@ -46,7 +46,7 @@ class GitTcpClientTransportTest {
 
     @Test
     void rejectsPathContainingTheFieldDelimiterBeforeConnecting() throws Exception {
-        URI remote = new URI("git", null, "127.0.0.1", 0, "/repo\0name", null, null);
+        URI remote = new URI("git", null, "127.0.0.1", 9418, "/repo\0name", null, null);
         assertThatThrownBy(() -> new GitTcpClientTransport(Credentials.none())
                 .open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)
