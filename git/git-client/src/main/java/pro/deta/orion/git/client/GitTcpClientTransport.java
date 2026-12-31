@@ -1,16 +1,18 @@
 package pro.deta.orion.git.client;
 
 import pro.deta.orion.net.io.BufferedByteInputV2;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.TcpTransport;
+import pro.deta.orion.transport.client.TransportException;
+import pro.deta.orion.transport.client.TransportOptions;
+import pro.deta.orion.transport.client.Transports;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Objects;
 
 /**
@@ -18,6 +20,12 @@ import java.util.Objects;
  */
 final class GitTcpClientTransport implements GitClientTransport {
     private static final int DEFAULT_PORT = 9418;
+
+    private final Credentials credentials;
+
+    GitTcpClientTransport(Credentials credentials) {
+        this.credentials = Objects.requireNonNull(credentials, "credentials");
+    }
 
     @Override
     public GitClientTransportSession open(
@@ -27,33 +35,31 @@ final class GitTcpClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         Remote remote = validate(remoteUri);
-        Socket socket = new Socket();
+        Socket socket;
         try {
-            socket.connect(
-                    new InetSocketAddress(remote.host(), remote.port()),
-                    timeoutMillis(options.connectTimeout()));
-            socket.setSoTimeout(timeoutMillis(options.readTimeout()));
-            GitClientTransportSession session = GitTimedTransportSession.wrap(
-                    new SocketSession(socket), options);
+            TcpTransport tcp = (TcpTransport) Transports.open(
+                    URI.create("tcp://" + remote.host() + ":" + remote.port()),
+                    credentials, new TransportOptions(options.connectTimeout(), options.connectTimeout()));
+            socket = tcp.connect(options.readTimeout());
+        } catch (TransportException failure) {
+            throw new GitClientTransportException(GitCommandClientTransport.kind(failure.kind()), failure.retryable(),
+                    "Failed to open native Git TCP session", failure);
+        } catch (IllegalArgumentException invalid) {
+            throw unsupported(invalid.getMessage());
+        }
+        try {
+            GitClientTransportSession session = GitTimedTransportSession.wrap(new SocketSession(socket), options);
             sendServiceRequest(session.output(), service, remote);
             return session;
-        } catch (GitClientTransportException error) {
-            closeAfterFailure(socket, error);
-            throw error;
-        } catch (SocketTimeoutException error) {
-            closeAfterFailure(socket, error);
-            throw new GitClientTransportException(
-                    GitClientFailure.Kind.TIMEOUT,
-                    true,
-                    "Native Git TCP connection timed out",
-                    error);
         } catch (IOException error) {
-            closeAfterFailure(socket, error);
-            throw new GitClientTransportException(
-                    GitClientFailure.Kind.TRANSPORT_UNAVAILABLE,
-                    true,
-                    "Failed to open native Git TCP session",
-                    error);
+            try {
+                socket.close();
+            } catch (IOException closing) {
+                error.addSuppressed(closing);
+            }
+            if (error instanceof GitClientTransportException git) throw git;
+            throw new GitClientTransportException(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE, true,
+                    "Failed to open native Git TCP session", error);
         }
     }
 
@@ -101,18 +107,6 @@ final class GitTcpClientTransport implements GitClientTransport {
         output.write(header);
         output.write(payloadBytes);
         output.flush();
-    }
-
-    private static int timeoutMillis(Duration timeout) {
-        return Math.toIntExact(Math.min(timeout.toMillis(), Integer.MAX_VALUE));
-    }
-
-    private static void closeAfterFailure(Socket socket, IOException failure) {
-        try {
-            socket.close();
-        } catch (IOException closeError) {
-            failure.addSuppressed(closeError);
-        }
     }
 
     private record Remote(String host, int port, String path) {

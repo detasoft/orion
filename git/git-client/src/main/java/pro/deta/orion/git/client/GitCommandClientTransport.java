@@ -59,7 +59,7 @@ final class GitCommandClientTransport implements GitClientTransport {
         return uri.getPort() < 0 ? 22 : uri.getPort();
     }
 
-    private static GitClientFailure.Kind kind(TransportException.Kind kind) {
+    static GitClientFailure.Kind kind(TransportException.Kind kind) {
         return switch (kind) {
             case UNSUPPORTED -> GitClientFailure.Kind.PROTOCOL_UNSUPPORTED;
             case HOST_KEY -> GitClientFailure.Kind.VERIFICATION_FAILED;

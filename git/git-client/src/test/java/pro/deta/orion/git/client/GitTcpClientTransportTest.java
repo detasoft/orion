@@ -1,5 +1,7 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.transport.client.Credentials;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -21,7 +23,7 @@ class GitTcpClientTransportTest {
             listener.setSoTimeout(2000);
             int port = listener.getLocalPort();
             URI remote = new URI("git", null, host, port, path, null, null);
-            GitTcpClientTransport transport = new GitTcpClientTransport();
+            GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
             try (GitClientTransportSession session = transport.open(GitClientService.UPLOAD_PACK,
                          URI.create(remote.toASCIIString()), GitClientOptions.defaults());
                  Socket accepted = listener.accept()) {
@@ -45,7 +47,7 @@ class GitTcpClientTransportTest {
     @Test
     void rejectsPathContainingTheFieldDelimiterBeforeConnecting() throws Exception {
         URI remote = new URI("git", null, "127.0.0.1", 0, "/repo\0name", null, null);
-        assertThatThrownBy(() -> new GitTcpClientTransport()
+        assertThatThrownBy(() -> new GitTcpClientTransport(Credentials.none())
                 .open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)
                 .extracting(error -> ((GitClientTransportException) error).kind())
@@ -54,7 +56,7 @@ class GitTcpClientTransportTest {
 
     @Test
     void rejectsNonGitUrisBeforeOpeningConnection() {
-        GitTcpClientTransport transport = new GitTcpClientTransport();
+        GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
 
         assertThatThrownBy(() -> transport.open(
                 GitClientService.UPLOAD_PACK,
@@ -67,7 +69,7 @@ class GitTcpClientTransportTest {
 
     @Test
     void rejectsCredentialsInGitUri() {
-        GitTcpClientTransport transport = new GitTcpClientTransport();
+        GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
 
         assertThatThrownBy(() -> transport.open(
                 GitClientService.UPLOAD_PACK,
