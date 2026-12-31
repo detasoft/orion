@@ -3,7 +3,6 @@ package pro.deta.orion.git.proxy;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubAppCredentials;
 import pro.deta.orion.transport.client.HttpTransport;
-import pro.deta.orion.transport.client.TransportOptions;
 import pro.deta.orion.transport.client.Transports;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,7 +46,7 @@ record GitHubApp(long appId, long installationId, String privateKey,
             throws IOException, GeneralSecurityException, InterruptedException {
         URI endpoint = api.resolve("/app/installations/" + installationId + "/access_tokens");
         try (HttpTransport http = (HttpTransport) Transports.open(endpoint, Credentials.none(),
-                new TransportOptions(OPTIONS.connectTimeout(), OPTIONS.connectTimeout()))) {
+                OPTIONS.connectTimeout())) {
             HttpRequest request = http.request()
                     .timeout(OPTIONS.readTimeout())
                     .header("Accept", "application/vnd.github+json")

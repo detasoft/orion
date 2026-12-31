@@ -1,11 +1,17 @@
 package pro.deta.orion.transport.client;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
 
 public final class Transports {
     private Transports() {}
+
+    /** Applies the same timeout separately to connection and authentication. */
+    public static Transport open(URI uri, Credentials credentials, Duration timeout) {
+        return open(uri, credentials, new TransportOptions(timeout, timeout));
+    }
 
     /** Selects the transport for the URI scheme and rejects mismatched credentials before any secret is read. */
     public static Transport open(URI uri, Credentials credentials, TransportOptions options) {

@@ -5,7 +5,6 @@ import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.TcpTransport;
 import pro.deta.orion.transport.client.TransportException;
-import pro.deta.orion.transport.client.TransportOptions;
 import pro.deta.orion.transport.client.Transports;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
@@ -44,7 +43,7 @@ final class GitTcpClientTransport implements GitClientTransport {
         try {
             TcpTransport tcp = (TcpTransport) Transports.open(
                     URI.create("tcp://" + remote.host() + ":" + remote.port()),
-                    credentials, new TransportOptions(options.connectTimeout(), options.connectTimeout()));
+                    credentials, options.connectTimeout());
             socket = tcp.connect(options.readTimeout());
         } catch (TransportException failure) {
             throw new GitClientTransportException(GitCommandClientTransport.kind(failure.kind()), failure.retryable(),

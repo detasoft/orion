@@ -7,7 +7,6 @@ import pro.deta.orion.transport.client.CommandTransport;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.RunningCommand;
 import pro.deta.orion.transport.client.TransportException;
-import pro.deta.orion.transport.client.TransportOptions;
 import pro.deta.orion.transport.client.Transports;
 
 import java.io.IOException;
@@ -34,8 +33,7 @@ final class GitCommandClientTransport implements GitClientTransport {
         Objects.requireNonNull(options, "options");
         CommandTransport transport;
         try {
-            transport = (CommandTransport) Transports.open(remoteUri, credentials,
-                    new TransportOptions(options.connectTimeout(), options.connectTimeout()));
+            transport = (CommandTransport) Transports.open(remoteUri, credentials, options.connectTimeout());
         } catch (IllegalArgumentException unsupported) {
             throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
                     unsupported.getMessage(), unsupported);
