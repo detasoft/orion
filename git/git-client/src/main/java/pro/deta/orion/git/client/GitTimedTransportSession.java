@@ -9,6 +9,7 @@ import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -102,6 +103,10 @@ final class GitTimedTransportSession implements GitClientTransportSession {
                 throw timeoutFailure();
             }
             return value;
+        } catch (CancellationException error) {
+            // Aborting a pending future cancels it; that is the timeout, not a separate failure.
+            if (state.get() == 2) throw timeoutFailure(error);
+            throw error;
         } catch (IOException error) {
             if (state.get() == 2) {
                 throw timeoutFailure(error);

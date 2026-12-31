@@ -7,6 +7,7 @@ import pro.deta.orion.net.io.BufferedByteOutput;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,23 @@ class GitTimedTransportSessionTest {
                 .extracting(error -> ((GitClientTransportException) error).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
         assertThat(session.closed.getCount()).isZero();
+    }
+
+    @Test
+    void reportsTimeoutWhenTheAbortedCallIsCancelled() {
+        CountDownLatch aborted = new CountDownLatch(1);
+
+        assertThatThrownBy(() -> GitTimedTransportSession.within(Duration.ofMillis(10), aborted::countDown, () -> {
+            try {
+                aborted.await();
+            } catch (InterruptedException error) {
+                throw new IOException(error);
+            }
+            throw new CancellationException();
+        }))
+                .isInstanceOf(GitClientTransportException.class)
+                .extracting(error -> ((GitClientTransportException) error).kind())
+                .isEqualTo(GitClientFailure.Kind.TIMEOUT);
     }
 
     @Test
