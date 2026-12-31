@@ -9,7 +9,7 @@ import pro.deta.orion.decision.Decisionable;
 import pro.deta.orion.decision.DecisionRequiredException;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
-import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
+import pro.deta.orion.git.client.HostKeyRejectedException;
 import java.util.function.BiFunction;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;

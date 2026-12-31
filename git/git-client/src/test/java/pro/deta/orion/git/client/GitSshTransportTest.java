@@ -5,10 +5,7 @@ import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
 import pro.deta.orion.git.parser.wire.GitWireBootstrap;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
-import org.apache.sshd.client.SshClient;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
-import org.apache.sshd.common.session.Session;
-import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.SshServer;
@@ -37,12 +34,11 @@ import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class GitSshClientTransportTest {
+class GitSshTransportTest {
     @Test
     void rejectsGitHubTokenBeforeConnecting() {
         try (Credentials credentials = new GitHubCredentials("token".toCharArray())) {
@@ -74,9 +70,9 @@ class GitSshClientTransportTest {
                     GitClientFailure.Kind.VERIFICATION_FAILED);
             assertThat(failure(result).retryable()).isFalse();
             Throwable cause = failure(result).cause().getCause();
-            assertThat(cause).isInstanceOf(GitSshClientTransport.HostKeyRejectedException.class);
-            GitSshClientTransport.HostKeyRejectedException rejected =
-                    (GitSshClientTransport.HostKeyRejectedException) cause;
+            assertThat(cause).isInstanceOf(HostKeyRejectedException.class);
+            HostKeyRejectedException rejected =
+                    (HostKeyRejectedException) cause;
             assertThat(rejected.host()).isEqualTo("127.0.0.1");
             assertThat(rejected.port()).isEqualTo(server.port());
             assertThat(PublicKeyEntry.toString(rejected.serverKey()))
@@ -117,9 +113,9 @@ class GitSshClientTransportTest {
                     GitClientFailure.Kind.VERIFICATION_FAILED);
             assertThat(failure(result).retryable()).isFalse();
             Throwable cause = failure(result).cause().getCause();
-            assertThat(cause).isInstanceOf(GitSshClientTransport.HostKeyRejectedException.class);
-            GitSshClientTransport.HostKeyRejectedException rejected =
-                    (GitSshClientTransport.HostKeyRejectedException) cause;
+            assertThat(cause).isInstanceOf(HostKeyRejectedException.class);
+            HostKeyRejectedException rejected =
+                    (HostKeyRejectedException) cause;
             assertThat(rejected.host()).isEqualTo("127.0.0.1");
             assertThat(rejected.port()).isEqualTo(changed.port());
             assertThat(PublicKeyEntry.toString(rejected.serverKey()))
@@ -206,12 +202,8 @@ class GitSshClientTransportTest {
             return false;
         };
         try (TestSshServer server = TestSshServer.start(
-                temporaryDirectory, repository.path(), stalledAuthentication);
-             SshClient client = SshClient.setUpDefaultClient()) {
-            client.setServerKeyVerifier((session, address, key) -> true);
-            client.start();
-            GitSshClientTransport transport = new GitSshClientTransport(
-                    client, SshCredentials.password("password".toCharArray(), Set.of()));
+                temporaryDirectory, repository.path(), stalledAuthentication)) {
+            GitClientTransport transport = server.transport("password");
             Duration timeout = Duration.ofMillis(50);
             GitClientOptions options = new GitClientOptions(
                     timeout, timeout, timeout, Duration.ofSeconds(1), 1);
@@ -225,47 +217,10 @@ class GitSshClientTransportTest {
     }
 
     @Test
-    void closesOnlyTheSessionWhenPasswordLookupFails(@TempDir Path directory) throws Exception {
-        TestRepository repository = createRepository(directory);
-        AtomicReference<Session> opened = new AtomicReference<>();
-        try (TestSshServer server = TestSshServer.start(directory, repository.path());
-             SshClient client = SshClient.setUpDefaultClient();
-             Credentials unavailable = SshCredentials.password(() -> {
-                 throw new IOException("Password unavailable");
-             }, Set.of());
-             Credentials valid = SshCredentials.password("password".toCharArray(), Set.of())) {
-            client.addSessionListener(new SessionListener() {
-                @Override
-                public void sessionCreated(Session session) {
-                    opened.set(session);
-                }
-            });
-            client.setServerKeyVerifier((session, address, key) -> true);
-            client.start();
-            GitClientOptions options = GitClientOptions.defaults();
-            URI uri = server.repositoryUri();
-            GitClientRepository first = new GitClientRepository(
-                    uri, new GitSshClientTransport(client, unavailable), options);
-
-            assertThat(failure(first.discover(GitClientService.UPLOAD_PACK)).kind())
-                    .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
-            assertThat(opened.get().isClosed()).isTrue();
-
-            GitClientRepository retry = new GitClientRepository(
-                    uri, new GitSshClientTransport(client, valid), options);
-            assertThat(retry.discover(GitClientService.UPLOAD_PACK)).isInstanceOf(GitClientResult.Success.class);
-        }
-    }
-
-    @Test
     void mapsRejectedPasswordToAuthenticationFailure(@TempDir Path temporaryDirectory) throws Exception {
         TestRepository repository = createRepository(temporaryDirectory);
-        try (TestSshServer server = TestSshServer.start(temporaryDirectory, repository.path());
-             SshClient client = SshClient.setUpDefaultClient()) {
-            client.setServerKeyVerifier((session, address, key) -> true);
-            client.start();
-            GitSshClientTransport transport = new GitSshClientTransport(
-                    client, SshCredentials.password("wrong".toCharArray(), Set.of()));
+        try (TestSshServer server = TestSshServer.start(temporaryDirectory, repository.path())) {
+            GitClientTransport transport = server.transport("wrong");
 
             GitClientFailure failure = failure(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK));
@@ -280,12 +235,8 @@ class GitSshClientTransportTest {
             throws Exception {
         TestRepository repository = createRepository(temporaryDirectory);
         try (TestSshServer server = TestSshServer.start(
-                temporaryDirectory, repository.path());
-             SshClient client = SshClient.setUpDefaultClient()) {
-            client.setServerKeyVerifier((session, address, key) -> true);
-            client.start();
-            GitSshClientTransport transport = new GitSshClientTransport(
-                    client, SshCredentials.password("password".toCharArray(), Set.of()));
+                temporaryDirectory, repository.path())) {
+            GitClientTransport transport = server.transport("password");
 
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
@@ -323,33 +274,27 @@ class GitSshClientTransportTest {
 
     @Test
     void rejectsPasswordEmbeddedInUri() throws Exception {
-        try (SshClient client = SshClient.setUpDefaultClient()) {
-            GitSshClientTransport transport = new GitSshClientTransport(
-                    client, Credentials.none());
+        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, Credentials.none());
 
-            assertThatThrownBy(() -> transport.open(
-                    GitClientService.UPLOAD_PACK,
-                    URI.create("ssh://user:secret@example.invalid/repository.git"),
-                    GitClientOptions.defaults()))
-                    .isInstanceOf(GitClientTransportException.class)
-                    .hasMessageNotContaining("secret");
-        }
+        assertThatThrownBy(() -> transport.open(
+                GitClientService.UPLOAD_PACK,
+                URI.create("ssh://user:secret@example.invalid/repository.git"),
+                GitClientOptions.defaults()))
+                .isInstanceOf(GitClientTransportException.class)
+                .hasMessageNotContaining("secret");
     }
 
     @Test
     void rejectsUrisWithoutUserBeforeConnecting() throws Exception {
-        try (SshClient client = SshClient.setUpDefaultClient()) {
-            GitSshClientTransport transport = new GitSshClientTransport(
-                    client, Credentials.none());
+        GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, Credentials.none());
 
-            assertThatThrownBy(() -> transport.open(
-                    GitClientService.UPLOAD_PACK,
-                    URI.create("ssh://example.invalid/repository.git"),
-                    GitClientOptions.defaults()))
-                    .isInstanceOf(GitClientTransportException.class)
-                    .extracting(error -> ((GitClientTransportException) error).kind())
-                    .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
-        }
+        assertThatThrownBy(() -> transport.open(
+                GitClientService.UPLOAD_PACK,
+                URI.create("ssh://example.invalid/repository.git"),
+                GitClientOptions.defaults()))
+                .isInstanceOf(GitClientTransportException.class)
+                .extracting(error -> ((GitClientTransportException) error).kind())
+                .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
     }
 
     @SuppressWarnings("unchecked")
@@ -451,6 +396,11 @@ class GitSshClientTransportTest {
 
         private String knownHostEntry() {
             return PublicKeyEntry.toString(keyProvider.loadKeys(null).getFirst().getPublic());
+        }
+
+        private GitClientTransport transport(String password) {
+            return GitClientTransport.forScheme(GitTransportScheme.SSH, null,
+                    SshCredentials.password(password.toCharArray(), Set.of(knownHostEntry())));
         }
 
         private int port() {

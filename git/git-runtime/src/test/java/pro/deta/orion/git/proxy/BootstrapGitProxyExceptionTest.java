@@ -1,14 +1,17 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientService;
+import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitSshClientTransport;
+import pro.deta.orion.git.client.GitTransportScheme;
+import pro.deta.orion.git.client.HostKeyRejectedException;
 
 import java.io.IOException;
 import java.net.URI;
@@ -38,13 +41,13 @@ class BootstrapGitProxyExceptionTest {
     @Test
     void preservesTheRejectedSshHostKeyInTheCauseChain() throws Exception {
         try (SshServer server = SshServer.setUpDefaultServer();
-             Credentials credentials = Credentials.none()) {
+             Credentials credentials = SshCredentials.password("password".toCharArray(), Set.of())) {
             server.setHost("127.0.0.1");
             server.setPort(0);
             server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider());
             server.start();
             URI remote = URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/repo");
-            GitSshClientTransport transport = GitSshClientTransport.strictKnownHosts(Set.of(), credentials);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, credentials);
             GitClientTransportException rejected = catchThrowableOfType(GitClientTransportException.class,
                     () -> transport.open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()));
             assertThat(rejected.kind()).isEqualTo(GitClientFailure.Kind.VERIFICATION_FAILED);
@@ -55,7 +58,7 @@ class BootstrapGitProxyExceptionTest {
             assertThat(exception.status()).isEqualTo(UNAVAILABLE);
             assertThat(exception.getCause()).isSameAs(rejected);
             assertThat(exception.getCause().getCause())
-                    .isInstanceOfSatisfying(GitSshClientTransport.HostKeyRejectedException.class, key -> {
+                    .isInstanceOfSatisfying(HostKeyRejectedException.class, key -> {
                         assertThat(key.host()).isEqualTo("127.0.0.1");
                         assertThat(key.port()).isEqualTo(server.getPort());
                         assertThat(key.serverKey()).isNotNull();

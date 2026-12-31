@@ -16,7 +16,7 @@ import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.config.OrionConfigurationEditor;
 import pro.deta.orion.config.OrionVersionedConfigurationStorage;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
+import pro.deta.orion.git.client.HostKeyRejectedException;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.git.proxy.RuntimeGitCredentials;

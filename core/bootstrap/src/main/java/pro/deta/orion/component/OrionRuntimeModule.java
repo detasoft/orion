@@ -11,7 +11,7 @@ import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.command.audit.CommandAuditRecord;
 import pro.deta.orion.command.audit.CommandAuditSink;
-import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
+import pro.deta.orion.git.client.HostKeyRejectedException;
 import pro.deta.orion.ssh.SshHostKeyDecision;
 import pro.deta.orion.OrionAccessControlService;
 import pro.deta.orion.config.ConfigurationSecrets;

@@ -1,12 +1,10 @@
 package pro.deta.orion.git.client;
 
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.SshCredentials;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.util.Objects;
-import java.util.Set;
 
 public interface GitClientTransport {
     GitClientTransportSession open(
@@ -19,7 +17,7 @@ public interface GitClientTransport {
         try {
             GitTransportScheme scheme = GitTransportScheme.from(uri);
             switch (scheme) {
-                case SSH -> GitSshClientTransport.validate(uri);
+                case SSH -> GitCommandClientTransport.repository(uri);
                 case HTTP, HTTPS -> GitSmartHttpClientTransport.validate(uri, true);
                 default -> { }
             }
@@ -40,7 +38,7 @@ public interface GitClientTransport {
 
     /**
      * Selects the transport for a scheme. Credentials are checked when a session opens;
-     * supplied HTTP clients and credentials remain caller-owned. SSH sessions own their strict known-host client.
+     * supplied HTTP clients and credentials remain caller-owned.
      */
     static GitClientTransport forScheme(GitTransportScheme scheme,
             HttpClient httpClient, Credentials credentials) {
@@ -56,8 +54,7 @@ public interface GitClientTransport {
                 return (scheme == GitTransportScheme.FILE ? new GitCommandClientTransport(credentials)
                         : new GitTcpClientTransport()).open(service, uri, options);
             };
-            case SSH -> GitSshClientTransport.strictKnownHosts(
-                    credentials instanceof SshCredentials ssh ? ssh.knownHosts() : Set.of(), credentials);
+            case SSH -> new GitCommandClientTransport(credentials);
             case HTTP, HTTPS -> new GitSmartHttpClientTransport(httpClient, credentials, scheme == GitTransportScheme.HTTP);
         };
     }

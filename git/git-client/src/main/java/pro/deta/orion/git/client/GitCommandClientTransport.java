@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-/** Runs the Git service command against the repository named by the URI through a command transport. */
+/** Runs the Git service command against a local or SSH repository through the generic command transport. */
 final class GitCommandClientTransport implements GitClientTransport {
     private final Credentials credentials;
 
@@ -34,15 +34,29 @@ final class GitCommandClientTransport implements GitClientTransport {
         Objects.requireNonNull(options, "options");
         String repository = repository(remoteUri);
         GitClientTransport.checkCredentials(remoteUri, credentials);
+        CommandTransport transport;
         try {
-            CommandTransport transport = (CommandTransport) Transports.open(remoteUri, credentials,
+            transport = (CommandTransport) Transports.open(remoteUri, credentials,
                     new TransportOptions(options.connectTimeout(), options.connectTimeout()));
+        } catch (IllegalArgumentException unsupported) {
+            throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
+                    unsupported.getMessage(), unsupported);
+        }
+        try {
             return GitTimedTransportSession.wrap(
                     new CommandSession(transport.exec(List.of(service.command(), repository))), options);
         } catch (TransportException failure) {
-            throw new GitClientTransportException(kind(failure.kind()), failure.retryable(),
-                    "Failed to open Git transport", failure);
+            Throwable cause = failure.rejectedHostKey()
+                    .<Throwable>map(key -> new HostKeyRejectedException(remoteUri.getHost(), port(remoteUri), key, failure))
+                    .orElse(failure);
+            boolean local = GitTransportScheme.from(remoteUri) == GitTransportScheme.FILE;
+            throw new GitClientTransportException(kind(failure.kind()), !local && failure.retryable(),
+                    failure.getMessage(), cause);
         }
+    }
+
+    private static int port(URI uri) {
+        return uri.getPort() < 0 ? 22 : uri.getPort();
     }
 
     private static GitClientFailure.Kind kind(TransportException.Kind kind) {
@@ -55,11 +69,42 @@ final class GitCommandClientTransport implements GitClientTransport {
         };
     }
 
-    private static String repository(URI remoteUri) throws GitClientTransportException {
+    /** Validates the URI for its scheme and returns the repository argument for the Git service command. */
+    static String repository(URI remoteUri) throws GitClientTransportException {
         Objects.requireNonNull(remoteUri, "remoteUri");
+        return switch (GitTransportScheme.from(remoteUri)) {
+            case FILE -> localRepository(remoteUri);
+            case SSH -> sshRepository(remoteUri);
+            default -> throw unsupported("Git command transport requires a file or ssh URI");
+        };
+    }
+
+    private static String sshRepository(URI remoteUri) throws GitClientTransportException {
+        if (remoteUri.getHost() == null || remoteUri.getHost().isBlank()) {
+            throw unsupported("Git SSH URI requires a host");
+        }
+        String user = remoteUri.getUserInfo();
+        if (user == null || user.isBlank() || user.indexOf(':') >= 0) {
+            throw unsupported("Git SSH URI requires a username without a password");
+        }
+        if (remoteUri.getRawQuery() != null || remoteUri.getRawFragment() != null) {
+            throw unsupported("Git SSH URI contains unsupported components");
+        }
+        String path = remoteUri.getPath();
+        if (path == null || path.isBlank() || path.indexOf('\0') >= 0
+                || path.indexOf('\n') >= 0 || path.indexOf('\r') >= 0) {
+            throw unsupported("Git SSH URI requires a valid repository path");
+        }
+        return path;
+    }
+
+    private static GitClientTransportException unsupported(String message) {
+        return new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false, message);
+    }
+
+    private static String localRepository(URI remoteUri) throws GitClientTransportException {
         try {
-            if (GitTransportScheme.from(remoteUri) != GitTransportScheme.FILE
-                    || remoteUri.getRawAuthority() != null
+            if (remoteUri.getRawAuthority() != null
                     || remoteUri.getRawQuery() != null
                     || remoteUri.getRawFragment() != null) {
                 throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,

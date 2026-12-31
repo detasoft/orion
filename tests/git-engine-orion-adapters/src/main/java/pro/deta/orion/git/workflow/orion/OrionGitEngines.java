@@ -1,19 +1,13 @@
 package pro.deta.orion.git.workflow.orion;
 
 import pro.deta.orion.transport.client.Credentials;
-import org.apache.sshd.client.SshClient;
-import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitClientTransportSession;
+import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.workflow.GitCapability;
 import pro.deta.orion.git.workflow.GitClient;
 import pro.deta.orion.git.workflow.GitServer;
-import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.BufferedByteOutput;
 
-import java.io.IOException;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -46,39 +40,8 @@ public final class OrionGitEngines {
     }
 
     public static GitClient sshClient() {
-        return new OrionGitClient((service, uri, options) -> {
-            SshClient client = SshClient.setUpDefaultClient();
-            client.setServerKeyVerifier((session, address, key) -> true);
-            client.start();
-            try {
-                GitClientTransportSession delegate =
-                        new GitSshClientTransport(
-                                client, Credentials.none()).open(service, uri, options);
-                return new GitClientTransportSession() {
-                    @Override
-                    public BufferedByteInputV2 input() {
-                        return delegate.input();
-                    }
-
-                    @Override
-                    public BufferedByteOutput output() {
-                        return delegate.output();
-                    }
-
-                    @Override
-                    public void close() throws IOException {
-                        try {
-                            delegate.close();
-                        } finally {
-                            client.stop();
-                        }
-                    }
-                };
-            } catch (GitClientTransportException | RuntimeException failure) {
-                client.stop();
-                throw failure;
-            }
-        });
+        return new OrionGitClient(GitClientTransport.forScheme(
+                GitTransportScheme.SSH, null, OrionGitServer.sshCredentials()));
     }
 
     private static Set<GitCapability> serverCapabilities() {

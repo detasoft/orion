@@ -8,7 +8,7 @@ import pro.deta.orion.config.OrionDocumentRevision;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionRequiredException;
-import pro.deta.orion.git.client.GitSshClientTransport.HostKeyRejectedException;
+import pro.deta.orion.git.client.HostKeyRejectedException;
 import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.schema.orion.v2.ConfigurationSecret;

@@ -5,11 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.UserAuthNoneFactory;
-import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
@@ -43,6 +44,8 @@ import pro.deta.orion.transport.http.OrionGitRoute;
 import pro.deta.orion.transport.http.OrionHttpResponseWriter;
 import pro.deta.orion.transport.http.OrionHttpRouteRegistry;
 import pro.deta.orion.transport.http.OrionHttpRouteServlet;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import pro.deta.orion.util.Result;
 
 import java.io.IOException;
@@ -53,6 +56,9 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -66,6 +72,8 @@ import static pro.deta.orion.git.client.GitTransportScheme.SSH;
 
 final class OrionGitServer implements GitServer {
     private static final String MAIN_REF = "refs/heads/main";
+    /** One host key for every Orion SSH test server in the JVM, so clients created separately can pin it. */
+    private static final KeyPair SSH_HOST_KEY = generateHostKey();
 
     private final GitTransportScheme transport;
     private volatile InternalUserImpl authenticatedUser = matrixUser();
@@ -303,6 +311,24 @@ final class OrionGitServer implements GitServer {
         return http != null ? http.isRunning() : ssh != null && ssh.isStarted();
     }
 
+    /**
+     * Credentials that pin the shared test host key. The server accepts the "none" method for system Git clients,
+     * so the password is never checked.
+     */
+    static Credentials sshCredentials() {
+        return SshCredentials.password("unused".toCharArray(), Set.of(PublicKeyEntry.toString(SSH_HOST_KEY.getPublic())));
+    }
+
+    private static KeyPair generateHostKey() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+            generator.initialize(256);
+            return generator.generateKeyPair();
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Cannot generate SSH host key", failure);
+        }
+    }
+
     private static InternalUserImpl matrixUser() {
         Grant grant = new Grant("matrix", List.of(
                 new GrantExpression(GrantKey.REPOSITORY, "*"),
@@ -353,7 +379,7 @@ final class OrionGitServer implements GitServer {
             ssh = SshServer.setUpDefaultServer();
             ssh.setHost("127.0.0.1");
             ssh.setPort(0);
-            ssh.setKeyPairProvider(new SimpleGeneratorHostKeyProvider());
+            ssh.setKeyPairProvider(KeyPairProvider.wrap(SSH_HOST_KEY));
             ssh.setUserAuthFactories(List.of(new UserAuthNoneFactory()));
             ssh.addSessionListener(new SessionListener() {
                 @Override

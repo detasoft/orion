@@ -1,7 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
 import pro.deta.orion.transport.client.Credentials;
-import org.apache.sshd.client.SshClient;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -12,7 +11,6 @@ import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitSshClientTransport;
 import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
@@ -58,16 +56,11 @@ class AtomicPushInteroperabilityTest {
             default -> throw new IllegalArgumentException(engine);
         };
         try (GitServer server = selected;
-             SshClient ssh = SshClient.setUpDefaultClient();
              GitWorkTree source = GitClients.jgitAllowAllSsh().init(directory.resolve("source"))) {
-            ssh.setServerKeyVerifier((session, address, key) -> true);
-            if (scheme == SSH) {
-                ssh.start();
-            }
             GitClientTransport transport = switch (scheme) {
                 case GIT -> new GitTcpClientTransport();
                 case HTTP -> new GitSmartHttpClientTransport(null, Credentials.none(), true);
-                case SSH -> new GitSshClientTransport(ssh, Credentials.none());
+                case SSH -> GitClientTransport.forScheme(SSH, null, OrionGitServer.sshCredentials());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
             String first = commit(source, "first");
