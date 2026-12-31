@@ -282,28 +282,19 @@ class GitSshTransportTest {
     }
 
     @Test
-    void rejectsPasswordEmbeddedInUri() throws Exception {
-        GitClientTransport transport = new GitCommandClientTransport(Credentials.none());
-
-        assertThatThrownBy(() -> transport.open(
-                GitClientService.UPLOAD_PACK,
-                URI.create("ssh://user:secret@example.invalid/repository.git"),
-                GitClientOptions.defaults()))
-                .isInstanceOf(GitClientTransportException.class)
+    void rejectsPasswordEmbeddedInUri() {
+        assertThatThrownBy(() -> GitClientRepository.open(
+                URI.create("ssh://user:secret@example.invalid/repository.git"), Credentials.none()))
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageNotContaining("secret");
     }
 
     @Test
-    void rejectsUrisWithoutUserBeforeConnecting() throws Exception {
-        GitClientTransport transport = new GitCommandClientTransport(Credentials.none());
-
-        assertThatThrownBy(() -> transport.open(
-                GitClientService.UPLOAD_PACK,
-                URI.create("ssh://example.invalid/repository.git"),
-                GitClientOptions.defaults()))
-                .isInstanceOf(GitClientTransportException.class)
-                .extracting(error -> ((GitClientTransportException) error).kind())
-                .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+    void rejectsUrisWithoutUserBeforeConnecting() {
+        assertThatThrownBy(() -> GitClientRepository.open(
+                URI.create("ssh://example.invalid/repository.git"), Credentials.none()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("username");
     }
 
     @SuppressWarnings("unchecked")

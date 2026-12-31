@@ -32,8 +32,6 @@ final class GitCommandClientTransport implements GitClientTransport {
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
-        GitClientTransport.checkCredentials(remoteUri, credentials);
-        String repository = repository(remoteUri);
         CommandTransport transport;
         try {
             transport = (CommandTransport) Transports.open(remoteUri, credentials,
@@ -42,6 +40,7 @@ final class GitCommandClientTransport implements GitClientTransport {
             throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
                     unsupported.getMessage(), unsupported);
         }
+        String repository = repository(remoteUri);
         try {
             return GitTimedTransportSession.wrap(
                     new CommandSession(transport.exec(List.of(service.command(), repository))), options);

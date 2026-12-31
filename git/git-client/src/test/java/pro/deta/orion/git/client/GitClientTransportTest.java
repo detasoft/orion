@@ -82,14 +82,12 @@ class GitClientTransportTest {
     }
 
     @Test
-    void restrictsGitHubTokenToGitHubOverHttps() throws Exception {
+    void restrictsGitHubTokenToGitHubOverHttps() {
         try (Credentials credentials = new GitHubCredentials("token".toCharArray())) {
-            GitClientTransport.checkCredentials(URI.create("https://github.com/org/repo.git"), credentials);
-            assertThatThrownBy(() -> GitClientTransport.checkCredentials(
+            GitClientRepository.open(URI.create("https://github.com/org/repo.git"), credentials);
+            assertThatThrownBy(() -> GitClientRepository.open(
                     URI.create("https://example.org/org/repo.git"), credentials))
-                    .isInstanceOf(GitClientTransportException.class)
-                    .extracting(error -> ((GitClientTransportException) error).kind())
-                    .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 
