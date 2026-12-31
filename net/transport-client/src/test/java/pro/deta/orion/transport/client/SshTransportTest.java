@@ -1,0 +1,105 @@
+package pro.deta.orion.transport.client;
+
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.command.CommandFactory;
+import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.PublicKey;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SshTransportTest {
+    private SshServer server;
+    private PublicKey hostKey;
+
+    @BeforeEach
+    void start() throws IOException {
+        server = SshServer.setUpDefaultServer();
+        server.setHost("127.0.0.1");
+        server.setPort(0);
+        SimpleGeneratorHostKeyProvider keys = new SimpleGeneratorHostKeyProvider();
+        server.setKeyPairProvider(keys);
+        server.setPasswordAuthenticator((user, password, session) -> "git".equals(user) && "secret".equals(password));
+        // Echoes the command line the server received, so the test sees the exact quoting.
+        server.setCommandFactory((CommandFactory) (channel, command) -> new EchoCommand(command));
+        server.start();
+        hostKey = keys.loadKeys(null).iterator().next().getPublic();
+    }
+
+    @AfterEach
+    void stop() throws IOException {
+        server.stop(true);
+    }
+
+    @Test
+    void leavesTheExecutableUnquotedAndQuotesEachArgument() throws Exception {
+        try (RunningCommand command = ssh("secret", Set.of(PublicKeyEntry.toString(hostKey)))
+                .exec(List.of("git-upload-pack", "/team/demo repository.git", "it's"))) {
+            assertThat(new String(command.stdout().readAllBytes(), StandardCharsets.UTF_8))
+                    .isEqualTo("git-upload-pack '/team/demo repository.git' 'it'\\''s'");
+        }
+    }
+
+    @Test
+    void reportsARejectedPasswordAsAuthenticationFailure() {
+        CommandTransport transport = ssh("wrong", Set.of(PublicKeyEntry.toString(hostKey)));
+        assertThatThrownBy(() -> transport.exec(List.of("true")))
+                .isInstanceOfSatisfying(TransportException.class,
+                        error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.AUTHENTICATION));
+    }
+
+    @Test
+    void reportsAnUnknownHostKeyWithTheKey() {
+        CommandTransport transport = ssh("secret", Set.of());
+        assertThatThrownBy(() -> transport.exec(List.of("true")))
+                .isInstanceOfSatisfying(TransportException.class, error -> {
+                    assertThat(error.kind()).isEqualTo(TransportException.Kind.HOST_KEY);
+                    assertThat(error.rejectedHostKey()).contains(hostKey);
+                });
+    }
+
+    @Test
+    void rejectsAnExecutableNameThatNeedsQuoting() {
+        assertThatThrownBy(() -> SshTransport.command(List.of("rm -rf", "x")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Executable name must match [A-Za-z0-9_./-]+");
+    }
+
+    private CommandTransport ssh(String password, Set<String> knownHosts) {
+        return (CommandTransport) Transports.open(URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/"),
+                SshCredentials.password(password.toCharArray(), knownHosts), TransportOptions.defaults());
+    }
+
+    private static final class EchoCommand implements org.apache.sshd.server.command.Command {
+        private final String received;
+        private java.io.OutputStream output;
+        private org.apache.sshd.server.ExitCallback exit;
+
+        private EchoCommand(String received) { this.received = received; }
+
+        @Override public void setInputStream(java.io.InputStream input) {}
+        @Override public void setOutputStream(java.io.OutputStream output) { this.output = output; }
+        @Override public void setErrorStream(java.io.OutputStream error) {}
+        @Override public void setExitCallback(org.apache.sshd.server.ExitCallback exit) { this.exit = exit; }
+
+        @Override
+        public void start(org.apache.sshd.server.channel.ChannelSession channel,
+                          org.apache.sshd.server.Environment environment) throws IOException {
+            output.write(received.getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            exit.onExit(0);
+        }
+
+        @Override public void destroy(org.apache.sshd.server.channel.ChannelSession channel) {}
+    }
+}
