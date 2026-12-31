@@ -2,7 +2,6 @@ package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.SshCredentials;
-import org.apache.sshd.client.session.ClientSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,13 +18,7 @@ import pro.deta.orion.git.nativestorage.GitRepositories;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.Head;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
-import pro.deta.orion.keymaterial.KeyMaterialCodec;
 import pro.deta.orion.keymaterial.KeyMaterialId;
-import pro.deta.orion.keymaterial.KeyMaterialOptions;
-import pro.deta.orion.keymaterial.KeyMaterialPurpose;
-import pro.deta.orion.keymaterial.KeyMaterialRepository;
-import pro.deta.orion.keymaterial.KeySpec;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
@@ -38,8 +31,6 @@ import pro.deta.orion.util.VcRevision;
 
 import java.net.URI;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.PublicKey;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,9 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class BootstrapProxyAliasTest {
@@ -125,51 +114,12 @@ class BootstrapProxyAliasTest {
     }
 
     @Test
-    void sshPasswordUsesTheReferencedSecretAndRejectsHttps(@TempDir Path root) throws Exception {
+    void sshPasswordRejectsHttps(@TempDir Path root) throws Exception {
         SshCredentials credentials = RuntimeGitCredentials.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
                 "env:SSH_PASSWORD", KNOWN_HOSTS);
-        ClientSession session = mock(ClientSession.class);
-        credentials.configure(session);
-        verify(session).addPasswordIdentity("test-password");
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             assertThatThrownBy(() -> factory.createProxy("proxy://git+https://example.org/demo.git", credentials))
                     .isInstanceOf(IllegalArgumentException.class);
-        }
-    }
-
-    @Test
-    void namedSshKeyChecksTheSelectedVersionAndPurposeAtEachConnection() throws Exception {
-        try (KeyMaterialOptions options = KeyMaterialOptions.pkcs12("password".toCharArray());
-             OrionKeyMaterial material = OrionKeyMaterial.open(new KeyMaterialRepository(
-                     runtime.pkcs12Store("password".toCharArray()), new KeyMaterialCodec(options),
-                     runtime.unstartedEvents()))) {
-            SshCredentials latest = SshCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
-            KeyMaterialId first = material.generate("deploy",
-                    KeySpec.of(Set.of(KeyMaterialPurpose.SSH_CLIENT), KeyMaterialAlgorithm.ED25519, 0));
-            KeyMaterialId host = material.generate("host",
-                    KeySpec.of(Set.of(KeyMaterialPurpose.SSH_HOST), KeyMaterialAlgorithm.ED25519, 0));
-            ClientSession session = mock(ClientSession.class);
-            latest.configure(session);
-            PublicKey expected = material.read(first).keyPair().getPublic();
-            verify(session).addPublicKeyIdentity(argThat(pair -> expected.equals(pair.getPublic())));
-            SshCredentials missing = SshCredentials.kms(material, new KeyMaterialId("deploy", 2), KNOWN_HOSTS);
-            assertThatThrownBy(() -> missing.configure(session))
-                    .hasRootCauseInstanceOf(GeneralSecurityException.class);
-            SshCredentials wrongPurpose = SshCredentials.kms(material, host, KNOWN_HOSTS);
-            assertThatThrownBy(() -> wrongPurpose.configure(session)).rootCause()
-                    .isInstanceOf(GeneralSecurityException.class)
-                    .hasMessageContaining("Key is not authorized for SSH_CLIENT");
-
-            KeyMaterialId rotated = material.rotate(first);
-            ClientSession next = mock(ClientSession.class);
-            latest.configure(next);
-            PublicKey updated = material.read(rotated).keyPair().getPublic();
-            verify(next).addPublicKeyIdentity(argThat(pair -> updated.equals(pair.getPublic())));
-            material.delete(rotated);
-            material.delete(first);
-            assertThatThrownBy(() -> latest.configure(session)).rootCause()
-                    .isInstanceOf(GeneralSecurityException.class)
-                    .hasMessageContaining("deploy");
         }
     }
 

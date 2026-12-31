@@ -69,7 +69,7 @@ public abstract sealed class SshCredentials extends Credentials
     }
 
     /** Adds this identity to the session; the caller runs the authentication. */
-    public abstract void configure(ClientSession session) throws IOException;
+    abstract void configure(ClientSession session) throws IOException;
 
     @Override
     public boolean equals(Object other) {
@@ -85,7 +85,7 @@ public abstract sealed class SshCredentials extends Credentials
         }
 
         @Override
-        public void configure(ClientSession session) throws IOException {
+        void configure(ClientSession session) throws IOException {
             char[] value = copyCharacters(true);
             try {
                 session.addPasswordIdentity(new String(value));
@@ -101,7 +101,7 @@ public abstract sealed class SshCredentials extends Credentials
         }
 
         @Override
-        public void configure(ClientSession session) throws IOException {
+        void configure(ClientSession session) throws IOException {
             char[] value = copyCharacters(false);
             try {
                 session.addPublicKeyIdentity(parseKeyPair(value));
@@ -120,7 +120,7 @@ public abstract sealed class SshCredentials extends Credentials
         }
 
         @Override
-        public void configure(ClientSession session) throws IOException {
+        void configure(ClientSession session) throws IOException {
             session.addPublicKeyIdentity(keyPair());
         }
 

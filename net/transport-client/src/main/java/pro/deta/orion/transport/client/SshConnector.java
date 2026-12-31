@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * the caller; a failure reports the stage it happened in and closes the session it opened. A client whose verifier
  * is {@link HostKeys} reports a rejected server key as {@link Stage#HOST_KEY}.
  */
-public final class SshConnector {
+final class SshConnector {
     private SshConnector() {}
 
     public enum Stage { CONNECT, HOST_KEY, AUTHENTICATE }
