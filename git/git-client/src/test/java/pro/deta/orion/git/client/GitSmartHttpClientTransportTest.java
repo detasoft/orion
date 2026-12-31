@@ -11,6 +11,8 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
@@ -354,10 +356,11 @@ class GitSmartHttpClientTransportTest {
         }
     }
 
-    @Test
-    void closesOwnedClientConnectionAfterMalformedDiscovery() throws Exception {
-        try (KeepAlivePeer peer = new KeepAlivePeer(
-                "invalid advertisement".getBytes(StandardCharsets.US_ASCII))) {
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid advertisement", "+01e# service=git-upload-pack\n0000",
+            "001e# service=git-upload-pack\n0001", "001e# service=git-upload-pack\n"})
+    void closesOwnedClientConnectionAfterMalformedDiscovery(String body) throws Exception {
+        try (KeepAlivePeer peer = new KeepAlivePeer(body.getBytes(StandardCharsets.US_ASCII))) {
             GitSmartHttpClientTransport transport = new GitSmartHttpClientTransport(Credentials.none(), true);
 
             assertThatThrownBy(() -> transport.open(

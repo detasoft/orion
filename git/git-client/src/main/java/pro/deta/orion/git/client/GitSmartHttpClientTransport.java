@@ -1,6 +1,7 @@
 package pro.deta.orion.git.client;
 
 import io.netty.buffer.ByteBuf;
+import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
 import pro.deta.orion.transport.client.Credentials;
@@ -221,28 +222,17 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     private static byte[] stripServiceAnnouncement(
             byte[] bytes,
             GitClientService service) throws GitClientTransportException {
-        if (bytes.length < 8) {
+        byte[] expected = ("# service=" + service.command() + "\n").getBytes(StandardCharsets.UTF_8);
+        try (BufferedByteInputV2 input = new BufferedByteInputV2(new ByteArrayInputStream(bytes))) {
+            if (GitPktLine.readNextFrom(input).orElse(null) instanceof GitPktLine.Data data
+                    && Arrays.equals(data.content(), expected)
+                    && GitPktLine.readNextFrom(input).orElse(null) == GitPktLine.Control.FLUSH) {
+                return input.readBytes(bytes.length - data.length() - GitPktLine.PKT_LINE_HEADER_SIZE);
+            }
+        } catch (IOException error) {
             throw malformedAdvertisement();
         }
-        int packetLength;
-        try {
-            packetLength = Integer.parseInt(
-                    new String(bytes, 0, 4, StandardCharsets.US_ASCII), 16);
-        } catch (NumberFormatException error) {
-            throw malformedAdvertisement();
-        }
-        String expected = "# service=" + service.command() + "\n";
-        if (packetLength != expected.getBytes(StandardCharsets.UTF_8).length + 4
-                || packetLength + 4 > bytes.length
-                || !expected.equals(new String(
-                        bytes, 4, packetLength - 4, StandardCharsets.UTF_8))
-                || bytes[packetLength] != '0'
-                || bytes[packetLength + 1] != '0'
-                || bytes[packetLength + 2] != '0'
-                || bytes[packetLength + 3] != '0') {
-            throw malformedAdvertisement();
-        }
-        return java.util.Arrays.copyOfRange(bytes, packetLength + 4, bytes.length);
+        throw malformedAdvertisement();
     }
 
     private static void requireSuccessfulResponse(

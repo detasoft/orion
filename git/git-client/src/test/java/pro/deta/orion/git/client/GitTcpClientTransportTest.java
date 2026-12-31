@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.transport.client.Credentials;
 
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
@@ -41,6 +43,35 @@ class GitTcpClientTransportTest {
                 session.close();
                 assertThat(request.read()).isEqualTo(-1);
             }
+        }
+    }
+
+    @Test
+    void checksServicePacketByteLimitBeforeConnecting() throws Exception {
+        String host = "127.0.0.1";
+        try (ServerSocket listener = new ServerSocket(0, 1, InetAddress.getByName(host))) {
+            listener.setSoTimeout(2000);
+            String authority = host + ":" + listener.getLocalPort();
+            String prefix = "git-upload-pack /é\0host=" + authority + "\0";
+            int remaining = GitPktLine.MAX_PKT_LINE_LENGTH - 4 - prefix.getBytes(StandardCharsets.UTF_8).length;
+            String url = "git://" + authority + "/é" + "a".repeat(remaining);
+            GitTcpClientTransport transport = new GitTcpClientTransport(Credentials.none());
+            try (GitClientTransportSession session = transport.open(
+                    GitClientService.UPLOAD_PACK, URI.create(url), GitClientOptions.defaults());
+                 Socket accepted = listener.accept()) {
+                accepted.setSoTimeout(2000);
+                byte[] packet = accepted.getInputStream().readNBytes(GitPktLine.MAX_PKT_LINE_LENGTH);
+                assertThat(packet).hasSize(GitPktLine.MAX_PKT_LINE_LENGTH);
+                assertThat(new String(packet, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("fff0");
+            }
+            assertThatThrownBy(() -> transport.open(
+                    GitClientService.UPLOAD_PACK, URI.create(url + "a"), GitClientOptions.defaults()))
+                    .isInstanceOfSatisfying(GitClientTransportException.class, error -> {
+                        assertThat(error.kind()).isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+                        assertThat(error.retryable()).isFalse();
+                    });
+            listener.setSoTimeout(100);
+            assertThatThrownBy(listener::accept).isInstanceOf(SocketTimeoutException.class);
         }
     }
 

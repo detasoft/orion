@@ -1,5 +1,6 @@
 package pro.deta.orion.git.client;
 
+import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.TcpTransport;
@@ -35,6 +36,10 @@ final class GitTcpClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         Remote remote = validate(remoteUri);
+        GitPktLine.Data request = serviceRequest(service, remote);
+        if (request.length() > GitPktLine.MAX_PKT_LINE_LENGTH) {
+            throw unsupported("Git daemon request exceeds pkt-line limit");
+        }
         Socket socket;
         try {
             TcpTransport tcp = (TcpTransport) Transports.open(
@@ -49,7 +54,8 @@ final class GitTcpClientTransport implements GitClientTransport {
         }
         try {
             GitClientTransportSession session = GitTimedTransportSession.wrap(new SocketSession(socket), options);
-            sendServiceRequest(session.output(), service, remote);
+            request.writeTo(session.output());
+            session.output().flush();
             return session;
         } catch (IOException error) {
             try {
@@ -92,21 +98,13 @@ final class GitTcpClientTransport implements GitClientTransport {
                 message);
     }
 
-    private static void sendServiceRequest(
-            BufferedByteOutput output,
-            GitClientService service,
-            Remote remote) throws IOException {
+    private static GitPktLine.Data serviceRequest(GitClientService service, Remote remote) {
         String payload = service.command()
                 + " " + remote.path()
                 + "\0host=" + remote.host()
                 + ":" + remote.port()
                 + "\0";
-        byte[] payloadBytes = payload.getBytes(StandardCharsets.UTF_8);
-        byte[] header = "%04x".formatted(payloadBytes.length + 4)
-                .getBytes(StandardCharsets.US_ASCII);
-        output.write(header);
-        output.write(payloadBytes);
-        output.flush();
+        return new GitPktLine.Data(payload.getBytes(StandardCharsets.UTF_8));
     }
 
     private record Remote(String host, int port, String path) {
