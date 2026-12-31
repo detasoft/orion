@@ -13,6 +13,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 final class GitTimedTransportSession implements GitClientTransportSession {
@@ -32,6 +33,7 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     private final BufferedByteOutput output;
     private final Duration writeTimeout;
     private final Watchdog watchdog;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     static GitClientTransportSession wrap(
             GitClientTransportSession delegate,
@@ -76,9 +78,12 @@ final class GitTimedTransportSession implements GitClientTransportSession {
         });
     }
 
+    /** The watchdog, a cancelling caller and the owner may all close; only the first reaches the delegate. */
     @Override
     public void close() throws IOException {
-        delegate.close();
+        if (closed.compareAndSet(false, true)) {
+            delegate.close();
+        }
     }
 
     private <T> T within(Duration timeout, IoCall<T> call)

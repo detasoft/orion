@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -108,6 +109,22 @@ class GitTimedTransportSessionTest {
                 .extracting(error -> ((GitClientTransportException) error).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
         assertThat(session.closed).isTrue();
+    }
+
+    @Test
+    void closesTheDelegateOnceWhenTimeoutCancellationAndOwnerAllClose() throws Exception {
+        AtomicInteger closes = new AtomicInteger();
+        GitClientTransportSession timed = timed(new CompletingSession() {
+            @Override
+            public void close() {
+                closes.incrementAndGet();
+            }
+        }, Duration.ofSeconds(1));
+
+        timed.close();
+        timed.close();
+
+        assertThat(closes).hasValue(1);
     }
 
     @Test
