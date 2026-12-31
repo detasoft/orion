@@ -87,7 +87,7 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
         if (failures == null || endpoint == null || options == null) {
             throw new IllegalArgumentException("SSH operation arguments must not be null");
         }
-        SshTransport transport = (SshTransport) Transports.open(address(endpoint), credentials,
+        SshTransport transport = Transports.ssh(address(endpoint), credentials,
                 new TransportOptions(options.connectTimeout(), options.authenticationTimeout()));
         try {
             return new MinaSshOperation(

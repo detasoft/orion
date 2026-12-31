@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /** Runs commands as local processes. */
-public final class LocalTransport implements Transport, CommandTransport {
+public final class LocalTransport implements CommandTransport {
     LocalTransport() {}
 
     @Override

@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
@@ -13,19 +14,19 @@ import java.util.concurrent.CompletableFuture;
  * {@code Authorization} header from {@link #request()} cannot reach a different server. An {@code https} URI
  * yields {@link HttpsTransport}, so callers that need TLS can require that type.
  */
-public sealed class HttpTransport implements Transport, AutoCloseable permits HttpsTransport {
+public sealed class HttpTransport implements AutoCloseable permits HttpsTransport {
     private final URI uri;
     private final Credentials credentials;
     private final HttpClient client;
 
-    HttpTransport(URI uri, Credentials credentials, TransportOptions options) {
+    HttpTransport(URI uri, Credentials credentials, Duration connectTimeout) {
         if (uri.getHost() == null || uri.getHost().isBlank() || uri.getRawUserInfo() != null) {
             throw new IllegalArgumentException("HTTP URI requires a host and no user information");
         }
         this.uri = uri;
         this.credentials = credentials;
         this.client = HttpClient.newBuilder()
-                .connectTimeout(options.connectTimeout())
+                .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
     }

@@ -6,27 +6,22 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
-import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 
 /** A plain TCP endpoint without authentication. Each connection belongs to the caller, who must close it. */
-public final class TcpTransport implements Transport {
+public final class TcpTransport {
     private final String host;
     private final int port;
     private final Duration connectTimeout;
 
-    TcpTransport(URI uri, TransportOptions options) {
-        if (uri.getHost() == null || uri.getHost().isBlank() || uri.getPort() < 1 || uri.getPort() > 65535) {
-            throw new IllegalArgumentException("TCP URI requires a host and port");
+    TcpTransport(String host, int port, Duration connectTimeout) {
+        if (host == null || host.isBlank() || port < 1 || port > 65535) {
+            throw new IllegalArgumentException("TCP requires a host and port");
         }
-        if (uri.getRawUserInfo() != null || !uri.getRawPath().isEmpty()
-                || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("TCP URI contains unsupported components");
-        }
-        this.host = uri.getHost();
-        this.port = uri.getPort();
-        this.connectTimeout = options.connectTimeout();
+        this.host = host;
+        this.port = port;
+        this.connectTimeout = Objects.requireNonNull(connectTimeout, "connectTimeout");
     }
 
     /** Connects within the configured connect timeout; each read on the socket waits at most {@code readTimeout}. */

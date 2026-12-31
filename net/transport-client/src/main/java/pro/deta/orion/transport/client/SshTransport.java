@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
  * Runs commands over SSH. Each command gets its own client and session, trusting only the credentials' known host
  * keys; closing the command closes all three.
  */
-public final class SshTransport implements Transport, CommandTransport {
+public final class SshTransport implements CommandTransport {
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon(true).name("orion-ssh-lifetime").factory());
     private static final Pattern EXECUTABLE = Pattern.compile("[A-Za-z0-9_./-]+");

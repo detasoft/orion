@@ -8,8 +8,4 @@ public record TransportOptions(Duration connectTimeout, Duration authenticationT
         Objects.requireNonNull(connectTimeout, "connectTimeout");
         Objects.requireNonNull(authenticationTimeout, "authenticationTimeout");
     }
-
-    public static TransportOptions defaults() {
-        return new TransportOptions(Duration.ofSeconds(30), Duration.ofSeconds(30));
-    }
 }

@@ -180,8 +180,8 @@ class SshTransportTest {
     }
 
     private CommandTransport ssh(String password, Set<String> knownHosts) {
-        return (CommandTransport) Transports.open(URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/"),
-                SshCredentials.password(password.toCharArray(), knownHosts), TransportOptions.defaults());
+        return Transports.command(URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/"),
+                SshCredentials.password(password.toCharArray(), knownHosts), Duration.ofSeconds(30));
     }
 
     private static final class EchoCommand implements org.apache.sshd.server.command.Command {

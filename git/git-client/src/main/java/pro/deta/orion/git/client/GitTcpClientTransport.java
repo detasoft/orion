@@ -39,9 +39,7 @@ final class GitTcpClientTransport implements GitClientTransport {
         }
         TransportConnection connection;
         try {
-            TcpTransport tcp = (TcpTransport) Transports.open(
-                    URI.create("tcp://" + remote.host() + ":" + remote.port()),
-                    credentials, options.connectTimeout());
+            TcpTransport tcp = Transports.tcp(remote.host(), remote.port(), credentials, options.connectTimeout());
             connection = tcp.connect(options.readTimeout());
         } catch (TransportException failure) {
             throw new GitClientTransportException(GitCommandClientTransport.kind(failure.kind()), failure.retryable(),

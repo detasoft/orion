@@ -56,7 +56,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         URI repositoryUri = validate(remoteUri, allowPlainHttp);
         HttpTransport http;
         try {
-            http = (HttpTransport) Transports.open(repositoryUri, credentials, options.connectTimeout());
+            http = Transports.http(repositoryUri, credentials, options.connectTimeout());
         } catch (IllegalArgumentException invalid) {
             throw failure(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false, invalid.getMessage(), invalid);
         }

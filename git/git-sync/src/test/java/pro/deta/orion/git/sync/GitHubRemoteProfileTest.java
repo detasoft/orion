@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpServer;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.transport.client.HttpTransport;
-import pro.deta.orion.transport.client.TransportOptions;
 import pro.deta.orion.transport.client.Transports;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
@@ -34,6 +33,7 @@ import pro.deta.orion.schema.orion.v2.RepositoryAddress;
 import pro.deta.orion.schema.orion.v2.TeamId;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -162,7 +162,7 @@ class GitHubRemoteProfileTest {
     }
 
     private static String authorization(GitHubCredentials credentials, URI uri) throws IOException {
-        try (HttpTransport http = (HttpTransport) Transports.open(uri, credentials, TransportOptions.defaults())) {
+        try (HttpTransport http = Transports.http(uri, credentials, Duration.ofSeconds(30))) {
             return http.request().build().headers().firstValue("Authorization").orElseThrow();
         }
     }

@@ -3,6 +3,7 @@ package pro.deta.orion.transport.client;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.time.Duration;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
@@ -21,8 +22,8 @@ class HttpTransportTest {
 
     @Test
     void refusesToSendAuthorizationToAnotherOrigin() throws Exception {
-        try (HttpTransport transport = (HttpTransport) Transports.open(URI.create("https://example.test/repo.git"),
-                HttpCredentials.token("secret".toCharArray()), TransportOptions.defaults())) {
+        try (HttpTransport transport = Transports.http(URI.create("https://example.test/repo.git"),
+                HttpCredentials.token("secret".toCharArray()), Duration.ofSeconds(30))) {
             HttpRequest.Builder authorized = transport.request();
             assertThat(authorized.build().headers().firstValue("Authorization")).contains("Bearer secret");
             for (String other : new String[] {
@@ -37,6 +38,6 @@ class HttpTransportTest {
     }
 
     private static HttpTransport open(String uri) {
-        return (HttpTransport) Transports.open(URI.create(uri), Credentials.none(), TransportOptions.defaults());
+        return Transports.http(URI.create(uri), Credentials.none(), Duration.ofSeconds(30));
     }
 }

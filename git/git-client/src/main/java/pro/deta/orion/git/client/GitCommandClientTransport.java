@@ -29,7 +29,7 @@ final class GitCommandClientTransport implements GitClientTransport {
         Objects.requireNonNull(options, "options");
         CommandTransport transport;
         try {
-            transport = (CommandTransport) Transports.open(remoteUri, credentials, options.connectTimeout());
+            transport = Transports.command(remoteUri, credentials, options.connectTimeout());
         } catch (IllegalArgumentException unsupported) {
             throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
                     unsupported.getMessage(), unsupported);

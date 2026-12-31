@@ -45,7 +45,7 @@ record GitHubApp(long appId, long installationId, String privateKey,
     char[] token(URI api)
             throws IOException, GeneralSecurityException, InterruptedException {
         URI endpoint = api.resolve("/app/installations/" + installationId + "/access_tokens");
-        try (HttpTransport http = (HttpTransport) Transports.open(endpoint, Credentials.none(),
+        try (HttpTransport http = Transports.http(endpoint, Credentials.none(),
                 OPTIONS.connectTimeout())) {
             HttpRequest request = http.request()
                     .timeout(OPTIONS.readTimeout())

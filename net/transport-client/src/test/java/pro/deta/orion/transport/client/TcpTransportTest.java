@@ -52,7 +52,6 @@ class TcpTransportTest {
     }
 
     private static TcpTransport open(int port) {
-        return (TcpTransport) Transports.open(URI.create("tcp://127.0.0.1:" + port), Credentials.none(),
-                TransportOptions.defaults());
+        return Transports.tcp("127.0.0.1", port, Credentials.none(), Duration.ofSeconds(30));
     }
 }
