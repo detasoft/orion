@@ -8,7 +8,6 @@ import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
-import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.GitRepository;
@@ -299,7 +298,7 @@ public final class GitRepositoryFactory implements AutoCloseable {
         }
         Path directory = localDirectory(location.isOpaque() ? location.getSchemeSpecificPart() : location.getPath());
         try {
-            GitFileClientTransport.openOrInitialize(directory, allowMissing);
+            LocalGitRepository.openOrInitialize(directory, allowMissing);
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot initialize external configuration repository", failure);
         }
