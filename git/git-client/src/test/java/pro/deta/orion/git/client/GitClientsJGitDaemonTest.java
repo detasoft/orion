@@ -38,9 +38,9 @@ class GitClientsJGitDaemonTest {
             assertThat(repositoryUri.getPort()).isPositive();
             GitClientOptions options = GitClientOptions.defaults();
 
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.GIT, Credentials.none());
+            GitClientRepository peer = GitClientRepository.open(repositoryUri, Credentials.none(), options);
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    fetch(new GitClientRepository(repositoryUri, transport, options),
+                    fetch(peer,
                             GitUploadPackRequest.of(
                                     testRepository.commitId(),
                                     input -> {
@@ -55,7 +55,7 @@ class GitClientsJGitDaemonTest {
             ObjectId createdCommit = commit(testRepository.sourcePath(),
                     "Create branch through receive-pack\n");
             GitClientResult<GitReceivePackResult> createPush =
-                    push(new GitClientRepository(repositoryUri, transport, options), receiveRequest(
+                    push(peer, receiveRequest(
                                     GitClientValidation.NULL_ID,
                                     createdCommit.name(),
                                     "refs/heads/pushed-with-pack",
@@ -75,7 +75,7 @@ class GitClientsJGitDaemonTest {
                     "refs/heads/pushed-with-pack",
                     pack(testRepository.sourcePath(), updatedCommit, createdCommit));
             GitClientResult<GitReceivePackResult> push =
-                    push(new GitClientRepository(repositoryUri, transport, options), updateBranch);
+                    push(peer, updateBranch);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
             assertThat(success(push).accepted()).isTrue();

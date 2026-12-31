@@ -9,7 +9,6 @@ import java.util.Set;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
@@ -100,7 +99,7 @@ class GitClientTransportTest {
         });
         server.start();
         try (credentials) {
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, credentials);
+            GitClientTransport transport = new GitSmartHttpClientTransport(credentials, true);
             assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
                     uri(server), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
@@ -123,20 +122,18 @@ class GitClientTransportTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"FILE, file:///repository.git", "GIT, git://127.0.0.1:1/repository.git"})
-    void rejectsCredentialsForFileAndGitWhenOpening(GitTransportScheme scheme, URI uri) {
-        Credentials password = HttpCredentials.basic("user", "secret".toCharArray());
-        GitClientTransport withPassword = GitClientTransport.forScheme(scheme, password);
-        assertThatThrownBy(() -> withPassword.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
-                .isInstanceOf(GitClientTransportException.class)
-                .hasMessage("Credential kind is not supported by the selected Git transport")
-                .extracting(error -> ((GitClientTransportException) error).kind())
-                .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+    @ValueSource(strings = {"file:///repository.git", "git://127.0.0.1:1/repository.git"})
+    void rejectsCredentialsForFileAndGitWhenOpening(URI uri) {
+        try (Credentials password = HttpCredentials.basic("user", "secret".toCharArray())) {
+            assertThatThrownBy(() -> GitClientRepository.open(uri, password))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Credentials do not support this address");
+        }
 
         Credentials closed = Credentials.none();
-        GitClientTransport withClosed = GitClientTransport.forScheme(scheme, closed);
+        GitClientRepository peer = GitClientRepository.open(uri, closed);
         closed.close();
-        assertThatThrownBy(() -> withClosed.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
+        assertThatThrownBy(peer::refs)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Credentials are closed");
     }
@@ -152,9 +149,7 @@ class GitClientTransportTest {
         });
         server.start();
         try (credentials) {
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, credentials);
-            GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                    uri(server), transport, GitClientOptions.defaults())
+            GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(uri(server), credentials)
                     .discover(GitClientService.UPLOAD_PACK);
             assertThat(result).isInstanceOf(GitClientResult.Failed.class);
             assertThat(((GitClientResult.Failed<GitRemoteAdvertisement>) result).failure().kind())

@@ -121,8 +121,8 @@ class GitSmartHttpClientTransportTest {
             }
         })) {
             AtomicInteger tokens = new AtomicInteger();
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP,
-                    HttpCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()));
+            GitClientTransport transport = new GitSmartHttpClientTransport(
+                    HttpCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()), true);
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
                     fetch(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),

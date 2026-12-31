@@ -36,8 +36,30 @@ public final class GitClientRepository implements GitRepository {
      * the first exchange, and the credentials stay owned by the caller.
      */
     public static GitClientRepository open(URI remote, Credentials credentials, GitClientOptions options) {
-        GitTransportScheme scheme = GitClientTransport.validateRemote(remote, credentials);
-        return new GitClientRepository(remote, GitClientTransport.forScheme(scheme, credentials), options);
+        credentials.validate(remote);
+        try {
+            GitTransportScheme scheme = GitTransportScheme.from(remote);
+            GitClientTransport transport = switch (scheme) {
+                case SSH -> {
+                    GitCommandClientTransport.repository(remote);
+                    yield new GitCommandClientTransport(credentials);
+                }
+                case HTTP, HTTPS -> {
+                    boolean allowHttp = scheme == GitTransportScheme.HTTP;
+                    GitSmartHttpClientTransport.validate(remote, allowHttp);
+                    yield new GitSmartHttpClientTransport(credentials, allowHttp);
+                }
+                case FILE, GIT -> (service, uri, settings) -> {
+                    credentials.validate(uri);
+                    GitClientTransport client = scheme == GitTransportScheme.FILE
+                            ? new GitCommandClientTransport(credentials) : new GitTcpClientTransport();
+                    return client.open(service, uri, settings);
+                };
+            };
+            return new GitClientRepository(remote, transport, options);
+        } catch (GitClientTransportException invalid) {
+            throw new IllegalArgumentException(invalid.getMessage(), invalid);
+        }
     }
 
     GitClientRepository(URI uri, GitClientTransport transport, GitClientOptions options) {
