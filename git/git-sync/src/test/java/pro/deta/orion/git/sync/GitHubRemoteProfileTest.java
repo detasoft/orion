@@ -1,5 +1,7 @@
 package pro.deta.orion.git.sync;
 
+import com.sun.net.httpserver.HttpServer;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
@@ -10,7 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.client.GitClientFailure;
-import pro.deta.orion.git.client.GitClientTransportException;
+import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.keymaterial.KeyMaterialOptions;
 import pro.deta.orion.keymaterial.OrionKeyMaterial;
 import pro.deta.orion.schema.acl.AccessControl;
@@ -29,6 +31,7 @@ import pro.deta.orion.schema.orion.v2.RepositoryAddress;
 import pro.deta.orion.schema.orion.v2.TeamId;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -79,16 +82,20 @@ class GitHubRemoteProfileTest {
     @Test
     void configuresGitHubHttpsWithAUsernameAndToken() throws IOException {
         AtomicReference<GitHubCredentials> captured = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+        });
+        server.start();
+        URI unauthorized = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/project.git");
         GitHubRemoteProfile profile = new GitHubRemoteProfile(
                 REPOSITORY,
                 secrets,
-                configurer -> {
-                    captured.set(configurer);
-                    return (service, uri, options) -> {
-                        assertThat(uri).isEqualTo(URI.create("https://github.com/acme/project.git"));
-                        throw new GitClientTransportException(GitClientFailure.Kind.AUTHENTICATION_FAILED,
-                                false, "test authentication");
-                    };
+                (uri, credentials) -> {
+                    assertThat(uri).isEqualTo(URI.create("https://github.com/acme/project.git"));
+                    captured.set(credentials);
+                    return GitClientRepository.open(unauthorized, Credentials.none());
                 });
 
         try (GitRemoteGateway connection = profile.open(remote(
@@ -106,7 +113,7 @@ class GitHubRemoteProfileTest {
 
         assertThatThrownBy(() -> authorization(captured.get(), URI.create("https://github.com/acme/project.git")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining("fine-grained-token");
+                .hasMessageNotContaining("fine-grained-token");        server.stop(0);
     }
 
     @Test
@@ -114,7 +121,7 @@ class GitHubRemoteProfileTest {
         GitHubRemoteProfile profile = new GitHubRemoteProfile(
                 REPOSITORY,
                 secrets,
-                configurer -> {
+                (uri, credentials) -> {
                     throw new AssertionError("unexpected transport");
                 });
 
@@ -134,11 +141,9 @@ class GitHubRemoteProfileTest {
     @Test
     void usesRotatedCredentialsForTheNextConnection() throws IOException {
         AtomicReference<GitHubCredentials> captured = new AtomicReference<>();
-        GitHubRemoteProfile profile = new GitHubRemoteProfile(REPOSITORY, secrets, credentials -> {
+        GitHubRemoteProfile profile = new GitHubRemoteProfile(REPOSITORY, secrets, (uri, credentials) -> {
             captured.set(credentials);
-            return (service, uri, options) -> {
-                throw new AssertionError("unexpected transport");
-            };
+            return GitClientRepository.open(uri, credentials);
         });
         RepositoryRemote remote = remote(RemoteProvider.GITHUB, "https://github.com/acme/project.git");
         try (GitRemoteGateway first = profile.open(remote)) {
@@ -165,7 +170,7 @@ class GitHubRemoteProfileTest {
     @Test
     void rejectsAnUnknownOwnerBeforeCreatingTheTransport() {
         GitHubRemoteProfile profile = new GitHubRemoteProfile(RepositoryAddress.parse("other/platform/api"),
-                secrets, configurer -> {
+                secrets, (uri, credentials) -> {
                     throw new AssertionError("wrong owner must not create a transport");
                 });
 

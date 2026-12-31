@@ -2,14 +2,13 @@ package pro.deta.orion.git.sync;
 
 import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.config.ConfigurationSecrets;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientRepository;
+import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.schema.orion.v2.RemoteProvider;
 import pro.deta.orion.schema.orion.v2.RepositoryAddress;
 import pro.deta.orion.schema.orion.v2.RepositoryRemote;
 
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -17,20 +16,19 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
 
     private final RepositoryAddress repository;
     private final ConfigurationSecrets credentials;
-    private final TransportFactory transports;
+    private final PeerFactory peers;
 
     public GitHubRemoteProfile(RepositoryAddress repository, ConfigurationSecrets credentials) {
-        this(repository, credentials, credential ->
-                new GitSmartHttpClientTransport(credential, false));
+        this(repository, credentials, GitClientRepository::open);
     }
 
     GitHubRemoteProfile(
             RepositoryAddress repository,
             ConfigurationSecrets credentials,
-            TransportFactory transports) {
+            PeerFactory peers) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.credentials = Objects.requireNonNull(credentials, "credentials");
-        this.transports = Objects.requireNonNull(transports, "transports");
+        this.peers = Objects.requireNonNull(peers, "peers");
     }
 
     @Override
@@ -44,9 +42,7 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
             Arrays.fill(characters, '\0');
         }
         try {
-            GitClientTransport transport = transports.create(credential);
-            return new SmartHttpGitRemoteGateway(
-                    new GitClientRepository(checked.uri(), transport, GitClientOptions.defaults()), credential);
+            return new SmartHttpGitRemoteGateway(peers.open(checked.uri(), credential), credential);
         } catch (RuntimeException error) {
             credential.close();
             throw error;
@@ -65,7 +61,7 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
     }
 
     @FunctionalInterface
-    interface TransportFactory {
-        GitClientTransport create(GitHubCredentials credentials);
+    interface PeerFactory {
+        GitRepository open(URI remote, GitHubCredentials credentials);
     }
 }
