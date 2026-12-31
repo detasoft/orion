@@ -21,6 +21,8 @@ public final class Transports {
                 }
                 yield new SshTransport(uri, ssh, options);
             }
+            case "http" -> new HttpTransport(uri, credentials, options);
+            case "https" -> new HttpsTransport(uri, credentials, options);
             case "tcp" -> new TcpTransport(uri, options);
             default -> throw new IllegalArgumentException("Unsupported transport scheme: " + scheme);
         };

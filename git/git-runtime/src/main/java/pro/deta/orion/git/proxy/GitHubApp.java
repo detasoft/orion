@@ -2,6 +2,9 @@ package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubAppCredentials;
+import pro.deta.orion.transport.client.HttpTransport;
+import pro.deta.orion.transport.client.TransportOptions;
+import pro.deta.orion.transport.client.Transports;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pro.deta.orion.git.client.GitClientOptions;
@@ -9,7 +12,6 @@ import pro.deta.orion.keymaterial.OrionKeyMaterial;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -44,14 +46,14 @@ record GitHubApp(long appId, long installationId, String privateKey,
     char[] token(URI api)
             throws IOException, GeneralSecurityException, InterruptedException {
         URI endpoint = api.resolve("/app/installations/" + installationId + "/access_tokens");
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(OPTIONS.readTimeout())
-                .header("Accept", "application/vnd.github+json")
-                .header("Authorization", "Bearer " + jwt())
-                .POST(HttpRequest.BodyPublishers.noBody()).build();
-        try (HttpClient client = HttpClient.newBuilder().connectTimeout(OPTIONS.connectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER).build()) {
-            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        try (HttpTransport http = (HttpTransport) Transports.open(endpoint, Credentials.none(),
+                new TransportOptions(OPTIONS.connectTimeout(), OPTIONS.connectTimeout()))) {
+            HttpRequest request = http.request()
+                    .timeout(OPTIONS.readTimeout())
+                    .header("Accept", "application/vnd.github+json")
+                    .header("Authorization", "Bearer " + jwt())
+                    .POST(HttpRequest.BodyPublishers.noBody()).build();
+            HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
             byte[] body = response.body();
             try {
                 if (response.statusCode() != 201) {
