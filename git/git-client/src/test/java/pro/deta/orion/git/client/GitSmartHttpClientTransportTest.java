@@ -91,6 +91,8 @@ class GitSmartHttpClientTransportTest {
         List<String> authorizations = new CopyOnWriteArrayList<>();
         AtomicReference<byte[]> uploadRequest = new AtomicReference<>();
         AtomicReference<byte[]> receiveRequest = new AtomicReference<>();
+        CountDownLatch packStarted = new CountDownLatch(1);
+        byte[] packBody = new byte[128 * 1024];
         try (TestHttpServer server = TestHttpServer.start(exchange -> {
             authorizations.add(exchange.getRequestMethod() + " "
                     + exchange.getRequestHeaders().getFirst("Authorization"));
@@ -103,15 +105,16 @@ class GitSmartHttpClientTransportTest {
                                 flush(), advertisement));
                 return;
             }
-            byte[] request = exchange.getRequestBody().readAllBytes();
             if (GitClientService.UPLOAD_PACK.command().equals(service)) {
-                uploadRequest.set(request);
+                uploadRequest.set(exchange.getRequestBody().readAllBytes());
                 byte[] pack = "PACKsmart-http".getBytes(StandardCharsets.US_ASCII);
                 respond(exchange, 200,
                         "application/x-git-upload-pack-result",
                         concat(packet("NAK\n"), sideBandPacket(1, pack), flush()));
             } else {
-                receiveRequest.set(request);
+                byte[] prefix = exchange.getRequestBody().readNBytes(32 * 1024);
+                packStarted.countDown();
+                receiveRequest.set(concat(prefix, exchange.getRequestBody().readAllBytes()));
                 respond(exchange, 200,
                         "application/x-git-receive-pack-result",
                         concat(packet("unpack ok\n"),
@@ -141,7 +144,15 @@ class GitSmartHttpClientTransportTest {
                             OLD_ID, NEW_ID, "refs/heads/main")),
                     output -> {
                         output.write("PACK".getBytes(StandardCharsets.US_ASCII));
+                        output.write(packBody);
                         output.flush();
+                        try {
+                            assertThat(packStarted.await(5, TimeUnit.SECONDS))
+                                    .as("server reads pack data before the writer finishes").isTrue();
+                        } catch (InterruptedException error) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException(error);
+                        }
                         output.write("push".getBytes(StandardCharsets.US_ASCII));
                     });
             GitClientResult<GitReceivePackResult> push =
@@ -151,8 +162,9 @@ class GitSmartHttpClientTransportTest {
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
             assertThat(success(push).accepted()).isTrue();
-            assertThat(receiveRequest.get()).endsWith(
-                    "PACKpush".getBytes(StandardCharsets.US_ASCII));
+            assertThat(receiveRequest.get()).endsWith(concat(
+                    "PACK".getBytes(StandardCharsets.US_ASCII), packBody,
+                    "push".getBytes(StandardCharsets.US_ASCII)));
             assertThat(authorizations).containsExactly(
                     "GET Bearer secret1", "POST Bearer secret1", "GET Bearer secret2", "POST Bearer secret2");
             assertThat(tokens).hasValue(2);
