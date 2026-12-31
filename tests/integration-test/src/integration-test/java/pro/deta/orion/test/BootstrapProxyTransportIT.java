@@ -1,5 +1,6 @@
 package pro.deta.orion.test;
 
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.SshCredentials;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
@@ -19,7 +20,6 @@ import pro.deta.orion.event.OrionEventManager;
 import pro.deta.orion.git.client.HostKeyRejectedException;
 import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.id.RefId;
-import pro.deta.orion.git.proxy.RuntimeGitCredentials;
 import pro.deta.orion.keymaterial.KeyMaterialAlgorithm;
 import pro.deta.orion.keymaterial.KeyMaterialConstants;
 import pro.deta.orion.keymaterial.KeyMaterialId;
@@ -116,16 +116,17 @@ class BootstrapProxyTransportIT {
                      tempDir.resolve("cache"), new OrionEventManager(), Map.of());
              GitRepositories repositories = new GitRepositories()) {
             BootstrapConfiguration config = new BootstrapConfiguration();
-            Map<String, String> environment = configureSources(tempDir, config, upstream, "ssh");
+            configureSources(tempDir, config, upstream, "ssh");
             BootstrapSourceConfig source = config.getBootstrap().getConfiguration();
             String url = "proxy://" + source.getLocation();
-            String key = source.getAuth().get("credential");
+            Path keyFile = Path.of(URI.create(source.getAuth().get("credential")));
+            Credentials.Source<char[]> key = () -> Files.readString(keyFile).toCharArray();
             Set<String> hosts = Set.copyOf(source.getAuth().get("knownHosts").lines().toList());
             NativeGitRepository origin = RemoteBootstrapTestSupport.registerInputs(upstream);
             FileTestSupport.initialize(origin, REF);
 
             NativeGitRepository trusted = factory.createProxy(url,
-                    RuntimeGitCredentials.sshKey(environment, key, hosts))
+                    SshCredentials.privateKey(key, hosts))
                     .valueOrFailure("create trusted proxy");
             repositories.register("trusted", trusted);
             trusted.refresh();
@@ -133,7 +134,7 @@ class BootstrapProxyTransportIT {
 
             String other = PublicKeyEntry.toString(
                     KeyPairGenerator.getInstance("RSA").generateKeyPair().getPublic());
-            SshCredentials wrongHost = RuntimeGitCredentials.sshKey(environment, key, Set.of(other));
+            SshCredentials wrongHost = SshCredentials.privateKey(key, Set.of(other));
             NativeGitRepository untrusted = factory.createProxy(url, wrongHost)
                     .valueOrFailure("create untrusted proxy");
             repositories.register("untrusted", untrusted);

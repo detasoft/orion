@@ -1,6 +1,7 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpCredentials;
 import pro.deta.orion.transport.client.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -44,6 +45,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class BootstrapProxyAliasTest {
+    private static final Credentials.Source<char[]> UNREAD = () -> {
+        throw new AssertionError("Unexpected credential lookup");
+    };
     private static final Set<String> KNOWN_HOSTS = Set.of(
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB");
 
@@ -78,12 +82,12 @@ class BootstrapProxyAliasTest {
             repositories.register("local", local);
             assertThat(repositories.find("local").valueOrFailure("find local")).isSameAs(local);
 
-            Credentials credentials = RuntimeGitCredentials.token(environment, "env:GITHUB_TOKEN");
+            Credentials credentials = HttpCredentials.token(UNREAD);
             github = factory.createProxy("proxy://git+https://github.com/octocat/Hello-World.git", credentials)
                     .valueOrFailure("create github");
             repositories.register("github", github);
 
-            Credentials sshKey = RuntimeGitCredentials.sshKey(environment, "env:GIT_SSH_KEY", KNOWN_HOSTS);
+            Credentials sshKey = SshCredentials.privateKey(UNREAD, KNOWN_HOSTS);
             ssh = factory.createProxy("proxy://git+ssh://git@example.org/team/repo.git", sshKey)
                     .valueOrFailure("create ssh");
             repositories.register("ssh", ssh);
@@ -114,26 +118,19 @@ class BootstrapProxyAliasTest {
     }
 
     @Test
-    void sshPasswordRejectsHttps(@TempDir Path root) throws Exception {
-        SshCredentials credentials = RuntimeGitCredentials.sshPassword(Map.of("SSH_PASSWORD", "test-password"),
-                "env:SSH_PASSWORD", KNOWN_HOSTS);
-        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
-            assertThatThrownBy(() -> factory.createProxy("proxy://git+https://example.org/demo.git", credentials))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-    }
-
-    @Test
     void validatesPeerAddressBeforeReadingSecrets(@TempDir Path root) {
         OrionKeyMaterial material = mock(OrionKeyMaterial.class);
         Credentials key = SshCredentials.kms(material, new KeyMaterialId("deploy", 0), KNOWN_HOSTS);
-        Credentials password = RuntimeGitCredentials.sshPassword(Map.of(), "env:MISSING", KNOWN_HOSTS);
-        Credentials token = RuntimeGitCredentials.token(Map.of(), "env:MISSING");
+        Credentials password = SshCredentials.password(UNREAD, KNOWN_HOSTS);
+        Credentials token = HttpCredentials.token(UNREAD);
         String https = "https://example.org/demo.git";
         String ssh = "ssh://git@example.org/demo.git";
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             assertThatThrownBy(() -> factory.create(https, key)).hasMessage("Credentials do not support this address");
-            assertThatThrownBy(() -> factory.create(https, password)).hasMessage("Credentials do not support this address");
+            assertThatThrownBy(() -> factory.create(https, password))
+                    .hasMessage("Credentials do not support this address");
+            assertThatThrownBy(() -> factory.createProxy("proxy://git+" + https, password))
+                    .hasMessage("Credentials do not support this address");
             assertThatThrownBy(() -> factory.create(ssh, token)).hasMessage("Credentials do not support this address");
             assertThat(factory.create(ssh, key).valueOrFailure("SSH peer")).isNotNull();
             verifyNoInteractions(material);
@@ -141,17 +138,25 @@ class BootstrapProxyAliasTest {
     }
 
     @Test
-    void sshRequiresTrustedHostKeys() {
-        Map<String, String> environment = Map.of("SECRET", "test-secret");
-        assertThatThrownBy(() -> RuntimeGitCredentials.sshKey(environment, "env:SECRET", Set.of()))
-                .hasMessage("SSH requires a trusted host key");
-        assertThatThrownBy(() -> RuntimeGitCredentials.sshPassword(environment, "env:SECRET", Set.of()))
-                .hasMessage("SSH requires a trusted host key");
+    void sshRequiresTrustedHostKeys(@TempDir Path root) {
+        String url = "ssh://git@example.org/demo.git";
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of());
+             SshCredentials key = SshCredentials.privateKey(UNREAD, Set.of());
+             SshCredentials password = SshCredentials.password(UNREAD, Set.of())) {
+            assertThatThrownBy(() -> factory.create(url, key)).hasMessage("SSH requires a trusted host key");
+            assertThatThrownBy(() -> factory.createProxy("proxy://git+" + url, password))
+                    .hasMessage("SSH requires a trusted host key");
+        }
     }
 
     @Test
     void resolvesProxyTokenOnlyOnRefresh(@TempDir Path root) {
-        Credentials credentials = RuntimeGitCredentials.token(Map.of(), "env:GITHUB_TOKEN");
+        BootstrapSourceConfig source = configurationSource();
+        source.setLocation("git+https://example.org/demo.git");
+        source.setAuth(Map.of("credentialKind", "token", "credential", "env:GITHUB_TOKEN"));
+        GitUrl remote = GitUrl.parse(URI.create(source.getLocation()), source.selectedRef());
+        Credentials credentials = RuntimeGitCredentials.bootstrap(
+                remote, source, new BootstrapSecretResolver(Map.of()));
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of());
              NativeGitRepository proxy = factory.createProxy("proxy://git+https://example.org/demo.git", credentials)
                      .valueOrFailure("create proxy")) {

@@ -16,23 +16,8 @@ import java.util.Map;
 import java.util.Set;
 
 /** Git credentials whose secrets are read from Orion sources on every connection. */
-public final class RuntimeGitCredentials {
+final class RuntimeGitCredentials {
     private RuntimeGitCredentials() {}
-
-    public static HttpCredentials token(Map<String, String> environment, String reference) {
-        return HttpCredentials.token(new ReferencedSecret(new BootstrapSecretResolver(environment), reference));
-    }
-
-    public static SshCredentials sshKey(Map<String, String> environment, String reference, Set<String> knownHosts) {
-        return SshCredentials.privateKey(
-                new ReferencedSecret(new BootstrapSecretResolver(environment), reference), trustedKeys(knownHosts));
-    }
-
-    public static SshCredentials sshPassword(Map<String, String> environment, String reference,
-            Set<String> knownHosts) {
-        return SshCredentials.password(
-                new ReferencedSecret(new BootstrapSecretResolver(environment), reference), trustedKeys(knownHosts));
-    }
 
     static Credentials bootstrap(GitUrl remote, BootstrapSourceConfig config, BootstrapSecretResolver resolver) {
         URI uri = remote.remoteUri();
@@ -77,12 +62,6 @@ public final class RuntimeGitCredentials {
                     : HttpCredentials.basic(username, secret);
             case PRIVATE_KEY -> SshCredentials.privateKey(secret, knownHosts);
         };
-    }
-
-    private static Set<String> trustedKeys(Set<String> knownHosts) {
-        Set<String> keys = GitProxyBinding.canonicalKnownHosts(knownHosts);
-        if (keys.isEmpty()) throw new IllegalArgumentException("SSH requires a trusted host key");
-        return keys;
     }
 
     /** Compared by resolver identity and reference, never by the secret. */
