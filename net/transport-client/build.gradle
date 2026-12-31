@@ -1,7 +1,7 @@
 dependencies {
     api project(':core:common-runtime')
     api project(':core:key-material')
-    api 'org.apache.sshd:sshd-core'
+    implementation 'org.apache.sshd:sshd-core'
     testImplementation 'org.mockito:mockito-core'
     testImplementation project(':tests:test-support')
 }
