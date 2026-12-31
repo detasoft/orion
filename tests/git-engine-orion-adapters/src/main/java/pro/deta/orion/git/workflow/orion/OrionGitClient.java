@@ -1,11 +1,9 @@
 package pro.deta.orion.git.workflow.orion;
 
 import pro.deta.orion.git.client.GitClientFailure;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.client.GitClientResult;
 import pro.deta.orion.git.client.GitReceivePackResult;
-import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.workflow.GitCapability;
 import pro.deta.orion.git.workflow.GitClient;
@@ -17,15 +15,14 @@ import java.nio.file.Path;
 import java.util.Set;
 
 final class OrionGitClient implements GitClient {
-    private final GitClientOptions options = GitClientOptions.defaults();
-    private final GitClientTransport transport;
+    private final Credentials credentials;
 
     OrionGitClient() {
-        this(new GitTcpClientTransport());
+        this(Credentials.none());
     }
 
-    OrionGitClient(GitClientTransport transport) {
-        this.transport = transport;
+    OrionGitClient(Credentials credentials) {
+        this.credentials = credentials;
     }
 
     @Override
@@ -64,7 +61,7 @@ final class OrionGitClient implements GitClient {
     }
 
     GitClientRepository repository(GitRemoteRepository remote) {
-        return new GitClientRepository(URI.create(remote.uri()), transport, options);
+        return GitClientRepository.open(URI.create(remote.uri()), credentials);
     }
 
     static <T> T requireSuccess(GitClientResult<T> result, String operation) {

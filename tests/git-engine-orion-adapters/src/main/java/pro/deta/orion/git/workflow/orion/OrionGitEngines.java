@@ -1,8 +1,5 @@
 package pro.deta.orion.git.workflow.orion;
 
-import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.workflow.GitCapability;
 import pro.deta.orion.git.workflow.GitClient;
@@ -34,13 +31,8 @@ public final class OrionGitEngines {
         return new OrionGitServer(GitTransportScheme.SSH);
     }
 
-    public static GitClient httpClient() {
-        return new OrionGitClient(new GitSmartHttpClientTransport(Credentials.none(), true));
-    }
-
     public static GitClient sshClient() {
-        return new OrionGitClient(GitClientTransport.forScheme(
-                GitTransportScheme.SSH, OrionGitServer.sshCredentials()));
+        return new OrionGitClient(OrionGitServer.sshCredentials());
     }
 
     private static Set<GitCapability> serverCapabilities() {

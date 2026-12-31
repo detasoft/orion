@@ -47,8 +47,7 @@ class PackVersionInteroperabilityTest {
     @MethodSource("matrix")
     void acceptsV3PushAndServesThePublishedHistory(GitTransportScheme scheme, String reader) throws Exception {
         OrionGitClient sender = (OrionGitClient) switch (scheme) {
-            case GIT -> OrionGitEngines.client();
-            case HTTP -> OrionGitEngines.httpClient();
+            case GIT, HTTP -> OrionGitEngines.client();
             case SSH -> OrionGitEngines.sshClient();
             default -> throw new IllegalArgumentException("Unsupported test transport: " + scheme);
         };

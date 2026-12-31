@@ -6,11 +6,10 @@ import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
-import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.workflow.GitClients;
 import pro.deta.orion.git.workflow.GitRemoteRepository;
@@ -51,8 +50,7 @@ class NonFastForwardPushInteroperabilityTest {
             source.updateRef(MAIN, first);
             String unrelated = commit(replacement, "unrelated");
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
-            GitClientRepository client = new GitClientRepository(URI.create(remote.uri()),
-                    new GitTcpClientTransport(), GitClientOptions.defaults());
+            GitClientRepository client = GitClientRepository.open(URI.create(remote.uri()), Credentials.none());
             source.addRemote("origin", remote);
             source.pushRefs("origin", MAIN + ":" + MAIN, NEXT + ":" + NEXT);
             replacement.addRemote("origin", remote);

@@ -19,7 +19,7 @@ final class GitMatrixDefinition {
             pair("orion", "git", OrionGitEngines::client, GitServers::git),
             pair("jgit", "orion", GitClients::jgit, OrionGitEngines::server),
             pair("git", "orion", GitClients::git, OrionGitEngines::server),
-            pair("orion", "orion-http", OrionGitEngines::httpClient, OrionGitEngines::httpServer),
+            pair("orion", "orion-http", OrionGitEngines::client, OrionGitEngines::httpServer),
             pair("jgit", "orion-http", GitClients::jgit, OrionGitEngines::httpServer),
             pair("git", "orion-http", GitClients::git, OrionGitEngines::httpServer),
             pair("orion", "orion-ssh", OrionGitEngines::sshClient, OrionGitEngines::sshServer),

@@ -1,7 +1,5 @@
 package pro.deta.orion.git.workflow.orion;
 
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.transport.client.Credentials;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
@@ -9,7 +7,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.fileapi.GitFile;
 import pro.deta.orion.git.nativestorage.GitOperationException;
@@ -118,8 +115,7 @@ class GitRepositoryExchangeTest {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             Path upstream = root.resolve("upstream.git");
             initializeBare(upstream);
-            GitRepository client = new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
-                    GitClientOptions.defaults());
+            GitRepository client = GitClientRepository.open(upstream.toUri(), Credentials.none());
             GitRepository proxy = factory.createProxy("proxy://git+" + upstream.toUri())
                     .valueOrFailure("proxy");
             NativeGitRepository work = factory.create("local:work").valueOrFailure("work");
@@ -150,8 +146,7 @@ class GitRepositoryExchangeTest {
                 case LOCAL -> factory.create("local:origin").valueOrFailure("origin");
                 case PROXY -> factory.createProxy("proxy://git+" + upstream.toUri())
                         .valueOrFailure("proxy");
-                case CLIENT -> new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
-                        GitClientOptions.defaults());
+                case CLIENT -> GitClientRepository.open(upstream.toUri(), Credentials.none());
             };
             NativeGitRepository writer = factory.create("local:writer").valueOrFailure("writer");
             NativeGitRepository reader = factory.create("local:reader").valueOrFailure("reader");

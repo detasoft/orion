@@ -5,13 +5,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
-import pro.deta.orion.git.client.GitSmartHttpClientTransport;
-import pro.deta.orion.git.client.GitTcpClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.parser.v2.pack.PackWriter;
 import pro.deta.orion.git.workflow.GitClients;
@@ -56,21 +52,15 @@ class AtomicPushInteroperabilityTest {
             default -> throw new IllegalArgumentException(engine);
         };
         try (GitServer server = selected;
+             Credentials credentials = scheme == SSH ? OrionGitServer.sshCredentials() : Credentials.none();
              GitWorkTree source = GitClients.jgitAllowAllSsh().init(directory.resolve("source"))) {
-            GitClientTransport transport = switch (scheme) {
-                case GIT -> new GitTcpClientTransport();
-                case HTTP -> new GitSmartHttpClientTransport(Credentials.none(), true);
-                case SSH -> GitClientTransport.forScheme(SSH, OrionGitServer.sshCredentials());
-                default -> throw new IllegalArgumentException(scheme.name());
-            };
             String first = commit(source, "first");
             source.updateRef(LEFT, first);
             source.updateRef(RIGHT, first);
             String second = commit(source, "second");
             String third = commit(source, "third");
             GitRemoteRepository remote = server.createRemoteRepository(directory.resolve("server"), "project.git");
-            GitClientRepository client = new GitClientRepository(URI.create(remote.uri()),
-                    transport, GitClientOptions.defaults());
+            GitClientRepository client = GitClientRepository.open(URI.create(remote.uri()), credentials);
             source.addRemote("origin", remote);
             source.pushRefs("origin", MAIN + ":" + MAIN, LEFT + ":" + LEFT, RIGHT + ":" + RIGHT);
             RepositorySnapshot initial = server.snapshot(remote);

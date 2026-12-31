@@ -12,11 +12,13 @@ import pro.deta.orion.transport.client.Credentials;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import static pro.deta.orion.git.client.GitClientService.*;
 import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
@@ -54,6 +56,16 @@ public final class GitClientRepository implements GitRepository {
     @TestOnly
     public <T> GitClientResult<GitUploadPackResult<T>> fetch(GitUploadPackRequest<T> request) {
         return exchange(UPLOAD_PACK, (wire, advertised) -> wire.fetch(advertised, request));
+    }
+
+    @TestOnly
+    public <T> GitClientResult<GitUploadPackResult<T>> fetchRaw(GitUploadPackRequest<T> request) {
+        return exchange(UPLOAD_PACK, (wire, advertised) -> {
+            Set<String> capabilities = new HashSet<>(advertised.capabilities());
+            capabilities.remove("side-band");
+            capabilities.remove("side-band-64k");
+            return wire.fetch(new GitRemoteAdvertisement(capabilities, advertised.refs()), request);
+        });
     }
 
     @TestOnly
