@@ -6,11 +6,9 @@ import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientFailure;
-import pro.deta.orion.git.client.GitClientOptions;
+import pro.deta.orion.git.client.GitClientRepository;
+import pro.deta.orion.git.client.GitClientResult;
 import pro.deta.orion.git.client.GitClientService;
-import pro.deta.orion.git.client.GitClientTransport;
-import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.client.HostKeyRejectedException;
 
 import java.io.IOException;
@@ -18,7 +16,6 @@ import java.net.URI;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.AUTHENTICATION_FAILED;
 import static pro.deta.orion.git.proxy.GitProxyConfiguration.SyncStatus.UNAVAILABLE;
 
@@ -47,16 +44,16 @@ class BootstrapGitProxyExceptionTest {
             server.setKeyPairProvider(new SimpleGeneratorHostKeyProvider());
             server.start();
             URI remote = URI.create("ssh://git@127.0.0.1:" + server.getPort() + "/repo");
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.SSH, null, credentials);
-            GitClientTransportException rejected = catchThrowableOfType(GitClientTransportException.class,
-                    () -> transport.open(GitClientService.UPLOAD_PACK, remote, GitClientOptions.defaults()));
+            GitClientResult<?> discovery = GitClientRepository.open(remote, credentials)
+                    .discover(GitClientService.UPLOAD_PACK);
+            assertThat(discovery).isInstanceOf(GitClientResult.Failed.class);
+            GitClientFailure rejected = ((GitClientResult.Failed<?>) discovery).failure();
             assertThat(rejected.kind()).isEqualTo(GitClientFailure.Kind.VERIFICATION_FAILED);
-            BootstrapGitProxyException exception = new BootstrapGitProxyException("upstream discovery",
-                    new GitClientFailure(rejected.kind(), GitClientFailure.Phase.OPEN,
-                            rejected.retryable(), rejected.getMessage(), rejected));
+            assertThat(rejected.phase()).isEqualTo(GitClientFailure.Phase.OPEN);
+            BootstrapGitProxyException exception = new BootstrapGitProxyException("upstream discovery", rejected);
 
             assertThat(exception.status()).isEqualTo(UNAVAILABLE);
-            assertThat(exception.getCause()).isSameAs(rejected);
+            assertThat(exception.getCause()).isSameAs(rejected.cause());
             assertThat(exception.getCause().getCause())
                     .isInstanceOfSatisfying(HostKeyRejectedException.class, key -> {
                         assertThat(key.host()).isEqualTo("127.0.0.1");
