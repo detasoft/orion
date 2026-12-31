@@ -53,8 +53,8 @@ public interface GitClientTransport {
                             "Credential kind is not supported by the selected Git transport");
                 }
                 credentials.validate(uri);
-                return (scheme == GitTransportScheme.FILE ? new GitFileClientTransport() : new GitTcpClientTransport())
-                        .open(service, uri, options);
+                return (scheme == GitTransportScheme.FILE ? new GitCommandClientTransport(credentials)
+                        : new GitTcpClientTransport()).open(service, uri, options);
             };
             case SSH -> GitSshClientTransport.strictKnownHosts(
                     credentials instanceof SshCredentials ssh ? ssh.knownHosts() : Set.of(), credentials);

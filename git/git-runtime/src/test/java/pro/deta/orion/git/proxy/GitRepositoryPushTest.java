@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitClientTransport;
+import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
@@ -10,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.git.client.GitClientFailure;
 import pro.deta.orion.git.client.GitClientTransportException;
-import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
@@ -48,7 +49,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("success", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, new GitFileClientTransport(), repository);
+        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("orion.xml").write("from proxy".getBytes());
@@ -88,7 +89,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("conflict", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, new GitFileClientTransport(), repository);
+        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
         String localOldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {

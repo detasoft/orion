@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class GitFileClientTransportTest {
+class GitCommandClientTransportTest {
     @TempDir
     private Path tempDir;
 
@@ -33,7 +33,7 @@ class GitFileClientTransportTest {
         }
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                bare.toUri(), new GitFileClientTransport(), GitClientOptions.defaults())
+                bare.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults())
                 .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Success.class);
@@ -47,7 +47,7 @@ class GitFileClientTransportTest {
         Path missing = tempDir.resolve("secret-named-missing.git");
 
         GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                missing.toUri(), new GitFileClientTransport(), GitClientOptions.defaults())
+                missing.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults())
                 .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Failed.class);

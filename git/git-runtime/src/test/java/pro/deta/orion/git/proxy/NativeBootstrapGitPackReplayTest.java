@@ -1,5 +1,7 @@
 package pro.deta.orion.git.proxy;
 
+import pro.deta.orion.git.client.GitTransportScheme;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
@@ -21,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitClientTransportSession;
-import pro.deta.orion.git.client.GitFileClientTransport;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.data.GitObjectType;
@@ -156,7 +157,7 @@ class NativeBootstrapGitPackReplayTest {
 
         try (Git upstream = Git.init().setDirectory(bare.toFile()).setBare(true).call()) {
             assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
-                            new GitFileClientTransport(), GitClientOptions.defaults()), received,
+                            GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults()), received,
                     List.of(RefUpdate.fromWire("refs/heads/main", ZERO, commit)), true).refs())
                     .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
             assertThat(upstream.getRepository().resolve("refs/heads/main").name()).isEqualTo(commit);
@@ -171,7 +172,7 @@ class NativeBootstrapGitPackReplayTest {
 
     private static GitClientTransport recordingTransport(ByteArrayOutputStream sent) {
         return (service, uri, options) -> {
-            GitClientTransportSession delegate = new GitFileClientTransport().open(service, uri, options);
+            GitClientTransportSession delegate = GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()).open(service, uri, options);
             return new GitClientTransportSession() {
                 @Override
                 public BufferedByteInputV2 input() {
