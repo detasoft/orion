@@ -45,6 +45,16 @@ class GitFileClientTransportTest {
     }
 
     @Test
+    void rejectsAnInvalidBareRepositoryWhenGitExitsWithAnError() throws Exception {
+        Path head = Files.writeString(tempDir.resolve("HEAD"), "invalid");
+
+        assertThatThrownBy(() -> GitFileClientTransport.openOrInitialize(tempDir, true))
+                .isInstanceOf(java.io.IOException.class)
+                .hasMessage("Cannot open or initialize local Git repository");
+        assertThat(Files.readString(head)).isEqualTo("invalid");
+    }
+
+    @Test
     void rejectsOrdinaryFilesAndDoesNotCreateWhenDisabled() throws Exception {
         Path directory = tempDir.resolve("ordinary");
         Files.createDirectories(directory);
