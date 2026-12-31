@@ -110,13 +110,22 @@ class MinaSshOperationIT {
     void verifiesCredentialHostKeysBeforeSendingPassword(@TempDir Path root) throws Exception {
         KeyPair host = keyPair();
         char[] resolved = "secret".toCharArray();
+        Set<String> knownHosts = Set.of(PublicKeyEntry.toString(host.getPublic()));
         try (TestSshServer server = TestSshServer.startWithPassword(root, host, keyPair(), "secret");
              SshCredentials wrong = SshCredentials.password("secret".toCharArray(),
                      Set.of(PublicKeyEntry.toString(keyPair().getPublic())));
-             SshCredentials right = SshCredentials.password(() -> resolved,
-                     Set.of(PublicKeyEntry.toString(host.getPublic())))) {
+             SshCredentials pinned = SshCredentials.password(resolved, knownHosts);
+             SshCredentials right = SshCredentials.password(() -> resolved, knownHosts)) {
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(), server.endpoint(), wrong, options()))
+                    .isInstanceOfSatisfying(ProvisioningException.class,
+                            failure -> assertThat(failure.failure()).isEqualTo(ProvisioningFailure.HOST_IDENTITY));
+            assertThat(server.passwordAttempts()).isZero();
+            SshEndpoint endpoint = server.endpoint();
+            SshEndpoint conflicting = new SshEndpoint(
+                    endpoint.host(), endpoint.port(), endpoint.username(), keyPair().getPublic());
+            assertThatThrownBy(() -> MinaSshOperation.open(
+                    TestSshServer.unavailableDecisions(), conflicting, pinned, options()))
                     .isInstanceOfSatisfying(ProvisioningException.class,
                             failure -> assertThat(failure.failure()).isEqualTo(ProvisioningFailure.HOST_IDENTITY));
             assertThat(server.passwordAttempts()).isZero();
