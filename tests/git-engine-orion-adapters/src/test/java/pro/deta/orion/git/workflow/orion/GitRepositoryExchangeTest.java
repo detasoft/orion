@@ -1,5 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
+import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
@@ -114,7 +115,7 @@ class GitRepositoryExchangeTest {
     void selectsPushCommandsFromCurrentUpstreamBeforeCheckingForNoOp(@TempDir Path root) throws Exception {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             Path upstream = root.resolve("upstream.git");
-            GitFileClientTransport.openOrInitialize(upstream, true);
+            initializeBare(upstream);
             GitRepository client = new GitClientRepository(upstream.toUri(), new GitFileClientTransport(),
                     GitClientOptions.defaults());
             GitRepository proxy = factory.createProxy("proxy://git+" + upstream.toUri())
@@ -142,7 +143,7 @@ class GitRepositoryExchangeTest {
     void pushesAndFetchesWithoutOverwritingLocalMain(Peer kind, @TempDir Path root) throws Exception {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             Path upstream = root.resolve("upstream.git");
-            if (kind != Peer.LOCAL) GitFileClientTransport.openOrInitialize(upstream, true);
+            if (kind != Peer.LOCAL) initializeBare(upstream);
             GitRepository peer = switch (kind) {
                 case LOCAL -> factory.create("local:origin").valueOrFailure("origin");
                 case PROXY -> factory.createProxy("proxy://git+" + upstream.toUri())
@@ -171,5 +172,9 @@ class GitRepositoryExchangeTest {
                     .containsEntry(tracking.value(), tip.toHex());
             assertThat(reader.ref(tracking.value()).file("data").read(tip)).containsExactly(2);
         }
+    }
+
+    private static void initializeBare(Path directory) throws Exception {
+        Git.init().setBare(true).setInitialBranch("main").setDirectory(directory.toFile()).call().close();
     }
 }
