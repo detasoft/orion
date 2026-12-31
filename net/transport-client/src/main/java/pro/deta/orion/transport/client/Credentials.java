@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.Objects;
 
 public abstract sealed class Credentials implements AutoCloseable
-        permits Credentials.Anonymous, HttpCredentials, SshCredentials {
+        permits Credentials.Anonymous, HttpCredentials, HttpsCredentials, SshCredentials {
     @FunctionalInterface
     public interface Source<T> {
         // Return a fresh character array for each request. The caller clears it after use.
@@ -78,7 +78,7 @@ public abstract sealed class Credentials implements AutoCloseable
     }
 
     @Override
-    public final synchronized void close() {
+    public synchronized void close() {
         if (source instanceof Owned owned) Arrays.fill(owned.value, '\0');
         closed = true;
     }

@@ -20,12 +20,16 @@ public sealed class HttpTransport implements AutoCloseable permits HttpsTranspor
     private final HttpClient client;
 
     HttpTransport(URI uri, Credentials credentials, Duration connectTimeout) {
+        this(uri, credentials, connectTimeout, HttpClient.newBuilder());
+    }
+
+    HttpTransport(URI uri, Credentials credentials, Duration connectTimeout, HttpClient.Builder builder) {
         if (uri.getHost() == null || uri.getHost().isBlank() || uri.getRawUserInfo() != null) {
             throw new IllegalArgumentException("HTTP URI requires a host and no user information");
         }
         this.uri = uri;
         this.credentials = credentials;
-        this.client = HttpClient.newBuilder()
+        this.client = builder
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
@@ -33,7 +37,9 @@ public sealed class HttpTransport implements AutoCloseable permits HttpsTranspor
 
     /** Returns a request for the bound URI; each call reads the credential secret again. */
     public HttpRequest.Builder request() throws IOException {
-        return credentials instanceof HttpCredentials http ? http.request(uri) : HttpRequest.newBuilder(uri);
+        if (credentials instanceof HttpCredentials http) return http.request(uri);
+        credentials.requireOpen();
+        return HttpRequest.newBuilder(uri);
     }
 
     public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
@@ -52,6 +58,7 @@ public sealed class HttpTransport implements AutoCloseable permits HttpsTranspor
     }
 
     private HttpRequest sameOrigin(HttpRequest request) {
+        credentials.requireOpen();
         URI target = request.uri();
         if (!uri.getScheme().equalsIgnoreCase(target.getScheme())
                 || !uri.getHost().equalsIgnoreCase(target.getHost())

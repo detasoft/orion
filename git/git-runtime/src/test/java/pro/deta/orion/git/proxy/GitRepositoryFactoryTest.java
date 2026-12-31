@@ -1,6 +1,11 @@
 package pro.deta.orion.git.proxy;
 
 import pro.deta.orion.transport.client.GitHubCredentials;
+import pro.deta.orion.transport.client.GitHubAppCredentials;
+import pro.deta.orion.transport.client.HttpCredentials;
+import pro.deta.orion.transport.client.HttpsCredentials;
+import pro.deta.orion.git.client.GitClientException;
+import pro.deta.orion.git.client.GitClientFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;
@@ -12,6 +17,7 @@ import pro.deta.orion.git.parser.v2.id.RefId;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.util.Result;
 
+import javax.net.ssl.SSLContext;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +30,41 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GitRepositoryFactoryTest {
     private final OrionEventManager events = new OrionEventManager();
+
+    @Test
+    void bindsTlsToHttpsAndResolvesTheTokenOnlyDuringExchange() throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        HttpCredentials token = HttpCredentials.token(() -> {
+            reads.incrementAndGet();
+            return new char[0];
+        });
+        HttpsCredentials auth = new HttpsCredentials(SSLContext.getDefault(), token);
+        URI uri = URI.create("https://127.0.0.1:1/repo.git");
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(events)) {
+            assertThatThrownBy(() -> factory.create("http://127.0.0.1:1/repo.git", auth))
+                    .isInstanceOf(IllegalArgumentException.class);
+            GitRepository peer = factory.create(uri.toString(), auth).valueOrFailure("HTTPS");
+            assertThat(reads).hasValue(0);
+            assertThatThrownBy(peer::refs).isInstanceOfSatisfying(GitClientException.class, error ->
+                    assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED));
+            assertThat(reads).hasValue(1);
+        }
+        assertThatThrownBy(() -> auth.validate(uri)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> token.validate(uri)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void keepsGitHubHostRestrictionsWithCustomTls() throws Exception {
+        GitHubAppCredentials app = new GitHubAppCredentials(() -> {
+            throw new AssertionError("Unexpected token request");
+        });
+        try (GitRepositoryFactory factory = new GitRepositoryFactory(events);
+             HttpsCredentials auth = new HttpsCredentials(SSLContext.getDefault(), app)) {
+            assertThatThrownBy(() -> factory.create("https://github.com.example/acme/demo.git", auth))
+                    .isInstanceOf(IllegalArgumentException.class);
+            factory.create("https://github.com/acme/demo.git", auth).valueOrFailure("HTTPS");
+        }
+    }
 
     @Test
     void createsLocalAndGitHubRepositoriesAndClosesTheToken(@TempDir Path root) {

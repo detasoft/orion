@@ -38,7 +38,8 @@ public final class Transports {
     public static HttpTransport http(URI uri, Credentials credentials, Duration timeout) {
         return switch (scheme(uri, credentials)) {
             case "http" -> new HttpTransport(uri, credentials, timeout);
-            case "https" -> new HttpsTransport(uri, credentials, timeout);
+            case "https" -> credentials instanceof HttpsCredentials tls
+                    ? new HttpsTransport(uri, tls, timeout) : new HttpsTransport(uri, credentials, timeout);
             default -> throw new IllegalArgumentException("HTTP requires an http or https URI");
         };
     }
