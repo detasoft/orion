@@ -53,10 +53,14 @@ class GitClientTransportTest {
         try (Credentials http = HttpCredentials.basic("git", unexpected);
              Credentials password = SshCredentials.password(unexpected, Set.of());
              Credentials app = new GitHubAppCredentials(unexpected)) {
-            assertThatThrownBy(() -> http.validate(ssh)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> password.validate(https)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> app.validate(https)).isInstanceOf(IllegalArgumentException.class);
-            app.validate(URI.create("https://github.com/org/repo.git"));
+            assertThatThrownBy(() -> GitClientRepository.open(ssh, http))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> GitClientRepository.open(https, password))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> GitClientRepository.open(https, app))
+                    .isInstanceOf(IllegalArgumentException.class);
+            GitClientRepository.open(ssh, password);
+            GitClientRepository.open(URI.create("https://github.com/org/repo.git"), app);
         }
     }
 
