@@ -15,7 +15,6 @@ import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
 
-import java.net.http.HttpClient;
 import java.util.Set;
 import java.util.Objects;
 
@@ -53,12 +52,9 @@ final class BootstrapGitTransportFactory {
             TransportOperation<T> operation) throws Exception {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(operation, "operation");
-        GitTransportScheme scheme = GitTransportScheme.from(location.remoteUri());
-        boolean http = scheme == GitTransportScheme.HTTP || scheme == GitTransportScheme.HTTPS;
-        try (HttpClient client = http ? HttpClient.newBuilder()
-                .connectTimeout(OPTIONS.connectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER).build() : null) {
-            return operation.run(location, GitClientTransport.forScheme(scheme, client, credentials));
+        try {
+            return operation.run(location, GitClientTransport.forScheme(
+                    GitTransportScheme.from(location.remoteUri()), null, credentials));
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;

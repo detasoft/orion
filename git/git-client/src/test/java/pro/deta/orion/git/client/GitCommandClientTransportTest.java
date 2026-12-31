@@ -31,8 +31,7 @@ class GitCommandClientTransportTest {
             }
         }
 
-        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                bare.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults())
+        GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(bare.toUri(), Credentials.none())
                 .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Success.class);
@@ -45,8 +44,7 @@ class GitCommandClientTransportTest {
     void reportsUnavailableRepositoryWithoutEchoingItsPath() {
         Path missing = tempDir.resolve("secret-named-missing.git");
 
-        GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
-                missing.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults())
+        GitClientResult<GitRemoteAdvertisement> result = GitClientRepository.open(missing.toUri(), Credentials.none())
                 .discover(GitClientService.UPLOAD_PACK);
 
         assertThat(result).isInstanceOf(GitClientResult.Failed.class);

@@ -8,6 +8,8 @@ import pro.deta.orion.lifecycle.state.TestOnly;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import pro.deta.orion.transport.client.Credentials;
+
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,6 +26,20 @@ public final class GitClientRepository implements GitRepository {
     private final URI uri;
     private final GitClientTransport transport;
     private final GitClientOptions options;
+
+    /** Opens the repository at {@code remote} with default options; see {@link #open(URI, Credentials, GitClientOptions)}. */
+    public static GitClientRepository open(URI remote, Credentials credentials) {
+        return open(remote, credentials, GitClientOptions.defaults());
+    }
+
+    /**
+     * Checks the address and credential kind, then selects the transport for the URI scheme. Nothing is sent until
+     * the first exchange, and the credentials stay owned by the caller.
+     */
+    public static GitClientRepository open(URI remote, Credentials credentials, GitClientOptions options) {
+        GitTransportScheme scheme = GitClientTransport.validateRemote(remote, credentials);
+        return new GitClientRepository(remote, GitClientTransport.forScheme(scheme, null, credentials), options);
+    }
 
     public GitClientRepository(URI uri, GitClientTransport transport, GitClientOptions options) {
         this.uri = Objects.requireNonNull(uri);

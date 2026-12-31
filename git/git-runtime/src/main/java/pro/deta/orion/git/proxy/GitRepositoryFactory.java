@@ -6,7 +6,6 @@ import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.bootstrap.config.location.S3Auth;
 import pro.deta.orion.git.s3.S3RepositorySource;
 import pro.deta.orion.event.OrionEventManager;
-import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitClientTransport;
 import pro.deta.orion.git.client.GitTransportScheme;
@@ -145,9 +144,8 @@ public final class GitRepositoryFactory implements AutoCloseable {
         Objects.requireNonNull(credentials, "credentials");
         return operation(() -> {
             URI uri = GitUrl.parseUri(url);
-            GitTransportScheme scheme = requireTrust(uri, credentials);
-            GitRepository peer = new GitClientRepository(uri,
-                    GitClientTransport.forScheme(scheme, null, credentials), GitClientOptions.defaults());
+            GitRepository peer = GitClientRepository.open(uri, credentials);
+            requireHostTrust(uri, credentials);
             owned.add(credentials);
             return new Result.Success<>(peer);
         });
@@ -343,13 +341,17 @@ public final class GitRepositoryFactory implements AutoCloseable {
     }
 
     /** Checks the address and SSH host trust before any secret is read. */
-    private static GitTransportScheme requireTrust(URI uri, Credentials credentials) {
-        GitTransportScheme scheme = GitClientTransport.validateRemote(uri, credentials);
-        if (scheme == GitTransportScheme.SSH && (!(credentials instanceof SshCredentials ssh)
+    private static void requireTrust(URI uri, Credentials credentials) {
+        GitClientTransport.validateRemote(uri, credentials);
+        requireHostTrust(uri, credentials);
+    }
+
+    /** SSH needs a pinned host key; the address and credential kind are already checked. */
+    private static void requireHostTrust(URI uri, Credentials credentials) {
+        if ("ssh".equalsIgnoreCase(uri.getScheme()) && (!(credentials instanceof SshCredentials ssh)
                 || ssh.knownHosts().isEmpty())) {
             throw new IllegalArgumentException("SSH requires a trusted host key");
         }
-        return scheme;
     }
 
     private static void checkFile(BootstrapSource id, GitRef ref, String path, boolean allowMissing) {

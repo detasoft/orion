@@ -53,6 +53,16 @@ class GitSshTransportTest {
     }
 
     @Test
+    void openRejectsAGitHubTokenForAnSshAddressWithoutConnecting() {
+        try (Credentials credentials = new GitHubCredentials("token".toCharArray())) {
+            assertThatThrownBy(() -> GitClientRepository.open(
+                    URI.create("ssh://git@127.0.0.1:1/repository.git"), credentials))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Credentials do not support this address");
+        }
+    }
+
+    @Test
     void rejectsUnknownServerHostKeyWithVerificationFailure(
             @TempDir Path temporaryDirectory) throws Exception {
         TestRepository repository = createRepository(temporaryDirectory);
