@@ -188,7 +188,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         try {
             body.close();
         } catch (IOException ignored) {
-            // The timed-out read reports the failure.
+            // The exchange already timed out or closed.
         }
     }
 
@@ -285,7 +285,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         return new GitClientTransportException(kind, retryable, message, cause);
     }
 
-    private static final class SmartHttpSession implements GitClientTransportSession {
+    private static final class SmartHttpSession implements GitClientTransportSession, BufferedByteOutput {
         private final PipedInputStream requestInput;
         private final PipedOutputStream requestOutput;
         private final HttpRequest post;
@@ -293,8 +293,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         private final InitialRequestService service;
         private final Duration readTimeout;
         private final BufferedByteInputV2 input;
-        private final FinishingOutput output;
-        private InputStream responseBody;
+        private boolean finished;
         private CompletableFuture<HttpResponse<InputStream>> response;
         private boolean closed;
 
@@ -314,7 +313,6 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
             this.readTimeout = readTimeout;
             input = new BufferedByteInputV2(new SwitchingInput(
                     new ByteArrayInputStream(advertisement), this::postResponse));
-            output = new FinishingOutput(requestOutput, this::startPost);
         }
 
         @Override
@@ -324,90 +322,61 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
 
         @Override
         public BufferedByteOutput output() {
-            return output;
+            return this;
+        }
+
+        @Override
+        public void write(ByteBuf buffer) throws IOException {
+            if (finished) throw new IOException("Git Smart HTTP request is already complete");
+            startPost();
+            buffer.getBytes(buffer.readerIndex(), requestOutput, buffer.readableBytes());
+        }
+
+        @Override
+        public void flush() throws IOException {
+            requestOutput.flush();
         }
 
         @Override
         public void finishRequest() throws IOException {
-            output.finish();
+            if (!finished) {
+                startPost();
+                finished = true;
+                requestOutput.close();
+            }
+        }
+
+        private synchronized CompletableFuture<HttpResponse<InputStream>> startPost() throws IOException {
+            if (closed) {
+                throw failure(GitClientFailure.Kind.CANCELLED, true, "Git Smart HTTP session is closed", null);
+            }
+            if (response == null) {
+                response = http.sendAsync(post, HttpResponse.BodyHandlers.ofInputStream());
+            }
+            return response;
         }
 
         private InputStream postResponse() throws IOException {
             HttpResponse<InputStream> completed = awaitResponse(startPost(), readTimeout);
-            rememberResponseBody(completed.body());
             requireSuccessfulResponse(completed, resultType(service));
-            return responseBody;
+            return completed.body();
         }
 
         @Override
         public void close() throws IOException {
             synchronized (this) {
+                if (closed) return;
                 closed = true;
             }
-            cancelPost();
-            IOException failure = null;
-            try {
-                requestOutput.close();
-            } catch (IOException error) {
-                failure = error;
-            }
-            try {
-                requestInput.close();
-            } catch (IOException error) {
-                failure = combine(failure, error);
-            }
-            if (responseBody != null) {
-                try {
-                    responseBody.close();
-                } catch (IOException error) {
-                    failure = combine(failure, error);
-                }
-            }
-            http.close();
-            if (failure != null) {
-                throw failure;
-            }
-        }
-
-        private static IOException combine(IOException first, IOException next) {
-            if (first == null) {
-                return next;
-            }
-            first.addSuppressed(next);
-            return first;
-        }
-
-        private synchronized CompletableFuture<HttpResponse<InputStream>> startPost() {
-            if (response == null) {
-                response = http.sendAsync(post, HttpResponse.BodyHandlers.ofInputStream());
-                response.whenComplete((completed, error) -> {
-                    if (completed != null) {
-                        rememberResponseBody(completed.body());
-                    }
-                });
-            }
-            return response;
-        }
-
-        private synchronized void cancelPost() {
-            if (response != null) {
+            try (http; requestInput; requestOutput) {
+                if (response == null) return;
                 response.cancel(true);
-            }
-        }
-
-        private synchronized void rememberResponseBody(InputStream body) {
-            if (responseBody != null) {
-                return;
-            }
-            if (closed) {
-                try {
-                    body.close();
-                } catch (IOException ignored) {
-                    // The session has already closed; no caller can observe this error.
+                if (!response.isDone()) {
+                    response.thenAccept(completed -> closeQuietly(completed.body()));
+                } else if (!response.isCompletedExceptionally()) {
+                    response.resultNow().body().close();
                 }
-                return;
             }
-            responseBody = body;
         }
     }
 
@@ -450,47 +419,6 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         @Override
         public void close() throws IOException {
             delegate.close();
-        }
-    }
-
-    private static final class FinishingOutput implements BufferedByteOutput {
-        private final PipedOutputStream output;
-        private final Runnable start;
-        private boolean finished;
-        private boolean started;
-
-        private FinishingOutput(PipedOutputStream output, Runnable start) {
-            this.output = output;
-            this.start = start;
-        }
-
-        @Override
-        public void write(ByteBuf buffer) throws IOException {
-            if (finished) {
-                throw new IOException("Git Smart HTTP request is already complete");
-            }
-            start();
-            buffer.getBytes(buffer.readerIndex(), output, buffer.readableBytes());
-        }
-
-        @Override
-        public void flush() throws IOException {
-            output.flush();
-        }
-
-        private void finish() throws IOException {
-            if (!finished) {
-                start();
-                finished = true;
-                output.close();
-            }
-        }
-
-        private void start() {
-            if (!started) {
-                started = true;
-                start.run();
-            }
         }
     }
 }

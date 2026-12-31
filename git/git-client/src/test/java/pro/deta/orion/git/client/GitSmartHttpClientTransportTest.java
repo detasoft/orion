@@ -380,6 +380,20 @@ class GitSmartHttpClientTransportTest {
     }
 
     @Test
+    void refusesToStartPostAfterSessionClose() throws Exception {
+        byte[] body = concat(packet("# service=git-upload-pack\n"), flush());
+        try (KeepAlivePeer peer = new KeepAlivePeer(body)) {
+            GitClientTransportSession session = transport(true).open(
+                    InitialRequestService.UPLOAD_PACK, peer.repositoryUri(), GitClientOptions.defaults());
+            session.close();
+            assertThatThrownBy(session::finishRequest)
+                    .isInstanceOfSatisfying(GitClientTransportException.class, error ->
+                            assertThat(error.kind()).isEqualTo(GitClientFailure.Kind.CANCELLED));
+            peer.awaitClientClose();
+        }
+    }
+
+    @Test
     void closesOwnedClientConnectionWhenDiscoverySessionCloses() throws Exception {
         byte[] body = concat(packet("# service=git-upload-pack\n"), flush(),
                 advertisement(InitialRequestService.UPLOAD_PACK.wireName()));
