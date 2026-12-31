@@ -1,75 +1,46 @@
 package pro.deta.orion.provisioning;
 
-import pro.deta.orion.transport.client.SshCredentials;
-import java.util.concurrent.ExecutionException;
-import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
-import pro.deta.orion.decision.DecisionAction;
-import pro.deta.orion.transport.client.SshConnector;
-import pro.deta.orion.ssh.SshHostKeyDecision;
-import org.apache.sshd.client.SshClient;
-import org.apache.sshd.client.auth.UserAuthFactory;
-import org.apache.sshd.client.auth.password.PasswordIdentityProvider;
-import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
-import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
-import org.apache.sshd.client.channel.ClientChannel;
-import org.apache.sshd.client.channel.ClientChannelEvent;
-import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
-import org.apache.sshd.client.session.ClientSession;
-import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
-import pro.deta.orion.lifecycle.state.TestOnly;
 import pro.deta.orion.decision.ConnectionFailureHandler;
-import pro.deta.orion.decision.DecisionRequiredException;
 import pro.deta.orion.decision.Decision;
+import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.decision.DecisionAnswer;
+import pro.deta.orion.decision.DecisionRequiredException;
+import pro.deta.orion.ssh.SshHostKeyDecision;
+import pro.deta.orion.transport.client.SshCredentials;
+import pro.deta.orion.transport.client.SshSession;
+import pro.deta.orion.transport.client.SshTransport;
+import pro.deta.orion.transport.client.TransportException;
+import pro.deta.orion.transport.client.TransportOptions;
+import pro.deta.orion.transport.client.Transports;
 import pro.deta.orion.util.Result;
-import java.util.Optional;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.PublicKey;
-import java.util.EnumSet;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import java.util.concurrent.ExecutionException;
 
 /**
- * Owns one SSH session and its transport deadlines. Host-key approval closes the failed session before waiting;
+ * Owns one SSH session within the operation deadline. Host-key approval closes the failed session before waiting;
  * confirmation retries connection establishment once with the approved key, without persisting trust.
  * Waiting for a human decision is interruptible and outside the network operation timeout.
  */
 public final class MinaSshOperation implements RemoteCommandExecutor, AutoCloseable {
     private static final int OUTPUT_LIMIT = 16 * 1024;
-    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
-            new WatchdogThreadFactory());
 
-    private final SshClient client;
-    private final ClientSession session;
+    private final SshSession session;
     private final ProvisioningOptions options;
-    private final AtomicBoolean timedOut;
-    private final ScheduledFuture<?> watchdog;
     private boolean closed;
 
-    private MinaSshOperation(
-            SshClient client,
-            ClientSession session,
-            ProvisioningOptions options,
-            AtomicBoolean timedOut,
-            ScheduledFuture<?> watchdog) {
-        this.client = client;
+    private MinaSshOperation(SshSession session, ProvisioningOptions options) {
         this.session = session;
         this.options = options;
-        this.timedOut = timedOut;
-        this.watchdog = watchdog;
     }
 
     public static MinaSshOperation open(
@@ -77,37 +48,10 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             SshEndpoint endpoint,
             SshCredentials credentials,
             ProvisioningOptions options) throws ProvisioningException {
-        return open(failures, endpoint, credentials, options, SshClient::setUpDefaultClient);
-    }
-
-    @TestOnly
-    static MinaSshOperation open(
-            ConnectionFailureHandler failures,
-            SshEndpoint endpoint,
-            SshCredentials credentials,
-            ProvisioningOptions options,
-            Supplier<SshClient> clientFactory) throws ProvisioningException {
         if (endpoint == null || credentials == null || options == null) {
             throw new IllegalArgumentException("SSH operation arguments must not be null");
         }
-        if (clientFactory == null) {
-            throw new IllegalArgumentException("SSH client factory must not be null");
-        }
-        return connect(
-                failures, endpoint,
-                options,
-                clientFactory,
-                credentials.usesPassword() ? List.of(UserAuthPasswordFactory.INSTANCE)
-                        : List.of(UserAuthPublicKeyFactory.INSTANCE),
-                new AuthenticationSetup() {
-                    @Override
-                    public void configure(ClientSession session) throws IOException {
-                        credentials.configure(session);
-                    }
-
-                    @Override
-                    public Set<String> knownHosts() { return credentials.knownHosts(); }
-                }, credentials.knownHosts().isEmpty());
+        return connect(failures, endpoint, credentials, options, credentials.knownHosts().isEmpty());
     }
 
     static MinaSshOperation openWithPassword(
@@ -115,147 +59,82 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             SshEndpoint endpoint,
             BootstrapPassword password,
             ProvisioningOptions options) throws ProvisioningException {
-        return openWithPassword(failures, endpoint, password, options, SshClient::setUpDefaultClient);
-    }
-
-    @TestOnly
-    static MinaSshOperation openWithPassword(
-            ConnectionFailureHandler failures,
-            SshEndpoint endpoint,
-            BootstrapPassword password,
-            ProvisioningOptions options,
-            Supplier<SshClient> clientFactory) throws ProvisioningException {
         if (password == null) {
             throw new IllegalArgumentException("Bootstrap password must not be null");
         }
         try {
-            return password.useOnce(value -> connect(
-                    failures, endpoint,
-                    options,
-                    clientFactory,
-                    List.of(UserAuthPasswordFactory.INSTANCE),
-                    new AuthenticationSetup() {
-                        @Override
-                        public void configure(SshClient client) {
-                            client.setPasswordIdentityProvider(
-                                    PasswordIdentityProvider.wrapPasswords(value));
-                        }
-
-                        @Override
-                        public void clear(SshClient client, ClientSession session) {
-                            if (session != null) {
-                                session.setPasswordIdentityProvider(
-                                        PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-                            }
-                            client.setPasswordIdentityProvider(
-                                    PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-                        }
-                    }, true));
-        } catch (ProvisioningException error) {
-            throw error;
-        } catch (RuntimeException error) {
+            return password.useOnce(value -> {
+                char[] characters = value.toCharArray();
+                try (SshCredentials credentials = SshCredentials.password(characters, Set.of())) {
+                    return connect(failures, endpoint, credentials, options, true);
+                } finally {
+                    Arrays.fill(characters, '\0');
+                }
+            });
+        } catch (ProvisioningException | RuntimeException error) {
             throw error;
         } catch (Exception error) {
             throw new ProvisioningException(
-                    ProvisioningFailure.AUTHENTICATION,
-                    "SSH password authentication failed",
-                    error);
+                    ProvisioningFailure.AUTHENTICATION, "SSH password authentication failed", error);
         }
     }
 
     private static MinaSshOperation connect(
             ConnectionFailureHandler failures,
             SshEndpoint endpoint,
+            SshCredentials credentials,
             ProvisioningOptions options,
-            Supplier<SshClient> clientFactory,
-            List<UserAuthFactory> userAuthFactories,
-            AuthenticationSetup authentication, boolean allowDecision) throws ProvisioningException {
+            boolean allowDecision) throws ProvisioningException {
         if (failures == null || endpoint == null || options == null) {
             throw new IllegalArgumentException("SSH operation arguments must not be null");
         }
-        if (clientFactory == null || authentication == null) {
-            throw new IllegalArgumentException("SSH operation configuration must not be null");
-        }
-        SshClient client = clientFactory.get();
-        AtomicBoolean timedOut = new AtomicBoolean();
-        ClientSession session = null;
-        ScheduledFuture<?> watchdog = null;
+        SshTransport transport = (SshTransport) Transports.open(address(endpoint), credentials,
+                new TransportOptions(options.connectTimeout(), options.authenticationTimeout()));
         try {
-            client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-            client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
-            client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-            client.setUserAuthFactories(userAuthFactories);
-            authentication.configure(client);
-            client.setServerKeyVerifier(new SshConnector.HostKeys((activeSession, address, key) ->
-                    authentication.knownHosts().isEmpty()
-                            ? KeyUtils.compareKeys(endpoint.expectedHostKey(), key)
-                            : authentication.knownHosts().contains(PublicKeyEntry.toString(key))
-                                    && (endpoint.expectedHostKey() == null
-                                    || KeyUtils.compareKeys(endpoint.expectedHostKey(), key))));
-            client.start();
-            watchdog = WATCHDOG.schedule(() -> {
-                timedOut.set(true);
-                client.close(true);
-            }, options.operationTimeout().toMillis(), TimeUnit.MILLISECONDS);
-            session = SshConnector.open(client, endpoint.username(), endpoint.host(), endpoint.port(),
-                    authentication::configure, options.connectTimeout(), options.authenticationTimeout());
-            authentication.clear(client, session);
-            return new MinaSshOperation(client, session, options, timedOut, watchdog);
-        } catch (IOException | RuntimeException error) {
-            if (watchdog != null) {
-                watchdog.cancel(false);
+            return new MinaSshOperation(
+                    transport.connect(endpoint.expectedHostKey(), options.operationTimeout()), options);
+        } catch (TransportException error) {
+            if (error.kind() != TransportException.Kind.HOST_KEY) {
+                ProvisioningFailure failure = switch (error.kind()) {
+                    case TIMEOUT -> ProvisioningFailure.TIMEOUT;
+                    case AUTHENTICATION -> ProvisioningFailure.AUTHENTICATION;
+                    default -> ProvisioningFailure.CONNECTION;
+                };
+                throw new ProvisioningException(failure, message(failure), error);
             }
-            clearAuthentication(authentication, client, session, error);
-            closeAfterFailure(session, client, error);
-            if (timedOut.get() || causedByTimeout(error)
-                    || error instanceof SshConnector.Failure stated && stated.timedOut()) {
-                throw new ProvisioningException(
-                        ProvisioningFailure.TIMEOUT, "SSH provisioning operation timed out", error);
+            ProvisioningException rejected = new ProvisioningException(
+                    ProvisioningFailure.HOST_IDENTITY, "SSH server host key was rejected", error);
+            if (!allowDecision) throw rejected;
+            PublicKey key = error.rejectedHostKey().orElseThrow();
+            try {
+                Decision prepared = SshHostKeyDecision.create(
+                        new HostKeyApproval(endpoint, PublicKeyEntry.toString(key)),
+                        Optional.empty(), endpoint.host(), endpoint.port(), key,
+                        new DecisionAction("Trust this attempt", false, actor -> Result.of(null)))
+                        .valueOrFailure("Could not prepare SSH host key decision");
+                DecisionRequiredException registered = (DecisionRequiredException) failures.handle(
+                        new DecisionRequiredException(prepared, rejected));
+                Result<DecisionAnswer> answer = registered.decision().result().toCompletableFuture().get();
+                if (!(answer instanceof Result.Success<DecisionAnswer> accepted)
+                        || accepted.value().action() != 0) throw rejected;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new ProvisioningException(ProvisioningFailure.HOST_IDENTITY,
+                        "SSH host key confirmation was interrupted", interrupted);
+            } catch (ExecutionException | RuntimeException confirmationFailure) {
+                throw new ProvisioningException(ProvisioningFailure.HOST_IDENTITY,
+                        "SSH host key confirmation failed", confirmationFailure);
             }
-            if (error instanceof SshConnector.Failure stated && stated.stage() == SshConnector.Stage.HOST_KEY) {
-                ProvisioningException rejected = new ProvisioningException(
-                        ProvisioningFailure.HOST_IDENTITY, "SSH server host key was rejected", error);
-                if (!allowDecision) throw rejected;
-                PublicKey key = stated.rejectedKey().orElseThrow();
-                try {
-                    Decision prepared = SshHostKeyDecision.create(
-                            new HostKeyApproval(endpoint, PublicKeyEntry.toString(key)),
-                            Optional.empty(), endpoint.host(), endpoint.port(), key,
-                            new DecisionAction("Trust this attempt", false, actor -> Result.of(null)))
-                            .valueOrFailure("Could not prepare SSH host key decision");
-                    DecisionRequiredException registered = (DecisionRequiredException) failures.handle(
-                            new DecisionRequiredException(prepared, rejected));
-                    Result<DecisionAnswer> answer = registered.decision().result().toCompletableFuture().get();
-                    if (!(answer instanceof Result.Success<DecisionAnswer> accepted)
-                            || accepted.value().action() != 0) throw rejected;
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new ProvisioningException(ProvisioningFailure.HOST_IDENTITY,
-                            "SSH host key confirmation was interrupted", interrupted);
-                } catch (ExecutionException | RuntimeException confirmationFailure) {
-                    throw new ProvisioningException(ProvisioningFailure.HOST_IDENTITY,
-                            "SSH host key confirmation failed", confirmationFailure);
-                }
-                SshEndpoint approved = new SshEndpoint(endpoint.host(), endpoint.port(), endpoint.username(), key);
-                return connect(failures, approved, options, clientFactory, userAuthFactories, authentication, false);
-            }
-            ProvisioningFailure failure = session != null || error instanceof SshConnector.Failure stated
-                    && stated.stage() == SshConnector.Stage.AUTHENTICATE
-                    ? ProvisioningFailure.AUTHENTICATION
-                    : ProvisioningFailure.CONNECTION;
-            throw new ProvisioningException(failure, message(failure), error);
+            SshEndpoint approved = new SshEndpoint(endpoint.host(), endpoint.port(), endpoint.username(), key);
+            return connect(failures, approved, credentials, options, false);
         }
     }
 
-    private static void clearAuthentication(
-            AuthenticationSetup authentication,
-            SshClient client,
-            ClientSession session,
-            Throwable failure) {
+    private static URI address(SshEndpoint endpoint) {
         try {
-            authentication.clear(client, session);
-        } catch (RuntimeException clearError) {
-            failure.addSuppressed(clearError);
+            return new URI("ssh", endpoint.username(), endpoint.host(), endpoint.port(), null, null, null);
+        } catch (URISyntaxException invalid) {
+            throw new IllegalArgumentException("SSH endpoint is invalid", invalid);
         }
     }
 
@@ -269,74 +148,26 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
     public synchronized RemoteCommandResult execute(
             String command,
             InputStream input) throws ProvisioningException {
-        requireOpen();
-        if (command == null || command.isBlank() || command.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Remote command is invalid");
+        if (closed) {
+            throw new ProvisioningException(
+                    ProvisioningFailure.CONNECTION, "SSH provisioning operation is closed");
         }
         if (input == null) {
             throw new IllegalArgumentException("Remote command input must not be null");
         }
         BoundedOutput stdout = new BoundedOutput(OUTPUT_LIMIT);
         BoundedOutput stderr = new BoundedOutput(OUTPUT_LIMIT);
-        try (ClientChannel channel = session.createExecChannel(command)) {
-            channel.setIn(input);
-            channel.setOut(stdout);
-            channel.setErr(stderr);
-            channel.open().verify(options.commandTimeout());
-            Set<ClientChannelEvent> events = channel.waitFor(
-                    EnumSet.of(ClientChannelEvent.CLOSED), options.commandTimeout());
-            if (events.contains(ClientChannelEvent.TIMEOUT)) {
-                channel.close(true);
-                throw timeout();
-            }
-            if (timedOut.get()) {
-                throw timeout();
-            }
-            Integer exitStatus = channel.getExitStatus();
-            if (exitStatus == null) {
-                throw new ProvisioningException(
-                        ProvisioningFailure.REMOTE_COMMAND, "Remote SSH command returned no exit status");
-            }
+        try {
+            int exitStatus = session.execute(command, input, stdout, stderr, options.commandTimeout());
             return new RemoteCommandResult(
                     exitStatus, stdout.bytes(), stderr.bytes(), stdout.truncated(), stderr.truncated());
-        } catch (ProvisioningException error) {
-            throw error;
-        } catch (IOException | RuntimeException error) {
-            if (timedOut.get() || causedByTimeout(error)) {
-                throw timeout(error);
+        } catch (TransportException error) {
+            if (error.kind() == TransportException.Kind.TIMEOUT) {
+                throw new ProvisioningException(
+                        ProvisioningFailure.TIMEOUT, "SSH provisioning operation timed out", error);
             }
             throw new ProvisioningException(
                     ProvisioningFailure.REMOTE_COMMAND, "Remote SSH command failed", error);
-        }
-    }
-
-    private ProvisioningException timeout() {
-        return timeout(null);
-    }
-
-    private ProvisioningException timeout(Throwable cause) {
-        return new ProvisioningException(
-                ProvisioningFailure.TIMEOUT, "SSH provisioning operation timed out", cause);
-    }
-
-    private static boolean causedByTimeout(Throwable error) {
-        Throwable current = error;
-        while (current != null) {
-            if (current instanceof TimeoutException) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
-    }
-
-    private void requireOpen() throws ProvisioningException {
-        if (closed) {
-            throw new ProvisioningException(
-                    ProvisioningFailure.CONNECTION, "SSH provisioning operation is closed");
-        }
-        if (timedOut.get()) {
-            throw timeout();
         }
     }
 
@@ -344,45 +175,18 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
     public synchronized void close() {
         if (!closed) {
             closed = true;
-            watchdog.cancel(false);
-            try {
-                session.close();
-            } catch (IOException ignored) {
-                // The session may already have been closed by the watchdog.
-            } finally {
-                client.stop();
-            }
+            session.close();
         }
     }
 
     private record HostKeyApproval(SshEndpoint endpoint, String key) { }
 
     private static String message(ProvisioningFailure failure) {
-        return failure == ProvisioningFailure.AUTHENTICATION
-                ? "SSH public-key authentication failed"
-                : "SSH connection failed";
-    }
-
-    private static void closeAfterFailure(ClientSession session, SshClient client, Throwable failure) {
-        if (session != null) {
-            try {
-                session.close();
-            } catch (IOException closeError) {
-                failure.addSuppressed(closeError);
-            }
-        }
-        try {
-            client.stop();
-        } catch (RuntimeException closeError) {
-            failure.addSuppressed(closeError);
-        }
-        if (!client.isClosed()) {
-            try {
-                client.close(true);
-            } catch (RuntimeException closeError) {
-                failure.addSuppressed(closeError);
-            }
-        }
+        return switch (failure) {
+            case TIMEOUT -> "SSH provisioning operation timed out";
+            case AUTHENTICATION -> "SSH public-key authentication failed";
+            default -> "SSH connection failed";
+        };
     }
 
     private static final class BoundedOutput extends OutputStream {
@@ -421,28 +225,6 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
 
         private synchronized boolean truncated() {
             return truncated;
-        }
-    }
-
-    private static final class WatchdogThreadFactory implements ThreadFactory {
-        @Override
-        public Thread newThread(Runnable runnable) {
-            Thread thread = new Thread(runnable, "agent-provisioning-watchdog");
-            thread.setDaemon(true);
-            return thread;
-        }
-    }
-
-    private interface AuthenticationSetup {
-        default void configure(SshClient client) {
-        }
-
-        default Set<String> knownHosts() { return Set.of(); }
-
-        default void configure(ClientSession session) throws IOException {
-        }
-
-        default void clear(SshClient client, ClientSession session) {
         }
     }
 }

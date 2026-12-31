@@ -3,7 +3,6 @@ package pro.deta.orion.provisioning;
 import pro.deta.orion.transport.client.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.apache.sshd.client.SshClient;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.DecisionAnswer;
 import pro.deta.orion.decision.DecisionRegistry;
@@ -17,7 +16,6 @@ import java.time.Duration;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,26 +42,19 @@ class MinaSshDecisionTest {
              DecisionRegistry registry = new DecisionRegistry(4, Runnable::run, (actor, scope) -> true)) {
             ConnectionFailureHandler handler = new ConnectionFailureHandler(registry);
             SshEndpoint endpoint = new SshEndpoint("127.0.0.1", server.endpoint().port(), "orion", passwordAuthentication ? null : keyPair().getPublic());
-            AtomicReference<SshClient> firstClient = new AtomicReference<>();
             Future<String> connection = executor.submit(() -> {
                 try (BootstrapPassword password = BootstrapPassword.copyAndClear("secret".toCharArray());
                      MinaSshOperation operation = passwordAuthentication
-                             ? MinaSshOperation.openWithPassword(handler, endpoint, password, options(), () -> {
-                                 SshClient created = SshClient.setUpDefaultClient();
-                                 firstClient.compareAndSet(null, created);
-                                 return created;
-                             })
-                             : MinaSshOperation.open(handler, endpoint, SshCredentials.keyPair(client, Set.of()), options(), () -> {
-                                 SshClient created = SshClient.setUpDefaultClient();
-                                 firstClient.compareAndSet(null, created);
-                                 return created;
-                             })) {
+                             ? MinaSshOperation.openWithPassword(handler, endpoint, password, options())
+                             : MinaSshOperation.open(handler, endpoint, SshCredentials.keyPair(client, Set.of()), options())) {
                     return operation.execute("printf resumed", new byte[0]).stdoutText();
                 }
             });
             DecisionRequest request = awaitDecision(registry, connection);
             assertThat(connection).isNotDone();
-            assertThat(firstClient.get().isClosed()).isTrue();
+            long closedBy = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (server.hasActiveSessions() && System.nanoTime() < closedBy) Thread.sleep(10);
+            assertThat(server.hasActiveSessions()).isFalse();
             assertThat(server.commands()).isEmpty();
             registry.decide(request.id(), new DecisionAnswer(0, ADMIN)).valueOrFailure("approve");
             assertThat(connection.get(10, TimeUnit.SECONDS)).isEqualTo("resumed");

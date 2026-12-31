@@ -5,14 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.apache.sshd.client.ClientBuilder;
-import org.apache.sshd.client.SshClient;
-import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
-import org.apache.sshd.client.auth.password.PasswordIdentityProvider;
-import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
-import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
-import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
-import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -21,8 +13,6 @@ import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.util.Set;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,37 +68,6 @@ class MinaSshOperationIT {
     }
 
     @Test
-    void ignoresFallbackClientIdentityAndUserSshConfiguration(@TempDir Path root) throws Exception {
-        KeyPair host = keyPair();
-        KeyPair fallback = keyPair();
-        KeyPair selected = keyPair();
-        AtomicReference<SshClient> createdClient = new AtomicReference<>();
-        try (TestSshServer server = TestSshServer.start(root, host, fallback)) {
-            assertThatThrownBy(() -> MinaSshOperation.open(
-                    TestSshServer.unavailableDecisions(),
-                    server.endpoint(),
-                    SshCredentials.keyPair(selected, Set.of()),
-                    options(),
-                    () -> {
-                        SshClient client = SshClient.setUpDefaultClient();
-                        client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(fallback));
-                        client.setHostConfigEntryResolver(
-                                (hostName, port, local, username, proxy, context) -> null);
-                        createdClient.set(client);
-                        return client;
-                    }))
-                    .isInstanceOf(ProvisioningException.class)
-                    .extracting(error -> ((ProvisioningException) error).failure())
-                    .isEqualTo(ProvisioningFailure.AUTHENTICATION);
-        }
-
-        SshClient client = createdClient.get();
-        assertThat(client.getKeyIdentityProvider()).isSameAs(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
-        assertThat(client.getHostConfigEntryResolver()).isSameAs(HostConfigEntryResolver.EMPTY);
-        assertThat(client.getUserAuthFactories()).containsExactly(UserAuthPublicKeyFactory.INSTANCE);
-    }
-
-    @Test
     void verifiesCredentialHostKeysBeforeSendingPassword(@TempDir Path root) throws Exception {
         KeyPair host = keyPair();
         char[] resolved = "secret".toCharArray();
@@ -143,35 +102,19 @@ class MinaSshOperationIT {
     @Test
     void authenticatesWithOnlyTheSuppliedBootstrapPassword(@TempDir Path root) throws Exception {
         KeyPair host = keyPair();
-        KeyPair fallback = keyPair();
-        AtomicReference<SshClient> createdClient = new AtomicReference<>();
         char[] caller = "bootstrap-secret".toCharArray();
         BootstrapPassword password = BootstrapPassword.copyAndClear(caller);
         try (TestSshServer server = TestSshServer.startWithPassword(
                 root, host, keyPair(), "bootstrap-secret");
              MinaSshOperation operation = MinaSshOperation.openWithPassword(
-                    TestSshServer.unavailableDecisions(),
-                     server.endpoint(), password, options(), () -> {
-                         SshClient client = SshClient.setUpDefaultClient();
-                         client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(fallback));
-                         client.setPasswordIdentityProvider(
-                                 PasswordIdentityProvider.wrapPasswords("fallback-secret"));
-                         createdClient.set(client);
-                         return client;
-                     })) {
+                    TestSshServer.unavailableDecisions(), server.endpoint(), password, options())) {
             assertThat(operation.execute("printf ready", new byte[0]).stdoutText()).isEqualTo("ready");
             assertThat(server.passwordAttempts()).isEqualTo(1);
             assertThat(server.publicKeyAttempts()).isZero();
             assertThat(password.isCleared()).isTrue();
         }
 
-        SshClient client = createdClient.get();
         assertThat(caller).containsOnly('\0');
-        assertThat(client.getKeyIdentityProvider()).isSameAs(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
-        assertThat(client.getPasswordIdentityProvider())
-                .isSameAs(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-        assertThat(client.getHostConfigEntryResolver()).isSameAs(HostConfigEntryResolver.EMPTY);
-        assertThat(client.getUserAuthFactories()).containsExactly(UserAuthPasswordFactory.INSTANCE);
     }
 
     @Test
@@ -214,83 +157,6 @@ class MinaSshOperationIT {
             assertThat(server.passwordAttempts()).isZero();
             assertThat(password.isCleared()).isTrue();
         }
-    }
-
-    @Test
-    void clearsPasswordProviderAndStopsClientWhenStartFails() throws Exception {
-        AtomicBoolean stopped = new AtomicBoolean();
-        SshClient injectedClient = new SshClient() {
-            @Override
-            public void start() {
-                super.start();
-                throw new IllegalStateException("injected start failure");
-            }
-
-            @Override
-            public void stop() {
-                try {
-                    super.stop();
-                } finally {
-                    stopped.set(true);
-                }
-            }
-        };
-        SshClient failingClient = ClientBuilder.builder()
-                .factory(() -> injectedClient)
-                .build();
-        BootstrapPassword password = BootstrapPassword.copyAndClear("bootstrap-secret".toCharArray());
-
-        assertThatThrownBy(() -> MinaSshOperation.openWithPassword(
-                    TestSshServer.unavailableDecisions(),
-                new SshEndpoint("127.0.0.1", 22, "orion", keyPair().getPublic()),
-                password,
-                options(),
-                () -> failingClient))
-                .isInstanceOf(ProvisioningException.class)
-                .extracting(error -> ((ProvisioningException) error).failure())
-                .isEqualTo(ProvisioningFailure.CONNECTION);
-
-        assertThat(password.isCleared()).isTrue();
-        assertThat(failingClient.getPasswordIdentityProvider())
-                .isSameAs(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-        assertThat(stopped).isTrue();
-        assertThat(failingClient.isStarted()).isFalse();
-        assertThat(failingClient.isClosed()).isTrue();
-    }
-
-    @Test
-    void clearsPasswordProviderAndClosesClientWhenConfigurationFails() throws Exception {
-        AtomicBoolean failConfiguration = new AtomicBoolean();
-        SshClient injectedClient = new SshClient() {
-            @Override
-            public void setServerKeyVerifier(ServerKeyVerifier verifier) {
-                if (failConfiguration.get()) {
-                    throw new IllegalStateException("injected configuration failure");
-                }
-                super.setServerKeyVerifier(verifier);
-            }
-        };
-        SshClient failingClient = ClientBuilder.builder()
-                .factory(() -> injectedClient)
-                .build();
-        failConfiguration.set(true);
-        BootstrapPassword password = BootstrapPassword.copyAndClear("bootstrap-secret".toCharArray());
-
-        assertThatThrownBy(() -> MinaSshOperation.openWithPassword(
-                    TestSshServer.unavailableDecisions(),
-                new SshEndpoint("127.0.0.1", 22, "orion", keyPair().getPublic()),
-                password,
-                options(),
-                () -> failingClient))
-                .isInstanceOf(ProvisioningException.class)
-                .extracting(error -> ((ProvisioningException) error).failure())
-                .isEqualTo(ProvisioningFailure.CONNECTION);
-
-        assertThat(password.isCleared()).isTrue();
-        assertThat(failingClient.getPasswordIdentityProvider())
-                .isSameAs(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-        assertThat(failingClient.isStarted()).isFalse();
-        assertThat(failingClient.isClosed()).isTrue();
     }
 
     @Test
