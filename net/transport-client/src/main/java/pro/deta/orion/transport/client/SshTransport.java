@@ -206,18 +206,32 @@ public final class SshTransport implements CommandTransport {
             this.expired = expired;
         }
 
+        private static long remainingMillis(long deadline) {
+            return Math.ceilDiv(deadline - System.nanoTime(), 1_000_000L);
+        }
+
         @Override
         public synchronized int execute(String command, InputStream in, OutputStream out, OutputStream err,
                                         Duration timeout) throws TransportException {
             if (command == null || command.isBlank() || command.indexOf('\0') >= 0) {
                 throw new IllegalArgumentException("Remote command is invalid");
             }
+            long deadline = System.nanoTime() + timeout.toNanos();
             try (ClientChannel channel = session.createExecChannel(command)) {
                 channel.setIn(in);
                 channel.setOut(out);
                 channel.setErr(err);
-                channel.open().verify(timeout);
-                if (channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), timeout).contains(ClientChannelEvent.TIMEOUT)) {
+                OpenFuture open = channel.open();
+                long remaining = remainingMillis(deadline);
+                if (remaining <= 0 || !open.await(remaining)) {
+                    open.cancel();
+                    channel.close(true);
+                    throw new TransportException(TransportException.Kind.TIMEOUT, "SSH channel open timed out", null);
+                }
+                open.verify();
+                remaining = remainingMillis(deadline);
+                if (remaining <= 0 || channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), remaining)
+                        .contains(ClientChannelEvent.TIMEOUT)) {
                     channel.close(true);
                     throw new TransportException(TransportException.Kind.TIMEOUT, "Remote SSH command timed out", null);
                 }

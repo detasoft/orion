@@ -2,6 +2,8 @@ package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.channel.Channel;
+import org.apache.sshd.common.channel.ChannelListener;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.util.io.PathUtils;
@@ -26,11 +28,12 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
 import java.time.Duration;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,6 +157,41 @@ class SshTransportTest {
         assertThatThrownBy(() -> transport.connect(other, Duration.ofSeconds(10)))
                 .isInstanceOfSatisfying(TransportException.class,
                         error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.HOST_KEY));
+    }
+
+    @Test
+    void timesOutWhileOpeningTheChannel() throws Exception {
+        delayChannelOpen();
+        assertCommandTimeout(Duration.ofMillis(80));
+    }
+
+    @Test
+    void sharesOneTimeoutBetweenChannelOpenAndCommandCompletion() throws Exception {
+        delayChannelOpen();
+        server.setCommandFactory((channel, command) -> {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300));
+            return new EchoCommand(command);
+        });
+        assertCommandTimeout(Duration.ofMillis(450));
+    }
+
+    private void delayChannelOpen() {
+        server.addChannelListener(new ChannelListener() {
+            @Override
+            public void channelInitialized(Channel channel) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300));
+            }
+        });
+    }
+
+    private void assertCommandTimeout(Duration timeout) throws Exception {
+        try (SshSession session = sshTransport(Set.of(PublicKeyEntry.toString(hostKey)))
+                .connect(null, Duration.ofSeconds(5))) {
+            assertThatThrownBy(() -> session.execute("echo", InputStream.nullInputStream(),
+                    OutputStream.nullOutputStream(), OutputStream.nullOutputStream(), timeout))
+                    .isInstanceOfSatisfying(TransportException.class,
+                            error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.TIMEOUT));
+        }
     }
 
     @Test
