@@ -32,8 +32,8 @@ final class GitCommandClientTransport implements GitClientTransport {
             GitClientOptions options) throws GitClientTransportException {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
-        String repository = repository(remoteUri);
         GitClientTransport.checkCredentials(remoteUri, credentials);
+        String repository = repository(remoteUri);
         CommandTransport transport;
         try {
             transport = (CommandTransport) Transports.open(remoteUri, credentials,

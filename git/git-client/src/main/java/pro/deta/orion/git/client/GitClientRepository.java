@@ -49,11 +49,10 @@ public final class GitClientRepository implements GitRepository {
                     GitSmartHttpClientTransport.validate(remote, allowHttp);
                     yield new GitSmartHttpClientTransport(credentials, allowHttp);
                 }
-                case FILE, GIT -> (service, uri, settings) -> {
+                case FILE -> new GitCommandClientTransport(credentials);
+                case GIT -> (service, uri, settings) -> {
                     credentials.validate(uri);
-                    GitClientTransport client = scheme == GitTransportScheme.FILE
-                            ? new GitCommandClientTransport(credentials) : new GitTcpClientTransport();
-                    return client.open(service, uri, settings);
+                    return new GitTcpClientTransport().open(service, uri, settings);
                 };
             };
             return new GitClientRepository(remote, transport, options);
