@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import pro.deta.orion.git.client.GitClientExchanges;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
@@ -124,6 +125,6 @@ class AtomicPushInteroperabilityTest {
                 pack.finish();
             }
         }, atomic);
-        return OrionGitClient.requireSuccess(client.push(request), "atomic receive-pack");
+        return OrionGitClient.requireSuccess(GitClientExchanges.push(client, request), "atomic receive-pack");
     }
 }

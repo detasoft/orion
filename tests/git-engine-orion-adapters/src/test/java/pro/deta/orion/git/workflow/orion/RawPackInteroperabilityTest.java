@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
+import pro.deta.orion.git.client.GitClientExchanges;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitUploadPackRequest;
@@ -86,7 +87,7 @@ class RawPackInteroperabilityTest {
             GitUploadPackRequest<PackMetadata> request = new GitUploadPackRequest<>(
                     List.of(want), haves, pack::ingest, ignored -> { });
             GitUploadPackResult<PackMetadata> result =
-                    OrionGitClient.requireSuccess(client.fetchRaw(request), "raw fetch");
+                    OrionGitClient.requireSuccess(GitClientExchanges.fetchRaw(client, request), "raw fetch");
             assertThat(result.advertisement().capabilities()).contains("multi_ack_detailed")
                     .doesNotContain("side-band", "side-band-64k");
             assertThat(result.packBytes()).isPositive();

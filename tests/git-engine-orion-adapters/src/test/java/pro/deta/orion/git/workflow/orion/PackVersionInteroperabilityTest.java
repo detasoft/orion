@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import pro.deta.orion.git.client.GitClientExchanges;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitTransportScheme;
 import pro.deta.orion.git.workflow.GitClient;
@@ -72,7 +73,7 @@ class PackVersionInteroperabilityTest {
                     new GitReceivePackRequest.Command("0".repeat(40), source.head(), "refs/heads/main")),
                     output -> output.write(pack));
             OrionGitClient.requireAccepted(OrionGitClient.requireSuccess(
-                    sender.repository(remote).push(request), "pack v3 push"));
+                    GitClientExchanges.push(sender.repository(remote), request), "pack v3 push"));
             assertThat(expected.difference(server.snapshot(remote))).isNull();
             try (GitWorkTree clone = consumer.clone(remote, directory.resolve("clone"))) {
                 assertThat(expected.difference(clone.snapshot())).isNull();

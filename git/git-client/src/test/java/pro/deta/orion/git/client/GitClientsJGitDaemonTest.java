@@ -20,6 +20,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
+import static pro.deta.orion.git.client.GitClientExchanges.fetch;
+import static pro.deta.orion.git.client.GitClientExchanges.push;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GitClientsJGitDaemonTest {
@@ -38,7 +40,7 @@ class GitClientsJGitDaemonTest {
 
             GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.GIT, Credentials.none());
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitClientRepository(repositoryUri, transport, options).fetch(
+                    fetch(new GitClientRepository(repositoryUri, transport, options),
                             GitUploadPackRequest.of(
                                     testRepository.commitId(),
                                     input -> {
@@ -53,7 +55,7 @@ class GitClientsJGitDaemonTest {
             ObjectId createdCommit = commit(testRepository.sourcePath(),
                     "Create branch through receive-pack\n");
             GitClientResult<GitReceivePackResult> createPush =
-                    new GitClientRepository(repositoryUri, transport, options).push(receiveRequest(
+                    push(new GitClientRepository(repositoryUri, transport, options), receiveRequest(
                                     GitClientValidation.NULL_ID,
                                     createdCommit.name(),
                                     "refs/heads/pushed-with-pack",
@@ -73,7 +75,7 @@ class GitClientsJGitDaemonTest {
                     "refs/heads/pushed-with-pack",
                     pack(testRepository.sourcePath(), updatedCommit, createdCommit));
             GitClientResult<GitReceivePackResult> push =
-                    new GitClientRepository(repositoryUri, transport, options).push(updateBranch);
+                    push(new GitClientRepository(repositoryUri, transport, options), updateBranch);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
             assertThat(success(push).accepted()).isTrue();

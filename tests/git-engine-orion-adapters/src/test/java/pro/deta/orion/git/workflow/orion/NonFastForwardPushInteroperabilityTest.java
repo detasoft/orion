@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.git.client.GitClientExchanges;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.git.client.GitReceivePackRequest;
 import pro.deta.orion.git.client.GitReceivePackResult;
@@ -111,6 +112,6 @@ class NonFastForwardPushInteroperabilityTest {
                         pack.finish();
                     }
                 });
-        return OrionGitClient.requireSuccess(client.push(request), "receive-pack");
+        return OrionGitClient.requireSuccess(GitClientExchanges.push(client, request), "receive-pack");
     }
 }

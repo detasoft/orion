@@ -35,6 +35,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 
+import static pro.deta.orion.git.client.GitClientExchanges.fetch;
+import static pro.deta.orion.git.client.GitClientExchanges.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -249,8 +251,7 @@ class GitSshTransportTest {
             GitClientTransport transport = server.transport("password");
 
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .fetch(
+                    fetch(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             GitUploadPackRequest.of(
                                     repository.commitId(),
                                     input -> {
@@ -267,8 +268,7 @@ class GitSshTransportTest {
                             "refs/heads/delete-me")),
                     output -> { });
             GitClientResult<GitReceivePackResult> push =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .push(
+                    push(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             delete);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);

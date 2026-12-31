@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import static pro.deta.orion.git.client.GitClientExchanges.fetch;
+import static pro.deta.orion.git.client.GitClientExchanges.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -116,9 +118,8 @@ class GitBlockingClientsTest {
             return "parsed";
         }, progress::add);
 
-        GitUploadPackResult<String> result = success(new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .fetch(request));
+        GitUploadPackResult<String> result = success(fetch(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request));
 
         assertThat(result.pack()).isEqualTo("parsed");
         assertThat(result.packBytes()).isEqualTo(3);
@@ -137,9 +138,9 @@ class GitBlockingClientsTest {
         };
         RecordingTransport transport = new RecordingTransport(concat(advertisement("side-band"),
                 packet("NAK\n"), sideBandPacket(1, new byte[]{1, 2, 3}), tail));
-        GitClientResult<GitUploadPackResult<byte[]>> result = new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .fetch(GitUploadPackRequest.of(OLD_ID, input -> input.readBytes(3)));
+        GitClientResult<GitUploadPackResult<byte[]>> result = fetch(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()),
+                GitUploadPackRequest.of(OLD_ID, input -> input.readBytes(3)));
 
         assertThat(failure(result).kind()).isEqualTo(kind);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.PACK_TRANSFER);
@@ -155,9 +156,9 @@ class GitBlockingClientsTest {
         GitClientOptions defaults = GitClientOptions.defaults();
         GitClientOptions options = new GitClientOptions(defaults.connectTimeout(), defaults.readTimeout(),
                 defaults.writeTimeout(), defaults.operationTimeout(), 3);
-        GitClientResult<GitUploadPackResult<byte[]>> result = new GitClientRepository(
-                REMOTE, transport, options)
-                .fetch(GitUploadPackRequest.of(OLD_ID, input -> input.newInputStream().readAllBytes()));
+        GitClientResult<GitUploadPackResult<byte[]>> result = fetch(new GitClientRepository(
+                REMOTE, transport, options),
+                GitUploadPackRequest.of(OLD_ID, input -> input.newInputStream().readAllBytes()));
 
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.PACK_SIZE_LIMIT_EXCEEDED);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.PACK_TRANSFER);
@@ -168,9 +169,9 @@ class GitBlockingClientsTest {
     void closesTransportWhenThePackReaderFails() {
         IOException error = new IOException("reader failure");
         RecordingTransport transport = new RecordingTransport(concat(advertisement(""), packet("NAK\n")));
-        GitClientResult<GitUploadPackResult<Object>> result = new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .fetch(GitUploadPackRequest.of(OLD_ID, input -> { throw error; }));
+        GitClientResult<GitUploadPackResult<Object>> result = fetch(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()),
+                GitUploadPackRequest.of(OLD_ID, input -> { throw error; }));
         assertThat(failure(result).cause()).isSameAs(error);
         assertThat(transport.session.closed).isTrue();
     }
@@ -201,7 +202,7 @@ class GitBlockingClientsTest {
                 progress::add);
 
         GitClientResult<GitUploadPackResult<Long>> result =
-                new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).fetch(request);
+                fetch(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         GitUploadPackResult<Long> value = success(result);
         assertThat(value.packBytes()).isEqualTo(70_000);
@@ -236,7 +237,7 @@ class GitBlockingClientsTest {
                 ignored -> { });
 
         GitClientResult<GitUploadPackResult<Long>> result =
-                new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).fetch(request);
+                fetch(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(success(result).packBytes()).isEqualTo(packBytes.length);
         assertThat(pack.toByteArray()).isEqualTo(packBytes);
@@ -257,9 +258,8 @@ class GitBlockingClientsTest {
         ByteArrayOutputStream pack = new ByteArrayOutputStream();
         GitUploadPackRequest<Long> request = new GitUploadPackRequest<>(List.of(OLD_ID), List.of(NEW_ID),
                 input -> input.newInputStream().transferTo(pack), ignored -> { });
-        GitClientResult<GitUploadPackResult<Long>> result = new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .fetch(request);
+        GitClientResult<GitUploadPackResult<Long>> result = fetch(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request);
         assertThat(success(result).packBytes()).isEqualTo(packBytes.length);
         assertThat(pack.toByteArray()).isEqualTo(packBytes);
         assertThat(transport.session.output.ascii()).contains(" multi_ack_detailed\n").doesNotContain("side-band");
@@ -276,9 +276,8 @@ class GitBlockingClientsTest {
             GitUploadPackRequest<Long> request = GitUploadPackRequest.of(
                     OLD_ID, input -> input.newInputStream().transferTo(pack));
 
-            GitClientResult<GitUploadPackResult<Long>> result = new GitClientRepository(
-                    REMOTE, transport, GitClientOptions.defaults())
-                    .fetch(request);
+            GitClientResult<GitUploadPackResult<Long>> result = fetch(new GitClientRepository(
+                    REMOTE, transport, GitClientOptions.defaults()), request);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
             assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.NEGOTIATION);
@@ -294,9 +293,8 @@ class GitBlockingClientsTest {
         ByteArrayOutputStream pack = new ByteArrayOutputStream();
         GitUploadPackRequest<Long> request = new GitUploadPackRequest<>(List.of(OLD_ID), List.of(NEW_ID),
                 input -> input.newInputStream().transferTo(pack), ignored -> { });
-        GitClientResult<GitUploadPackResult<Long>> result = new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .fetch(request);
+        GitClientResult<GitUploadPackResult<Long>> result = fetch(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request);
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.UNEXPECTED_END_OF_STREAM);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.NEGOTIATION);
         assertThat(pack.size()).isZero();
@@ -329,7 +327,7 @@ class GitBlockingClientsTest {
                 input -> input.newInputStream().transferTo(java.io.OutputStream.nullOutputStream()));
 
         GitClientResult<GitUploadPackResult<Long>> result =
-                new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).fetch(request);
+                fetch(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.UNEXPECTED_END_OF_STREAM);
@@ -444,7 +442,7 @@ class GitBlockingClientsTest {
                 output -> output.write(pack));
 
         GitClientResult<GitReceivePackResult> result =
-                new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+                push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         GitReceivePackResult value = success(result);
         assertThat(value.accepted()).isFalse();
@@ -471,9 +469,8 @@ class GitBlockingClientsTest {
                 new GitReceivePackRequest.Command(OLD_ID, GitClientValidation.NULL_ID, tag)),
                 output -> output.write("PACK".getBytes(StandardCharsets.US_ASCII)), true);
 
-        GitReceivePackResult result = success(new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .push(request));
+        GitReceivePackResult result = success(push(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request));
 
         assertThat(result.accepted()).isTrue();
         assertThat(transport.session.output.ascii()).endsWith("0000");
@@ -499,7 +496,7 @@ class GitBlockingClientsTest {
                 packet("unpack ok\n"), packet("ok " + ref + "\n"), flush()));
         GitReceivePackRequest request = new GitReceivePackRequest(
                 List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, ref)), output -> {});
-        assertThat(success(new GitClientRepository(REMOTE, push, GitClientOptions.defaults()).push(request))
+        assertThat(success(push(new GitClientRepository(REMOTE, push, GitClientOptions.defaults()), request))
                 .accepted()).isTrue();
     }
 
@@ -543,9 +540,8 @@ class GitBlockingClientsTest {
                 sideBand ? concat(sideBandPacket(1, report), flush()) : report));
         GitReceivePackRequest request = new GitReceivePackRequest(
                 List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, ref)), output -> { }, false);
-        GitReceivePackResult result = success(new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .push(request));
+        GitReceivePackResult result = success(push(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request));
         assertThat(result.accepted()).isTrue();
         assertThat(result.refs()).containsExactly(new GitReceivePackResult.RefStatus(ref, true, ""));
         assertThat(new String(transport.session.output.bytes(), StandardCharsets.UTF_8))
@@ -564,9 +560,8 @@ class GitBlockingClientsTest {
                     List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                     output -> { });
 
-            GitClientResult<GitReceivePackResult> result = new GitClientRepository(
-                    REMOTE, transport, GitClientOptions.defaults())
-                    .push(request);
+            GitClientResult<GitReceivePackResult> result = push(new GitClientRepository(
+                    REMOTE, transport, GitClientOptions.defaults()), request);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
             assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.REPORT_STATUS);
@@ -596,9 +591,8 @@ class GitBlockingClientsTest {
         RecordingTransport transport = new RecordingTransport(pushStatusResponse(sideBand, report.toByteArray()));
         GitReceivePackRequest request = new GitReceivePackRequest(commands, output -> { });
 
-        GitClientResult<GitReceivePackResult> result = new GitClientRepository(
-                REMOTE, transport, GitClientOptions.defaults())
-                .push(request);
+        GitClientResult<GitReceivePackResult> result = push(new GitClientRepository(
+                REMOTE, transport, GitClientOptions.defaults()), request);
 
         if (excessBytes == 0) {
             GitReceivePackResult status = success(result);
@@ -661,7 +655,7 @@ class GitBlockingClientsTest {
                     List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                     output -> { });
 
-            var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+            var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
             assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.REPORT_STATUS);
@@ -679,7 +673,7 @@ class GitBlockingClientsTest {
                 List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                 output -> { });
 
-        var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+        var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(success(result).accepted()).isFalse();
         assertThat(success(result).unpackStatus()).isEqualTo("insufficient disk space");
@@ -698,7 +692,7 @@ class GitBlockingClientsTest {
                 List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                 output -> { });
 
-        var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+        var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(success(result).accepted()).isTrue();
         assertThat(transport.session.closed).isTrue();
@@ -720,7 +714,7 @@ class GitBlockingClientsTest {
                     List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                     output -> { });
 
-            var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+            var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
             assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.REPORT_STATUS);
@@ -741,7 +735,7 @@ class GitBlockingClientsTest {
                     List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                     output -> { });
 
-            var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+            var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.MALFORMED_RESPONSE);
             assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.REPORT_STATUS);
@@ -759,7 +753,7 @@ class GitBlockingClientsTest {
                 List.of(new GitReceivePackRequest.Command(OLD_ID, NEW_ID, "refs/heads/main")),
                 output -> { });
 
-        var result = new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+        var result = push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.SIDE_BAND_ERROR);
         assertThat(failure(result).phase()).isEqualTo(GitClientFailure.Phase.REPORT_STATUS);
@@ -793,7 +787,7 @@ class GitBlockingClientsTest {
                     throw new IllegalStateException("progress callback failed");
                 });
 
-        assertThatThrownBy(() -> new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).fetch(request))
+        assertThatThrownBy(() -> fetch(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("progress callback failed");
         assertThat(transport.session.closed).isTrue();
@@ -871,7 +865,7 @@ class GitBlockingClientsTest {
                 10);
 
         GitClientResult<GitReceivePackResult> result =
-                new GitClientRepository(REMOTE, transport, options).push(request);
+                push(new GitClientRepository(REMOTE, transport, options), request);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.PACK_SIZE_LIMIT_EXCEEDED);
@@ -928,7 +922,7 @@ class GitBlockingClientsTest {
                 output -> { });
 
         GitClientResult<GitReceivePackResult> result =
-                new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()).push(request);
+                push(new GitClientRepository(REMOTE, transport, GitClientOptions.defaults()), request);
 
         assertThat(failure(result).kind()).isEqualTo(
                 GitClientFailure.Kind.MALFORMED_RESPONSE);

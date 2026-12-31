@@ -34,6 +34,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static pro.deta.orion.git.client.GitClientExchanges.fetch;
+import static pro.deta.orion.git.client.GitClientExchanges.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -52,8 +54,7 @@ class GitSmartHttpClientTransportTest {
             GitSmartHttpClientTransport transport = transport(true);
 
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .fetch(
+                    fetch(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             GitUploadPackRequest.of(
                                     repository.commitId(),
                                     input -> {
@@ -70,8 +71,7 @@ class GitSmartHttpClientTransportTest {
                             "refs/heads/delete-me")),
                     output -> { });
             GitClientResult<GitReceivePackResult> push =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .push(
+                    push(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             delete);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
@@ -125,8 +125,7 @@ class GitSmartHttpClientTransportTest {
                     HttpCredentials.token(() -> ("secret" + tokens.incrementAndGet()).toCharArray()));
             ByteArrayOutputStream pack = new ByteArrayOutputStream();
             GitClientResult<GitUploadPackResult<Long>> fetch =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .fetch(
+                    fetch(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             GitUploadPackRequest.of(
                                     OLD_ID,
                                     input -> input.newInputStream().transferTo(pack)));
@@ -155,8 +154,7 @@ class GitSmartHttpClientTransportTest {
                         output.write("push".getBytes(StandardCharsets.US_ASCII));
                     });
             GitClientResult<GitReceivePackResult> push =
-                    new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults())
-                            .push(
+                    push(new GitClientRepository(server.repositoryUri(), transport, GitClientOptions.defaults()),
                             pushRequest);
 
             assertThat(push).isInstanceOf(GitClientResult.Success.class);
@@ -380,9 +378,8 @@ class GitSmartHttpClientTransportTest {
                     Duration.ofSeconds(2), Duration.ofSeconds(10), 1);
             long started = System.nanoTime();
             try {
-                GitClientResult<GitUploadPackResult<Long>> result = new GitClientRepository(
-                        server.repositoryUri(), transport, options)
-                        .fetch(
+                GitClientResult<GitUploadPackResult<Long>> result = fetch(new GitClientRepository(
+                        server.repositoryUri(), transport, options),
                         GitUploadPackRequest.of(OLD_ID,
                                 input -> input.newInputStream().transferTo(java.io.OutputStream.nullOutputStream())));
 

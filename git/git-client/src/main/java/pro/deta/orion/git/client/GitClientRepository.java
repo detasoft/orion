@@ -4,7 +4,6 @@ import pro.deta.orion.git.parser.v2.GitRepository;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;
 import pro.deta.orion.git.parser.v2.data.RefUpdateResult;
 import pro.deta.orion.git.parser.v2.id.ObjectId;
-import pro.deta.orion.lifecycle.state.TestOnly;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -12,13 +11,11 @@ import pro.deta.orion.transport.client.Credentials;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import static pro.deta.orion.git.client.GitClientService.*;
 import static pro.deta.orion.git.parser.v2.data.RefUpdateResult.Status.*;
@@ -51,26 +48,6 @@ public final class GitClientRepository implements GitRepository {
 
     public GitClientResult<GitRemoteAdvertisement> discover(GitClientService service) {
         return exchange(service, (wire, advertised) -> advertised);
-    }
-
-    @TestOnly
-    public <T> GitClientResult<GitUploadPackResult<T>> fetch(GitUploadPackRequest<T> request) {
-        return exchange(UPLOAD_PACK, (wire, advertised) -> wire.fetch(advertised, request));
-    }
-
-    @TestOnly
-    public <T> GitClientResult<GitUploadPackResult<T>> fetchRaw(GitUploadPackRequest<T> request) {
-        return exchange(UPLOAD_PACK, (wire, advertised) -> {
-            Set<String> capabilities = new HashSet<>(advertised.capabilities());
-            capabilities.remove("side-band");
-            capabilities.remove("side-band-64k");
-            return wire.fetch(new GitRemoteAdvertisement(capabilities, advertised.refs()), request);
-        });
-    }
-
-    @TestOnly
-    public GitClientResult<GitReceivePackResult> push(GitReceivePackRequest request) {
-        return exchange(RECEIVE_PACK, (wire, advertised) -> wire.push(advertised, request));
     }
 
     @Override
@@ -153,7 +130,7 @@ public final class GitClientRepository implements GitRepository {
         throw new GitClientException(((GitClientResult.Failed<T>) result).failure());
     }
 
-    private <T> GitClientResult<T> exchange(GitClientService service, Exchange<T> action) {
+    <T> GitClientResult<T> exchange(GitClientService service, Exchange<T> action) {
         return GitBlockingClientExecutor.execute(transport, service, uri, options, session -> {
             GitBlockingClientWire wire = new GitBlockingClientWire(session, options.maximumPackBytes());
             try {
@@ -174,7 +151,7 @@ public final class GitClientRepository implements GitRepository {
     }
 
     @FunctionalInterface
-    private interface Exchange<T> {
+    interface Exchange<T> {
         T run(GitBlockingClientWire wire, GitRemoteAdvertisement advertised) throws IOException;
     }
 }
