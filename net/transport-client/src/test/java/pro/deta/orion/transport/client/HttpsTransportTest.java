@@ -8,17 +8,12 @@ import org.junit.jupiter.api.Test;
 import pro.deta.orion.test.certificates.TestCertificateChain;
 import pro.deta.orion.test.certificates.TestCertificateChain.Authority;
 
-import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLParameters;
-import javax.net.ssl.TrustManagerFactory;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpResponse;
-import java.security.KeyPair;
-import java.security.KeyStore;
-import java.security.cert.X509Certificate;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +24,7 @@ class HttpsTransportTest {
     void trustsPrivateAuthorityOnlyForTheConfiguredClient() throws Exception {
         Authority ca = TestCertificateChain.root("Private CA");
         HttpsServer server = startServer(ca, false);
-        try (Credentials credentials = new HttpsCredentials(context(ca, null))) {
+        try (Credentials credentials = new HttpsCredentials(TestCertificateChain.context(ca, null))) {
             assertThat(get(server, credentials)).isEqualTo(204);
             assertThatThrownBy(() -> get(server, Credentials.none())).isInstanceOf(SSLHandshakeException.class);
         } finally {
@@ -41,7 +36,7 @@ class HttpsTransportTest {
     void presentsClientCertificateAlongsideBearerToken() throws Exception {
         Authority ca = TestCertificateChain.root("Private CA");
         HttpsServer server = startServer(ca, true);
-        try (Credentials credentials = new HttpsCredentials(context(ca, "client"),
+        try (Credentials credentials = new HttpsCredentials(TestCertificateChain.context(ca, "client"),
                 HttpCredentials.token("test-token".toCharArray()))) {
             assertThat(get(server, credentials)).isEqualTo(204);
         } finally {
@@ -59,7 +54,7 @@ class HttpsTransportTest {
     }
 
     private static HttpsServer startServer(Authority ca, boolean mutual) throws Exception {
-        SSLContext tls = context(ca, "localhost");
+        SSLContext tls = TestCertificateChain.context(ca, "localhost");
         HttpsServer server = HttpsServer.create(new InetSocketAddress("localhost", 0), 0);
         server.setHttpsConfigurator(new HttpsConfigurator(tls) {
             @Override
@@ -81,24 +76,5 @@ class HttpsTransportTest {
         });
         server.start();
         return server;
-    }
-
-    private static SSLContext context(Authority ca, String identity) throws Exception {
-        KeyStore store = KeyStore.getInstance("PKCS12");
-        store.load(null, null);
-        store.setCertificateEntry("ca", ca.certificate());
-        TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        trust.init(store);
-        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        if (identity != null) {
-            KeyPair pair = TestCertificateChain.keyPair();
-            X509Certificate leaf = TestCertificateChain.leaf(identity, pair, ca);
-            store.setKeyEntry(identity, pair.getPrivate(), new char[0],
-                    new X509Certificate[]{leaf, ca.certificate()});
-        }
-        keys.init(store, new char[0]);
-        SSLContext tls = SSLContext.getInstance("TLS");
-        tls.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
-        return tls;
     }
 }

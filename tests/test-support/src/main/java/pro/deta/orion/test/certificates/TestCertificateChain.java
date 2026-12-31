@@ -9,10 +9,14 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import javax.security.auth.x500.X500Principal;
 import java.math.BigInteger;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -90,6 +94,25 @@ public final class TestCertificateChain {
         X509Certificate certificate = new JcaX509CertificateConverter().getCertificate(builder.build(signer));
         certificate.verify(issuerKeyPair.getPublic());
         return certificate;
+    }
+
+    public static SSLContext context(Authority ca, String identity) throws Exception {
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        store.load(null, null);
+        store.setCertificateEntry("ca", ca.certificate());
+        TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        trust.init(store);
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        if (identity != null) {
+            KeyPair pair = keyPair();
+            X509Certificate leaf = leaf(identity, pair, ca);
+            store.setKeyEntry(identity, pair.getPrivate(), new char[0],
+                    new X509Certificate[]{leaf, ca.certificate()});
+        }
+        keys.init(store, new char[0]);
+        SSLContext tls = SSLContext.getInstance("TLS");
+        tls.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
+        return tls;
     }
 
     public record Authority(KeyPair keyPair, X509Certificate certificate) {

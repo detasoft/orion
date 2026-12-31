@@ -1,10 +1,14 @@
 package pro.deta.orion.git.client;
 
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
+import pro.deta.orion.test.certificates.TestCertificateChain;
 import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpsCredentials;
 import pro.deta.orion.transport.client.HttpCredentials;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.RefUpdate;
@@ -15,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -219,6 +225,41 @@ class GitSmartHttpClientTransportTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "wrong.test"})
+    void rejectsUntrustedAuthorityOrWrongHostnameWithoutRetry(String hostname) throws Exception {
+        TestCertificateChain.Authority ca = TestCertificateChain.root("Private CA");
+        SSLContext server = TestCertificateChain.context(ca, hostname);
+        try (Credentials credentials = hostname.equals("localhost") ? Credentials.none()
+                : new HttpsCredentials(TestCertificateChain.context(ca, null))) {
+            GitClientFailure error = failedHandshake(server, credentials);
+            assertThat(error.kind()).isEqualTo(GitClientFailure.Kind.VERIFICATION_FAILED);
+            assertThat(error.retryable()).isFalse();
+            assertThat(error.cause()).hasCauseInstanceOf(SSLHandshakeException.class);
+        }
+    }
+
+    @Test
+    void keepsHandshakeFailureBeforeCertificateExchangeRetryable() throws Exception {
+        SSLContext withoutServerKey = SSLContext.getInstance("TLS");
+        withoutServerKey.init(null, null, null);
+        GitClientFailure error = failedHandshake(withoutServerKey, Credentials.none());
+        assertThat(error.kind()).isEqualTo(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE);
+        assertThat(error.retryable()).isTrue();
+    }
+
+    private static GitClientFailure failedHandshake(SSLContext tls, Credentials credentials) throws Exception {
+        HttpsServer server = HttpsServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(tls));
+        server.start();
+        try {
+            URI uri = URI.create("https://localhost:" + server.getAddress().getPort() + "/repo.git");
+            return failure(GitClientRepository.open(uri, credentials).discover(InitialRequestService.UPLOAD_PACK));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void mapsDiscoveryAuthenticationFailure() throws Exception {
         try (TestHttpServer server = TestHttpServer.start(exchange ->
@@ -373,8 +414,9 @@ class GitSmartHttpClientTransportTest {
         }
     }
 
-    @Test
-    void timesOutStalledPostWithAnOwnedClient() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void timesOutStalledPostWithAnOwnedClient(boolean headersSent) throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger posts = new AtomicInteger();
         try (TestHttpServer server = TestHttpServer.start(exchange -> {
@@ -386,10 +428,12 @@ class GitSmartHttpClientTransportTest {
             }
             exchange.getRequestBody().readAllBytes();
             posts.incrementAndGet();
-            exchange.getResponseHeaders().set("Content-Type", "application/x-git-upload-pack-result");
-            exchange.sendResponseHeaders(200, 0);
-            exchange.getResponseBody().write(packet("NAK\n"));
-            exchange.getResponseBody().flush();
+            if (headersSent) {
+                exchange.getResponseHeaders().set("Content-Type", "application/x-git-upload-pack-result");
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write(packet("NAK\n"));
+                exchange.getResponseBody().flush();
+            }
             try {
                 release.await(5, TimeUnit.SECONDS);
             } catch (InterruptedException error) {

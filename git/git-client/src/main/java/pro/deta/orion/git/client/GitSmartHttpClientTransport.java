@@ -20,6 +20,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertPathValidatorException;
+import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Locale;
@@ -69,13 +71,6 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
             return session;
         } catch (GitClientTransportException error) {
             throw error;
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw failure(
-                    GitClientFailure.Kind.CANCELLED,
-                    true,
-                    "Git Smart HTTP discovery was cancelled",
-                    error);
         } catch (IOException error) {
             throw failure(
                     GitClientFailure.Kind.TRANSPORT_UNAVAILABLE,
@@ -103,7 +98,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
             InitialRequestService service,
             URI repositoryUri,
             GitClientOptions options)
-            throws IOException, InterruptedException, GitClientTransportException {
+            throws IOException {
         URI uri = URI.create(repositoryUri + "/info/refs?service=" + service.wireName());
         builder.uri(uri)
                 .header("Accept", advertisementType(service))
@@ -197,24 +192,31 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         }
     }
 
-    private static <T> HttpResponse<T> awaitResponse(
-            CompletableFuture<HttpResponse<T>> response,
-            Duration timeout) throws IOException, InterruptedException {
+    private static HttpResponse<InputStream> awaitResponse(
+            CompletableFuture<HttpResponse<InputStream>> response,
+            Duration timeout) throws GitClientTransportException {
         try {
             return response.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException error) {
             response.cancel(true);
-            throw failure(GitClientFailure.Kind.TIMEOUT, true,
-                    "Git Smart HTTP connection timed out", error);
+            throw failure(GitClientFailure.Kind.TIMEOUT, true, "Git Smart HTTP response timed out", error);
         } catch (InterruptedException error) {
             response.cancel(true);
-            throw error;
+            Thread.currentThread().interrupt();
+            throw failure(GitClientFailure.Kind.CANCELLED, true, "Git Smart HTTP response was cancelled", error);
         } catch (ExecutionException error) {
-            if (error.getCause() instanceof HttpTimeoutException timeoutError) {
-                throw failure(GitClientFailure.Kind.TIMEOUT, true,
-                        "Git Smart HTTP connection timed out", timeoutError);
+            Throwable cause = error.getCause();
+            if (cause instanceof HttpTimeoutException) {
+                throw failure(GitClientFailure.Kind.TIMEOUT, true, "Git Smart HTTP response timed out", cause);
             }
-            throw new IOException("Git Smart HTTP connection failed", error.getCause());
+            for (Throwable current = cause; current != null; current = current.getCause()) {
+                if (current instanceof CertificateException || current instanceof CertPathValidatorException) {
+                    throw failure(GitClientFailure.Kind.VERIFICATION_FAILED, false,
+                            "Git Smart HTTP certificate verification failed", cause);
+                }
+            }
+            throw failure(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE, true,
+                    "Git Smart HTTP response failed", cause);
         }
     }
 
@@ -331,28 +333,10 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         }
 
         private InputStream postResponse() throws IOException {
-            try {
-                HttpResponse<InputStream> completed = startPost().get(
-                        readTimeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
-                rememberResponseBody(completed.body());
-                requireSuccessfulResponse(completed, resultType(service));
-                return responseBody;
-            } catch (InterruptedException error) {
-                cancelPost();
-                Thread.currentThread().interrupt();
-                throw failure(GitClientFailure.Kind.CANCELLED, true,
-                        "Git Smart HTTP response was cancelled", error);
-            } catch (java.util.concurrent.TimeoutException error) {
-                throw failure(GitClientFailure.Kind.TIMEOUT, true,
-                        "Git Smart HTTP response timed out", error);
-            } catch (ExecutionException error) {
-                if (error.getCause() instanceof HttpTimeoutException timeoutError) {
-                    throw failure(GitClientFailure.Kind.TIMEOUT, true,
-                            "Git Smart HTTP response timed out", timeoutError);
-                }
-                throw failure(GitClientFailure.Kind.TRANSPORT_UNAVAILABLE, true,
-                        "Git Smart HTTP response failed", error.getCause());
-            }
+            HttpResponse<InputStream> completed = awaitResponse(startPost(), readTimeout);
+            rememberResponseBody(completed.body());
+            requireSuccessfulResponse(completed, resultType(service));
+            return responseBody;
         }
 
         @Override
