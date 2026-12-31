@@ -3,6 +3,8 @@ package pro.deta.orion.provisioning;
 import pro.deta.orion.transport.client.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.sshd.client.ClientBuilder;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
@@ -325,18 +327,20 @@ class MinaSshOperationIT {
         }
     }
 
-    @Test
-    void nativeAuthenticationDeadlineMapsToTimeout(@TempDir Path root) throws Exception {
+    @ParameterizedTest(name = "authentication {0} ms, operation {1} ms")
+    @CsvSource({"50, 5000", "5000, 200"})
+    void openingSessionHonorsBothDeadlines(long authenticationMillis, long operationMillis,
+            @TempDir Path root) throws Exception {
         KeyPair host = keyPair();
         KeyPair client = keyPair();
-        ProvisioningOptions nativeTimeout = new ProvisioningOptions(
-                Duration.ofSeconds(1), Duration.ofMillis(50),
-                Duration.ofSeconds(1), Duration.ofSeconds(5));
+        ProvisioningOptions deadlines = new ProvisioningOptions(
+                Duration.ofSeconds(1), Duration.ofMillis(authenticationMillis),
+                Duration.ofSeconds(1), Duration.ofMillis(operationMillis));
         try (TestSshServer server = TestSshServer.start(
-                root, host, client, Duration.ofMillis(250), Duration.ZERO)) {
+                root, host, client, Duration.ofMillis(500), Duration.ZERO)) {
             assertThatThrownBy(() -> MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
-                    server.endpoint(), SshCredentials.keyPair(client, Set.of()), nativeTimeout))
+                    server.endpoint(), SshCredentials.keyPair(client, Set.of()), deadlines))
                     .isInstanceOf(ProvisioningException.class)
                     .extracting(error -> ((ProvisioningException) error).failure())
                     .isEqualTo(ProvisioningFailure.TIMEOUT);
