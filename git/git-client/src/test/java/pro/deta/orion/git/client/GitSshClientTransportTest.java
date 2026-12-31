@@ -5,6 +5,8 @@ import pro.deta.orion.credentials.GitHubCredentials;
 import pro.deta.orion.credentials.SshCredentials;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.SshServer;
@@ -22,6 +24,7 @@ import org.eclipse.jgit.transport.UploadPack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
@@ -32,6 +35,7 @@ import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -215,6 +219,39 @@ class GitSshClientTransportTest {
                             .discover(GitClientService.UPLOAD_PACK);
 
             assertThat(failure(result).kind()).isEqualTo(GitClientFailure.Kind.TIMEOUT);
+        }
+    }
+
+    @Test
+    void closesOnlyTheSessionWhenPasswordLookupFails(@TempDir Path directory) throws Exception {
+        TestRepository repository = createRepository(directory);
+        AtomicReference<Session> opened = new AtomicReference<>();
+        try (TestSshServer server = TestSshServer.start(directory, repository.path());
+             SshClient client = SshClient.setUpDefaultClient();
+             Credentials unavailable = SshCredentials.password(() -> {
+                 throw new IOException("Password unavailable");
+             }, Set.of());
+             Credentials valid = SshCredentials.password("password".toCharArray(), Set.of())) {
+            client.addSessionListener(new SessionListener() {
+                @Override
+                public void sessionCreated(Session session) {
+                    opened.set(session);
+                }
+            });
+            client.setServerKeyVerifier((session, address, key) -> true);
+            client.start();
+            GitClientOptions options = GitClientOptions.defaults();
+            URI uri = server.repositoryUri();
+            GitClientRepository first = new GitClientRepository(
+                    uri, new GitSshClientTransport(client, unavailable), options);
+
+            assertThat(failure(first.discover(GitClientService.UPLOAD_PACK)).kind())
+                    .isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
+            assertThat(opened.get().isClosed()).isTrue();
+
+            GitClientRepository retry = new GitClientRepository(
+                    uri, new GitSshClientTransport(client, valid), options);
+            assertThat(retry.discover(GitClientService.UPLOAD_PACK)).isInstanceOf(GitClientResult.Success.class);
         }
     }
 
