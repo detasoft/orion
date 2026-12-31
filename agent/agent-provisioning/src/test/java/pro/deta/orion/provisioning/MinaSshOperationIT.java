@@ -1,6 +1,6 @@
 package pro.deta.orion.provisioning;
 
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.apache.sshd.client.ClientBuilder;

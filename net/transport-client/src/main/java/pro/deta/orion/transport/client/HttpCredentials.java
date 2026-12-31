@@ -1,4 +1,4 @@
-package pro.deta.orion.credentials;
+package pro.deta.orion.transport.client;
 
 import pro.deta.orion.lifecycle.state.TestOnly;
 

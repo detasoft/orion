@@ -1,7 +1,7 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.HttpCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpCredentials;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.eclipse.jgit.api.Git;

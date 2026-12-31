@@ -1,4 +1,4 @@
-package pro.deta.orion.credentials;
+package pro.deta.orion.transport.client;
 
 import java.net.URI;
 import java.net.http.HttpRequest;

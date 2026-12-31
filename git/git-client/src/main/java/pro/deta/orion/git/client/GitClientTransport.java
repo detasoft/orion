@@ -1,7 +1,7 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.SshCredentials;
 
 import java.net.URI;
 import java.net.http.HttpClient;

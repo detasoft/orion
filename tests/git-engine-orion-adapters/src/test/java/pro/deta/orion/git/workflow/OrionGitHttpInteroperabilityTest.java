@@ -1,6 +1,6 @@
 package pro.deta.orion.git.workflow;
 
-import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.schema.orion.v2.RepositoryName;
 import pro.deta.orion.git.nativestorage.GitStorage;
 import pro.deta.orion.git.parser.v2.data.RefUpdate;

@@ -1,6 +1,6 @@
 package pro.deta.orion.git.sync;
 
-import pro.deta.orion.credentials.GitHubCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.config.ConfigurationSecrets;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitSmartHttpClientTransport;

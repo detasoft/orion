@@ -1,6 +1,6 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.client.GitClientOptions;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.schema.orion.v2.RepositoryName;

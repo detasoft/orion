@@ -1,8 +1,8 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.HttpCredentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;

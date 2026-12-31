@@ -1,6 +1,6 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.GitHubCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pro.deta.orion.event.OrionEventManager;

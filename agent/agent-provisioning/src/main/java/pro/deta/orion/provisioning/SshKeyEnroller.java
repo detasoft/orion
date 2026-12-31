@@ -1,6 +1,6 @@
 package pro.deta.orion.provisioning;
 
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import java.util.Objects;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;

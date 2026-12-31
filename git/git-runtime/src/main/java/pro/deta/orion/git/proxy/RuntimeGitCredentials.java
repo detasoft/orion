@@ -1,9 +1,9 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.HttpCredentials;
-import pro.deta.orion.credentials.SshCredentials;
-import pro.deta.orion.credentials.Credentials.Source;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
+import pro.deta.orion.transport.client.Credentials.Source;
 import pro.deta.orion.bootstrap.config.BootstrapSourceConfig;
 import pro.deta.orion.schema.orion.v2.GitCredentialKind;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;

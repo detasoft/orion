@@ -1,6 +1,6 @@
 package pro.deta.orion.git.sync;
 
-import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.git.client.GitClientException;
 import pro.deta.orion.git.nativestorage.NativeGitRepository;
 import pro.deta.orion.git.parser.v2.GitRepository;

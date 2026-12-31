@@ -1,6 +1,6 @@
 package pro.deta.orion.git.sync;
 
-import pro.deta.orion.credentials.GitHubCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;

@@ -1,8 +1,8 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.GitHubCredentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.session.Session;

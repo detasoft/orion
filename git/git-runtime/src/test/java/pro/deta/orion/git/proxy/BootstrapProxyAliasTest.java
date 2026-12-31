@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.apache.sshd.client.session.ClientSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;

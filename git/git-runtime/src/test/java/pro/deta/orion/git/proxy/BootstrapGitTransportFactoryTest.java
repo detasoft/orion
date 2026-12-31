@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.HttpCredentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.HttpCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import pro.deta.orion.git.client.GitClientOptions;

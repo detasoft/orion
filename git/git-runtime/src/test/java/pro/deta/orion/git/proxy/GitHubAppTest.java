@@ -1,7 +1,7 @@
 package pro.deta.orion.git.proxy;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.GitHubAppCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.GitHubAppCredentials;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;

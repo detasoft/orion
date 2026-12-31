@@ -1,11 +1,11 @@
 package pro.deta.orion.provisioning;
 
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import java.util.concurrent.ExecutionException;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.decision.DecisionAction;
-import pro.deta.orion.ssh.SshConnector;
+import pro.deta.orion.transport.client.SshConnector;
 import pro.deta.orion.ssh.SshHostKeyDecision;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.UserAuthFactory;

@@ -1,10 +1,10 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.GitHubAppCredentials;
-import pro.deta.orion.credentials.GitHubCredentials;
-import pro.deta.orion.credentials.HttpCredentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.GitHubAppCredentials;
+import pro.deta.orion.transport.client.GitHubCredentials;
+import pro.deta.orion.transport.client.HttpCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import java.util.Set;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;

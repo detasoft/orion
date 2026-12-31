@@ -1,6 +1,6 @@
 package pro.deta.orion.git.workflow.orion;
 
-import pro.deta.orion.credentials.Credentials;
+import pro.deta.orion.transport.client.Credentials;
 import org.apache.sshd.client.SshClient;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;

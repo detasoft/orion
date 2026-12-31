@@ -1,6 +1,6 @@
 package pro.deta.orion.test;
 
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import pro.deta.orion.git.fileapi.GitFileAccess;
 
 import pro.deta.orion.util.VcChangeDescription;

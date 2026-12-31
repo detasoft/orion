@@ -1,4 +1,4 @@
-package pro.deta.orion.credentials;
+package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.session.ClientSession;
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;

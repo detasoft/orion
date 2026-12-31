@@ -1,13 +1,13 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.credentials.Credentials;
-import pro.deta.orion.credentials.SshCredentials;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.SshCredentials;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.future.OpenFuture;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.schema.orion.v2.GitProxyBinding;
-import pro.deta.orion.ssh.SshConnector;
+import pro.deta.orion.transport.client.SshConnector;
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
 import org.apache.sshd.client.session.ClientSession;
 import pro.deta.orion.net.io.BufferedByteInputV2;

@@ -1,4 +1,4 @@
-package pro.deta.orion.ssh;
+package pro.deta.orion.transport.client;
 
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.future.AuthFuture;
