@@ -39,9 +39,7 @@ import java.util.function.Supplier;
 /**
  * Blocking Git Smart HTTP transport backed by the JDK HTTP client.
  *
- * <p>The default transport requires HTTPS and rejects redirects. A supplied
- * {@link HttpClient} owns TLS trust and proxy configuration; its redirect
- * policy must remain compatible with the caller's remote-security policy.
+ * <p>The transport requires HTTPS unless plain HTTP is allowed, and rejects redirects.
  */
 public final class GitSmartHttpClientTransport implements GitClientTransport {
     private static final int PIPE_CAPACITY = 64 * 1024;
@@ -51,19 +49,14 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                     Thread.ofPlatform().daemon(true)
                             .name("orion-git-http-timeout-", 0).factory());
 
-    private final HttpClient client;
     private final Credentials credentials;
     private final boolean allowPlainHttp;
 
     public GitSmartHttpClientTransport() {
-        this(null, Credentials.none(), false);
+        this(Credentials.none(), false);
     }
 
-    public GitSmartHttpClientTransport(
-            HttpClient client,
-            Credentials credentials,
-            boolean allowPlainHttp) {
-        this.client = client;
+    public GitSmartHttpClientTransport(Credentials credentials, boolean allowPlainHttp) {
         this.credentials = Objects.requireNonNull(credentials, "credentials");
         this.allowPlainHttp = allowPlainHttp;
     }
@@ -77,7 +70,6 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
         Objects.requireNonNull(options, "options");
         URI repositoryUri = validate(remoteUri, allowPlainHttp);
         GitClientTransport.checkCredentials(repositoryUri, credentials);
-        requireConnectTimeout(options);
         HttpRequest.Builder request;
         try {
             request = credentials instanceof HttpCredentials http
@@ -86,8 +78,10 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
             throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false, "Invalid HTTP credentials", failure);
         }
         request.timeout(options.operationTimeout()).header("Git-Protocol", "version=1");
-        HttpClient httpClient = client == null ? defaultClient(
-                options.connectTimeout()) : client;
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(options.connectTimeout())
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
         GitClientTransportSession session = null;
         try {
             byte[] advertisement = discover(
@@ -110,24 +104,9 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                     "Failed to open Git Smart HTTP session",
                     error);
         } finally {
-            if (session == null && client == null) {
+            if (session == null) {
                 httpClient.shutdownNow();
             }
-        }
-    }
-
-    private void requireConnectTimeout(GitClientOptions options)
-            throws GitClientTransportException {
-        if (client == null) {
-            return;
-        }
-        Duration configured = client.connectTimeout().orElse(null);
-        if (configured == null || configured.compareTo(options.connectTimeout()) > 0) {
-            throw failure(
-                    GitClientFailure.Kind.PROTOCOL_UNSUPPORTED,
-                    false,
-                    "Injected HTTP client must use a connect timeout no greater than Git options",
-                    null);
         }
     }
 
@@ -176,7 +155,7 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
                 requestOutput,
                 () -> httpClient.sendAsync(
                         builder.build(), HttpResponse.BodyHandlers.ofInputStream()),
-                client == null ? httpClient : null,
+                httpClient,
                 service,
                 options.readTimeout()), options);
     }
@@ -344,13 +323,6 @@ public final class GitSmartHttpClientTransport implements GitClientTransport {
             String message,
             Throwable cause) {
         return new GitClientTransportException(kind, retryable, message, cause);
-    }
-
-    static HttpClient defaultClient(Duration connectTimeout) {
-        return HttpClient.newBuilder()
-                .connectTimeout(connectTimeout)
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
     }
 
     private static final class BoundedBodySubscriber

@@ -72,7 +72,7 @@ class GitRepositoryFetchTest {
                 .valueOrFailure("create proxy");
 
         try {
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
+            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -83,7 +83,7 @@ class GitRepositoryFetchTest {
             upstream.git().commit().setMessage("second").setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
 
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
+            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
             assertThat(
                             repository.ref(location.refName()).<byte[], Exception>read(
                                             file -> file.entry("orion.xml").readBytes()))
@@ -104,7 +104,7 @@ class GitRepositoryFetchTest {
         assertThatThrownBy(() -> {
             fetch(
                     location,
-                    GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()),
+                    GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
                     repository);
         }).isInstanceOf(BootstrapGitProxyException.class)
                 .hasMessage("Remote Git bootstrap failed during upstream discovery")
@@ -126,7 +126,7 @@ class GitRepositoryFetchTest {
             upstream.git().commit().setMessage("second")
                     .setAuthor("Test", "test@example.invalid").call();
             upstream.git().push().setRemote(upstream.bare().toUri().toString()).call();
-            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
+            fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
 
             upstream.git().reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD)
                     .setRef(firstId).call();
@@ -135,7 +135,7 @@ class GitRepositoryFetchTest {
             AtomicInteger connections = new AtomicInteger();
             GitClientTransport discoveryOnly = (service, uri, options) -> {
                 assertThat(connections.incrementAndGet()).as("only discover; no pack download").isEqualTo(1);
-                return GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()).open(service, uri, options);
+                return GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
             };
             fetch(location, discoveryOnly, repository);
 
@@ -305,7 +305,7 @@ class GitRepositoryFetchTest {
                 repository.updateRefs(List.of(RefUpdate.fromWire(
                         location.refName(), before.get(location.refName()), concurrent)), true);
             }
-            return GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()).open(service, uri, options);
+            return GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
         };
 
         try {

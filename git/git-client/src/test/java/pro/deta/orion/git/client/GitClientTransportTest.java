@@ -100,7 +100,7 @@ class GitClientTransportTest {
         });
         server.start();
         try (credentials) {
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null, credentials);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, credentials);
             assertThatThrownBy(() -> transport.open(GitClientService.UPLOAD_PACK,
                     uri(server), GitClientOptions.defaults()))
                     .isInstanceOf(GitClientTransportException.class)
@@ -126,7 +126,7 @@ class GitClientTransportTest {
     @CsvSource({"FILE, file:///repository.git", "GIT, git://127.0.0.1:1/repository.git"})
     void rejectsCredentialsForFileAndGitWhenOpening(GitTransportScheme scheme, URI uri) {
         Credentials password = HttpCredentials.basic("user", "secret".toCharArray());
-        GitClientTransport withPassword = GitClientTransport.forScheme(scheme, null, password);
+        GitClientTransport withPassword = GitClientTransport.forScheme(scheme, password);
         assertThatThrownBy(() -> withPassword.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
                 .isInstanceOf(GitClientTransportException.class)
                 .hasMessage("Credential kind is not supported by the selected Git transport")
@@ -134,7 +134,7 @@ class GitClientTransportTest {
                 .isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
 
         Credentials closed = Credentials.none();
-        GitClientTransport withClosed = GitClientTransport.forScheme(scheme, null, closed);
+        GitClientTransport withClosed = GitClientTransport.forScheme(scheme, closed);
         closed.close();
         assertThatThrownBy(() -> withClosed.open(GitClientService.UPLOAD_PACK, uri, GitClientOptions.defaults()))
                 .isInstanceOf(IllegalStateException.class)
@@ -152,7 +152,7 @@ class GitClientTransportTest {
         });
         server.start();
         try (credentials) {
-            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, null, credentials);
+            GitClientTransport transport = GitClientTransport.forScheme(GitTransportScheme.HTTP, credentials);
             GitClientResult<GitRemoteAdvertisement> result = new GitClientRepository(
                     uri(server), transport, GitClientOptions.defaults())
                     .discover(GitClientService.UPLOAD_PACK);

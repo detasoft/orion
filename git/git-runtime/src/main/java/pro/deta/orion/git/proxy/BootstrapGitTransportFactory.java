@@ -54,7 +54,7 @@ final class BootstrapGitTransportFactory {
         Objects.requireNonNull(operation, "operation");
         try {
             return operation.run(location, GitClientTransport.forScheme(
-                    GitTransportScheme.from(location.remoteUri()), null, credentials));
+                    GitTransportScheme.from(location.remoteUri()), credentials));
         } catch (Exception failure) {
             if (connectionFailures == null) throw failure;
             Exception prepared = failure;

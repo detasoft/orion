@@ -49,7 +49,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("success", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
+        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {
             fileAccess.entry("orion.xml").write("from proxy".getBytes());
@@ -89,7 +89,7 @@ class GitRepositoryPushTest {
         Upstream upstream = upstream("conflict", "first");
         GitUrl location = location(upstream.bare());
         NativeGitRepository repository = repository(location);
-        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), repository);
+        GitRepositoryFetchTest.fetch(location, GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), repository);
         String localOldId = repository.refs().get(location.refName());
         FileTestSupport.Prepared update = FileTestSupport.prepared(repository, location.refName(),
                 "proxy update", VcChangeAuthor.EMPTY, fileAccess -> {

@@ -35,13 +35,12 @@ public final class OrionGitEngines {
     }
 
     public static GitClient httpClient() {
-        return new OrionGitClient(new GitSmartHttpClientTransport(
-                null, Credentials.none(), true));
+        return new OrionGitClient(new GitSmartHttpClientTransport(Credentials.none(), true));
     }
 
     public static GitClient sshClient() {
         return new OrionGitClient(GitClientTransport.forScheme(
-                GitTransportScheme.SSH, null, OrionGitServer.sshCredentials()));
+                GitTransportScheme.SSH, OrionGitServer.sshCredentials()));
     }
 
     private static Set<GitCapability> serverCapabilities() {

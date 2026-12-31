@@ -21,7 +21,7 @@ public final class GitHubRemoteProfile implements GitRemoteProfile {
 
     public GitHubRemoteProfile(RepositoryAddress repository, ConfigurationSecrets credentials) {
         this(repository, credentials, credential ->
-                new GitSmartHttpClientTransport(null, credential, false));
+                new GitSmartHttpClientTransport(credential, false));
     }
 
     GitHubRemoteProfile(

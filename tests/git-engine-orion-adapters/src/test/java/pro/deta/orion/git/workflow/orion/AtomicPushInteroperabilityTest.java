@@ -59,8 +59,8 @@ class AtomicPushInteroperabilityTest {
              GitWorkTree source = GitClients.jgitAllowAllSsh().init(directory.resolve("source"))) {
             GitClientTransport transport = switch (scheme) {
                 case GIT -> new GitTcpClientTransport();
-                case HTTP -> new GitSmartHttpClientTransport(null, Credentials.none(), true);
-                case SSH -> GitClientTransport.forScheme(SSH, null, OrionGitServer.sshCredentials());
+                case HTTP -> new GitSmartHttpClientTransport(Credentials.none(), true);
+                case SSH -> GitClientTransport.forScheme(SSH, OrionGitServer.sshCredentials());
                 default -> throw new IllegalArgumentException(scheme.name());
             };
             String first = commit(source, "first");

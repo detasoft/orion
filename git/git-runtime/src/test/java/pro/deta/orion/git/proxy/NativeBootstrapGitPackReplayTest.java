@@ -157,7 +157,7 @@ class NativeBootstrapGitPackReplayTest {
 
         try (Git upstream = Git.init().setDirectory(bare.toFile()).setBare(true).call()) {
             assertThat(repository.push(new GitClientRepository(location(bare).remoteUri(),
-                            GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()), GitClientOptions.defaults()), received,
+                            GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()), GitClientOptions.defaults()), received,
                     List.of(RefUpdate.fromWire("refs/heads/main", ZERO, commit)), true).refs())
                     .extracting(RefUpdateResult::status).containsExactly(RefUpdateResult.Status.APPLIED);
             assertThat(upstream.getRepository().resolve("refs/heads/main").name()).isEqualTo(commit);
@@ -172,7 +172,7 @@ class NativeBootstrapGitPackReplayTest {
 
     private static GitClientTransport recordingTransport(ByteArrayOutputStream sent) {
         return (service, uri, options) -> {
-            GitClientTransportSession delegate = GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()).open(service, uri, options);
+            GitClientTransportSession delegate = GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()).open(service, uri, options);
             return new GitClientTransportSession() {
                 @Override
                 public BufferedByteInputV2 input() {

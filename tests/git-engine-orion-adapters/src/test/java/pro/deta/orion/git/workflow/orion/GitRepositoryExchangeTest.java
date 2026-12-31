@@ -118,7 +118,7 @@ class GitRepositoryExchangeTest {
         try (GitRepositoryFactory factory = new GitRepositoryFactory(root, runtime.events(), Map.of())) {
             Path upstream = root.resolve("upstream.git");
             initializeBare(upstream);
-            GitRepository client = new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()),
+            GitRepository client = new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
                     GitClientOptions.defaults());
             GitRepository proxy = factory.createProxy("proxy://git+" + upstream.toUri())
                     .valueOrFailure("proxy");
@@ -150,7 +150,7 @@ class GitRepositoryExchangeTest {
                 case LOCAL -> factory.create("local:origin").valueOrFailure("origin");
                 case PROXY -> factory.createProxy("proxy://git+" + upstream.toUri())
                         .valueOrFailure("proxy");
-                case CLIENT -> new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, null, Credentials.none()),
+                case CLIENT -> new GitClientRepository(upstream.toUri(), GitClientTransport.forScheme(GitTransportScheme.FILE, Credentials.none()),
                         GitClientOptions.defaults());
             };
             NativeGitRepository writer = factory.create("local:writer").valueOrFailure("writer");

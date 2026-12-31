@@ -38,7 +38,7 @@ public final class GitClientRepository implements GitRepository {
      */
     public static GitClientRepository open(URI remote, Credentials credentials, GitClientOptions options) {
         GitTransportScheme scheme = GitClientTransport.validateRemote(remote, credentials);
-        return new GitClientRepository(remote, GitClientTransport.forScheme(scheme, null, credentials), options);
+        return new GitClientRepository(remote, GitClientTransport.forScheme(scheme, credentials), options);
     }
 
     public GitClientRepository(URI uri, GitClientTransport transport, GitClientOptions options) {

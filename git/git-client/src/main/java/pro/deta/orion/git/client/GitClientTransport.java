@@ -3,7 +3,6 @@ package pro.deta.orion.git.client;
 import pro.deta.orion.transport.client.Credentials;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.util.Objects;
 
 public interface GitClientTransport {
@@ -37,11 +36,10 @@ public interface GitClientTransport {
     }
 
     /**
-     * Selects the transport for a scheme. Credentials are checked when a session opens;
-     * supplied HTTP clients and credentials remain caller-owned.
+     * Selects the transport for a scheme. Credentials are checked when a session opens
+     * and remain caller-owned.
      */
-    static GitClientTransport forScheme(GitTransportScheme scheme,
-            HttpClient httpClient, Credentials credentials) {
+    static GitClientTransport forScheme(GitTransportScheme scheme, Credentials credentials) {
         Objects.requireNonNull(scheme, "scheme");
         Objects.requireNonNull(credentials, "credentials");
         return switch (scheme) {
@@ -55,7 +53,7 @@ public interface GitClientTransport {
                         : new GitTcpClientTransport()).open(service, uri, options);
             };
             case SSH -> new GitCommandClientTransport(credentials);
-            case HTTP, HTTPS -> new GitSmartHttpClientTransport(httpClient, credentials, scheme == GitTransportScheme.HTTP);
+            case HTTP, HTTPS -> new GitSmartHttpClientTransport(credentials, scheme == GitTransportScheme.HTTP);
         };
     }
 }

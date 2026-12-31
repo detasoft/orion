@@ -27,8 +27,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.auth.InternalUserImpl;
 import pro.deta.orion.auth.SecurityContext;
-import pro.deta.orion.git.client.GitClientOptions;
-import pro.deta.orion.git.client.GitSmartHttpClientTransport;
 import pro.deta.orion.git.client.GitClientRepository;
 import pro.deta.orion.util.VcChangeAuthor;
 import pro.deta.orion.git.s3.GitProjectConfiguration;
@@ -46,7 +44,6 @@ import pro.deta.orion.transport.http.OrionHttpRouteServlet;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -193,21 +190,18 @@ class OrionGitHttpInteroperabilityTest {
     }
 
     private void fetchWithOrion(URI remote, String commit, String content) throws Exception {
-        try (HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build()) {
-            GitClientRepository client = new GitClientRepository(remote,
-                    new GitSmartHttpClientTransport(http, Credentials.none(), true), GitClientOptions.defaults());
-            try (GitStorage storage = GitStorage.file(
-                        Files.createTempDirectory(directory, "received-"), testRuntime.events());
-                 NativeGitRepository received = storage.create(RepositoryName.parse("copy")).valueOrFailure("copy")) {
-                RefId main = new RefId("refs/heads/main");
-                assertThat(received.fetch(client, main, main)).containsEntry(main.value(), commit);
-                assertThat(
-                                new String(
-                                        received.ref("main").read(
-                                                        file -> file.entry("README.md").readBytes()),
-                                        StandardCharsets.UTF_8))
-                        .isEqualTo(content);
-            }
+        GitClientRepository client = GitClientRepository.open(remote, Credentials.none());
+        try (GitStorage storage = GitStorage.file(
+                    Files.createTempDirectory(directory, "received-"), testRuntime.events());
+             NativeGitRepository received = storage.create(RepositoryName.parse("copy")).valueOrFailure("copy")) {
+            RefId main = new RefId("refs/heads/main");
+            assertThat(received.fetch(client, main, main)).containsEntry(main.value(), commit);
+            assertThat(
+                            new String(
+                                    received.ref("main").read(
+                                                    file -> file.entry("README.md").readBytes()),
+                                    StandardCharsets.UTF_8))
+                    .isEqualTo(content);
         }
     }
 
