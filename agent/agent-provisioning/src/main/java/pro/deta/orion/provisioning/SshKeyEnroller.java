@@ -1,9 +1,9 @@
 package pro.deta.orion.provisioning;
 
 import pro.deta.orion.transport.client.SshCredentials;
+import pro.deta.orion.transport.client.SshTransport;
 import java.util.Objects;
 import pro.deta.orion.decision.ConnectionFailureHandler;
-import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.lifecycle.state.TestOnly;
 
 import java.nio.charset.StandardCharsets;
@@ -101,7 +101,7 @@ public final class SshKeyEnroller {
     private final Function<PublicKey, String> keyFormatter;
 
     public SshKeyEnroller(ConnectionFailureHandler failures) {
-        this(failures, PublicKeyEntry::toString);
+        this(failures, SshTransport::openSshKey);
     }
 
     private SshKeyEnroller(ConnectionFailureHandler failures,

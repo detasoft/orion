@@ -1,7 +1,6 @@
 package pro.deta.orion.ssh;
 
-import org.apache.sshd.common.config.keys.KeyUtils;
-import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import pro.deta.orion.transport.client.SshTransport;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
 import pro.deta.orion.schema.orion.v2.ConfigurationScope;
@@ -38,8 +37,8 @@ public final class SshHostKeyDecision extends Decision {
         String key;
         String fingerprint;
         try {
-            key = PublicKeyEntry.toString(serverKey);
-            fingerprint = KeyUtils.getFingerPrint(serverKey);
+            key = SshTransport.openSshKey(serverKey);
+            fingerprint = SshTransport.fingerprint(serverKey);
         } catch (IllegalArgumentException unsupported) {
             return new Result.Failure<>(Result.FailureCode.NOT_SUPPORTED, "Unsupported SSH host key", unsupported);
         }

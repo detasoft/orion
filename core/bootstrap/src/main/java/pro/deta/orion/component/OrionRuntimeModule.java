@@ -7,7 +7,7 @@ import pro.deta.orion.config.OrionConfigurationEditor;
 import dagger.Provides;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
-import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import pro.deta.orion.transport.client.SshTransport;
 import org.slf4j.LoggerFactory;
 import pro.deta.orion.command.audit.CommandAuditRecord;
 import pro.deta.orion.command.audit.CommandAuditSink;
@@ -121,7 +121,7 @@ public class OrionRuntimeModule {
                             .system().connections().contains(connection)) {
                 throw new OrionConfigurationConcurrentUpdateException("Connection configuration changed", rejected);
             }
-            String key = PublicKeyEntry.toString(rejected.serverKey());
+            String key = SshTransport.openSshKey(rejected.serverKey());
             return SshHostKeyDecision.create(binding.alias(), Optional.empty(),
                     rejected.host(), rejected.port(), rejected.serverKey(),
                     new DecisionAction("Add and trust", true, actor -> trust(editor, audit, snapshot, selected, key, actor)))

@@ -1,6 +1,5 @@
 package pro.deta.orion.provisioning;
 
-import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import pro.deta.orion.decision.ConnectionFailureHandler;
 import pro.deta.orion.decision.Decision;
 import pro.deta.orion.decision.DecisionAction;
@@ -108,7 +107,7 @@ public final class MinaSshOperation implements RemoteCommandExecutor, AutoClosea
             PublicKey key = error.rejectedHostKey().orElseThrow();
             try {
                 Decision prepared = SshHostKeyDecision.create(
-                        new HostKeyApproval(endpoint, PublicKeyEntry.toString(key)),
+                        new HostKeyApproval(endpoint, SshTransport.openSshKey(key)),
                         Optional.empty(), endpoint.host(), endpoint.port(), key,
                         new DecisionAction("Trust this attempt", false, actor -> Result.of(null)))
                         .valueOrFailure("Could not prepare SSH host key decision");

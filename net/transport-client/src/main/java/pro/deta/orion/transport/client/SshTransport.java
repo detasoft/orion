@@ -118,7 +118,7 @@ public final class SshTransport implements Transport, CommandTransport {
                 ? List.of(UserAuthPasswordFactory.INSTANCE) : List.of(UserAuthPublicKeyFactory.INSTANCE));
         client.setServerKeyVerifier(new SshConnector.HostKeys((session, address, key) -> trusted.isEmpty()
                 ? expectedHostKey != null && KeyUtils.compareKeys(expectedHostKey, key)
-                : trusted.contains(PublicKeyEntry.toString(key))
+                : trusted.contains(openSshKey(key))
                         && (expectedHostKey == null || KeyUtils.compareKeys(expectedHostKey, key))));
         client.start();
         return client;
@@ -178,6 +178,14 @@ public final class SshTransport implements Transport, CommandTransport {
 
     private static String quote(String value) {
         return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    public static String openSshKey(PublicKey key) {
+        return PublicKeyEntry.toString(key);
+    }
+
+    public static String fingerprint(PublicKey key) {
+        return KeyUtils.getFingerPrint(key);
     }
 
     private static String canonical(String key) {
