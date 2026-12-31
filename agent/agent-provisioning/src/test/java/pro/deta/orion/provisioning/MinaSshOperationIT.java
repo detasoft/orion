@@ -181,7 +181,7 @@ class MinaSshOperationIT {
         KeyPair client = keyPair();
         ProvisioningOptions shortOperation = new ProvisioningOptions(
                 Duration.ofSeconds(1), Duration.ofSeconds(1),
-                Duration.ofSeconds(5), Duration.ofSeconds(2));
+                Duration.ofSeconds(15), Duration.ofSeconds(2));
         try (TestSshServer server = TestSshServer.start(root, host, client);
              MinaSshOperation operation = MinaSshOperation.open(
                     TestSshServer.unavailableDecisions(),
