@@ -112,6 +112,16 @@ class GitClientTransportTest {
     }
 
     @Test
+    void reportsInvalidDaemonPortAsAGitFailure() {
+        GitClientRepository peer = GitClientRepository.open(
+                URI.create("git://127.0.0.1:65536/repository.git"), Credentials.none());
+        assertThatThrownBy(peer::refs).isInstanceOfSatisfying(GitClientException.class, error -> {
+            assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED);
+            assertThat(error.failure().retryable()).isFalse();
+        });
+    }
+
+    @Test
     void rejectsUnknownOrMissingScheme() {
         for (String location : new String[]{"ftp://example.test/repository.git", "repository.git"}) {
             assertThatThrownBy(() -> GitTransportScheme.from(URI.create(location)))
