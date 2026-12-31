@@ -36,6 +36,18 @@ class GitClientTransportTest {
         assertHttpCredentials(Credentials.none(), null);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"http://127.0.0.1:1/repository.git", "https://127.0.0.1:1/repository.git"})
+    void reportsMissingHttpTokenAsAnAuthenticationFailure(URI uri) {
+        try (Credentials credentials = HttpCredentials.token(() -> new char[0])) {
+            GitClientRepository peer = GitClientRepository.open(uri, credentials);
+            assertThatThrownBy(peer::refs).isInstanceOfSatisfying(GitClientException.class, error -> {
+                assertThat(error.failure().kind()).isEqualTo(GitClientFailure.Kind.AUTHENTICATION_FAILED);
+                assertThat(error.failure().retryable()).isFalse();
+            });
+        }
+    }
+
     @Test
     void rejectsPrivateKeyForHttpBeforeSendingARequest() throws Exception {
         assertRejectedHttpCredentials(SshCredentials.privateKey("key".toCharArray(), Set.of()),

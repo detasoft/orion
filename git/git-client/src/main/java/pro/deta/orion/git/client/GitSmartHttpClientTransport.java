@@ -1,10 +1,12 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.HttpCredentials;
 import io.netty.buffer.ByteBuf;
 import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.net.io.BufferedByteOutput;
+import pro.deta.orion.transport.client.Credentials;
+import pro.deta.orion.transport.client.HttpTransport;
+import pro.deta.orion.transport.client.TransportOptions;
+import pro.deta.orion.transport.client.Transports;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -13,7 +15,6 @@ import java.io.InputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -34,10 +35,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Supplier;
 
 /**
- * Blocking Git Smart HTTP transport backed by the JDK HTTP client.
+ * Blocking Git Smart HTTP transport backed by the shared HTTP transport.
  *
  * <p>The transport requires HTTPS unless plain HTTP is allowed, and rejects redirects.
  */
@@ -52,10 +52,6 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     private final Credentials credentials;
     private final boolean allowPlainHttp;
 
-    GitSmartHttpClientTransport() {
-        this(Credentials.none(), false);
-    }
-
     GitSmartHttpClientTransport(Credentials credentials, boolean allowPlainHttp) {
         this.credentials = Objects.requireNonNull(credentials, "credentials");
         this.allowPlainHttp = allowPlainHttp;
@@ -69,24 +65,19 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         Objects.requireNonNull(service, "service");
         Objects.requireNonNull(options, "options");
         URI repositoryUri = validate(remoteUri, allowPlainHttp);
-        GitClientTransport.checkCredentials(repositoryUri, credentials);
-        HttpRequest.Builder request;
+        HttpTransport http;
         try {
-            request = credentials instanceof HttpCredentials http
-                    ? http.request(repositoryUri) : HttpRequest.newBuilder(repositoryUri);
-        } catch (IOException | IllegalArgumentException failure) {
-            throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false, "Invalid HTTP credentials", failure);
+            http = (HttpTransport) Transports.open(repositoryUri, credentials,
+                    new TransportOptions(options.connectTimeout(), options.connectTimeout()));
+        } catch (IllegalArgumentException invalid) {
+            throw failure(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false, invalid.getMessage(), invalid);
         }
-        request.timeout(options.operationTimeout()).header("Git-Protocol", "version=1");
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(options.connectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
         GitClientTransportSession session = null;
         try {
-            byte[] advertisement = discover(
-                    httpClient, request.copy(), service, repositoryUri, options);
-            session = openPost(httpClient, request, service, repositoryUri, options, advertisement);
+            HttpRequest.Builder request = request(http).timeout(options.operationTimeout())
+                    .header("Git-Protocol", "version=1");
+            byte[] advertisement = discover(http, request.copy(), service, repositoryUri, options);
+            session = openPost(http, request, service, repositoryUri, options, advertisement);
             return session;
         } catch (GitClientTransportException error) {
             throw error;
@@ -105,13 +96,21 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                     error);
         } finally {
             if (session == null) {
-                httpClient.shutdownNow();
+                http.close();
             }
         }
     }
 
+    private static HttpRequest.Builder request(HttpTransport http) throws GitClientTransportException {
+        try {
+            return http.request();
+        } catch (IOException | IllegalArgumentException error) {
+            throw failure(GitClientFailure.Kind.AUTHENTICATION_FAILED, false, "Invalid HTTP credentials", error);
+        }
+    }
+
     private byte[] discover(
-            HttpClient httpClient,
+            HttpTransport http,
             HttpRequest.Builder builder,
             GitClientService service,
             URI repositoryUri,
@@ -122,7 +121,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                 .header("Accept", advertisementType(service))
                 .GET();
         HttpResponse<Flow.Publisher<List<ByteBuffer>>> response = awaitResponse(
-                httpClient.sendAsync(
+                http.sendAsync(
                         builder.build(), HttpResponse.BodyHandlers.ofPublisher()),
                 options.readTimeout());
         try {
@@ -136,7 +135,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     }
 
     private GitClientTransportSession openPost(
-            HttpClient httpClient,
+            HttpTransport http,
             HttpRequest.Builder builder,
             GitClientService service,
             URI repositoryUri,
@@ -153,9 +152,8 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                 advertisement,
                 requestInput,
                 requestOutput,
-                () -> httpClient.sendAsync(
-                        builder.build(), HttpResponse.BodyHandlers.ofInputStream()),
-                httpClient,
+                builder.build(),
+                http,
                 service,
                 options.readTimeout()), options);
     }
@@ -451,8 +449,8 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
     private static final class SmartHttpSession implements GitClientTransportSession {
         private final PipedInputStream requestInput;
         private final PipedOutputStream requestOutput;
-        private final Supplier<CompletableFuture<HttpResponse<InputStream>>> responseSupplier;
-        private final HttpClient ownedClient;
+        private final HttpRequest post;
+        private final HttpTransport http;
         private final GitClientService service;
         private final Duration readTimeout;
         private final BufferedByteInputV2 input;
@@ -465,14 +463,14 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                 byte[] advertisement,
                 PipedInputStream requestInput,
                 PipedOutputStream requestOutput,
-                Supplier<CompletableFuture<HttpResponse<InputStream>>> responseSupplier,
-                HttpClient ownedClient,
+                HttpRequest post,
+                HttpTransport http,
                 GitClientService service,
                 Duration readTimeout) {
             this.requestInput = requestInput;
             this.requestOutput = requestOutput;
-            this.responseSupplier = responseSupplier;
-            this.ownedClient = ownedClient;
+            this.post = post;
+            this.http = http;
             this.service = service;
             this.readTimeout = readTimeout;
             input = new BufferedByteInputV2(new SwitchingInput(
@@ -544,9 +542,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
                     failure = combine(failure, error);
                 }
             }
-            if (ownedClient != null) {
-                ownedClient.shutdownNow();
-            }
+            http.close();
             if (failure != null) {
                 throw failure;
             }
@@ -562,7 +558,7 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
 
         private synchronized CompletableFuture<HttpResponse<InputStream>> startPost() {
             if (response == null) {
-                response = responseSupplier.get();
+                response = http.sendAsync(post, HttpResponse.BodyHandlers.ofInputStream());
                 response.whenComplete((completed, error) -> {
                     if (completed != null) {
                         rememberResponseBody(completed.body());
