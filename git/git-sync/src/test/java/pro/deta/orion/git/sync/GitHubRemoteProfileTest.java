@@ -3,6 +3,9 @@ package pro.deta.orion.git.sync;
 import com.sun.net.httpserver.HttpServer;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.GitHubCredentials;
+import pro.deta.orion.transport.client.HttpTransport;
+import pro.deta.orion.transport.client.TransportOptions;
+import pro.deta.orion.transport.client.Transports;
 import pro.deta.orion.keymaterial.KeyMaterialCodec;
 
 import pro.deta.orion.keymaterial.KeyMaterialRepository;
@@ -159,7 +162,9 @@ class GitHubRemoteProfileTest {
     }
 
     private static String authorization(GitHubCredentials credentials, URI uri) throws IOException {
-        return credentials.request(uri).build().headers().firstValue("Authorization").orElseThrow();
+        try (HttpTransport http = (HttpTransport) Transports.open(uri, credentials, TransportOptions.defaults())) {
+            return http.request().build().headers().firstValue("Authorization").orElseThrow();
+        }
     }
 
     private static String basic(String token) {

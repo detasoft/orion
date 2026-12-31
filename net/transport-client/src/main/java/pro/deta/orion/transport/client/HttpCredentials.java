@@ -48,7 +48,7 @@ public sealed class HttpCredentials extends Credentials permits GitHubCredential
                 && uri.getHost() != null && uri.getUserInfo() == null;
     }
 
-    public final HttpRequest.Builder request(URI uri) throws IOException {
+    final HttpRequest.Builder request(URI uri) throws IOException {
         validate(uri);
         return HttpRequest.newBuilder(uri).header("Authorization", authorization());
     }
