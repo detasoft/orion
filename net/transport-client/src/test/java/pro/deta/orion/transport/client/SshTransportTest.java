@@ -83,8 +83,8 @@ class SshTransportTest {
                         opened.set(session);
                         throw unavailable;
                     }, timeout, timeout))
-                    .isInstanceOfSatisfying(SshConnector.Failure.class,
-                            failure -> assertThat(failure.stage()).isEqualTo(SshConnector.Stage.AUTHENTICATE))
+                    .isInstanceOfSatisfying(TransportException.class,
+                            failure -> assertThat(failure.kind()).isEqualTo(TransportException.Kind.AUTHENTICATION))
                     .hasCause(unavailable);
             assertThat(opened.get().isClosed()).isTrue();
 

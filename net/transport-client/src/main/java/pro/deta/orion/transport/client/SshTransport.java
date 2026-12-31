@@ -124,31 +124,14 @@ public final class SshTransport implements CommandTransport {
         return client;
     }
 
-    private ClientSession authenticate(SshClient client) throws IOException {
-        try {
-            return SshConnector.open(client, user, host, port, credentials::configure,
-                    options.connectTimeout(), options.authenticationTimeout());
-        } catch (SshConnector.Failure failure) {
-            throw translate(failure);
-        }
+    private ClientSession authenticate(SshClient client) throws TransportException {
+        return SshConnector.open(client, user, host, port, credentials::configure,
+                options.connectTimeout(), options.authenticationTimeout());
     }
 
     private static TransportException unavailable(Throwable failure, String message) {
         return failure instanceof TransportException known ? known
                 : new TransportException(TransportException.Kind.UNAVAILABLE, message, failure);
-    }
-
-    private static TransportException translate(SshConnector.Failure failure) {
-        return switch (failure.stage()) {
-            case HOST_KEY -> new TransportException(TransportException.Kind.HOST_KEY,
-                    "SSH server host key was rejected", failure, failure.rejectedKey().orElseThrow());
-            case AUTHENTICATE -> failure.timedOut()
-                    ? new TransportException(TransportException.Kind.TIMEOUT, "SSH authentication timed out", failure)
-                    : new TransportException(TransportException.Kind.AUTHENTICATION, "SSH authentication failed", failure);
-            case CONNECT -> new TransportException(failure.timedOut()
-                    ? TransportException.Kind.TIMEOUT : TransportException.Kind.UNAVAILABLE,
-                    "Cannot connect to SSH server", failure);
-        };
     }
 
     private static void closeQuietly(ClientSession session, Throwable failure) {

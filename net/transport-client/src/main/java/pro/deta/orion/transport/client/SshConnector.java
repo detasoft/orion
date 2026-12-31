@@ -10,18 +10,15 @@ import java.io.IOException;
 import java.net.SocketAddress;
 import java.security.PublicKey;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Opens one authenticated session on a started client. Host key policy, client ownership and retries stay with
- * the caller; a failure reports the stage it happened in and closes the session it opened. A client whose verifier
- * is {@link HostKeys} reports a rejected server key as {@link Stage#HOST_KEY}.
+ * the caller; a failure closes the session it opened. A client whose verifier is {@link HostKeys} reports a
+ * rejected server key as {@link TransportException.Kind#HOST_KEY}.
  */
 final class SshConnector {
     private SshConnector() {}
-
-    public enum Stage { CONNECT, HOST_KEY, AUTHENTICATE }
 
     @FunctionalInterface
     public interface Authentication {
@@ -43,57 +40,50 @@ final class SshConnector {
         }
     }
 
-    public static final class Failure extends IOException {
-        private final Stage stage;
-        private final boolean timedOut;
-        private final PublicKey rejectedKey;
-
-        private Failure(Stage stage, boolean timedOut, PublicKey rejectedKey, Throwable cause) {
-            super("SSH " + stage.name().toLowerCase().replace('_', ' ') + (timedOut ? " timed out" : " failed"), cause);
-            this.stage = stage;
-            this.timedOut = timedOut;
-            this.rejectedKey = rejectedKey;
-        }
-
-        public Stage stage() { return stage; }
-
-        public boolean timedOut() { return timedOut; }
-
-        public Optional<PublicKey> rejectedKey() { return Optional.ofNullable(rejectedKey); }
-    }
-
-    private static Failure failure(SshClient client, Stage stage, boolean timedOut, Throwable cause) {
+    private static TransportException failure(
+            SshClient client, boolean authenticating, boolean timedOut, Throwable cause) {
         PublicKey rejected = client.getServerKeyVerifier() instanceof HostKeys keys ? keys.rejected.get() : null;
-        return rejected == null ? new Failure(stage, timedOut, null, cause)
-                : new Failure(Stage.HOST_KEY, false, rejected, cause);
+        if (rejected != null) {
+            return new TransportException(TransportException.Kind.HOST_KEY,
+                    "SSH server host key was rejected", cause, rejected);
+        }
+        if (!authenticating) {
+            return new TransportException(timedOut ? TransportException.Kind.TIMEOUT
+                    : TransportException.Kind.UNAVAILABLE, "Cannot connect to SSH server", cause);
+        }
+        return timedOut
+                ? new TransportException(TransportException.Kind.TIMEOUT, "SSH authentication timed out", cause)
+                : new TransportException(TransportException.Kind.AUTHENTICATION, "SSH authentication failed", cause);
     }
 
     public static ClientSession open(SshClient client, String user, String host, int port,
-            Authentication authentication, Duration connectTimeout, Duration authenticationTimeout) throws Failure {
+            Authentication authentication, Duration connectTimeout, Duration authenticationTimeout)
+            throws TransportException {
         ClientSession session;
         try {
             ConnectFuture connect = client.connect(user, host, port);
             if (!connect.await(connectTimeout)) {
                 connect.cancel();
-                throw failure(client, Stage.CONNECT, true, null);
+                throw failure(client, false, true, null);
             }
             session = connect.verify().getSession();
-        } catch (Failure failure) {
+        } catch (TransportException failure) {
             throw failure;
         } catch (IOException | RuntimeException error) {
-            throw failure(client, Stage.CONNECT, false, error);
+            throw failure(client, false, false, error);
         }
         try {
             authentication.configure(session);
             AuthFuture auth = session.auth();
             if (!auth.await(authenticationTimeout)) {
                 auth.cancel();
-                throw failure(client, Stage.AUTHENTICATE, true, null);
+                throw failure(client, true, true, null);
             }
             auth.verify();
             return session;
         } catch (IOException | RuntimeException error) {
-            Failure failure = error instanceof Failure stated ? stated : failure(client, Stage.AUTHENTICATE, false, error);
+            TransportException failure = error instanceof TransportException stated ? stated
+                    : failure(client, true, false, error);
             try {
                 session.close();
             } catch (IOException | RuntimeException closeError) {
