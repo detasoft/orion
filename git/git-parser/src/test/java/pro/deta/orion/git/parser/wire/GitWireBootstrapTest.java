@@ -1,6 +1,8 @@
 package pro.deta.orion.git.parser.wire;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pro.deta.orion.git.parser.v2.data.GitProtocolVersion;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestData;
 import pro.deta.orion.git.parser.wire.exchange.InitialRequestService;
@@ -179,6 +181,25 @@ class GitWireBootstrapTest {
         assertThat(data.host()).isNull();
         assertThat(data.getProtocolVersion())
                 .contains(GitProtocolVersion.V2);
+    }
+
+    @Test
+    void acceptsAnUnquotedSshRepository() {
+        assertThat(GitWireBootstrap.sshCommandData("git-receive-pack team/repo.git", null).repositoryPath())
+                .isEqualTo("team/repo");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "git-upload-pack|Malformed Git SSH command: git-upload-pack",
+            "git-upload-pack a b|Malformed Git SSH command: too many arguments",
+            "git-upload-pack 'repo|Malformed Git SSH command: invalid repository quoting",
+            "git-upload-pack 'repo' extra|Malformed Git SSH command: invalid repository quoting",
+            "git-frobnicate 'repo'|Unsupported Git service: git-frobnicate"})
+    void rejectsMalformedSshCommandsWithTheirOwnMessage(String command, String message) {
+        assertThatThrownBy(() -> GitWireBootstrap.sshCommandData(command, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
     }
 
     private static GitWireBootstrap nativeDaemon(String ascii) throws Exception {
