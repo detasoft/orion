@@ -905,7 +905,8 @@ class GitBlockingClientsTest {
         assertThat(failure(result).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
         assertThat(transport.opened.await(1, TimeUnit.SECONDS)).isTrue();
-        assertThat(transport.session.closed).isTrue();
+        // The session is closed off the caller's thread, so the timeout does not wait for it.
+        assertThat(transport.session.close.await(1, TimeUnit.SECONDS)).isTrue();
     }
 
     @Test

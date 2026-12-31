@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class GitTimedTransportSessionTest {
     @Test
@@ -41,6 +43,41 @@ class GitTimedTransportSessionTest {
                 .isInstanceOf(GitClientTransportException.class)
                 .extracting(error -> ((GitClientTransportException) error).kind())
                 .isEqualTo(GitClientFailure.Kind.TIMEOUT);
+    }
+
+    @Test
+    void slowAbortDoesNotDelayAnotherTimeout() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch firstAborting = new CountDownLatch(1);
+        Thread first = Thread.ofVirtual().start(() -> {
+            try {
+                GitTimedTransportSession.within(Duration.ofMillis(10), () -> {
+                    firstAborting.countDown();
+                    GitBlockingClientExecutorTest.awaitUninterruptibly(release);
+                }, () -> {
+                    GitBlockingClientExecutorTest.awaitUninterruptibly(release);
+                    return null;
+                });
+            } catch (IOException expected) {
+                // The first call times out once released.
+            }
+        });
+        try {
+            assertThat(firstAborting.await(5, TimeUnit.SECONDS)).isTrue();
+            CountDownLatch secondAborted = new CountDownLatch(1);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThatThrownBy(() ->
+                    GitTimedTransportSession.within(Duration.ofMillis(10), secondAborted::countDown, () -> {
+                        GitBlockingClientExecutorTest.awaitUninterruptibly(secondAborted);
+                        return null;
+                    }))
+                    .isInstanceOf(GitClientTransportException.class)
+                    .extracting(error -> ((GitClientTransportException) error).kind())
+                    .isEqualTo(GitClientFailure.Kind.TIMEOUT));
+        } finally {
+            release.countDown();
+            first.join();
+        }
     }
 
     @Test

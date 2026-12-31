@@ -20,9 +20,11 @@ final class GitTimedTransportSession implements GitClientTransportSession {
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon(true)
                             .name("orion-git-timeout-", 0).factory());
+    // The timer thread only starts the abort: closing a session may wait for a process or socket, and the single
+    // timer thread must stay free for every other session's deadline.
     private static final Watchdog DEFAULT_WATCHDOG = (action, timeout) -> {
-        ScheduledFuture<?> future = WATCHDOG.schedule(
-                action, timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
+        ScheduledFuture<?> future = WATCHDOG.schedule(() -> Thread.ofVirtual().start(action),
+                timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
         return () -> future.cancel(false);
     };
     private final GitClientTransportSession delegate;

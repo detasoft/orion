@@ -177,7 +177,8 @@ final class GitBlockingClientExecutor {
                 session = null;
             }
             if (sessionToClose != null) {
-                closeAfterCancellation(sessionToClose);
+                // Closing may wait for a process or socket; the caller must get its timeout without waiting.
+                Thread.ofVirtual().start(() -> closeAfterCancellation(sessionToClose));
             }
         }
 
