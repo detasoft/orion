@@ -289,6 +289,26 @@ class GitSmartHttpClientTransportTest {
     }
 
     @Test
+    void rejectsDiscoveryBodyLargerThanSixteenMegabytes() throws Exception {
+        try (TestHttpServer server = TestHttpServer.start(exchange -> {
+            exchange.getResponseHeaders().set("Content-Type",
+                    "application/x-git-upload-pack-advertisement");
+            exchange.sendResponseHeaders(200, 0);
+            try (exchange) {
+                exchange.getResponseBody().write(new byte[16 * 1024 * 1024 + 1]);
+            } catch (IOException ignored) {
+                // The client stops reading at the limit.
+            }
+        })) {
+            GitClientResult<GitRemoteAdvertisement> result =
+                    new GitClientRepository(server.repositoryUri(), transport(true), GitClientOptions.defaults())
+                            .discover(GitClientService.UPLOAD_PACK);
+
+            assertThat(failure(result).message()).isEqualTo("Git Smart HTTP advertisement exceeds size limit");
+        }
+    }
+
+    @Test
     void permitsDiscoveryBodyThatMakesProgressBeforeEachReadTimeout()
             throws Exception {
         Duration timeout = Duration.ofSeconds(1);

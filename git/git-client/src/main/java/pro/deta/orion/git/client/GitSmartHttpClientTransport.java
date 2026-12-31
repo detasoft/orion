@@ -18,23 +18,15 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Flow;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Blocking Git Smart HTTP transport backed by the shared HTTP transport.
@@ -44,10 +36,6 @@ import java.util.concurrent.atomic.AtomicLong;
 final class GitSmartHttpClientTransport implements GitClientTransport {
     private static final int PIPE_CAPACITY = 64 * 1024;
     private static final int MAXIMUM_ADVERTISEMENT_BYTES = 16 * 1024 * 1024;
-    private static final ScheduledExecutorService DISCOVERY_WATCHDOG =
-            Executors.newSingleThreadScheduledExecutor(
-                    Thread.ofPlatform().daemon(true)
-                            .name("orion-git-http-timeout-", 0).factory());
 
     private final Credentials credentials;
     private final boolean allowPlainHttp;
@@ -120,18 +108,13 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         builder.uri(uri)
                 .header("Accept", advertisementType(service))
                 .GET();
-        HttpResponse<Flow.Publisher<List<ByteBuffer>>> response = awaitResponse(
-                http.sendAsync(
-                        builder.build(), HttpResponse.BodyHandlers.ofPublisher()),
+        HttpResponse<InputStream> response = awaitResponse(
+                http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofInputStream()),
                 options.readTimeout());
-        try {
+        try (InputStream body = response.body()) {
             requireSuccessfulResponse(response, advertisementType(service));
-        } catch (GitClientTransportException error) {
-            cancel(response.body());
-            throw error;
+            return stripServiceAnnouncement(readBounded(body, options.readTimeout()), service);
         }
-        return stripServiceAnnouncement(
-                readBounded(response.body(), options.readTimeout()), service);
     }
 
     private GitClientTransportSession openPost(
@@ -191,39 +174,27 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
         return URI.create(text);
     }
 
-    private static byte[] readBounded(
-            Flow.Publisher<List<ByteBuffer>> body,
-            Duration timeout)
-            throws IOException, InterruptedException, GitClientTransportException {
-        BoundedBodySubscriber subscriber = new BoundedBodySubscriber(timeout);
-        body.subscribe(subscriber);
-        return subscriber.await();
+    private static byte[] readBounded(InputStream body, Duration timeout) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int read;
+        while ((read = GitTimedTransportSession.within(timeout, () -> closeQuietly(body),
+                () -> body.read(chunk))) >= 0) {
+            if (bytes.size() + read > MAXIMUM_ADVERTISEMENT_BYTES) {
+                throw failure(GitClientFailure.Kind.MALFORMED_RESPONSE, false,
+                        "Git Smart HTTP advertisement exceeds size limit", null);
+            }
+            bytes.write(chunk, 0, read);
+        }
+        return bytes.toByteArray();
     }
 
-    private static void cancel(Flow.Publisher<List<ByteBuffer>> body) {
-        body.subscribe(new Flow.Subscriber<>() {
-            @Override
-            public void onSubscribe(Flow.Subscription subscription) {
-                subscription.cancel();
-            }
-
-            @Override
-            public void onNext(List<ByteBuffer> ignored) {
-            }
-
-            @Override
-            public void onError(Throwable ignored) {
-            }
-
-            @Override
-            public void onComplete() {
-            }
-        });
-    }
-
-    private static GitClientTransportException discoveryTimeout(Throwable cause) {
-        return failure(GitClientFailure.Kind.TIMEOUT, true,
-                "Git Smart HTTP discovery read timed out", cause);
+    private static void closeQuietly(InputStream body) {
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // The timed-out read reports the failure.
+        }
     }
 
     private static <T> HttpResponse<T> awaitResponse(
@@ -321,129 +292,6 @@ final class GitSmartHttpClientTransport implements GitClientTransport {
             String message,
             Throwable cause) {
         return new GitClientTransportException(kind, retryable, message, cause);
-    }
-
-    private static final class BoundedBodySubscriber
-            implements Flow.Subscriber<List<ByteBuffer>> {
-        private final AtomicInteger state = new AtomicInteger();
-        private final AtomicLong progress = new AtomicLong();
-        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        private final CompletableFuture<byte[]> completed = new CompletableFuture<>();
-        private volatile ScheduledFuture<?> watchdog;
-        private volatile Flow.Subscription subscription;
-
-        private BoundedBodySubscriber(Duration timeout) {
-            this.timeout = timeout;
-            resetWatchdog();
-        }
-
-        private final Duration timeout;
-
-        @Override
-        public void onSubscribe(Flow.Subscription subscription) {
-            this.subscription = subscription;
-            if (state.get() != 0) {
-                subscription.cancel();
-                return;
-            }
-            subscription.request(Long.MAX_VALUE);
-        }
-
-        @Override
-        public void onNext(List<ByteBuffer> buffers) {
-            if (state.get() != 0) {
-                return;
-            }
-            resetWatchdog();
-            for (ByteBuffer buffer : buffers) {
-                int length = buffer.remaining();
-                if (bytes.size() + length > MAXIMUM_ADVERTISEMENT_BYTES) {
-                    fail(failure(
-                            GitClientFailure.Kind.MALFORMED_RESPONSE,
-                            false,
-                            "Git Smart HTTP advertisement exceeds size limit",
-                            null));
-                    return;
-                }
-                byte[] copy = new byte[length];
-                buffer.get(copy);
-                bytes.writeBytes(copy);
-            }
-        }
-
-        @Override
-        public void onError(Throwable error) {
-            fail(error);
-        }
-
-        @Override
-        public void onComplete() {
-            if (state.compareAndSet(0, 1)) {
-                watchdog.cancel(false);
-                completed.complete(bytes.toByteArray());
-            }
-        }
-
-        private byte[] await()
-                throws IOException, InterruptedException, GitClientTransportException {
-            try {
-                return completed.get();
-            } catch (InterruptedException error) {
-                cancel();
-                throw error;
-            } catch (ExecutionException error) {
-                Throwable cause = error.getCause();
-                if (cause instanceof GitClientTransportException transportError) {
-                    throw transportError;
-                }
-                if (cause instanceof IOException ioError) {
-                    throw ioError;
-                }
-                throw new IOException("Git Smart HTTP discovery body failed", cause);
-            }
-        }
-
-        private void timeout(long expectedProgress) {
-            if (progress.get() == expectedProgress && state.compareAndSet(0, 2)) {
-                Flow.Subscription currentSubscription = subscription;
-                if (currentSubscription != null) {
-                    currentSubscription.cancel();
-                }
-                completed.completeExceptionally(discoveryTimeout(null));
-            }
-        }
-
-        private void fail(Throwable error) {
-            if (state.compareAndSet(0, 1)) {
-                watchdog.cancel(false);
-                Flow.Subscription currentSubscription = subscription;
-                if (currentSubscription != null) {
-                    currentSubscription.cancel();
-                }
-                completed.completeExceptionally(error);
-            }
-        }
-
-        private void cancel() {
-            if (state.compareAndSet(0, 1)) {
-                watchdog.cancel(false);
-                Flow.Subscription currentSubscription = subscription;
-                if (currentSubscription != null) {
-                    currentSubscription.cancel();
-                }
-                completed.cancel(false);
-            }
-        }
-
-        private void resetWatchdog() {
-            long currentProgress = progress.incrementAndGet();
-            ScheduledFuture<?> previous = watchdog;
-            watchdog = DISCOVERY_WATCHDOG.schedule(
-                    () -> timeout(currentProgress), timeout.toNanos(), TimeUnit.NANOSECONDS);
-            if (previous != null) {
-                previous.cancel(false);
-            }
-        }
     }
 
     private static final class SmartHttpSession implements GitClientTransportSession {

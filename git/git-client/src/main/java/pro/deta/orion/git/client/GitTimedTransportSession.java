@@ -19,6 +19,11 @@ final class GitTimedTransportSession implements GitClientTransportSession {
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon(true)
                             .name("orion-git-timeout-", 0).factory());
+    private static final Watchdog DEFAULT_WATCHDOG = (action, timeout) -> {
+        ScheduledFuture<?> future = WATCHDOG.schedule(
+                action, timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
+        return () -> future.cancel(false);
+    };
     private final GitClientTransportSession delegate;
     private final BufferedByteInputV2 input;
     private final BufferedByteOutput output;
@@ -28,11 +33,7 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     static GitClientTransportSession wrap(
             GitClientTransportSession delegate,
             GitClientOptions options) {
-        return wrap(delegate, options, (action, timeout) -> {
-            ScheduledFuture<?> future = WATCHDOG.schedule(
-                    action, timeout.toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
-            return () -> future.cancel(false);
-        });
+        return wrap(delegate, options, DEFAULT_WATCHDOG);
     }
 
     static GitClientTransportSession wrap(
@@ -79,10 +80,20 @@ final class GitTimedTransportSession implements GitClientTransportSession {
 
     private <T> T within(Duration timeout, IoCall<T> call)
             throws IOException {
+        return within(watchdog, timeout, this::closeAfterTimeout, call);
+    }
+
+    /** Runs one blocking I/O call; when it outlives the timeout, {@code abort} unblocks it and TIMEOUT is thrown. */
+    static <T> T within(Duration timeout, Runnable abort, IoCall<T> call) throws IOException {
+        return within(DEFAULT_WATCHDOG, timeout, abort, call);
+    }
+
+    private static <T> T within(Watchdog watchdog, Duration timeout, Runnable abort, IoCall<T> call)
+            throws IOException {
         AtomicInteger state = new AtomicInteger();
         Cancellation cancellation = watchdog.schedule(() -> {
             if (state.compareAndSet(0, 2)) {
-                closeAfterTimeout();
+                abort.run();
             }
         }, timeout);
         try {
@@ -129,7 +140,7 @@ final class GitTimedTransportSession implements GitClientTransportSession {
     }
 
     @FunctionalInterface
-    private interface IoCall<T> {
+    interface IoCall<T> {
         T call() throws IOException;
     }
 
