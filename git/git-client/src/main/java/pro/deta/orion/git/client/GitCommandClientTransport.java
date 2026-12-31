@@ -54,7 +54,6 @@ final class GitCommandClientTransport implements GitClientTransport {
 
     static GitClientFailure.Kind kind(TransportException.Kind kind) {
         return switch (kind) {
-            case UNSUPPORTED -> GitClientFailure.Kind.PROTOCOL_UNSUPPORTED;
             case HOST_KEY -> GitClientFailure.Kind.VERIFICATION_FAILED;
             case AUTHENTICATION -> GitClientFailure.Kind.AUTHENTICATION_FAILED;
             case TIMEOUT -> GitClientFailure.Kind.TIMEOUT;

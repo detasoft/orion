@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /** A transport failure classified so callers can map it to their own failure kinds. */
 public final class TransportException extends IOException {
-    public enum Kind { UNSUPPORTED, HOST_KEY, AUTHENTICATION, TIMEOUT, UNAVAILABLE }
+    public enum Kind { HOST_KEY, AUTHENTICATION, TIMEOUT, UNAVAILABLE }
 
     private final Kind kind;
     private final PublicKey rejectedHostKey;
