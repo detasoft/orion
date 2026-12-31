@@ -17,6 +17,18 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
+import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
+import org.apache.sshd.client.channel.ClientChannelEvent;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import java.security.PublicKey;
+import java.time.Duration;
+import java.util.EnumSet;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -24,6 +36,8 @@ import java.util.stream.Collectors;
  * keys; closing the command closes all three.
  */
 public final class SshTransport implements Transport, CommandTransport {
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().daemon(true).name("orion-ssh-lifetime").factory());
     private static final Pattern EXECUTABLE = Pattern.compile("[A-Za-z0-9_./-]+");
 
     private final String user;
@@ -49,18 +63,10 @@ public final class SshTransport implements Transport, CommandTransport {
     @Override
     public RunningCommand exec(List<String> argv) throws TransportException {
         String command = command(argv);
-        SshClient client = SshClient.setUpDefaultClient();
-        // Only the supplied credentials may authenticate: no ~/.ssh/config, default keys or agent of the process user.
-        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-        client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
-        client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
-        client.setServerKeyVerifier(new SshConnector.HostKeys(
-                (session, address, key) -> trusted.contains(PublicKeyEntry.toString(key))));
-        client.start();
+        SshClient client = newClient(null);
         ClientSession session = null;
         try {
-            session = SshConnector.open(client, user, host, port, credentials::configure,
-                    options.connectTimeout(), options.authenticationTimeout());
+            session = authenticate(client);
             ClientChannel channel = session.createExecChannel(command);
             channel.setErr(OutputStream.nullOutputStream());
             OpenFuture open = channel.open();
@@ -70,15 +76,66 @@ public final class SshTransport implements Transport, CommandTransport {
             }
             open.verify();
             return new Command(client, session, channel);
-        } catch (SshConnector.Failure failure) {
-            client.stop();
-            throw translate(failure);
         } catch (IOException | RuntimeException failure) {
             closeQuietly(session, failure);
             client.stop();
-            if (failure instanceof TransportException known) throw known;
-            throw new TransportException(TransportException.Kind.UNAVAILABLE, "Cannot start SSH command", failure);
+            throw unavailable(failure, "Cannot start SSH command");
         }
+    }
+
+    /**
+     * Opens one authenticated session for several commands. A non-null {@code expectedHostKey} must also match the
+     * server key; with no known hosts it is the only key trusted. The session and any connection still in progress
+     * are closed when {@code lifetime} elapses.
+     */
+    public SshSession connect(PublicKey expectedHostKey, Duration lifetime) throws TransportException {
+        Objects.requireNonNull(lifetime, "lifetime");
+        SshClient client = newClient(expectedHostKey);
+        AtomicBoolean expired = new AtomicBoolean();
+        ScheduledFuture<?> watchdog = WATCHDOG.schedule(() -> {
+            expired.set(true);
+            client.close(true);
+        }, lifetime.toNanos(), TimeUnit.NANOSECONDS);
+        try {
+            return new Session(client, authenticate(client), watchdog, expired);
+        } catch (IOException | RuntimeException failure) {
+            watchdog.cancel(false);
+            client.stop();
+            if (expired.get()) {
+                throw new TransportException(TransportException.Kind.TIMEOUT, "SSH session lifetime elapsed", failure);
+            }
+            throw unavailable(failure, "Cannot open SSH session");
+        }
+    }
+
+    private SshClient newClient(PublicKey expectedHostKey) {
+        SshClient client = SshClient.setUpDefaultClient();
+        // Only the supplied credentials may authenticate: no ~/.ssh/config, default keys or agent of the process user.
+        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+        client.setPasswordIdentityProvider(PasswordIdentityProvider.EMPTY_PASSWORDS_PROVIDER);
+        client.setUserAuthFactories(credentials.usesPassword()
+                ? List.of(UserAuthPasswordFactory.INSTANCE) : List.of(UserAuthPublicKeyFactory.INSTANCE));
+        client.setServerKeyVerifier(new SshConnector.HostKeys((session, address, key) -> trusted.isEmpty()
+                ? expectedHostKey != null && KeyUtils.compareKeys(expectedHostKey, key)
+                : trusted.contains(PublicKeyEntry.toString(key))
+                        && (expectedHostKey == null || KeyUtils.compareKeys(expectedHostKey, key))));
+        client.start();
+        return client;
+    }
+
+    private ClientSession authenticate(SshClient client) throws IOException {
+        try {
+            return SshConnector.open(client, user, host, port, credentials::configure,
+                    options.connectTimeout(), options.authenticationTimeout());
+        } catch (SshConnector.Failure failure) {
+            throw translate(failure);
+        }
+    }
+
+    private static TransportException unavailable(Throwable failure, String message) {
+        return failure instanceof TransportException known ? known
+                : new TransportException(TransportException.Kind.UNAVAILABLE, message, failure);
     }
 
     private static TransportException translate(SshConnector.Failure failure) {
@@ -126,6 +183,62 @@ public final class SshTransport implements Transport, CommandTransport {
     private static String canonical(String key) {
         String[] parts = Objects.requireNonNull(key, "known host key").strip().split("\\s+");
         return parts.length < 2 ? key.strip() : parts[0] + " " + parts[1];
+    }
+
+    private static final class Session implements SshSession {
+        private final SshClient client;
+        private final ClientSession session;
+        private final ScheduledFuture<?> watchdog;
+        private final AtomicBoolean expired;
+
+        private Session(SshClient client, ClientSession session, ScheduledFuture<?> watchdog, AtomicBoolean expired) {
+            this.client = client;
+            this.session = session;
+            this.watchdog = watchdog;
+            this.expired = expired;
+        }
+
+        @Override
+        public synchronized int execute(String command, InputStream in, OutputStream out, OutputStream err,
+                                        Duration timeout) throws TransportException {
+            if (command == null || command.isBlank() || command.indexOf('\0') >= 0) {
+                throw new IllegalArgumentException("Remote command is invalid");
+            }
+            try (ClientChannel channel = session.createExecChannel(command)) {
+                channel.setIn(in);
+                channel.setOut(out);
+                channel.setErr(err);
+                channel.open().verify(timeout);
+                if (channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), timeout).contains(ClientChannelEvent.TIMEOUT)) {
+                    channel.close(true);
+                    throw new TransportException(TransportException.Kind.TIMEOUT, "Remote SSH command timed out", null);
+                }
+                if (expired.get()) {
+                    throw new TransportException(TransportException.Kind.TIMEOUT, "SSH session lifetime elapsed", null);
+                }
+                Integer exitStatus = channel.getExitStatus();
+                if (exitStatus == null) {
+                    throw new TransportException(TransportException.Kind.UNAVAILABLE,
+                            "Remote SSH command returned no exit status", null);
+                }
+                return exitStatus;
+            } catch (TransportException failure) {
+                throw failure;
+            } catch (IOException | RuntimeException failure) {
+                throw new TransportException(expired.get() ? TransportException.Kind.TIMEOUT
+                        : TransportException.Kind.UNAVAILABLE, "Remote SSH command failed", failure);
+            }
+        }
+
+        @Override
+        public void close() {
+            watchdog.cancel(false);
+            try (client; session) {
+                // Closed in reverse order: session, then client.
+            } catch (IOException ignored) {
+                // Closing is best effort; the client is stopped regardless.
+            }
+        }
     }
 
     private static final class Command implements RunningCommand {

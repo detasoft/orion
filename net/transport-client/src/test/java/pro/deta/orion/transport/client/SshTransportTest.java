@@ -13,7 +13,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,6 +25,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.time.Duration;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -128,10 +132,51 @@ class SshTransportTest {
     }
 
     @Test
+    void runsSeveralCommandsInOneSessionAndReturnsTheirExitStatus() throws Exception {
+        try (SshSession session = sshTransport(Set.of(PublicKeyEntry.toString(hostKey))).connect(null, Duration.ofSeconds(10))) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            assertThat(session.execute("printf one", InputStream.nullInputStream(), out, OutputStream.nullOutputStream(),
+                    Duration.ofSeconds(5))).isZero();
+            assertThat(session.execute("exit 7", InputStream.nullInputStream(), OutputStream.nullOutputStream(),
+                    OutputStream.nullOutputStream(), Duration.ofSeconds(5))).isEqualTo(7);
+            assertThat(out.toString(StandardCharsets.UTF_8)).isEqualTo("printf one");
+            assertThat(server.getActiveSessions()).hasSize(1);
+        }
+    }
+
+    @Test
+    void trustsOnlyTheExpectedHostKeyWhenNoKnownHostsAreConfigured() throws Exception {
+        SshTransport transport = sshTransport(Set.of());
+        try (SshSession ignored = transport.connect(hostKey, Duration.ofSeconds(10))) {
+            assertThat(server.getActiveSessions()).hasSize(1);
+        }
+        PublicKey other = KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic();
+        assertThatThrownBy(() -> transport.connect(other, Duration.ofSeconds(10)))
+                .isInstanceOfSatisfying(TransportException.class,
+                        error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.HOST_KEY));
+    }
+
+    @Test
+    void endsARunningCommandWhenTheSessionLifetimeElapses() throws Exception {
+        try (SshSession session = sshTransport(Set.of(PublicKeyEntry.toString(hostKey)))
+                .connect(null, Duration.ofMillis(500))) {
+            assertThatThrownBy(() -> session.execute("hang", InputStream.nullInputStream(),
+                    OutputStream.nullOutputStream(), OutputStream.nullOutputStream(), Duration.ofSeconds(3)))
+                    .isInstanceOfSatisfying(TransportException.class,
+                            error -> assertThat(error.kind()).isEqualTo(TransportException.Kind.TIMEOUT))
+                    .hasMessage("SSH session lifetime elapsed");
+        }
+    }
+
+    @Test
     void rejectsAnExecutableNameThatNeedsQuoting() {
         assertThatThrownBy(() -> SshTransport.command(List.of("rm -rf", "x")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Executable name must match [A-Za-z0-9_./-]+");
+    }
+
+    private SshTransport sshTransport(Set<String> knownHosts) {
+        return (SshTransport) ssh("secret", knownHosts);
     }
 
     private CommandTransport ssh(String password, Set<String> knownHosts) {
@@ -154,9 +199,10 @@ class SshTransportTest {
         @Override
         public void start(org.apache.sshd.server.channel.ChannelSession channel,
                           org.apache.sshd.server.Environment environment) throws IOException {
+            if ("hang".equals(received)) return;
             output.write(received.getBytes(StandardCharsets.UTF_8));
             output.flush();
-            exit.onExit(0);
+            exit.onExit(received.startsWith("exit ") ? Integer.parseInt(received.substring(5)) : 0);
         }
 
         @Override public void destroy(org.apache.sshd.server.channel.ChannelSession channel) {}
