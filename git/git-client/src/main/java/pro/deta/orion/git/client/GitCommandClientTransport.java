@@ -1,15 +1,10 @@
 package pro.deta.orion.git.client;
 
-import pro.deta.orion.net.io.BufferedByteInputV2;
-import pro.deta.orion.net.io.BufferedByteOutput;
-import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 import pro.deta.orion.transport.client.CommandTransport;
 import pro.deta.orion.transport.client.Credentials;
-import pro.deta.orion.transport.client.RunningCommand;
 import pro.deta.orion.transport.client.TransportException;
 import pro.deta.orion.transport.client.Transports;
 
-import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,7 +36,7 @@ final class GitCommandClientTransport implements GitClientTransport {
         String repository = repository(remoteUri);
         try {
             return GitTimedTransportSession.wrap(
-                    new CommandSession(transport.exec(List.of(service.command(), repository))), options);
+                    new GitStreamSession(transport.exec(List.of(service.command(), repository))), options);
         } catch (TransportException failure) {
             Throwable cause = failure.rejectedHostKey()
                     .<Throwable>map(key -> new HostKeyRejectedException(remoteUri.getHost(), port(remoteUri), key, failure))
@@ -117,26 +112,5 @@ final class GitCommandClientTransport implements GitClientTransport {
             throw new GitClientTransportException(GitClientFailure.Kind.PROTOCOL_UNSUPPORTED, false,
                     "Local Git transport requires a file URI without extra components");
         }
-    }
-
-    private static final class CommandSession implements GitClientTransportSession {
-        private final RunningCommand command;
-        private final BufferedByteInputV2 input;
-        private final OutputStreamBufferedByteOutput output;
-
-        private CommandSession(RunningCommand command) {
-            this.command = command;
-            input = new BufferedByteInputV2(command.stdout());
-            output = new OutputStreamBufferedByteOutput(command.stdin());
-        }
-
-        @Override
-        public BufferedByteInputV2 input() { return input; }
-
-        @Override
-        public BufferedByteOutput output() { return output; }
-
-        @Override
-        public void close() throws IOException { command.close(); }
     }
 }

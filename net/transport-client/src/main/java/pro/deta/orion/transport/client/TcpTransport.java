@@ -1,6 +1,8 @@
 package pro.deta.orion.transport.client;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -28,14 +30,14 @@ public final class TcpTransport implements Transport {
     }
 
     /** Connects within the configured connect timeout; each read on the socket waits at most {@code readTimeout}. */
-    public Socket connect(Duration readTimeout) throws TransportException {
+    public TransportConnection connect(Duration readTimeout) throws TransportException {
         int readMillis = millis(Objects.requireNonNull(readTimeout, "readTimeout"));
         int connectMillis = millis(connectTimeout);
         Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress(host, port), connectMillis);
             socket.setSoTimeout(readMillis);
-            return socket;
+            return new Connection(socket.getInputStream(), socket.getOutputStream(), socket);
         } catch (IOException failure) {
             try {
                 socket.close();
@@ -46,6 +48,14 @@ public final class TcpTransport implements Transport {
                 throw new TransportException(TransportException.Kind.TIMEOUT, "TCP connection timed out", failure);
             }
             throw new TransportException(TransportException.Kind.UNAVAILABLE, "TCP connection failed", failure);
+        }
+    }
+
+    private record Connection(InputStream input, OutputStream output, Socket socket)
+            implements TransportConnection {
+        @Override
+        public void close() throws IOException {
+            socket.close();
         }
     }
 

@@ -1,16 +1,13 @@
 package pro.deta.orion.git.client;
 
 import pro.deta.orion.git.parser.v2.pkt.GitPktLine;
-import pro.deta.orion.net.io.BufferedByteInputV2;
 import pro.deta.orion.transport.client.Credentials;
 import pro.deta.orion.transport.client.TcpTransport;
+import pro.deta.orion.transport.client.TransportConnection;
 import pro.deta.orion.transport.client.TransportException;
 import pro.deta.orion.transport.client.Transports;
-import pro.deta.orion.net.io.BufferedByteOutput;
-import pro.deta.orion.net.io.OutputStreamBufferedByteOutput;
 
 import java.io.IOException;
-import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -39,12 +36,12 @@ final class GitTcpClientTransport implements GitClientTransport {
         if (request.length() > GitPktLine.MAX_PKT_LINE_LENGTH) {
             throw unsupported("Git daemon request exceeds pkt-line limit");
         }
-        Socket socket;
+        TransportConnection connection;
         try {
             TcpTransport tcp = (TcpTransport) Transports.open(
                     URI.create("tcp://" + remote.host() + ":" + remote.port()),
                     credentials, options.connectTimeout());
-            socket = tcp.connect(options.readTimeout());
+            connection = tcp.connect(options.readTimeout());
         } catch (TransportException failure) {
             throw new GitClientTransportException(GitCommandClientTransport.kind(failure.kind()), failure.retryable(),
                     "Failed to open native Git TCP session", failure);
@@ -52,13 +49,14 @@ final class GitTcpClientTransport implements GitClientTransport {
             throw unsupported(invalid.getMessage());
         }
         try {
-            GitClientTransportSession session = GitTimedTransportSession.wrap(new SocketSession(socket), options);
+            GitClientTransportSession session =
+                    GitTimedTransportSession.wrap(new GitStreamSession(connection), options);
             request.writeTo(session.output());
             session.output().flush();
             return session;
         } catch (IOException error) {
             try {
-                socket.close();
+                connection.close();
             } catch (IOException closing) {
                 error.addSuppressed(closing);
             }
@@ -107,32 +105,5 @@ final class GitTcpClientTransport implements GitClientTransport {
     }
 
     private record Remote(String host, int port, String path) {
-    }
-
-    private static final class SocketSession implements GitClientTransportSession {
-        private final Socket socket;
-        private final BufferedByteInputV2 input;
-        private final OutputStreamBufferedByteOutput output;
-
-        private SocketSession(Socket socket) throws IOException {
-            this.socket = socket;
-            input = new BufferedByteInputV2(socket.getInputStream());
-            output = new OutputStreamBufferedByteOutput(socket.getOutputStream());
-        }
-
-        @Override
-        public BufferedByteInputV2 input() {
-            return input;
-        }
-
-        @Override
-        public BufferedByteOutput output() {
-            return output;
-        }
-
-        @Override
-        public void close() throws IOException {
-            socket.close();
-        }
     }
 }

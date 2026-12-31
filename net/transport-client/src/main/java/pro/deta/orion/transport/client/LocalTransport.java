@@ -11,7 +11,7 @@ public final class LocalTransport implements Transport, CommandTransport {
     LocalTransport() {}
 
     @Override
-    public RunningCommand exec(List<String> argv) throws TransportException {
+    public TransportConnection exec(List<String> argv) throws TransportException {
         if (argv.isEmpty()) {
             throw new IllegalArgumentException("Command must not be empty");
         }
@@ -23,12 +23,12 @@ public final class LocalTransport implements Transport, CommandTransport {
         }
     }
 
-    private record LocalCommand(Process process) implements RunningCommand {
+    private record LocalCommand(Process process) implements TransportConnection {
         @Override
-        public OutputStream stdin() { return process.getOutputStream(); }
+        public OutputStream output() { return process.getOutputStream(); }
 
         @Override
-        public InputStream stdout() { return process.getInputStream(); }
+        public InputStream input() { return process.getInputStream(); }
 
         /** Closes both streams, then stops the process, forcibly if it is still running after a second. */
         @Override

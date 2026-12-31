@@ -61,7 +61,7 @@ public final class SshTransport implements Transport, CommandTransport {
     }
 
     @Override
-    public RunningCommand exec(List<String> argv) throws TransportException {
+    public TransportConnection exec(List<String> argv) throws TransportException {
         String command = command(argv);
         SshClient client = newClient(null);
         ClientSession session = null;
@@ -241,7 +241,7 @@ public final class SshTransport implements Transport, CommandTransport {
         }
     }
 
-    private static final class Command implements RunningCommand {
+    private static final class Command implements TransportConnection {
         private final SshClient client;
         private final ClientSession session;
         private final ClientChannel channel;
@@ -253,10 +253,10 @@ public final class SshTransport implements Transport, CommandTransport {
         }
 
         @Override
-        public OutputStream stdin() { return channel.getInvertedIn(); }
+        public OutputStream output() { return channel.getInvertedIn(); }
 
         @Override
-        public InputStream stdout() { return channel.getInvertedOut(); }
+        public InputStream input() { return channel.getInvertedOut(); }
 
         @Override
         public void close() throws IOException {

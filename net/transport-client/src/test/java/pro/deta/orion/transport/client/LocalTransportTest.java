@@ -13,8 +13,8 @@ class LocalTransportTest {
     void passesEachArgumentUnchanged() throws Exception {
         CommandTransport transport = (CommandTransport) Transports.open(
                 URI.create("file:///tmp"), Credentials.none(), TransportOptions.defaults());
-        try (RunningCommand command = transport.exec(List.of("printf", "%s|", "a b", "it's"))) {
-            assertThat(new String(command.stdout().readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("a b|it's|");
+        try (TransportConnection command = transport.exec(List.of("printf", "%s|", "a b", "it's"))) {
+            assertThat(new String(command.input().readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("a b|it's|");
         }
     }
 }

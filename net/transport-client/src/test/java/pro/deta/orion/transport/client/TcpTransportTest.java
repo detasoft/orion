@@ -15,11 +15,15 @@ class TcpTransportTest {
     @Test
     void connectsAndLimitsEachRead() throws Exception {
         try (ServerSocket server = new ServerSocket(0);
-             Socket socket = open(server.getLocalPort()).connect(Duration.ofMillis(200));
+             TransportConnection connection = open(server.getLocalPort()).connect(Duration.ofMillis(200));
              Socket accepted = server.accept()) {
+            accepted.setSoTimeout(2000);
+            connection.output().write('q');
+            connection.output().flush();
+            assertThat(accepted.getInputStream().read()).isEqualTo('q');
             accepted.getOutputStream().write('x');
-            assertThat(socket.getInputStream().read()).isEqualTo('x');
-            assertThatThrownBy(() -> socket.getInputStream().read()).isInstanceOf(SocketTimeoutException.class);
+            assertThat(connection.input().read()).isEqualTo('x');
+            assertThatThrownBy(() -> connection.input().read()).isInstanceOf(SocketTimeoutException.class);
         }
     }
 

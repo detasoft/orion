@@ -60,9 +60,9 @@ class SshTransportTest {
 
     @Test
     void leavesTheExecutableUnquotedAndQuotesEachArgument() throws Exception {
-        try (RunningCommand command = ssh("secret", Set.of(PublicKeyEntry.toString(hostKey)))
+        try (TransportConnection command = ssh("secret", Set.of(PublicKeyEntry.toString(hostKey)))
                 .exec(List.of("git-upload-pack", "/team/demo repository.git", "it's"))) {
-            assertThat(new String(command.stdout().readAllBytes(), StandardCharsets.UTF_8))
+            assertThat(new String(command.input().readAllBytes(), StandardCharsets.UTF_8))
                     .isEqualTo("git-upload-pack '/team/demo repository.git' 'it'\\''s'");
         }
     }
